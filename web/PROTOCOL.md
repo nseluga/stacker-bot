@@ -60,3 +60,11 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
   ties → play another hand).
 - Client stores `{code, token}` in sessionStorage and shows the lobby at `/#lobby=CODE`.
   Scenario URLs are `/#scenario=<encodeScenario>`; review is client-side from `record`.
+
+## Clarifications (as built)
+- `state.openingCard` is sent only to the seat whose turn it is; everyone else gets `null`.
+- `create` with a scenario: `numPlayers` may be omitted; the scenario applies to hand 1 only.
+- `matchWinner` is the single top scorer once someone reaches target; a tie at the top gives
+  `null`, phase stays `handOver`, and `nextHand` plays on. `matchOver` only with a winner.
+- Host is seat 0. `setSeat` cannot change a human seat. `rejoin` between hands resends the last `handOver`.
+- Lobbies with nobody connected are dropped after 30 minutes. No rematch after `matchOver` (create a new lobby).
