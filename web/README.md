@@ -1,0 +1,42 @@
+# Big Two web app
+
+A playable Big Two table for the home rules: lobbies, human and bot seats, all six table sizes
+(3 to 8 players), hand review, and set-up scenarios. **Software add-on, not research**: nothing
+it produces is evidence, and the research process rules in the repo's `CLAUDE.md` do not apply
+to this folder.
+
+## Run it
+```
+cd web && npm install     # once; the only dependency is ws
+node web/server           # from the repo root; or `npm start` inside web/
+```
+Open http://localhost:8080 (set `PORT` to change it). Other people on the same network can join
+with your machine's address and the lobby code.
+
+## Test it
+```
+cd web && npm test
+```
+The rules exist twice: the Python engine (`src/stacker/`, the original) and the JS copy
+(`web/engine/`). `test/parity.test.js` replays hands exported from Python and fails on the first
+difference. After any Python rules change:
+```
+uv run python scripts/export_web_fixtures.py     # from the repo root; rewrites web/fixtures/
+cd web && npm test                               # then fix web/engine/ until it passes
+```
+
+## Layout
+| Path | What |
+|---|---|
+| `engine/` | Rules, bots and scenario checks. Pure modules used by both server and browser |
+| `server/` | The game server: holds every game, deals, checks moves, runs bot seats |
+| `client/` | The pages the browser loads. Drawing code holds no game or network state |
+| `fixtures/` | Hands and rule cases exported from Python (generated, do not edit) |
+| `models.json` | Model list. Empty until a net is chosen |
+| `PROTOCOL.md` | Every message between server and browser |
+
+## Plugging in a net later
+A bot is an object with `act(observation, actions)` and optionally `rank(observation, actions)`
+(see `engine/agents.js`). Both may be slow and may live outside the browser; the server awaits
+them. Add the agent to the map passed to `startServer`, and describe the model in `models.json`
+(fields in `PROTOCOL.md`). Nothing else in the app changes.
