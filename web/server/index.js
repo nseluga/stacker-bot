@@ -289,7 +289,7 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       target.token = null;
       if (m.agent === null) Object.assign(target, { kind: "open", name: "", agent: null });
       else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent))
-        Object.assign(target, { kind: "bot", name: m.agent, agent: m.agent });
+        Object.assign(target, { kind: "bot", name: `${m.agent} ${m.seat + 1}`, agent: m.agent });
       else return fail(ws, "unknown agent");
       sendLobby(l);
     },

@@ -7,7 +7,7 @@ to this folder.
 
 ## Run it
 ```
-cd web && npm install     # once; the only dependency is ws
+npm install --prefix web  # once, from the repo root; the only dependency is ws
 node web/server           # from the repo root; or `npm start` inside web/
 ```
 Open http://localhost:8080 (set `PORT` to change it). Other people on the same network can join

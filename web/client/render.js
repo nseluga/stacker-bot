@@ -42,7 +42,7 @@ export function lobbyHtml({ lobby, seat, agents, link, pending }) {
     let control = "";
     if (isHost && s.kind !== "human") {
       const opts = [`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`]
-        .concat(agents.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.name === a ? " selected" : ""}>${esc(a)}</option>`));
+        .concat(agents.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.name.split(" ")[0] === a ? " selected" : ""}>${esc(a)}</option>`));
       control = `<select data-seat="${i}" aria-label="Seat ${i + 1}">${opts.join("")}</select>`;
     }
     return `<li><span class="seatno">${i + 1}</span> ${who} ${control}</li>`;
@@ -90,7 +90,8 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, pending, hist
 <section><ul class="history">${hist}</ul></section>
 <section><p class="note"><b>${note}</b></p>${out}
 <div class="hand">${hand}</div>
-<p>${btn("play", "Play", { disabled: !canPlay, pending })} ${btn("pass", "Pass", { disabled: !canPass, pending })}</p></section>`;
+<p>${btn("play", "Play", { disabled: !canPlay, pending })} ${btn("pass", "Pass", { disabled: !canPass, pending })}</p>
+<p>${btn("leave", "Leave match", { cls: "secondary" })}</p></section>`;
 }
 
 export function handOverHtml({ lobby, over, seat, reviewing, pending }) {

@@ -23,7 +23,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
     s.tableSeat = Number.isInteger(raw.tableSeat) ? raw.tableSeat : null;
     s.openingCard = Number.isInteger(raw.openingCard) ? raw.openingCard : null;
   }
-  const loadProblems = scenario ? validateScenario(scenario) : []; // shown until the first edit
+  const loadProblems = scenario ? validateScenario(scenario) : null; // shown until the first edit
   let dirty = false;
   let target = "seat:0";
 
@@ -37,7 +37,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
     finishOrder: [...s.finishOrder],
     openingCard: s.openingCard,
   });
-  const problems = () => (dirty ? validateScenario(out()) : loadProblems);
+  const problems = () => (dirty || loadProblems === null ? validateScenario(out()) : loadProblems);
 
   container._seAbort?.abort();
   container.innerHTML = `<style>${draw.CARD_CSS}</style><div class="se-root"><div class="se-form"></div><div class="se-net"></div></div>`;
