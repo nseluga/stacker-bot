@@ -39,18 +39,36 @@ HANDS_PER_AGENT = 30  # per config: 30 all-random hands + 30 all-greedy hands
 CASE_HANDS = 150  # hands sampled per deck count for the classify / beats cases
 SUBSETS_PER_HAND = 12
 BEATS_PAIRS = 4000
+BOMB_CASE_RANKS = (0, 5, 12)  # 3, 8 and 2: a low, a middle and the top rank
+SMALLEST_BOMB_CASE = 4  # 4 of a kind: a bomb with 1 deck, still a plain set with 2
 
 
 def card_id(card):
+    """A card as one integer; integer order equals the game's card order."""
     return card.rank * 8 + card.suit * 2 + card.deck
 
 
 def ids(cards):
-    return [card_id(card) for card in cards]
+    """Cards as a list of integer ids, in the order given."""
+    card_ids = []
+    for card in cards:
+        card_ids.append(card_id(card))
+    return card_ids
+
+
+def hands_json(hands):
+    """Every seat's cards as integer ids."""
+    all_hands = []
+    for hand in hands:
+        all_hands.append(ids(hand))
+    return all_hands
 
 
 def action_json(action):
-    return PASS if action == PASS else ids(action.cards)
+    if action == PASS:
+        return PASS
+    else:
+        return ids(action.cards)
 
 
 def pattern_json(pattern):
@@ -65,15 +83,29 @@ def pattern_json(pattern):
 
 
 def state_json(state):
-    """The public part of a HandState after a move; hands are covered by cards_left + legal lists."""
+    """
+    The public part of a HandState after a move. The cards in each hand are checked through the
+    legal lists at every step and through end_hands when the hand is over.
+    """
+    if state.table is None:
+        table = None
+    else:
+        table = ids(state.table.cards)
+    if state.opening_card is None:
+        opening_card = None
+    else:
+        opening_card = card_id(state.opening_card)
+    cards_left = []
+    for hand in state.hands:
+        cards_left.append(len(hand))
     return {
         "turn": state.turn,
-        "table": None if state.table is None else ids(state.table.cards),
+        "table": table,
         "table_seat": state.table_seat,
         "passed": list(state.passed),
         "finish_order": list(state.finish_order),
-        "cards_left": [len(hand) for hand in state.hands],
-        "opening_card": None if state.opening_card is None else card_id(state.opening_card),
+        "cards_left": cards_left,
+        "opening_card": opening_card,
     }
 
 
@@ -88,43 +120,89 @@ def export_hand(num_players, seed, use_greedy):
     )
 
     start = state_json(state)
-    start["hands"] = [ids(hand) for hand in state.hands]
+    start["hands"] = hands_json(state.hands)
     start["aside"] = ids(state.aside)
 
     steps = []
     trace = []
     while state.turn is not None:
         actions = legal_actions(state)
+        # Greedy's choice is recorded at every decision, also in the random hands, so the JS
+        # greedy bot is checked on far more positions than greedy play alone reaches.
         greedy_index = actions.index(greedy_agent(observe(state, trace), actions, rng))
-        pick = greedy_index if use_greedy else rng.randrange(len(actions))
+        if use_greedy:
+            pick = greedy_index
+        else:
+            pick = rng.randrange(len(actions))
         seat = state.turn
         trace.append((seat, actions[pick]))
         apply_action(state, actions[pick])
+        legal = []
+        for action in actions:
+            legal.append(action_json(action))
         steps.append(
             {
                 "seat": seat,
-                "legal": [action_json(action) for action in actions],
+                "legal": legal,
                 "pick": pick,
                 "greedy": greedy_index,
                 "after": state_json(state),
             }
         )
+    if use_greedy:
+        agent_name = "greedy"
+    else:
+        agent_name = "random"
     return {
         "seed": seed,
-        "agent": "greedy" if use_greedy else "random",
+        "agent": agent_name,
         "deck_order": ids(deck_order),
         "start": start,
         "steps": steps,
+        "end_hands": hands_json(state.hands),
         "points": points(state),
     }
+
+
+def same_rank_groups(num_decks):
+    """
+    Hand-built one-rank groups of every size from 4 up to all copies of the rank, at a low, a
+    middle and the top rank, each taken from the low end and the high end of the rank's cards.
+    Random hands almost never hold these, so without them the bomb rules (2 decks: 5 to 8 of a
+    kind, and a bigger bomb beats a smaller one) would go unchecked.
+    """
+    deck = build_deck(num_decks)
+    groups = []
+    for rank in BOMB_CASE_RANKS:
+        rank_cards = []
+        for card in deck:
+            if card.rank == rank:
+                rank_cards.append(card)
+        for size in range(SMALLEST_BOMB_CASE, len(rank_cards) + 1):
+            groups.append(rank_cards[:size])
+            if size < len(rank_cards):
+                groups.append(rank_cards[-size:])
+    return groups
 
 
 def export_cases(num_decks, seed):
     """Classify cases (legal shapes plus random subsets) and beats cases for one deck count."""
     rng = random.Random(seed)
-    num_players = 3 if num_decks == 1 else 6  # the 17-card configs: the most shapes per hand
+    # The 17-card configs: the most shapes per hand.
+    if num_decks == 1:
+        num_players = 3
+    else:
+        num_players = 6
     classify_cases = []
     patterns = []
+    # Bomb-sized groups first; every pair of them is also compared below.
+    built_patterns = []
+    for cards in same_rank_groups(num_decks):
+        for leading in (True, False):
+            pattern = classify(cards, num_decks, leading)
+            classify_cases.append({"cards": ids(cards), "leading": leading, "pattern": pattern_json(pattern)})
+        built_patterns.append(pattern)
+        patterns.append(pattern)
     for _ in range(CASE_HANDS):
         deck = build_deck(num_decks)
         rng.shuffle(deck)
@@ -146,6 +224,9 @@ def export_cases(num_decks, seed):
         by_shape.setdefault(pattern[:3], []).append(pattern)
     shapes = sorted(by_shape)
     beats_cases = []
+    for new in built_patterns:
+        for previous in built_patterns:
+            beats_cases.append({"new": pattern_json(new), "previous": pattern_json(previous), "beats": beats(new, previous)})
     for index in range(BEATS_PAIRS):
         if index % 2 == 0:
             bucket = by_shape[rng.choice(shapes)]
@@ -155,10 +236,9 @@ def export_cases(num_decks, seed):
         beats_cases.append({"new": pattern_json(new), "previous": pattern_json(previous), "beats": beats(new, previous)})
     # The whole deck with each card's fields and printed name, so the JS card packing, deck
     # builder and card names are checked too (hands only carry the integers).
-    deck = [
-        {"id": card_id(card), "rank": card.rank, "suit": card.suit, "deck": card.deck, "text": str(card)}
-        for card in build_deck(num_decks)
-    ]
+    deck = []
+    for card in build_deck(num_decks):
+        deck.append({"id": card_id(card), "rank": card.rank, "suit": card.suit, "deck": card.deck, "text": str(card)})
     return {"num_decks": num_decks, "deck": deck, "classify": classify_cases, "beats": beats_cases}
 
 

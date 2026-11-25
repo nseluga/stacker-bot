@@ -57,6 +57,7 @@ for (const numPlayers of Object.keys(CONFIGS).map(Number)) {
         decisions++;
       });
       assert.equal(state.turn, null, `${where}: hand is over`);
+      assert.deepEqual(state.hands, hand.end_hands, `${where}: cards left in each hand`);
       assert.deepEqual(points(state), hand.points, `${where}: points`);
       if (hand.agent === "greedy") greedyHands++;
     }
