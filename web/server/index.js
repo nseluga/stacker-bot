@@ -63,6 +63,16 @@ async function serveStatic(req, res) {
 }
 
 // ---- server ----
+const MAX_LOBBIES = 500;
+// An agent that never answers must not freeze a lobby: after this long the bot plays its first
+// legal action (and a rank query answers "no list").
+const AGENT_TIMEOUT_MS = 60_000;
+const withTimeout = (promise) => {
+  let timer;
+  const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("agent timed out")), AGENT_TIMEOUT_MS)));
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
+
 export async function startServer({ port = 0, agents = AGENTS, random = Math.random, botDelayMs = 400 } = {}) {
   const lobbies = new Map();
   let closed = false;
@@ -76,6 +86,8 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
 
   const http = createServer((req, res) => serveStatic(req, res).catch((e) => (log(e), res.destroy())));
   const wss = new WebSocketServer({ server: http, path: "/ws", maxPayload: 256 * 1024 });
+  // Without a listener, an HTTP-level error (e.g. out of file descriptors) would crash the process.
+  wss.on("error", log);
 
   const sendTo = (ws, msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
   const fail = (ws, message) => sendTo(ws, { type: "error", message });
@@ -175,7 +187,7 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
         let chosen = actions[0];
         try {
           const obs = clone(observe(g.state, g.history, seat));
-          const answer = await agents[bot.agent].act(obs, clone(actions), random);
+          const answer = await withTimeout(agents[bot.agent].act(obs, clone(actions), random));
           const key = answer === PASS || answer?.cards ? wireKey(wire(answer)) : null;
           chosen = actions.find((a) => wireKey(wire(a)) === key) ?? chosen;
         } catch {}
@@ -240,6 +252,8 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       }
       if (!Number.isInteger(numPlayers) || numPlayers < 3 || numPlayers > 8) return fail(ws, "numPlayers must be 3 to 8");
       if (!Number.isInteger(target) || target < 1 || target > 1000) return fail(ws, "target must be a whole number from 1 to 1000");
+      // Bounds memory and keeps free lobby codes plentiful.
+      if (lobbies.size >= MAX_LOBBIES) return fail(ws, "server full, try again later");
       const l = newLobby(numPlayers, target);
       l.scenario = scenario ?? null;
       takeHuman(l.seats[0], m.name);
@@ -270,7 +284,9 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       if (l.phase !== "lobby") return fail(ws, "seats can only change in the lobby");
       if (!Number.isInteger(m.seat) || m.seat < 1 || m.seat >= l.numPlayers) return fail(ws, "bad seat");
       const target = l.seats[m.seat];
-      if (target.kind === "human") return fail(ws, "that seat is taken by a person");
+      // A person who is connected keeps the seat; a seat whose person left can be reassigned.
+      if (target.kind === "human" && target.ws) return fail(ws, "that seat is taken by a person");
+      target.token = null;
       if (m.agent === null) Object.assign(target, { kind: "open", name: "", agent: null });
       else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent))
         Object.assign(target, { kind: "bot", name: m.agent, agent: m.agent });
@@ -313,7 +329,12 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
     const agent = agents[m.agent];
     if (typeof agent.rank !== "function") return sendTo(ws, { type: "ranked", id: m.id, moves: null });
     const actions = legalActions(state);
-    const moves = await agent.rank(clone(observe(state, [], state.turn)), clone(actions));
+    let moves;
+    try {
+      moves = await withTimeout(agent.rank(clone(observe(state, [], state.turn)), clone(actions)));
+    } catch {
+      return sendTo(ws, { type: "ranked", id: m.id, moves: null });
+    }
     sendTo(ws, {
       type: "ranked",
       id: m.id,

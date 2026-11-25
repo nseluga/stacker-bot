@@ -129,7 +129,12 @@ test("illegal and out-of-turn moves get an error and change nothing", async () =
   for (const action of [[card(2, 0)], [card(1, 0), card(5, 0)], [999], "nope", [], [1.5]]) {
     await errorAfter(host, { type: "move", action });
   }
-  await errorAfter(other, { type: "move", action: [card(2, 0)] }); // not seat 1's turn
+  // A move that IS legal for the seat to act, sent by the other seat: only the turn check stops it.
+  assert.match((await errorAfter(other, { type: "move", action: [card(1, 0)] })).message, /not your turn/);
+  // Host-only actions from a non-host, and a second start, are refused.
+  assert.match((await errorAfter(other, { type: "nextHand" })).message, /host/);
+  assert.match((await errorAfter(other, { type: "setSeat", seat: 2, agent: null })).message, /host/);
+  await errorAfter(host, { type: "start" });
   assert.equal(host.msgs.filter((m) => m.type === "state").length, 1, "no state change after bad moves");
   assert.equal(other.msgs.filter((m) => m.type === "state").length, 1);
 
@@ -143,7 +148,7 @@ test("illegal and out-of-turn moves get an error and change nothing", async () =
 
 test("no card leaks: states to a seat hold only its own cards or already-played cards", async () => {
   const server = await boot({ random: seeded(7) });
-  const { host, code } = await makeLobby(server, { numPlayers: 4, target: 1, seats: [null, "greedy", "greedy"] });
+  const { host, code } = await makeLobby(server, { numPlayers: 3, target: 1, seats: [null, "greedy"] });
   const other = await Client.make(server);
   other.send({ type: "join", code, name: "other" });
   await other.type("joined");
@@ -167,6 +172,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
     for (const m of client.msgs) {
       if (m.type === "handOver") continue;
       if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["code", "handNumber", "host", "numDecks", "numPlayers", "phase", "scores", "seats", "target", "type"]);
+      if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["connected", "kind", "name"]);
       if (m.type !== "state") continue;
       checked++;
       const allowed = new Set([...over.record.hands[seat], ...m.history.flatMap((h) => (h.action === PASS ? [] : h.action))]);
@@ -174,6 +180,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
       assert.equal(m.seat, seat);
     }
   }
+  assert.equal(over.record.aside.length, 1, "3 players leave a card aside, so the aside pile is tested too");
   assert.ok(checked > 10);
   host.close();
   other.close();
