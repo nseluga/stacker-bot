@@ -1,0 +1,17 @@
+[Unit]
+Description=Big Two web app (stackerbot.org)
+After=network.target
+
+[Service]
+User=stacker
+WorkingDirectory=/opt/stackerbot
+Environment=PORT=8080
+ExecStart=/snap/node/current/bin/node web/server
+Restart=always
+MemoryMax=600M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

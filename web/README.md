@@ -40,3 +40,9 @@ A bot is an object with `act(observation, actions)` and optionally `rank(observa
 (see `engine/agents.js`). Both may be slow and may live outside the browser; the server awaits
 them. Add the agent to the map passed to `startServer`, and describe the model in `models.json`
 (fields in `PROTOCOL.md`). Nothing else in the app changes.
+
+## Hosting
+Droplet `stackerbot-web` (DigitalOcean, 1 GB, SFO3, 146.190.149.92), Caddy in front for TLS, systemd unit `stackerbot`.
+- New box: `ssh root@HOST 'sh -s' < web/deploy/setup.sh`
+- Ship: `sh web/deploy/deploy.sh` from the repo root (restart drops running lobbies)
+- Logs: `ssh root@146.190.149.92 journalctl -u stackerbot -f`
