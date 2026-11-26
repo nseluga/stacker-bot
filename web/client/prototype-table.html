@@ -1,0 +1,226 @@
+<!doctype html>
+<!-- PROTOTYPE — throwaway. Four table-screen directions on mock state, switch with ?variant=A..D&n=3..8
+     (bottom bar or ←/→ keys; 1-6 sets seats 3-8). Not linked from the app; delete after the pick. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Table prototype</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: hidden; }
+body { font: 15px/1.4 system-ui, sans-serif; min-height: 100vh; padding-bottom: 5rem; }
+.card { display: block; flex: none; height: auto; }
+.card text { font-family: system-ui, sans-serif; }
+.card.red text { fill: #c62828; } .card.black text { fill: #15171c; }
+.card-rank { font-weight: 700; font-size: 24px; } .card-suit { font-size: 26px; }
+.card-face { fill: #fff; stroke: #8a8f99; stroke-width: 1.2; }
+.card.bad-copy .card-face { fill: #eceff4; } .bad-corner { fill: #8a94a6; }
+.card.selected { transform: translateY(-.7rem); }
+.cardbtn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+button { font: inherit; cursor: pointer; }
+
+/* switcher (not part of any design) */
+#pbar { position: fixed; left: 50%; bottom: .75rem; transform: translateX(-50%); z-index: 99; display: flex; align-items: center; gap: .3rem;
+  background: #111; color: #fff; border-radius: 999px; padding: .3rem .4rem; box-shadow: 0 4px 18px rgba(0,0,0,.45); font: 13px system-ui; white-space: nowrap; }
+#pbar button { background: #333; color: #fff; border: 0; border-radius: 999px; padding: .3rem .6rem; }
+#pbar button.on { background: #f0a000; color: #111; }
+#pbar .plbl { padding: 0 .5rem; min-width: 9rem; text-align: center; } @media (max-width: 480px) { #pbar .plbl { min-width: 0; max-width: 5.5rem; overflow: hidden; text-overflow: ellipsis; } #pbar button { padding: .3rem .45rem; } }
+
+/* ===== A: Clean felt (anchored to the current look) ===== */
+.vA { background: #eef0f3; color: #1b1f27; }
+.vA .wrap { max-width: 60rem; margin: 0 auto; padding: 0 1rem; }
+.vA header { display: flex; justify-content: space-between; align-items: baseline; padding: .8rem 0; }
+.vA h1 { font-size: 1.3rem; margin: 0; letter-spacing: -.01em; }
+.vA .meta { color: #4a5262; font-size: .9rem; }
+.vA .opps { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .5rem; margin-bottom: .6rem; }
+.vA .opp { background: #fff; border: 1px solid #d5d9e0; border-radius: 8px; padding: .5rem .6rem; display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
+.vA .opp.turn { border-color: #1565c0; box-shadow: 0 0 0 2px #1565c0; }
+.vA .opp .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vA .opp .tag { font-size: .75rem; color: #4a5262; }
+.vA .opp .cnt { background: #eef0f3; border-radius: 6px; padding: .1rem .45rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.vA .felt { background: radial-gradient(ellipse at center, #2f7a52, #1f5638); border-radius: 12px; min-height: 9rem; display: grid; place-items: center; padding: 1rem; color: #e6f2ea; text-align: center; }
+.vA .felt .played { display: flex; gap: .3rem; justify-content: center; } .vA .felt .card { width: 3.4rem; }
+.vA .felt p { margin: .5rem 0 0; font-size: .9rem; }
+.vA .log { font-size: .85rem; color: #4a5262; margin: .5rem 0; display: flex; gap: .2rem 1rem; flex-wrap: wrap; }
+.vA .mine { background: #fff; border: 1px solid #d5d9e0; border-radius: 10px; padding: .75rem; }
+.vA .note { margin: 0 0 .5rem; font-weight: 600; }
+.vA .hand { display: flex; flex-wrap: wrap; gap: .3rem; padding-top: .8rem; } .vA .hand .card { width: 2.9rem; }
+.vA .card.selected .card-face { stroke: #1565c0; stroke-width: 3; }
+.vA .acts { display: flex; gap: .5rem; margin-top: .75rem; }
+.vA .acts button { padding: .55rem 1.4rem; border-radius: 6px; border: 1px solid #1565c0; background: #1565c0; color: #fff; font-weight: 600; }
+.vA .acts .sec { background: #fff; color: #1565c0; }
+@media (max-width: 480px) { .vA .hand .card { width: 2.35rem; } .vA .opps { grid-template-columns: repeat(2, 1fr); } }
+
+/* ===== B: Game room (chess.com: dark, board + side panel) ===== */
+.vB { background: #312e2b; color: #e8e6e3; }
+.vB .room { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1rem; max-width: 76rem; margin: 0 auto; padding: 1rem; }
+.vB .board { display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
+.vB .plate { display: flex; align-items: center; gap: .6rem; padding: .35rem .5rem; border-radius: 6px; }
+.vB .avatar { width: 2.2rem; height: 2.2rem; border-radius: 4px; display: grid; place-items: center; font-weight: 700; color: #fff; flex: none; }
+.vB .plate > div { min-width: 0; } .vB .plate .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vB .plate .sub { font-size: .8rem; color: #a8a49f; }
+.vB .opps { display: flex; flex-wrap: wrap; gap: .4rem; }
+.vB .opps .plate { background: #272522; flex: 1 1 11rem; min-width: 0; }
+.vB .opps .plate.turn { background: #3f3c38; box-shadow: inset 3px 0 0 #81b64c; }
+.vB .backs { display: flex; margin-left: auto; } .vB .backs i { width: .55rem; height: 1rem; background: #5d7fb3; border: 1px solid #1b1a18; border-radius: 2px; margin-left: -.2rem; }
+.vB .cnt { min-width: 1.4rem; text-align: right; margin-left: .35rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+.vB .felt { background: #779556; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 6px, transparent 6px 12px); border-radius: 6px; min-height: 13rem; display: grid; place-items: center; text-align: center; padding: 1rem; box-shadow: inset 0 0 0 6px #6a8549; }
+.vB .felt .played { display: flex; gap: .35rem; justify-content: center; } .vB .felt .card { width: 4rem; filter: drop-shadow(0 3px 3px rgba(0,0,0,.35)); }
+.vB .felt p { color: #1f2a14; font-weight: 600; margin: .6rem 0 0; }
+.vB .me { background: #272522; border-radius: 6px; padding: .6rem; }
+.vB .hand { display: flex; flex-wrap: wrap; gap: .25rem; padding-top: .8rem; } .vB .hand .card { width: 3rem; }
+.vB .card.selected .card-face { stroke: #81b64c; stroke-width: 3.5; }
+.vB .panel { background: #262421; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; align-self: start; }
+.vB .panel h3 { margin: 0; padding: .6rem .8rem; font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: #a8a49f; background: #21201d; }
+.vB .scores { list-style: none; margin: 0; padding: .3rem .8rem; } .vB .scores li { display: flex; justify-content: space-between; padding: .2rem 0; }
+.vB .moves { list-style: none; margin: 0; padding: 0; max-height: 15rem; overflow-y: auto; font-size: .88rem; counter-reset: m; }
+.vB .moves li { display: grid; grid-template-columns: 2rem 1fr auto; padding: .25rem .8rem; } .vB .moves li:nth-child(odd) { background: #2b2926; }
+.vB .moves li::before { counter-increment: m; content: counter(m) "."; color: #77736e; }
+.vB .moves .pass { color: #8b8782; font-style: italic; }
+.vB .big { margin: .6rem .8rem .8rem; display: grid; grid-template-columns: 2fr 1fr; gap: .4rem; }
+.vB .big button { border: 0; border-radius: 6px; padding: .8rem; font-weight: 800; font-size: 1.05rem; box-shadow: 0 4px 0 rgba(0,0,0,.35); }
+.vB .play { background: #81b64c; color: #fff; } .vB .pass-b { background: #464340; color: #e8e6e3; }
+.vB .turnline { padding: .5rem .8rem; font-weight: 600; }
+@media (max-width: 860px) { .vB .room { grid-template-columns: 1fr; } .vB .hand .card { width: 2.4rem; } .vB .felt .card { width: 3.2rem; } .vB .felt { min-height: 9rem; } .vB .opps .plate { flex-basis: 8.5rem; } .vB .backs { display: none; } .vB .cnt { margin-left: auto; } }
+
+/* ===== C: Round table (seats around an oval, fanned hand) ===== */
+.vC { background: #10161d; color: #eef2f5; }
+.vC .top { display: flex; justify-content: space-between; padding: .6rem 1rem; font-size: .85rem; color: #9fb0c0; }
+.vC .arena { position: relative; width: min(100%, 60rem); margin: 0 auto; aspect-ratio: 16 / 7.5; }
+.vC .oval { position: absolute; inset: 14% 10%; border-radius: 50%; background: radial-gradient(ellipse at 50% 40%, #1f6e57, #0e3b2f 75%); box-shadow: 0 0 0 10px #3a2a1c, 0 0 0 12px #241911, 0 20px 50px rgba(0,0,0,.6); display: grid; place-items: center; text-align: center; }
+.vC .oval .played { display: flex; justify-content: center; } .vC .oval .played .card { width: 3.4rem; margin-left: -.6rem; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); } .vC .oval .played .card:first-child { margin-left: 0; }
+.vC .oval p { margin: .4rem 0 0; font-size: .8rem; color: #bfe0d3; }
+.vC .seat { position: absolute; transform: translate(-50%, -50%); text-align: center; width: 8rem; }
+.vC .seat .chip { background: #1b2530; border: 2px solid #2d3b49; border-radius: 999px; padding: .25rem .6rem; font-weight: 600; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vC .seat.turn .chip { border-color: #ffc845; box-shadow: 0 0 14px rgba(255,200,69,.5); }
+.vC .seat .fan { display: flex; justify-content: center; height: 1.6rem; margin-bottom: .15rem; } .vC .seat .fan i { width: .9rem; height: 1.4rem; background: linear-gradient(135deg, #4d6fa8, #2d4a7a); border: 1px solid #0b1118; border-radius: 3px; margin-left: -.55rem; } .vC .seat .fan i:first-child { margin-left: 0; }
+.vC .seat .sub { font-size: .72rem; color: #9fb0c0; } .vC .seat.out { opacity: .5; }
+.vC .handzone { position: relative; max-width: 60rem; margin: -1rem auto 0; padding: 0 1rem; }
+.vC .hand { display: flex; justify-content: center; padding-top: 1rem; } .vC .hand .cardbtn { margin-left: -1.3rem; } .vC .hand .cardbtn:first-child { margin-left: 0; }
+.vC .hand .card { width: 3.6rem; filter: drop-shadow(-2px 0 3px rgba(0,0,0,.4)); transition: transform .12s; }
+.vC .hand .cardbtn:hover .card { transform: translateY(-.35rem); } .vC .card.selected { transform: translateY(-1rem) !important; } .vC .card.selected .card-face { stroke: #ffc845; stroke-width: 3; }
+.vC .acts { display: flex; justify-content: center; gap: .6rem; margin-top: .8rem; } .vC .acts button { border: 0; border-radius: 999px; padding: .65rem 2rem; font-weight: 700; } .vC .play { background: #ffc845; color: #1a1300; } .vC .pass-b { background: #24313e; color: #eef2f5; }
+.vC .note { text-align: center; color: #ffc845; font-weight: 600; margin: .3rem 0 0; }
+@media (max-width: 600px) { .vC .arena { aspect-ratio: 3 / 4; } .vC .oval { inset: 18% 14%; } .vC .seat { width: 4.8rem; } .vC .seat .chip { font-size: .72rem; padding: .2rem .4rem; } .vC .hand .card { width: 2.9rem; } .vC .hand .cardbtn { margin-left: -1.55rem; } .vC .oval .played .card { width: 2.6rem; margin-left: -.8rem; } }
+
+/* ===== D: Scoresheet (light, typographic, mobile-first, sticky action bar) ===== */
+.vD { background: #f7f3ea; color: #1d1b16; font-family: ui-serif, Georgia, serif; }
+.vD .wrap { max-width: 44rem; margin: 0 auto; padding: 1rem 1rem 6rem; }
+.vD h1 { font-size: 1.05rem; font-weight: 400; font-style: italic; margin: 0 0 1rem; color: #6b6455; }
+.vD .rows { border-top: 2px solid #1d1b16; margin: 0 0 1.5rem; }
+.vD .row { display: grid; grid-template-columns: 1.4rem 1fr 6rem 2rem; align-items: center; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid #d9d1bf; font-family: system-ui, sans-serif; font-size: .92rem; }
+.vD .row.turn { background: linear-gradient(90deg, #fbe7a8, transparent); }
+.vD .row .pos { color: #8c8370; font-variant-numeric: tabular-nums; } .vD .row .st { color: #8c8370; font-size: .8rem; }
+.vD .bar { height: .45rem; background: #e6decb; border-radius: 99px; overflow: hidden; } .vD .bar b { display: block; height: 100%; background: #1d1b16; }
+.vD .row .n2 { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.vD .stage { text-align: center; margin: 1rem 0 1.5rem; } .vD .stage .played { display: flex; justify-content: center; gap: .4rem; } .vD .stage .card { width: 4.4rem; }
+.vD .stage .card .card-face { stroke: #1d1b16; } .vD .stage p { font-style: italic; color: #6b6455; margin: .6rem 0 0; }
+.vD .stage .kind { font-size: 2rem; margin: 0 0 .5rem; font-weight: 400; }
+.vD .hand { display: flex; gap: .3rem; overflow-x: auto; padding: 1rem .2rem .4rem; scroll-snap-type: x mandatory; } .vD .hand .cardbtn { scroll-snap-align: start; } .vD .hand .card { width: 3.6rem; }
+.vD .card.selected .card-face { stroke: #b5361f; stroke-width: 3; fill: #fff8ee; }
+.vD .dock { position: fixed; left: 0; right: 0; bottom: 3.4rem; background: #1d1b16; color: #f7f3ea; padding: .6rem 1rem; display: flex; align-items: center; gap: .6rem; font-family: system-ui, sans-serif; max-width: 44rem; margin: 0 auto; border-radius: 10px; }
+.vD .dock span { flex: 1; font-size: .9rem; } .vD .dock button { border: 0; border-radius: 6px; padding: .55rem 1.1rem; font-weight: 700; } .vD .play { background: #b5361f; color: #fff; } .vD .pass-b { background: transparent; color: #f7f3ea; border: 1px solid #6b6455 !important; }
+.vD .lbl { font-family: system-ui, sans-serif; font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: #8c8370; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="pbar"></div>
+<script type="module">
+import { CONFIGS, buildDeck, cardText } from "/engine/cards.js";
+import { cardSvg } from "./cards-svg.js";
+
+const VARIANTS = { A: "Clean felt (current, refined)", B: "Game room (chess.com)", C: "Round table", D: "Scoresheet" };
+const keys = Object.keys(VARIANTS);
+const q = new URLSearchParams(location.search);
+let v = keys.includes(q.get("variant")) ? q.get("variant") : "A";
+let n = Math.min(8, Math.max(3, Number(q.get("n")) || 4));
+const selected = new Set();
+
+// Mock state: fixed pseudo-random deal so every reload looks the same.
+function mock(n) {
+  const { numDecks, handSize } = CONFIGS[n];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const deck = buildDeck(numDecks).sort(() => rnd() - .5);
+  const hand = deck.slice(0, handSize).sort((a, b) => a - b);
+  const names = ["You", "Greedy 1", "Maya", "Greedy 2", "Theo", "Random 1", "Priya", "Greedy 3"].slice(0, n);
+  const cardsLeft = names.map((_, i) => (i === 0 ? hand.length : Math.max(0, handSize - 3 - ((i * 5) % 7))));
+  cardsLeft[n - 1] = 0; // one seat already out
+  const table = deck.slice(handSize, handSize + 2).sort((a, b) => a - b);
+  return {
+    n, numDecks, names, hand, cardsLeft, turn: 0, tableSeat: 2 % n, table, kind: "pair",
+    passed: names.map((_, i) => i === 1), out: names.map((_, i) => i === n - 1), thinking: null,
+    scores: names.map((_, i) => [3, 1, 4, 0, 2, 5, 1, 2][i]), target: 6,
+    history: [[1, "pass"], [2 % n, table], [n - 2, "pass"], [1, deck.slice(60, 61)]].map(([s, a]) => ({ s, a })),
+  };
+}
+const hist = (st) => st.history.map(({ s, a }) => ({ who: st.names[s], txt: a === "pass" ? "pass" : a.map(cardText).join(" ") }));
+const handBtns = (st) => st.hand.map((id) => `<button class="cardbtn" data-card="${id}" aria-pressed="${selected.has(id)}">${cardSvg(id, { selected: selected.has(id) })}</button>`).join("");
+const played = (st) => `<div class="played">${st.table.map((c) => cardSvg(c)).join("")}</div>`;
+const tag = (st, i) => (st.out[i] ? "out · 1st" : st.passed[i] ? "passed" : st.turn === i ? "to play" : "");
+const others = (st) => st.names.map((nm, i) => ({ nm, i })).filter(({ i }) => i !== 0);
+const COLORS = ["#7c5cd6", "#d6705c", "#3f9bd1", "#c9a227", "#4fae78", "#d1508f", "#7b8794", "#5c7cd6"];
+
+const VIEWS = {
+  A: (st) => `<div class="wrap">
+<header><h1>Big Two</h1><span class="meta">Lobby K7QP · first to ${st.target} · ${st.names.map((nm, i) => `${nm} <b>${st.scores[i]}</b>`).join(" · ")}</span></header>
+<div class="opps">${others(st).map(({ nm, i }) => `<div class="opp${st.turn === i ? " turn" : ""}"><div><div class="n">${nm}</div><div class="tag">${tag(st, i) || "&nbsp;"}</div></div><span class="cnt">${st.cardsLeft[i]}</span></div>`).join("")}</div>
+<div class="felt"><div>${played(st)}<p>${st.names[st.tableSeat]} played a ${st.kind}</p></div></div>
+<div class="log">${hist(st).map((h) => `<span>${h.who}: ${h.txt}</span>`).join("")}</div>
+<div class="mine"><p class="note">Your turn. Beat the ${st.kind} or pass.</p><div class="hand">${handBtns(st)}</div>
+<div class="acts"><button>Play</button><button class="sec">Pass</button></div></div></div>`,
+
+  B: (st) => `<div class="room"><div class="board">
+<div class="opps">${others(st).map(({ nm, i }) => `<div class="plate${st.turn === i ? " turn" : ""}"><span class="avatar" style="background:${COLORS[i]}">${nm[0]}</span><div><div class="n">${nm}</div><div class="sub">${tag(st, i) || "waiting"}</div></div><span class="backs">${"<i></i>".repeat(Math.min(st.cardsLeft[i], 5))}</span><span class="cnt">${st.cardsLeft[i]}</span></div>`).join("")}</div>
+<div class="felt"><div>${played(st)}<p>${st.names[st.tableSeat]} · ${st.kind}</p></div></div>
+<div class="me"><div class="plate"><span class="avatar" style="background:${COLORS[0]}">Y</span><div><div class="n">You</div><div class="sub">${st.hand.length} cards · ${st.scores[0]} pts</div></div></div><div class="hand">${handBtns(st)}</div></div>
+</div><aside class="panel"><div class="turnline">Your turn — beat the ${st.kind}</div>
+<div class="big"><button class="play">Play</button><button class="pass-b">Pass</button></div>
+<h3>Scores · first to ${st.target}</h3><ul class="scores">${st.names.map((nm, i) => `<li><span>${nm}</span><b>${st.scores[i]}</b></li>`).join("")}</ul>
+<h3>Moves</h3><ol class="moves">${hist(st).map((h) => `<li><span>${h.who}</span><span class="${h.txt === "pass" ? "pass" : ""}">${h.txt}</span></li>`).join("")}</ol></aside></div>`,
+
+  C: (st) => {
+    // Seats spread over the top arc; you sit at the bottom (the hand zone).
+    const seats = others(st).map(({ nm, i }, k, arr) => {
+      const a = Math.PI * (1 + (k + 1) / (arr.length + 1)); // 180°..360°
+      const x = 50 + 44 * Math.cos(a), y = 52 + 44 * Math.sin(a);
+      return `<div class="seat${st.turn === i ? " turn" : ""}${st.out[i] ? " out" : ""}" style="left:${x}%;top:${y}%"><div class="fan">${"<i></i>".repeat(Math.min(st.cardsLeft[i], 7))}</div><div class="chip">${nm} · ${st.cardsLeft[i]}</div><div class="sub">${tag(st, i) || "&nbsp;"}</div></div>`;
+    }).join("");
+    return `<div class="top"><span>K7QP · first to ${st.target}</span><span>${st.names.map((nm, i) => `${nm.split(" ")[0]} ${st.scores[i]}`).join(" · ")}</span></div>
+<div class="arena"><div class="oval"><div>${played(st)}<p>${st.names[st.tableSeat]} · ${st.kind}</p></div></div>${seats}</div>
+<div class="handzone"><p class="note">Your turn</p><div class="hand">${handBtns(st)}</div><div class="acts"><button class="pass-b">Pass</button><button class="play">Play</button></div></div>`;
+  },
+
+  D: (st) => `<div class="wrap"><h1>Big Two — lobby K7QP, first to ${st.target}</h1>
+<div class="lbl">Players</div><div class="rows">${st.names.map((nm, i) => `<div class="row${st.turn === i ? " turn" : ""}"><span class="pos">${st.scores[i]}</span><span>${nm} <span class="st">${tag(st, i)}</span></span><span class="bar"><b style="width:${(st.cardsLeft[i] / CONFIGS[st.n].handSize) * 100}%"></b></span><span class="n2">${st.cardsLeft[i]}</span></div>`).join("")}</div>
+<div class="lbl">On the table</div><div class="stage"><p class="kind">A ${st.kind}</p>${played(st)}<p>played by ${st.names[st.tableSeat]}</p></div>
+<div class="lbl">Your hand · ${st.hand.length}</div><div class="hand">${handBtns(st)}</div>
+<div class="lbl" style="margin-top:1rem">Last plays</div><p style="font-family:system-ui;font-size:.85rem;color:#6b6455">${hist(st).map((h) => `${h.who} ${h.txt}`).join(" — ")}</p>
+<div class="dock"><span>Your turn. Beat the ${st.kind}.</span><button class="pass-b">Pass</button><button class="play">Play</button></div></div>`,
+};
+
+function render() {
+  const st = mock(n);
+  document.body.className = "v" + v;
+  document.getElementById("root").innerHTML = VIEWS[v](st);
+  document.getElementById("pbar").innerHTML =
+    `<button data-go="-1">←</button><span class="plbl">${v} — ${VARIANTS[v]}</span><button data-go="1">→</button>` +
+    [3, 4, 5, 6, 7, 8].map((k) => `<button data-n="${k}" class="${k === n ? "on" : ""}">${k}</button>`).join("");
+  history.replaceState(null, "", `?variant=${v}&n=${n}`);
+}
+const go = (d) => { v = keys[(keys.indexOf(v) + d + keys.length) % keys.length]; render(); };
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-card]"); if (c) { const id = +c.dataset.card; selected.has(id) ? selected.delete(id) : selected.add(id); return render(); }
+  const b = e.target.closest("#pbar button"); if (!b) return;
+  if (b.dataset.go) go(+b.dataset.go); else { n = +b.dataset.n; selected.clear(); render(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input,textarea,[contenteditable]")) return;
+  if (e.key === "ArrowLeft") go(-1); else if (e.key === "ArrowRight") go(1);
+  else if (/^[1-6]$/.test(e.key)) { n = +e.key + 2; selected.clear(); render(); }
+});
+render();
+</script>
+</body>
+</html>
