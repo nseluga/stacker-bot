@@ -1,0 +1,66 @@
+{
+  "arm_length_updates": 37500,
+  "control": [
+    "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4",
+    "4p1d_dmc_teapot_a24_u37500_seed21_adam-lr3e-4",
+    "4p1d_dmc_teapot_a24_u37500_seed23_adam-lr3e-4"
+  ],
+  "repeat": {
+    "long": "4p1d_dmc_teapot_a24_u93750_seed20",
+    "short": "4p1d_dmc_teapot_a24_u18750_seed20"
+  },
+  "families": {
+    "depth": [
+      {
+        "label": "Depth 3",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-depth3",
+        "second_seed_run": null
+      },
+      {
+        "label": "Depth 8",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-depth8",
+        "second_seed_run": null
+      }
+    ],
+    "history": [
+      {
+        "label": "Window 0",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-window0",
+        "second_seed_run": null
+      },
+      {
+        "label": "Window 96",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-window96",
+        "second_seed_run": null
+      }
+    ],
+    "exploration": [
+      {
+        "label": "ε 0",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-eps0",
+        "second_seed_run": null
+      }
+    ],
+    "chair": [
+      {
+        "label": "Chair",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-chair",
+        "second_seed_run": null
+      }
+    ],
+    "head": [
+      {
+        "label": "Classifier head",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-classifier",
+        "second_seed_run": null
+      }
+    ],
+    "reuse": [
+      {
+        "label": "Reuse",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-reuse1",
+        "second_seed_run": null
+      }
+    ]
+  }
+}

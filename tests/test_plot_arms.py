@@ -27,6 +27,12 @@ DEAL_SPREAD = 0.3
 RUN_NOISE = 0.01
 # Half-width of the synthetic curve intervals; only drawn, never tested.
 CURVE_HALF_WIDTH = 0.05
+# A straight line for the rolling-mean test: long enough that interior points use the full window.
+LINE_POINTS = 12
+LINE_SLOPE = 0.37
+LINE_INTERCEPT = -1.5
+SMOOTHING_WINDOW = 5
+LINE_TOLERANCE = 1e-12
 # Control seeds at 0, 0.1, 0.2; the wide arm at 0.3 (both seeds), the narrow arm at -0.1.
 CONTROL_OFFSETS = (0.0, 0.1, 0.2)
 WIDE_OFFSET = 0.3
@@ -196,3 +202,17 @@ def test_each_mixed_table_is_labelled_only_once_every_control_played_it(tmp_path
     assert labels_by_table == {"mixed-styles": {"W1024": "candidate"}}
     assert results_dir / "arms_7_mixed_styles_end_scores.png" in written
     assert results_dir / "arms_8_mixed_weak_end_scores.png" not in written
+
+
+def test_rolling_mean_leaves_a_straight_line_unchanged_at_every_point():
+    """
+    catches: a rolling mean that shifts or lags the curve (a trailing window, or a window
+    truncated on one side at the ends), which would bend a straight line near its ends.
+    """
+    line = []
+    for index in range(LINE_POINTS):
+        line.append(LINE_SLOPE * index + LINE_INTERCEPT)
+    smoothed = plot_arms.rolling_mean(line, SMOOTHING_WINDOW)
+    assert len(smoothed) == len(line)
+    for raw, drawn in zip(line, smoothed):
+        assert abs(raw - drawn) < LINE_TOLERANCE

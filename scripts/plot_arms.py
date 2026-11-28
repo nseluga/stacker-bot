@@ -79,6 +79,20 @@ CONTROL_COLOR = "#8a8984"
 TEXT_SECONDARY = "#52514e"
 GRID_COLOR = "#e4e3df"
 BAND_ALPHA = 0.25
+# Smoothing, for drawing only: raw points are drawn faint under a centered rolling mean.
+# Score curves: 5 checkpoints (6,250 updates at 1 checkpoint per 1,250).
+# Training plot: 21 blocks of LOG_BLOCK updates (2,100 updates; Nate, 2026-11-27: flatter lines
+# for ranking runs, at the cost of showing a sudden change late).
+SCORE_SMOOTHING_CHECKPOINTS = 5
+TRAINING_SMOOTHING_BLOCKS = 21
+RAW_ALPHA = 0.3
+# Plot 4: the y-axis is fitted to the smoothed lines after the start-up spike (the first
+# updates' loss reaches ~1.3 against ~0.3 later), with a margin of this share of the range.
+SPIKE_SKIP_UPDATES = 500
+Y_MARGIN_SHARE = 0.05
+# Plot 4 arm colors: matplotlib's tab10 without its gray, which is the control's color.
+ARM_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2",
+              "#bcbd22", "#17becf"]
 
 # Figure sizes in inches, and the resolution the PNGs are saved at.
 PANEL_WIDTH = 5
@@ -309,6 +323,23 @@ def load_arms(arms_json, results_dir, runs_dir):
     return arms, runs, verdicts, control_offsets
 
 
+def rolling_mean(values, window):
+    """
+    A centered rolling mean, for drawing only: verdicts and end scores never read it.
+    values: list of floats in x order; window: odd number of points averaged around each one.
+    Returns a list the same length. Near either end the window shrinks evenly on both sides
+    (the last point is its own value), so a straight line comes back unchanged and the curve
+    is never shifted sideways; the cost is a noisier first and last stretch.
+    """
+    half_width = window // 2
+    smoothed = []
+    for index in range(len(values)):
+        # The widest even reach that stays inside the list on both sides.
+        reach = min(half_width, index, len(values) - 1 - index)
+        smoothed.append(mean_of(values[index - reach:index + reach + 1]))
+    return smoothed
+
+
 def style(axis, title):
     """The house axis style, as in plot_checkpoint_curve.py."""
     axis.set_title(title, loc="left", fontsize=TITLE_FONT_SIZE)
@@ -339,7 +370,9 @@ def plot_curves(arms, runs, field, x_axis, plot_path):
     """
     Plots 1-3 (piece 8b): score against one field by samples or by hours, one panel per family.
     Each panel: the control band (min to max of the 3 seeds at each checkpoint, to arm length)
-    with their mean, and each arm's curve with its deal-interval bars.
+    with their mean, and each arm's curve with its deal-interval bars. Arm points and bars are
+    drawn faint; the lines (control mean and arms) are rolling means over
+    SCORE_SMOOTHING_CHECKPOINTS checkpoints, for reading the trend only.
     field: "heuristic" or "greedy"; x_axis: "samples" or "hours".
     """
     arm_length = arms["arm_length_updates"]
@@ -382,7 +415,8 @@ def plot_curves(arms, runs, field, x_axis, plot_path):
     for axis, family in zip(axes[0], families):
         axis.fill_between(band_x, band_low, band_high, color=CONTROL_COLOR, alpha=BAND_ALPHA,
                           linewidth=0, label="control, 3 seeds")
-        axis.plot(band_x, band_mean, color=CONTROL_COLOR, linewidth=LINE_WIDTH)
+        axis.plot(band_x, rolling_mean(band_mean, SCORE_SMOOTHING_CHECKPOINTS),
+                  color=CONTROL_COLOR, linewidth=LINE_WIDTH)
         for arm in arms["families"][family]:
             curve = runs[arm["run"]]["curve"]
             if field not in curve:
@@ -396,13 +430,19 @@ def plot_curves(arms, runs, field, x_axis, plot_path):
                 below.append(row["mean"] - row["ci_low"])
                 above.append(row["ci_high"] - row["mean"])
             arm_x = x_values(curve[field], runs[arm["run"]]["log"], x_axis)
-            axis.errorbar(arm_x, means, yerr=[below, above], marker="o",
-                          markersize=MARKER_SIZE, linewidth=LINE_WIDTH, capsize=CAP_SIZE,
-                          label=arm["label"])
+            # Raw checkpoints faint; the smoothed line reuses their color.
+            raw = axis.errorbar(arm_x, means, yerr=[below, above], marker="o",
+                                markersize=MARKER_SIZE, linewidth=THIN_LINE_WIDTH,
+                                capsize=CAP_SIZE, alpha=RAW_ALPHA)
+            axis.plot(arm_x, rolling_mean(means, SCORE_SMOOTHING_CHECKPOINTS),
+                      color=raw.lines[0].get_color(), linewidth=LINE_WIDTH,
+                      label=arm["label"])
         axis.axhline(0, color=TEXT_SECONDARY, linewidth=THIN_LINE_WIDTH, linestyle="--")
         axis.set_xlabel(x_label)
         style(axis, family)
-        axis.legend(frameon=False, fontsize=LEGEND_FONT_SIZE, loc="lower right")
+        axis.legend(frameon=False, fontsize=LEGEND_FONT_SIZE, loc="lower right",
+                    title=f"lines: rolling mean of {SCORE_SMOOTHING_CHECKPOINTS} checkpoints",
+                    title_fontsize=SMALL_LEGEND_FONT_SIZE)
     axes[0][0].set_ylabel(f"mean points per deal vs {field} (95% CI over deals)")
     figure.tight_layout()
     figure.savefig(plot_path, dpi=SAVE_DPI)
@@ -412,7 +452,9 @@ def plot_curves(arms, runs, field, x_axis, plot_path):
 def plot_training(arms, runs, plot_path):
     """
     Plot 4 (piece 8c): training loss and gradient norm by update, one line per run with a log,
-    each a mean over blocks of LOG_BLOCK updates. Control seeds are drawn in the band's gray.
+    each a mean over blocks of LOG_BLOCK updates, drawn faint under its rolling mean over
+    TRAINING_SMOOTHING_BLOCKS blocks. Control seeds are drawn in the band's gray. The y range
+    fits the smoothed lines past SPIKE_SKIP_UPDATES, so the start-up spike runs off the top.
     """
     figure, (loss_axis, norm_axis) = plt.subplots(1, 2, figsize=TRAINING_FIGURE_SIZE)
 
@@ -424,6 +466,9 @@ def plot_training(arms, runs, plot_path):
         for arm in family_arms:
             names[arm["run"]] = arm["label"]
 
+    # Each axis's smoothed values past the spike, for fitting its y range afterwards.
+    fitted_values = {loss_axis: [], norm_axis: []}
+    arm_index = 0
     for run, name in names.items():
         log = runs[run]["log"]
         if log is None:
@@ -443,20 +488,38 @@ def plot_training(arms, runs, plot_path):
             block_x.append(block[-1])
             block_loss.append(mean_of(losses))
             block_norm.append(mean_of(norms))
-        # None: matplotlib picks the arm's color from its default cycle.
+        # Control seeds share the band's gray; each arm takes the next non-gray color.
+        # ponytail: colors repeat past 9 arms; split the plot by family if that happens.
         if run in arms["control"]:
             color = CONTROL_COLOR
         else:
-            color = None
-        loss_axis.plot(block_x, block_loss, linewidth=THIN_LINE_WIDTH, color=color, label=name)
-        norm_axis.plot(block_x, block_norm, linewidth=THIN_LINE_WIDTH, color=color, label=name)
+            color = ARM_COLORS[arm_index % len(ARM_COLORS)]
+            arm_index += 1
+        # Block means faint, their rolling mean on top in the same color.
+        for axis, values in ((loss_axis, block_loss), (norm_axis, block_norm)):
+            smoothed = rolling_mean(values, TRAINING_SMOOTHING_BLOCKS)
+            axis.plot(block_x, values, linewidth=THIN_LINE_WIDTH, color=color, alpha=RAW_ALPHA)
+            axis.plot(block_x, smoothed, linewidth=LINE_WIDTH, color=color, label=name)
+            for update, value in zip(block_x, smoothed):
+                if update > SPIKE_SKIP_UPDATES:
+                    fitted_values[axis].append(value)
+
+    # Fit each y range to the smoothed lines past the spike; the spike runs off the top.
+    for axis, values in fitted_values.items():
+        if not values:
+            continue
+        margin = (max(values) - min(values)) * Y_MARGIN_SHARE
+        axis.set_ylim(min(values) - margin, max(values) + margin)
 
     loss_axis.set_ylabel("training loss (MSE)")
     norm_axis.set_ylabel("gradient norm (before clipping)")
     for axis, title in ((loss_axis, "loss"), (norm_axis, "gradient norm")):
         axis.set_xlabel("update")
         style(axis, title)
-    norm_axis.legend(frameon=False, fontsize=SMALL_LEGEND_FONT_SIZE)
+    smoothing_note = (f"lines: rolling mean of {TRAINING_SMOOTHING_BLOCKS} blocks of "
+                      f"{LOG_BLOCK} updates")
+    norm_axis.legend(frameon=False, fontsize=SMALL_LEGEND_FONT_SIZE, title=smoothing_note,
+                     title_fontsize=SMALL_LEGEND_FONT_SIZE)
     figure.tight_layout()
     figure.savefig(plot_path, dpi=SAVE_DPI)
     plt.close(figure)
