@@ -64,6 +64,12 @@ MIXED_TABLES = {
         "title": "weak table: random, greedy, heuristic (beside the label, not in it)",
         "plot": "arms_8_mixed_weak_end_scores.png",
     },
+    # The table names its own nets, so its file name carries no net suffix.
+    "mixed-nets": {
+        "net_suffix": "",
+        "title": "nets table: W1024, W512, 300M nets (beside the label, not in it)",
+        "plot": "arms_9_mixed_nets_end_scores.png",
+    },
 }
 # A run's score is the mean over its last 3 checkpoints at or before arm length.
 END_CHECKPOINTS = 3
@@ -624,7 +630,7 @@ def make_all(arms_json, results_dir, runs_dir):
     path = results_dir / "arms_5_end_scores.png"
     plot_end_scores(verdicts, control_offsets, path)
     written.append(path)
-    # Plots 7 and 8: the same end scores on each mixed table the control seeds have all played.
+    # Plots 7 to 9: the same end scores on each mixed table the control seeds have all played.
     for table, table_settings in MIXED_TABLES.items():
         if table in control_offsets:
             path = results_dir / table_settings["plot"]

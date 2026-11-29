@@ -48,6 +48,8 @@ REFUSED_RUN_NAME = "gate_refused_test_seed"
 PRE_STAGE_5_CONFIG = {}
 # The widest arm (decision log 2026-11-22), as a full stage 5 config's net keys.
 WIDE_CONFIG = {"width": 1024, "hidden_layers": 5, "history_hidden": 128, "history_window": 15}
+# The nets-table load test only needs the table to play: two deals.
+NETS_TABLE_DEALS = 2
 
 
 def save_seeded_checkpoint(tmp_path):
@@ -333,14 +335,60 @@ def test_mixed_table_seats_its_named_agents_and_the_net_only_where_listed():
     # catches: a table seat wired to the wrong kind (the net seat given an agent, or an agent
     # seat given the net), seats out of table order, or a net silently dropped from a no-net table.
     net_stand_in = "the field net"
-    styles = evaluate_checkpoints.mixed_table_field("styles", net_stand_in)
+    styles = evaluate_checkpoints.mixed_table_field("styles", net_stand_in, [])
     assert styles == [AGENTS["heuristic"], AGENTS["greedy"], net_stand_in]
-    weak = evaluate_checkpoints.mixed_table_field("weak", None)
+    weak = evaluate_checkpoints.mixed_table_field("weak", None, [])
     assert weak == [AGENTS["random"], AGENTS["greedy"], AGENTS["heuristic"]]
     with pytest.raises(ValueError):
-        evaluate_checkpoints.mixed_table_field("weak", net_stand_in)
+        evaluate_checkpoints.mixed_table_field("weak", net_stand_in, [])
     with pytest.raises(ValueError):
-        evaluate_checkpoints.mixed_table_field("styles", None)
+        evaluate_checkpoints.mixed_table_field("styles", None, [])
+
+
+def test_nets_table_seats_each_listed_net_once_in_order():
+    # catches: one listed net copied into every seat, listed nets in the wrong seats, or one
+    # silently dropped (a short list, or listed nets handed to a table that names none).
+    listed_stand_ins = ["first net", "second net", "third net"]
+    nets = evaluate_checkpoints.mixed_table_field("nets", None, listed_stand_ins)
+    assert nets == listed_stand_ins
+    with pytest.raises(ValueError):
+        evaluate_checkpoints.mixed_table_field("nets", None, listed_stand_ins[:2])
+    with pytest.raises(ValueError):
+        evaluate_checkpoints.mixed_table_field("weak", None, listed_stand_ins)
+
+
+def test_nets_table_loads_each_listed_net_with_its_own_config(tmp_path, monkeypatch):
+    # catches: listed nets built with the test run's config instead of their own. In the real
+    # table that builds the W1024 net at width 512, and loading its weights fails.
+    listed_width = 64
+    listed_config = dict(WIDE_CONFIG)
+    listed_config["width"] = listed_width
+    listed_seats = []
+    for index in range(NUM_PLAYERS - 1):
+        run_name = f"listed-{index}"
+        run_dir = tmp_path / run_name
+        run_dir.mkdir()
+        torch.manual_seed(DEV_SEED + index)
+        torch.save(QNet(width=listed_width).state_dict(), run_dir / "checkpoint_000000.pt")
+        with open(run_dir / "config.json", "w") as file:
+            json.dump(listed_config, file)
+        listed_seats.append((run_name, 0))
+    monkeypatch.setattr(evaluate_checkpoints, "RUNS_DIR", tmp_path)
+    monkeypatch.setitem(evaluate_checkpoints.MIXED_TABLES, "nets", tuple(listed_seats))
+
+    # The test net is the default-width control, so its config and the listed ones differ.
+    task = (
+        str(save_seeded_checkpoint(tmp_path)),
+        evaluate_checkpoints.MIXED_PREFIX + "nets",
+        NUM_PLAYERS,
+        NETS_TABLE_DEALS,
+        DEV_SEED,
+        PRE_STAGE_5_CONFIG,
+        None,
+    )
+    result = evaluate_checkpoints.evaluate_checkpoint(task)
+    assert result["field"] == "mixed-nets"
+    assert len(result["differences"]) == NETS_TABLE_DEALS
 
 
 def test_each_mixed_table_writes_its_own_files(tmp_path):

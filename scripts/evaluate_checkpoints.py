@@ -63,14 +63,26 @@ CONTROL_NET_CONFIG = {
 }
 
 # The mixed tables (stage 5, "Mixed table"; decision log 2026-11-26, generalization tables):
-# the three field seats hold one agent each, never the test net's own copy. MIXED_TABLE_NET marks
-# the seat that --field-run's net takes. A table's result is labelled MIXED_PREFIX + its name.
+# the three field seats hold one agent each, never the test net's own copy. A seat is one of:
+#   an AGENTS name (a scripted bot);
+#   MIXED_TABLE_NET, the seat that --field-run's net takes;
+#   a (run name, checkpoint updates) pair, a net the table itself names (listed_net_checkpoints).
+# A table's result is labelled MIXED_PREFIX + its name.
 MIXED_TABLE_NET = "net"
 MIXED_TABLES = {
     # Two scripted styles and a learned net from outside the comparison (the 60M seed-20 net).
     "styles": ("heuristic", "greedy", MIXED_TABLE_NET),
     # No learned net: whether the test net beats weak and scripted play when no net is there.
     "weak": ("random", "greedy", "heuristic"),
+    # Three learned nets, slight variations of one another, all RMSprop, so none is in the Adam
+    # comparison (decision log 2026-11-28, chair and the learned-net table): W1024 lr 3e-4,
+    # W512 lr 3e-4 and the 300M control, each at its final checkpoint. The nets are named here,
+    # not on the command line, so "mixed-nets" always means these same three opponents.
+    "nets": (
+        ("4p1d_dmc_teapot_a24_u37500_seed20_width1024-lr3e-4", 37500),
+        ("4p1d_dmc_teapot_a24_u37500_seed20_lr3e-4", 37500),
+        ("4p1d_dmc_teapot_a24_u93750_seed20", 93750),
+    ),
 }
 MIXED_PREFIX = "mixed-"
 
@@ -137,24 +149,64 @@ def checkpoint_agent(net, history_window, observation, actions, rng):
     return actions[index]
 
 
-def mixed_table_field(table_name, field_net_agent):
+def listed_net_checkpoints(table_name):
+    """
+    The nets a mixed table names itself (its (run name, checkpoint) seats), in seat order.
+    table_name: a key of MIXED_TABLES.
+    Returns a list of (checkpoint path, run config) pairs, the form load_checkpoint_net takes;
+    empty for a table that names no net. Each net keeps its own run's config, since the listed
+    nets differ in width. Raises SystemExit when a listed checkpoint or config is missing.
+    """
+    listed = []
+    for seat in MIXED_TABLES[table_name]:
+        # A bot name or MIXED_TABLE_NET is a string; only a listed net is a pair.
+        if isinstance(seat, str):
+            continue
+        run_name, updates = seat
+        run_dir = RUNS_DIR / run_name
+        checkpoint_path = run_dir / f"checkpoint_{updates:06d}.pt"
+        config_path = run_dir / "config.json"
+        if not checkpoint_path.exists() or not config_path.exists():
+            raise SystemExit(f"mixed table {table_name!r} needs {checkpoint_path} and its config")
+        with open(config_path) as file:
+            listed.append((str(checkpoint_path), json.load(file)))
+    return listed
+
+
+def mixed_table_field(table_name, field_net_agent, listed_net_agents):
     """
     The field agents of one mixed table, in seat order: the input mixed_table_differences takes.
     table_name: a key of MIXED_TABLES. field_net_agent: the --field-run net as an agent, or None
-      for a table with no net seat.
-    Returns a list of 3 agents. Raises ValueError when the net seat and field_net_agent disagree:
-    a net table with no net, or a net given to a table that would never seat it.
+      for a table with no MIXED_TABLE_NET seat. listed_net_agents: one agent per listed-net seat
+      (listed_net_checkpoints, loaded), in seat order; empty for a table that lists none.
+    Returns a list of 3 agents. Raises ValueError when the agents given do not fit the seats:
+    a net table with no net, a net given to a table that would never seat it, or a number of
+    listed agents other than the table's listed-net seats.
     """
-    seat_names = MIXED_TABLES[table_name]
-    if (MIXED_TABLE_NET in seat_names) != (field_net_agent is not None):
+    seats = MIXED_TABLES[table_name]
+    if (MIXED_TABLE_NET in seats) != (field_net_agent is not None):
         raise ValueError(f"mixed table {table_name!r} and the field net do not match")
+    listed_seat_count = 0
+    for seat in seats:
+        if not isinstance(seat, str):
+            listed_seat_count += 1
+    if listed_seat_count != len(listed_net_agents):
+        raise ValueError(
+            f"mixed table {table_name!r} lists {listed_seat_count} nets, "
+            f"got {len(listed_net_agents)} agents"
+        )
 
+    # Listed nets fill their seats in the order the table names them.
     field_agents = []
-    for seat_name in seat_names:
-        if seat_name == MIXED_TABLE_NET:
+    next_listed = 0
+    for seat in seats:
+        if seat == MIXED_TABLE_NET:
             field_agents.append(field_net_agent)
+        elif isinstance(seat, str):
+            field_agents.append(AGENTS[seat])
         else:
-            field_agents.append(AGENTS[seat_name])
+            field_agents.append(listed_net_agents[next_listed])
+            next_listed += 1
     return field_agents
 
 
@@ -167,8 +219,9 @@ def evaluate_checkpoint(task):
     field_checkpoint: None, and field_name is a key of AGENTS; or (path, config) of a second
     checkpoint that plays every field seat (net against net), and field_name is its label.
     field_name MIXED_PREFIX + a MIXED_TABLES key: that mixed table instead
-    (mixed_table_field, mixed_table_differences); field_checkpoint is its net seat or None.
-    Each net is built from its own run's config, so the two may differ in size and window.
+    (mixed_table_field, mixed_table_differences); field_checkpoint is its net seat or None, and
+    the nets the table lists itself are loaded here (listed_net_checkpoints).
+    Each net is built from its own run's config, so the nets may differ in size and window.
     Returns a dict: checkpoint (file name), field, mean, ci_low, ci_high (95% bootstrap CI of
     the mean), standard_deviation, seconds (play time), differences (list of num_deals floats,
     the per-deal paired differences in deal order). Positive means the checkpoint is stronger.
@@ -194,7 +247,12 @@ def evaluate_checkpoint(task):
     # A mixed table seats a list of field agents; any other field is one agent in every seat.
     field_agents = None
     if field_name.startswith(MIXED_PREFIX):
-        field_agents = mixed_table_field(field_name[len(MIXED_PREFIX):], field_agent)
+        table_name = field_name[len(MIXED_PREFIX):]
+        listed_agents = []
+        for listed_path, listed_config in listed_net_checkpoints(table_name):
+            listed_net, listed_window = load_checkpoint_net(listed_path, listed_config)
+            listed_agents.append(functools.partial(checkpoint_agent, listed_net, listed_window))
+        field_agents = mixed_table_field(table_name, field_agent, listed_agents)
     elif field_agent is None:
         field_agent = AGENTS[field_name]
 
@@ -265,6 +323,8 @@ def main():
                              "it has a net seat")
         if args.fields is not None:
             raise SystemExit("--fields and --mixed-table are separate evaluations; give one")
+        # A missing listed net stops the run here, before the workers start.
+        listed_net_checkpoints(args.mixed_table)
     field_checkpoint = None
     if args.field_run is not None:
         if args.fields is not None:
