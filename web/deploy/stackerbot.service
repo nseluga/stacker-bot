@@ -12,6 +12,8 @@ MemoryMax=600M
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
+# Leaderboard file: /var/lib/stackerbot/results.jsonl (systemd sets STATE_DIRECTORY)
+StateDirectory=stackerbot
 
 [Install]
 WantedBy=multi-user.target

@@ -1,9 +1,14 @@
-// The only file that opens the WebSocket. Reconnects with backoff and rejoins from sessionStorage.
+// The only file that opens the WebSocket. Reconnects with backoff and rejoins the seat this tab holds.
 
+// The seat ({code, token, name}) lives in localStorage so any tab can offer "Rejoin". Only the tab
+// that holds it (sessionStorage "live") rejoins on its own after a dropped connection.
 const KEY = "session";
-export const loadSession = () => { try { return JSON.parse(sessionStorage.getItem(KEY)); } catch { return null; } };
-export const saveSession = (s) => { try { sessionStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } };
-export const clearSession = () => { try { sessionStorage.removeItem(KEY); } catch { /* private mode */ } };
+const tryStore = (f, fallback) => { try { return f(); } catch { return fallback; } };
+export const loadSession = () => tryStore(() => JSON.parse(localStorage.getItem(KEY)), null);
+export const saveSession = (s) => tryStore(() => { localStorage.setItem(KEY, JSON.stringify(s)); sessionStorage.setItem("live", s.code); });
+export const clearSession = () => tryStore(() => { localStorage.removeItem(KEY); sessionStorage.removeItem("live"); });
+export const unlive = () => tryStore(() => sessionStorage.removeItem("live"));
+export const isLive = () => { const s = loadSession(); return !!s && tryStore(() => sessionStorage.getItem("live"), null) === s.code; };
 
 // onMessage(msg) gets every server message except `ranked`; a failed rejoin arrives as { type: "rejoinFailed" }.
 // onStatus("connected" | "reconnecting").
@@ -16,6 +21,7 @@ export function createNet({ onMessage, onStatus }) {
 
   const send = (msg) => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    if (msg.type === "rejoin") rejoining = true;
     ws.send(JSON.stringify(msg));
     return true;
   };
@@ -26,13 +32,13 @@ export function createNet({ onMessage, onStatus }) {
       retry = 0;
       onStatus("connected");
       const s = loadSession();
-      if (s?.code && s?.token) { rejoining = true; send({ type: "rejoin", code: s.code, token: s.token }); }
+      if (isLive()) send({ type: "rejoin", code: s.code, token: s.token });
     };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.type === "ranked") { ranks.get(m.id)?.(m.moves); ranks.delete(m.id); return; }
       if (m.type === "joined") rejoining = false;
-      if (m.type === "error" && rejoining) { rejoining = false; clearSession(); onMessage({ type: "rejoinFailed" }); }
+      if (m.type === "error" && rejoining) { rejoining = false; clearSession(); onMessage({ type: "rejoinFailed" }); return; }
       onMessage(m);
     };
     ws.onclose = () => {

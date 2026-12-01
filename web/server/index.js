@@ -13,6 +13,7 @@ import { AGENTS } from "../engine/agents.js";
 import { CONFIGS } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
+import { openLeaderboard } from "./leaderboard.js";
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ROOTS = { client: path.join(WEB, "client"), engine: path.join(WEB, "engine") };
@@ -23,11 +24,20 @@ const TYPES = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".woff2": "font/woff2",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
 };
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
+// Bots whose matches count for the leaderboard: the strongest setting only. Empty until the strong net ships,
+// so for now only all-human tables count. A retrained net needs a new agent name, or it inherits the old rating.
+// Bots whose matches count, as agent → leaderboard name. The rating is kept per agent, so a retrained net
+// (new agent name) starts a fresh row; all of them show as "stackerbot". Empty until the strong net is served.
+const RANKED_BOTS = {};
+const BOT_NAME = "stackerbot";
+const MIN_RATED_TARGET = 6; // shorter matches are mostly luck
+const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
 
 const wire = (action) => (action === PASS ? PASS : action.cards);
 const wireKey = (w) => (w === PASS ? PASS : w.join(","));
@@ -73,7 +83,8 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, random = Math.random, botDelayMs = 400 } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, rankedBots = RANKED_BOTS } = {}) {
+  const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME]);
   const lobbies = new Map();
   let closed = false;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -84,7 +95,13 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
     models = JSON.parse(readFileSync(path.join(WEB, "models.json"), "utf8"));
   } catch {}
 
-  const http = createServer((req, res) => serveStatic(req, res).catch((e) => (log(e), res.destroy())));
+  // /status: how many matches are mid-play, so a deploy can wait for them instead of dropping them.
+  const playing = () => [...lobbies.values()].filter((l) => l.phase !== "lobby" && l.phase !== "matchOver").length;
+  const http = createServer((req, res) =>
+    req.url === "/status"
+      ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ playing: playing() }))
+      : serveStatic(req, res).catch((e) => (log(e), res.destroy())),
+  );
   const wss = new WebSocketServer({ server: http, path: "/ws", maxPayload: 256 * 1024 });
   // Without a listener, an HTTP-level error (e.g. out of file descriptors) would crash the process.
   wss.on("error", log);
@@ -100,7 +117,8 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
     numPlayers: l.numPlayers,
     numDecks: CONFIGS[l.numPlayers].numDecks,
     target: l.target,
-    host: 0,
+    host: l.host,
+    rated: rated(l),
     seats: l.seats.map((s) => ({ kind: s.kind, name: s.name, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
     scores: [...l.scores],
     handNumber: l.handNumber,
@@ -166,8 +184,27 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
     const matchWinner = top >= l.target && leaders.length === 1 ? leaders[0] : null;
     l.phase = matchWinner === null ? "handOver" : "matchOver";
     l.lastOver = { type: "handOver", record: clone(g.record), points: pts, scores: [...l.scores], matchWinner };
+    // Every finished normal match goes in the file for profiles; only rated ones move ratings.
+    if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid))
+      board.record({
+        rated: rated(l),
+        numPlayers: l.numPlayers,
+        target: l.target,
+        players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
+        scores: [...l.scores],
+      });
     sendLobby(l);
     broadcast(l, l.lastOver);
+  }
+
+  // A match counts when it is a normal deal to at least 6 and every seat is a person (one seat per browser) or a ranked bot.
+  function rated(l) {
+    if (l.scenario || l.target < MIN_RATED_TARGET) return false;
+    const ids = l.seats.filter((s) => s.kind === "human").map((s) => s.pid);
+    return (
+      ids.every(Boolean) && new Set(ids).size === ids.length &&
+      l.seats.every((s) => s.kind === "human" || (s.kind === "bot" && Object.hasOwn(rankedBots, s.agent)))
+    );
   }
 
   // Runs bot seats until a human is to act (or the hand ends). One loop per lobby; never blocks others.
@@ -179,7 +216,21 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
         const g = l.game;
         const seat = g.state.turn;
         const bot = l.seats[seat];
-        if (bot.kind !== "bot") break;
+        // A person who left is skipped (pass, or their lowest play when leading) until they rejoin.
+        const away = () => bot.kind === "human" && !bot.ws;
+        if (bot.kind !== "bot" && !away()) break;
+        if (away()) {
+          await sleep(botDelayMs);
+          if (closed || l.dead || l.game !== g || !away() || g.state.turn !== seat) continue;
+          const actions = legalActions(g.state);
+          play(l, actions.find((a) => a === PASS) ?? actions[0]);
+          continue;
+        }
+        // Right after the deal, give people a beat to see their hand before the first bot plays.
+        if (g.history.length === 0) {
+          await sleep(2 * botDelayMs); // the deal animation runs about 2s
+          if (closed || l.dead || l.game !== g || g.state.turn !== seat) continue;
+        }
         l.thinking = seat;
         sendStates(l);
         await sleep(botDelayMs);
@@ -197,6 +248,20 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       }
     } finally {
       l.driving = false;
+    }
+  }
+
+  // A seat's person is gone (closed tab or Leave). The seat stays theirs (rejoin with the token);
+  // drive() auto-passes for them meanwhile. free: give the seat up instead (a guest leaving before the deal).
+  function away(l, seat, free = false) {
+    if (free) Object.assign(l.seats[seat], { kind: "open", name: "", token: null, agent: null });
+    l.seats[seat].ws = null;
+    sendLobby(l);
+    if (l.phase === "hand") drive(l).catch(log);
+    if (!l.seats.some((s) => s.ws)) {
+      // ponytail: idle lobbies are dropped after 30 min with nobody connected; persist if restarts matter
+      l.idleTimer = setTimeout(() => ((l.dead = true), lobbies.delete(l.code)), IDLE_LOBBY_MS);
+      l.idleTimer.unref();
     }
   }
 
@@ -220,6 +285,7 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       numPlayers,
       target,
       phase: "lobby",
+      host: 0,
       handNumber: 0,
       scores: Array(numPlayers).fill(0),
       seats: Array.from({ length: numPlayers }, () => ({ kind: "open", name: "", ws: null })),
@@ -234,7 +300,7 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
     return l;
   }
 
-  const takeHuman = (s, name) => Object.assign(s, { kind: "human", name, token: randomUUID(), agent: null });
+  const takeHuman = (s, name, pid) => Object.assign(s, { kind: "human", name, pid, token: randomUUID(), agent: null });
 
   const handlers = {
     create(ws, m) {
@@ -254,9 +320,10 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       if (!Number.isInteger(target) || target < 1 || target > 1000) return fail(ws, "target must be a whole number from 1 to 1000");
       // Bounds memory and keeps free lobby codes plentiful.
       if (lobbies.size >= MAX_LOBBIES) return fail(ws, "server full, try again later");
+      if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
       const l = newLobby(numPlayers, target);
       l.scenario = scenario ?? null;
-      takeHuman(l.seats[0], m.name);
+      takeHuman(l.seats[0], m.name, m.pid);
       attach(ws, l, 0);
       sendLobby(l);
     },
@@ -266,7 +333,8 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       if (l.phase !== "lobby") return fail(ws, "the game has already started");
       const seat = l.seats.findIndex((s) => s.kind === "open");
       if (seat < 0) return fail(ws, "lobby is full");
-      takeHuman(l.seats[seat], m.name);
+      if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
+      takeHuman(l.seats[seat], m.name, m.pid);
       attach(ws, l, seat);
       sendLobby(l);
     },
@@ -280,9 +348,9 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       else if (l.lastOver) sendTo(ws, l.lastOver);
     },
     setSeat(ws, m, { l, seat }) {
-      if (seat !== 0) return fail(ws, "only the host can do that");
+      if (seat !== l.host) return fail(ws, "only the host can do that");
       if (l.phase !== "lobby") return fail(ws, "seats can only change in the lobby");
-      if (!Number.isInteger(m.seat) || m.seat < 1 || m.seat >= l.numPlayers) return fail(ws, "bad seat");
+      if (!Number.isInteger(m.seat) || m.seat < 0 || m.seat >= l.numPlayers) return fail(ws, "bad seat");
       const target = l.seats[m.seat];
       // A person who is connected keeps the seat; a seat whose person left can be reassigned.
       if (target.kind === "human" && target.ws) return fail(ws, "that seat is taken by a person");
@@ -294,15 +362,28 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       sendLobby(l);
     },
     start(ws, m, { l, seat }) {
-      if (seat !== 0) return fail(ws, "only the host can do that");
+      if (seat !== l.host) return fail(ws, "only the host can do that");
       if (l.phase !== "lobby") return fail(ws, "already started");
       if (l.seats.some((s) => s.kind === "open")) return fail(ws, "every seat must be a person or a bot");
       startHand(l, l.scenario);
     },
     nextHand(ws, m, { l, seat }) {
-      if (seat !== 0) return fail(ws, "only the host can do that");
+      if (seat !== l.host) return fail(ws, "only the host can do that");
       if (l.phase !== "handOver") return fail(ws, "no next hand to start");
       startHand(l, null);
+    },
+    leave(ws, m, { l, seat }) {
+      ws.binding = null;
+      if (l.seats[seat].ws !== ws) return;
+      if (l.phase !== "lobby") return away(l, seat);
+      // Before the deal anyone can walk away. If the host goes, the next person at the table hosts;
+      // with nobody left, the table closes.
+      if (seat === l.host) {
+        const next = l.seats.findIndex((s, i) => i !== seat && s.kind === "human");
+        if (next < 0) return ((l.dead = true), clearTimeout(l.idleTimer), lobbies.delete(l.code));
+        l.host = next;
+      }
+      away(l, seat, true);
     },
     move(ws, m, { l, seat }) {
       if (l.phase !== "hand") return fail(ws, "no hand in progress");
@@ -349,15 +430,7 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
     ws.on("error", () => {});
     ws.on("close", () => {
       const b = ws.binding;
-      if (!b || b.l.seats[b.seat].ws !== ws) return;
-      const { l } = b;
-      l.seats[b.seat].ws = null;
-      sendLobby(l);
-      if (!l.seats.some((s) => s.ws)) {
-        // ponytail: idle lobbies are dropped after 30 min with nobody connected; persist if restarts matter
-        l.idleTimer = setTimeout(() => ((l.dead = true), lobbies.delete(l.code)), IDLE_LOBBY_MS);
-        l.idleTimer.unref();
-      }
+      if (b && b.l.seats[b.seat].ws === ws) away(b.l, b.seat);
     });
     ws.on("message", async (data) => {
       try {
@@ -371,8 +444,17 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
         if (needsName.has(m.type)) {
           if (typeof m.name !== "string" || m.name.trim().length < 1 || m.name.length > 24) return fail(ws, "name must be 1 to 24 characters");
           m.name = m.name.trim();
+          // pid: the browser's random leaderboard id. Optional; without one a player is never rated.
+          if (m.pid !== undefined && (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64)) return fail(ws, "bad pid");
         }
+        if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", rows: board.top(typeof m.pid === "string" ? m.pid : null) });
+        if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, { type: "profile", ...board.profile(m.pid) }) : fail(ws, "bad pid");
         if (m.type === "rank") return await rank(ws, m);
+        // peek: the public lobby message for a code, without joining; null if there is no such table.
+        if (m.type === "peek") {
+          const l = typeof m.code === "string" ? lobbies.get(m.code.toUpperCase()) : undefined;
+          return sendTo(ws, { type: "peek", code: m.code, lobby: l && !l.dead ? lobbyMsg(l) : null });
+        }
         if (!Object.hasOwn(handlers, m.type)) return fail(ws, "unknown message type");
         if (m.type === "create" || m.type === "join" || m.type === "rejoin") {
           if (ws.binding) return fail(ws, "already in a lobby");

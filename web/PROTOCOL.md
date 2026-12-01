@@ -38,6 +38,8 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `move` | `action` | must be the sender's turn and a legal action, else `error` and nothing changes |
 | `nextHand` | | host only, after `handOver`, when no one has reached target |
 | `rank` | `id, scenario, agent` | reply `ranked`. Not tied to a lobby |
+| `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass |
+| `peek` | `code` | reply `peek`. Not tied to a lobby |
 
 ## Server → client
 | type | fields |
@@ -48,6 +50,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking |
 | `handOver` | `record, points:[int], scores:[int], matchWinner: seat|null` — first message that reveals other hands |
 | `ranked` | `id, moves: [{ action(wire), value }] | null` — null when the agent has no `rank` |
+| `peek` | `code, lobby` — the `lobby` message for that code, or null if there is no such table |
 | `error` | `message` |
 
 ## Rules for the server
@@ -58,7 +61,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
   A throwing or illegal-move agent falls back to the first legal action.
 - Match: scores add `points` per hand; match ends when any score ≥ target (highest score wins;
   ties → play another hand).
-- Client stores `{code, token}` in sessionStorage and shows the lobby at `/#lobby=CODE`.
+- Client stores `{code, token}` in localStorage (one table at a time) and shows the lobby at `/#lobby=CODE`.
   Scenario URLs are `/#scenario=<encodeScenario>`; review is client-side from `record`.
 
 ## Clarifications (as built)

@@ -7,6 +7,10 @@ import { AGENTS, greedyAgent } from "../engine/agents.js";
 import { card } from "../engine/cards.js";
 import { PASS, legalActions } from "../engine/game.js";
 import { startServer } from "../server/index.js";
+import { rateMatch } from "../server/leaderboard.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 const servers = [];
 async function boot(options = {}) {
@@ -171,7 +175,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
   for (const [client, seat] of [[host, 0], [other, 1]]) {
     for (const m of client.msgs) {
       if (m.type === "handOver") continue;
-      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["code", "handNumber", "host", "numDecks", "numPlayers", "phase", "scores", "seats", "target", "type"]);
+      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["code", "handNumber", "host", "numDecks", "numPlayers", "phase", "rated", "scores", "seats", "target", "type"]);
       if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["connected", "kind", "name"]);
       if (m.type !== "state") continue;
       checked++;
@@ -187,7 +191,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
 });
 
 test("rejoin: a dropped human reclaims the seat with its token and can move", async () => {
-  const server = await boot();
+  const server = await boot({ botDelayMs: 1000 }); // rejoins before the away-skip fires
   const { host, code, joined } = await makeLobby(server, { numPlayers: 3, scenario: scenario3(), seats: ["greedy", "greedy"] });
   host.send({ type: "start" });
   await host.type("state");
@@ -209,6 +213,69 @@ test("rejoin: a dropped human reclaims the seat with its token and can move", as
   await back.send({ type: "rejoin", code, token: "bad" });
   await back.type("error");
   back.close();
+});
+
+test("a human who leaves mid-hand is skipped until they rejoin", async () => {
+  const server = await boot();
+  const { host, code, joined } = await makeLobby(server, { numPlayers: 3, scenario: scenario3(), seats: ["greedy", "greedy"] });
+  host.send({ type: "start" });
+  await host.type("state");
+  host.ws.close();
+  await new Promise((r) => host.ws.once("close", r));
+  await new Promise((r) => setTimeout(r, 200));
+  const back = await Client.make(server);
+  back.send({ type: "rejoin", code, token: joined.token });
+  const over = await back.type("handOver");
+  const mine = over.record.history.filter((e) => e.seat === 0);
+  assert.deepEqual(mine[0].action, [card(1, 0)]); // led its lowest card while away
+  back.close();
+});
+
+test("leave: a guest leaving the lobby frees the seat; mid-game the seat stays yours; peek", async () => {
+  const server = await boot({ botDelayMs: 1000 });
+  const { host, code, joined } = await makeLobby(server, { numPlayers: 3, seats: [] });
+  const guest = await Client.make(server);
+  guest.send({ type: "join", code, name: "g" });
+  await guest.type("joined");
+  const from0 = guest.msgs.length;
+  guest.send({ type: "leave" });
+  await host.waitFor((m) => m.type === "lobby" && m.seats[1].kind === "open");
+  guest.send({ type: "peek", code: code.toLowerCase() });
+  assert.equal((await guest.type("peek", { from: from0 })).lobby.code, code);
+  guest.send({ type: "peek", code: "ZZZZ" });
+  assert.equal((await guest.waitFor((m) => m.type === "peek" && m.code === "ZZZZ")).lobby, null);
+
+  host.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  host.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  host.send({ type: "start" });
+  await host.type("state");
+  const from = host.msgs.length;
+  host.send({ type: "leave" });
+  host.send({ type: "move", action: PASS });
+  assert.equal((await host.type("error", { from })).message, "not in a lobby");
+  host.send({ type: "rejoin", code, token: joined.token });
+  assert.equal((await host.type("joined", { from })).seat, 0);
+  await host.type("state", { from });
+  host.close();
+  guest.close();
+});
+
+test("leave: the host leaving the lobby frees seat 0 and hands hosting on; last one out closes it", async () => {
+  const server = await boot({ botDelayMs: 0 });
+  const { host, code } = await makeLobby(server, { numPlayers: 3, seats: [] });
+  const guest = await Client.make(server);
+  guest.send({ type: "join", code, name: "g" });
+  await guest.type("joined");
+  host.send({ type: "leave" });
+  const l = await guest.waitFor((m) => m.type === "lobby" && m.seats[0].kind === "open");
+  assert.equal(l.host, 1);
+  guest.send({ type: "setSeat", seat: 0, agent: "greedy" }); // the new host can run the table
+  await guest.waitFor((m) => m.type === "lobby" && m.seats[0].kind === "bot");
+  guest.send({ type: "leave" });
+  guest.send({ type: "peek", code });
+  assert.equal((await guest.waitFor((m) => m.type === "peek")).lobby, null);
+  host.close();
+  guest.close();
 });
 
 test("slow agent: other lobbies keep moving, thinking is broadcast, rank works", async () => {
@@ -337,3 +404,91 @@ function seeded(seed) {
   let s = seed;
   return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
 }
+
+test("leaderboard: Elo by final score is zero-sum and splits K over the table", () => {
+  const r = new Map();
+  rateMatch(r, [{ id: "a" }, { id: "b" }, { id: "c" }], [2, 1, 0]);
+  assert.deepEqual([r.get("a"), r.get("b"), r.get("c")], [1016, 1000, 984]);
+  rateMatch(r, [{ id: "a" }, { id: "c" }], [3, 3]);
+  assert.ok(r.get("a") < 1016 && r.get("c") > 984, "a draw moves the favourite down and the underdog up");
+  const twice = new Map();
+  rateMatch(twice, [{ id: "p" }, { id: "bot" }, { id: "bot" }], [2, 1, 0]);
+  assert.deepEqual([twice.get("p"), twice.get("bot")], [1016, 984], "a bot in two seats keeps both seats' changes");
+});
+
+test("leaderboard: a finished match with a ranked bot is recorded, names are unique, the file replays", async () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "lb-")), "results.jsonl");
+  const server = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot" } });
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "Ana", pid: "pid-ana-1", numPlayers: 3, target: 6 });
+  await host.type("joined");
+  host.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  host.send({ type: "setSeat", seat: 2, agent: "random" });
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot")).rated, false, "random is not a ranked bot");
+  host.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot" && m.rated)).rated, true);
+  host.autoplay({ nextHands: true });
+  host.send({ type: "start" });
+  await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
+
+  const other = await Client.make(server);
+  for (const name of ["ana", "Greedy", "StackerBot"]) {
+    other.send({ type: "create", name, pid: "pid-bob-1", numPlayers: 3 });
+    await other.waitFor((m) => m.type === "error" && m.message === "that name is taken");
+    other.msgs.length = 0;
+  }
+  other.send({ type: "leaderboard", pid: "pid-ana-1" });
+  const rows = (await other.type("leaderboard")).rows;
+  assert.deepEqual(rows.map((r) => [r.name, r.bot, r.matches]).sort(), [["Ana", false, 1], ["stackerbot", true, 2]]);
+  assert.ok(rows.every((r) => !("id" in r)), "browser ids stay on the server");
+  assert.equal(rows.find((r) => r.name === "Ana").me, true);
+
+  const again = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot" } });
+  const c = await Client.make(again);
+  c.send({ type: "leaderboard" });
+  assert.deepEqual((await c.type("leaderboard")).rows.map((r) => ({ ...r, me: true })), rows.map((r) => ({ ...r, me: true })));
+  [host, other, c].forEach((x) => x.close());
+});
+
+test("leaderboard: matches shorter than 6 don't count; /status counts matches mid-play", async () => {
+  const server = await boot({ rankedBots: { greedy: "stackerbot" } });
+  const { host } = await makeLobby(server, { numPlayers: 3, target: 5, seats: ["greedy", "greedy"] });
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot")).rated, false);
+  const status = async () => (await (await fetch(`http://localhost:${server.port}/status`)).json()).playing;
+  assert.equal(await status(), 0);
+  host.send({ type: "start" });
+  await host.type("state");
+  assert.equal(await status(), 1);
+  host.close();
+});
+
+test("profile: casual matches show in a profile without a rating; taking a new name frees the old one", async () => {
+  const server = await boot();
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "Kit", pid: "pid-kit-1", numPlayers: 3, target: 2 });
+  await host.type("joined");
+  host.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  host.send({ type: "setSeat", seat: 2, agent: "random" });
+  await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot");
+  host.autoplay({ nextHands: true });
+  host.send({ type: "start" });
+  const over = await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
+
+  const c = await Client.make(server);
+  c.send({ type: "profile", pid: "pid-kit-1" });
+  const p = await c.type("profile");
+  assert.equal(p.name, "Kit");
+  assert.deepEqual([p.rating, p.rank, p.played, p.rated.matches], [null, null, 1, 0]);
+  assert.equal(p.won, over.matchWinner === 0 ? 1 : 0);
+  assert.deepEqual(p.recent[0].opponents, ["greedy", "random"]);
+  assert.equal(p.recent[0].rated, false);
+  c.send({ type: "leaderboard" });
+  assert.deepEqual((await c.type("leaderboard")).rows, [], "casual matches stay off the leaderboard");
+
+  c.send({ type: "create", name: "Kitty", pid: "pid-kit-1", numPlayers: 3 }); // same browser renames itself
+  await c.type("joined");
+  const d = await Client.make(server);
+  d.send({ type: "create", name: "kit", pid: "pid-other-1", numPlayers: 3 });
+  await d.type("joined");
+  [host, c, d].forEach((x) => x.close());
+});

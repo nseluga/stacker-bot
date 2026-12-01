@@ -1,15 +1,18 @@
 // Scenario editor. State is the scenario's own fields (plus the table as an array), so any
 // initial scenario, valid or not, shows exactly as given. All server contact goes through askRank.
+// Blind mode (the default for a new position): you place only your own hand and the table; every
+// other seat gets a card count, and the rest of the deck is dealt to them at random, like a real game.
 
 import { CONFIGS, buildDeck, cardText, deal } from "../engine/cards.js";
 import { encodeScenario, validateScenario } from "../engine/scenario.js";
 import { mountRankPanel } from "./review.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const min = (cards) => (cards.length ? Math.min(...cards) : null);
+const seatLabel = (k) => (k === 0 ? "You" : `Player ${k + 1}`);
+const seatTag = (k) => (k === 0 ? "You" : String(k + 1));
 
 function blank(n) {
-  return { numPlayers: n, hands: Array.from({ length: n }, () => []), turn: null, table: [], tableSeat: null, passed: Array(n).fill(false), finishOrder: [], openingCard: null };
+  return { numPlayers: n, hands: Array.from({ length: n }, () => []), turn: 0, table: [], tableSeat: null, passed: Array(n).fill(false), finishOrder: [], openingCard: null };
 }
 
 export async function mountScenarioEditor(container, { scenario, agents = [], askRank, onPlay }) {
@@ -26,10 +29,35 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   const loadProblems = scenario ? validateScenario(scenario) : null; // shown until the first edit
   let dirty = false;
   let target = "seat:0";
+  let blind = !scenario; // a loaded link shows every hand as given
+  const size = () => CONFIGS[s.numPlayers].handSize;
+  const fullCounts = () => s.hands.map((_, k) => (k === 0 ? 0 : size()));
+  let counts = fullCounts();
+  let hidden = null; // { key, hands }: the random fill for blind seats, kept until its inputs change
 
+  const blindHands = () => {
+    const key = JSON.stringify([s.numPlayers, s.hands[0], s.table, counts]);
+    if (hidden?.key !== key) {
+      const used = new Set([...s.hands[0], ...s.table]);
+      const free = buildDeck(CONFIGS[s.numPlayers].numDecks).filter((c) => !used.has(c));
+      for (let i = free.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [free[i], free[j]] = [free[j], free[i]];
+      }
+      let at = 0;
+      hidden = { key, hands: counts.map((c, k) => (k === 0 ? [] : free.slice(at, (at += c)))) };
+    }
+    return hidden.hands;
+  };
+  const handsNow = () => (blind ? s.hands.map((h, k) => [...(k === 0 ? h : blindHands()[k])]) : s.hands.map((h) => [...h]));
+  const blindShort = () => {
+    if (!blind) return 0;
+    const free = buildDeck(CONFIGS[s.numPlayers].numDecks).length - s.hands[0].length - s.table.length;
+    return Math.max(0, counts.reduce((a, b) => a + b, 0) - free);
+  };
   const out = () => ({
     numPlayers: s.numPlayers,
-    hands: s.hands.map((h) => [...h]),
+    hands: handsNow(),
     turn: s.turn,
     table: s.table.length ? [...s.table] : null,
     tableSeat: s.table.length ? s.tableSeat : null,
@@ -37,12 +65,33 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
     finishOrder: [...s.finishOrder],
     openingCard: s.openingCard,
   });
-  const problems = () => (dirty || loadProblems === null ? validateScenario(out()) : loadProblems);
+  const problems = () => {
+    if (!dirty && loadProblems !== null) return loadProblems;
+    const short = blindShort();
+    if (short) return [`not enough cards left to deal the hidden hands (${short} short); lower a count`];
+    return validateScenario(out()).map((p) =>
+      p
+        .replace(/seat 0 (has|holds|is)\b/g, (_, v) => `You ${{ has: "have", holds: "hold", is: "are" }[v]}`)
+        .replace(/seat (\d+)/g, (_, k) => seatLabel(Number(k))),
+    );
+  };
+  // Seats with no cards are out; seats with cards are not.
+  const held = (k) => (blind && k > 0 ? counts[k] : s.hands[k].length);
+  const syncOut = () => {
+    s.finishOrder = s.finishOrder.filter((k) => held(k) === 0);
+    for (let k = 0; k < s.numPlayers; k++) if (held(k) === 0 && !s.finishOrder.includes(k)) s.finishOrder.push(k);
+  };
 
   container._seAbort?.abort();
-  container.innerHTML = `<style>${draw.CARD_CSS}</style><div class="se-root"><div class="se-form"></div><div class="se-net"></div></div>`;
+  container.innerHTML =
+    `<style>${draw.CARD_CSS}</style><div class="scengrid se-root"><section class="panel se-form"></section>` +
+    `<aside class="panel"><h3>Check</h3><div class="se-check" aria-live="polite"></div><div class="se-net"></div>` +
+    `<div class="actions start se-actions"><button type="button" class="btn se-play">Play from here</button><button type="button" class="btn ghost se-copy">Copy link</button></div></aside></div>`;
   const form = container.querySelector(".se-form");
-  const panel = mountRankPanel(container.querySelector(".se-net"), {
+  const check = container.querySelector(".se-check");
+  const playBtn = container.querySelector(".se-play");
+  const copyBtn = container.querySelector(".se-copy");
+  mountRankPanel(container.querySelector(".se-net"), {
     agents,
     askRank,
     draw,
@@ -50,77 +99,83 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
     getScenario: () => (problems().length ? null : out()),
   });
 
-  // Where a card lives now: "table", "seat:N", or null.
-  const where = (c) => (s.table.includes(c) ? "table" : s.hands.findIndex((h) => h.includes(c)) >= 0 ? `seat:${s.hands.findIndex((h) => h.includes(c))}` : null);
+  const where = (c) => {
+    if (s.table.includes(c)) return "table";
+    const k = s.hands.findIndex((h) => h.includes(c));
+    return k >= 0 ? `seat:${k}` : null;
+  };
   const list = (zone) => (zone === "table" ? s.table : s.hands[Number(zone.slice(5))]);
 
-  function take(c) {
-    // remove every copy of the card id, so a duplicate loaded from a bad URL is cleaned up too
-    s.table = s.table.filter((x) => x !== c);
-    s.hands.forEach((h, seat) => {
-      if (h.includes(c)) {
-        s.hands[seat] = h.filter((x) => x !== c);
-        if (s.hands[seat].length === 0 && !s.finishOrder.includes(seat)) s.finishOrder.push(seat);
-      }
-    });
-  }
   function clickCard(c) {
     dirty = true;
     const here = where(c) === target;
-    take(c);
-    if (!here) {
-      const zone = list(target);
-      zone.push(c);
-      if (target !== "table") s.finishOrder = s.finishOrder.filter((x) => x !== Number(target.slice(5)));
-    }
-    s.finishOrder = s.finishOrder.filter((seat) => s.hands[seat].length === 0);
+    // remove every copy of the card id, so a duplicate loaded from a bad URL is cleaned up too
+    s.table = s.table.filter((x) => x !== c);
+    s.hands = s.hands.map((h) => h.filter((x) => x !== c));
+    if (!here) list(target).push(c);
+    if (here && s.openingCard === c) s.openingCard = null;
+    syncOut();
     render();
   }
 
   function render() {
     const n = s.numPlayers;
-    const cfg = CONFIGS[n] ?? CONFIGS[4];
+    const cfg = CONFIGS[n];
     const probs = problems();
-    const opt = (v, label, cur) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${label}</option>`;
-    const seatsRange = [...Array(n).keys()];
-    const url = probs.length ? "" : `${location.origin}/#scenario=${encodeScenario(out())}`;
-    const placed = (zone) => draw.cardsSvg(list(zone), { small: true }) || "<em>empty</em>";
-    const targetBtn = (zone, label, count) =>
-      `<button type="button" class="se-target${target === zone ? " se-on" : ""}" data-target="${zone}">${label} (${count})</button>`;
+    const seats = [...Array(n).keys()];
+    const opt = (v, label, cur) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${esc(label)}</option>`;
+    const zones = blind ? ["seat:0", "table"] : [...seats.map((k) => `seat:${k}`), "table"];
+    const zoneName = (z) => (z === "table" ? "Table" : seatLabel(Number(z.slice(5))));
+    if (!zones.includes(target)) target = "seat:0";
+    const leadHand = s.turn !== null && !s.table.length && !(blind && s.turn > 0) ? s.hands[s.turn] : [];
 
     form.innerHTML =
-      `<section><label>Players <select class="se-n">${[3, 4, 5, 6, 7, 8].map((k) => opt(k, k, n)).join("")}</select></label> ` +
-      `<span class="se-info">${cfg.numDecks} deck${cfg.numDecks > 1 ? "s" : ""}, most ${cfg.handSize} cards per hand</span> ` +
-      `<button type="button" class="se-deal">Random deal</button></section>` +
-      `<section><h3>Place cards</h3><p class="se-help">Pick where cards go, then click cards. Click a placed card to take it back.</p>` +
-      `<div class="se-targets">${seatsRange.map((k) => targetBtn(`seat:${k}`, `Seat ${k}`, s.hands[k].length)).join("")}${targetBtn("table", "Table", s.table.length)}</div>` +
-      `<div class="se-zones">${seatsRange
-        .map((k) => `<div class="se-zone${target === `seat:${k}` ? " se-on" : ""}"><b>Seat ${k}</b><div class="se-cards">${placed(`seat:${k}`)}</div></div>`)
-        .join("")}<div class="se-zone${target === "table" ? " se-on" : ""}"><b>Table</b><div class="se-cards">${placed("table")}</div></div></div>` +
-      `<div class="se-grid">${buildDeck(cfg.numDecks)
+      `<h2>Set up a position</h2><p class="se-help">Pick who you're dealing to, then tap cards to give them. Tap a placed card to take it back.</p>` +
+      `<div class="row se-top">` +
+      `<label class="field"><span>Players</span><select class="se-n">${[3, 4, 5, 6, 7, 8].map((k) => opt(k, k, n)).join("")}</select></label>` +
+      `<label class="field"><span>To play</span><select class="se-turn">${s.turn === null ? opt("", "choose…", "") : ""}${seats.map((k) => opt(k, seatLabel(k), s.turn)).join("")}</select></label>` +
+      `<label class="field"><span>Must include</span><select class="se-open"${leadHand.length ? "" : " disabled"}>${opt("", "—", s.openingCard ?? "")}${leadHand.map((c) => opt(c, cardText(c), s.openingCard)).join("")}</select></label></div>` +
+      `<fieldset class="field se-mode"><legend>Other players' hands</legend><div class="seg seg2">` +
+      `<label><input type="radio" name="se-mode" value="blind"${blind ? " checked" : ""}><span>Blind</span></label>` +
+      `<label><input type="radio" name="se-mode" value="deal"${blind ? "" : " checked"}><span>Deal them</span></label></div>` +
+      `<p class="aside">${blind ? "Like a real game: you see only your own cards. The rest are dealt to the others at random." : "Place every player's cards yourself."} ` +
+      `${cfg.numDecks} deck${cfg.numDecks > 1 ? "s" : ""}, up to ${cfg.handSize} cards each.</p></fieldset>` +
+      `<div class="zones" role="group" aria-label="Deal cards to">${zones
+        .map((z) => `<button type="button" data-target="${z}" class="${target === z ? "on" : ""}" aria-pressed="${target === z}">${esc(zoneName(z))} · ${list(z).length}</button>`)
+        .join("")}</div>` +
+      `<div class="zonecards">${list(target).length ? draw.cardsSvg(list(target)) : `<span class="aside">No cards yet. Tap cards below to deal them to ${esc(zoneName(target))}.</span>`}</div>` +
+      `<div class="picker">${buildDeck(cfg.numDecks)
         .map((c) => {
           const w = where(c);
-          return draw.cardSvg(c, { selected: w === target, dim: w !== null && w !== target });
+          const tag = w === null ? "" : w === "table" ? "T" : seatTag(Number(w.slice(5)));
+          const label = `${draw.cardName(c)}${w ? `, with ${w === "table" ? "the table" : zoneName(w)}` : ""}`;
+          return `<button type="button" class="pk${w !== null ? " used" : ""}${w === target ? " here" : ""}" data-card="${c}" aria-pressed="${w === target}" aria-label="${esc(label)}">${draw.cardSvg(c)}${tag ? `<span class="tag">${tag}</span>` : ""}</button>`;
         })
-        .join("")}</div></section>` +
-      `<section><h3>Position</h3>` +
-      `<label>Seat to act <select class="se-turn">${opt("", "choose…", s.turn ?? "")}${seatsRange.map((k) => opt(k, `Seat ${k}`, s.turn)).join("")}</select></label> ` +
-      `<label>Table played by <select class="se-tseat"${s.table.length ? "" : " disabled"}>${opt("", "choose…", s.tableSeat ?? "")}${seatsRange.map((k) => opt(k, `Seat ${k}`, s.tableSeat)).join("")}</select></label> ` +
-      `<label><input type="checkbox" class="se-open"${s.openingCard !== null ? " checked" : ""}> opening play must include ${s.openingCard !== null ? cardText(s.openingCard) : "the leader's lowest card"}</label>` +
-      `<div class="se-seatrows">${seatsRange
+        .join("")}</div>` +
+      `<h3>Who's still in</h3><div class="se-seatrows">${seats
         .map((k) => {
           const place = s.finishOrder.indexOf(k);
+          const count =
+            blind && k > 0
+              ? `<label class="se-count"><input type="number" class="se-cnt" data-seat="${k}" min="0" max="${cfg.handSize}" value="${counts[k]}" aria-label="${esc(seatLabel(k))} cards"> cards</label>`
+              : `<span class="se-count">${held(k)} card${held(k) === 1 ? "" : "s"}</span>`;
+          const up = place > 0 ? `<button type="button" class="se-up" data-seat="${k}" aria-label="${esc(seatLabel(k))} went out earlier">▲</button>` : "";
           return (
-            `<div class="se-seatrow"><b>Seat ${k}</b> <label><input type="checkbox" class="se-pass" data-seat="${k}"${s.passed[k] ? " checked" : ""}> passed</label> ` +
-            `<label><input type="checkbox" class="se-out" data-seat="${k}"${place >= 0 ? " checked" : ""}> out${place >= 0 ? ` (${place + 1})` : ""}</label>` +
-            `${place > 0 ? ` <button type="button" class="se-up" data-seat="${k}" aria-label="finished earlier">▲ earlier</button>` : ""}</div>`
+            `<div class="se-seatrow${s.turn === k ? " se-acting" : ""}"><b>${esc(seatLabel(k))}</b>${count}` +
+            `<label><input type="checkbox" class="se-pass" data-seat="${k}"${s.passed[k] ? " checked" : ""}> passed</label>` +
+            `${place >= 0 ? `<span class="se-place">out ${place + 1}${["st", "nd", "rd"][place] ?? "th"}</span>${up}` : ""}</div>`
           );
         })
-        .join("")}</div></section>` +
-      `<section class="se-problems">${probs.length ? `<h3>Problems</h3><ul>${probs.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="se-ok">Valid position.</p>`}</section>` +
-      `<section><button type="button" class="se-play"${probs.length ? " disabled" : ""}>Play</button> ` +
-      `<input class="se-url" readonly aria-label="share link" value="${esc(url)}" placeholder="share link appears when the position is valid"> ` +
-      `<button type="button" class="se-copy"${probs.length ? " disabled" : ""}>Copy</button></section>`;
+        .join("")}</div>` +
+      `<div class="row se-tablerow"><label class="field"><span>Table played by</span><select class="se-tseat"${s.table.length ? "" : " disabled"}>${opt("", "choose…", s.tableSeat ?? "")}${seats.map((k) => opt(k, seatLabel(k), s.tableSeat)).join("")}</select></label>` +
+      `<button type="button" class="btn ghost se-deal">Random deal</button>${blind ? `<button type="button" class="btn ghost se-shuffle">Reshuffle hidden</button>` : ""}</div>`;
+
+    check.innerHTML = !dirty && !scenario
+      ? `<p class="aside">Deal yourself some cards to start, or hit Random deal.</p>`
+      : probs.length
+      ? `<ul class="problems">${probs.map((p) => `<li>${esc(p.charAt(0).toUpperCase() + p.slice(1))}.</li>`).join("")}</ul>`
+      : `<p class="se-ok">Ready. ${esc(seatLabel(s.turn))} to play.</p>`;
+    playBtn.disabled = copyBtn.disabled = probs.length > 0 || (!dirty && !scenario);
   }
 
   const change = (fn) => {
@@ -141,8 +196,15 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
       return change(() => {
         const d = deal(s.numPlayers);
         Object.assign(s, { hands: d.hands, turn: d.leaderSeat, table: [], tableSeat: null, passed: Array(s.numPlayers).fill(false), finishOrder: [], openingCard: d.openingCard });
+        counts = d.hands.map((h, k) => (k === 0 ? 0 : h.length));
+        hidden = null;
+        if (blind) {
+          s.hands = s.hands.map((h, k) => (k === 0 ? h : []));
+          if (d.leaderSeat !== 0) s.openingCard = null; // the leader's real cards are reshuffled away
+        }
       });
     }
+    if (t.closest(".se-shuffle")) return change(() => (hidden = null));
     const up = t.closest(".se-up");
     if (up) {
       return change(() => {
@@ -150,29 +212,46 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
         [s.finishOrder[i - 1], s.finishOrder[i]] = [s.finishOrder[i], s.finishOrder[i - 1]];
       });
     }
-    if (t.closest(".se-play")) return onPlay?.(out());
-    if (t.closest(".se-copy")) {
-      const input = form.querySelector(".se-url");
-      input.select();
-      (navigator.clipboard?.writeText(input.value) ?? Promise.reject()).catch(() => document.execCommand?.("copy"));
-    }
+  });
+  playBtn.addEventListener("click", () => onPlay?.(out()));
+  copyBtn.addEventListener("click", () => {
+    const url = `${location.origin}/#scenario=${encodeScenario(out())}`;
+    (navigator.clipboard?.writeText(url) ?? Promise.reject())
+      .then(() => {
+        copyBtn.textContent = "Copied";
+        setTimeout(() => (copyBtn.textContent = "Copy link"), 1500);
+      })
+      .catch(() => prompt("Copy this link", url));
   });
   form.addEventListener("change", (e) => {
     const t = e.target;
     const seat = Number(t.dataset.seat);
-    const seatOrNull = (v) => (v === "" ? null : Number(v));
     if (t.matches(".se-n")) {
       dirty = true;
       s = blank(Number(t.value));
+      counts = fullCounts();
+      hidden = null;
       target = "seat:0";
       return render();
     }
     change(() => {
-      if (t.matches(".se-turn")) s.turn = seatOrNull(t.value);
-      else if (t.matches(".se-tseat")) s.tableSeat = seatOrNull(t.value);
-      else if (t.matches(".se-open")) s.openingCard = t.checked && s.turn !== null ? min(s.hands[s.turn]) : null;
+      const v = t.value === "" ? null : Number(t.value);
+      if (t.matches(".se-turn")) (s.turn = v), (s.openingCard = null);
+      else if (t.matches(".se-tseat")) s.tableSeat = v;
+      else if (t.matches(".se-open")) s.openingCard = v;
       else if (t.matches(".se-pass")) s.passed[seat] = t.checked;
-      else if (t.matches(".se-out")) s.finishOrder = t.checked ? [...s.finishOrder.filter((x) => x !== seat), seat] : s.finishOrder.filter((x) => x !== seat);
+      else if (t.matches(".se-cnt")) (counts[seat] = Math.max(0, Math.min(size(), Math.floor(v ?? 0)))), syncOut();
+      else if (t.name === "se-mode") {
+        if (t.value === "blind") {
+          // what you dealt becomes the hidden counts
+          counts = s.hands.map((h, k) => (k === 0 ? 0 : h.length || size()));
+          s.hands = s.hands.map((h, k) => (k === 0 ? h : []));
+          if (s.turn > 0) s.openingCard = null;
+        } else s.hands = handsNow(); // the random fill becomes real, editable hands
+        blind = t.value === "blind";
+        hidden = null;
+        syncOut();
+      }
     });
   });
   render();

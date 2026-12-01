@@ -2,7 +2,7 @@
 // mountReview(). cards-svg.js is imported lazily so this module loads in Node too.
 // All server contact goes through the askRank callback the caller passes in.
 
-import { CONFIGS, cardText } from "../engine/cards.js";
+import { CONFIGS } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, points } from "../engine/game.js";
 import { classify } from "../engine/patterns.js";
 import { encodeScenario } from "../engine/scenario.js";
@@ -69,16 +69,20 @@ export function positionScenario(position, numPlayers) {
   };
 }
 
-export const NO_MODEL = "no model yet";
+export const NO_MODEL = "The trained bot isn't loaded yet, so it can't score moves.";
 
-// The "rank moves" panel shared with the scenario editor. draw = cards-svg module.
+const signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(2)}`;
+
+// The "what the bot would play" panel shared with the scenario editor. draw = cards-svg module.
 // getScenario() returns the scenario to rank, or null when there is none to rank right now.
+// getTaken() (optional) returns { action, who } for the move actually made, to compare against.
+// Values are the bot's expected points for the hand after each move (manifest score_meaning).
 // Returns { refresh() }: asks again for the current scenario (stale answers are dropped).
-export function mountRankPanel(el, { agents = [], askRank, getScenario, draw, auto }) {
+export function mountRankPanel(el, { agents = [], askRank, getScenario, getTaken, draw, auto }) {
   const list = agents.filter((a) => typeof a === "string");
   el.innerHTML =
-    `<h3>Model ranking</h3><label>Agent <select class="rv-agent">${list.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label> ` +
-    `${auto ? "" : `<button type="button" class="rv-rank-go">Rank moves</button>`}<div class="rv-rank-out"></div>`;
+    `<h3>What the bot would play</h3><label class="rv-agentpick">Bot <select class="rv-agent">${list.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label> ` +
+    `${auto ? "" : `<button type="button" class="rv-rank-go">Ask the bot</button>`}<div class="rv-rank-out" aria-live="polite"></div>`;
   const out = el.querySelector(".rv-rank-out");
   const select = el.querySelector("select");
   let ticket = 0;
@@ -87,8 +91,8 @@ export function mountRankPanel(el, { agents = [], askRank, getScenario, draw, au
     const mine = ++ticket;
     const scenario = getScenario();
     if (list.length === 0 || !askRank) return show(`<p class="rv-none">${NO_MODEL}</p>`);
-    if (scenario === null) return show(`<p class="rv-none">fix the problems above to rank moves</p>`);
-    show(`<p class="rv-none">asking…</p>`);
+    if (scenario === null) return show(`<p class="rv-none">Fix the problems above, then the bot will weigh every legal move.</p>`);
+    show(`<p class="rv-none">Thinking it over…</p>`);
     let ranked = null;
     try {
       ranked = await askRank(scenario, select.value);
@@ -97,14 +101,37 @@ export function mountRankPanel(el, { agents = [], askRank, getScenario, draw, au
     }
     if (mine !== ticket) return;
     if (!Array.isArray(ranked) || ranked.length === 0) return show(`<p class="rv-none">${NO_MODEL}</p>`);
+    const numDecks = CONFIGS[scenario.numPlayers]?.numDecks ?? 1;
+    const say = (a) => (a === PASS ? "pass" : draw.describePlay(a, classify([...a].sort((x, y) => x - y), numDecks, true)));
+    const nums = ranked.map((r) => r.value).filter((v) => typeof v === "number");
+    const best = nums.length ? Math.max(...nums) : null;
+    const lo = nums.length ? Math.min(...nums) : 0;
+    const span = best === null || best === lo ? 1 : best - lo;
+    const top = ranked[0];
+    const taken = getTaken?.();
+    const tk = taken ? ranked.find((r) => r.action === PASS || taken.action === PASS ? r.action === taken.action : sameWire([...r.action].sort((a, b) => a - b), taken.action)) : null;
+    let verdict = `<b>${esc(cap(say(top.action)))}</b> is the bot's pick` + (typeof top.value === "number" ? `, worth ${signed(top.value)} points this hand on average.` : ".");
+    if (taken && tk) {
+      const gap = typeof tk.value === "number" && best !== null ? best - tk.value : null;
+      verdict += tk === top
+        ? ` ${esc(taken.who)} found it.`
+        : ` ${esc(taken.who)} chose to ${taken.action === PASS ? "pass" : `play ${esc(say(taken.action))}`}${gap === null ? "" : `, about ${gap.toFixed(2)} points behind`}.`;
+    }
     show(
-      `<ol class="rv-ranked">${ranked
-        .map(({ action, value }) => {
-          const what = action === PASS ? "pass" : draw.cardsSvg(action, { small: true });
-          const v = typeof value === "number" ? value.toFixed(3) : esc(value);
-          return `<li><span class="rv-cards">${what}</span><span class="rv-value">${v}</span></li>`;
+      `<p class="rv-verdict">${verdict}</p><ol class="rv-ranked">${ranked
+        .map((r, k) => {
+          const what = r.action === PASS ? `<span class="rv-passchip">pass</span>` : draw.cardsSvg(r.action, { small: true });
+          const num = typeof r.value === "number";
+          const gap = num && best !== null && k > 0 ? `${(r.value - best).toFixed(2).replace("-", "−")} vs best` : k === 0 ? "best" : "";
+          const w = num ? Math.max(4, ((r.value - lo) / span) * 100) : 0;
+          return (
+            `<li class="${k === 0 ? "rv-best" : ""}${r === tk ? " rv-yours" : ""}"><span class="rv-cards">${what}</span>` +
+            `<span class="rv-say">${esc(say(r.action))}${r === tk ? ` <em>· ${esc(taken.who)}</em>` : ""}</span>` +
+            `<span class="rv-value">${num ? signed(r.value) : esc(r.value)}<small>${gap}</small></span>` +
+            `<span class="rv-bar" aria-hidden="true"><i style="width:${w.toFixed(0)}%"></i></span></li>`
+          );
         })
-        .join("")}</ol>`,
+        .join("")}</ol><p class="rv-foot">Points are what the bot expects to score from this hand after each move. Higher is better.</p>`,
     );
   }
   select.addEventListener("change", refresh);
@@ -114,9 +141,14 @@ export function mountRankPanel(el, { agents = [], askRank, getScenario, draw, au
   return { refresh };
 }
 
-const actionText = (a) => (a === PASS ? "pass" : a.map(cardText).join(" "));
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+// Stepper button: icon + label (label hides on narrow screens; aria-label keeps it named).
+const STEP = (go, label, d, after = false) => {
+  const icon = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+  return `<button type="button" data-go="${go}" aria-label="${label}">${after ? "" : icon}<span>${label}</span>${after ? icon : ""}</button>`;
+};
 
-export async function mountReview(container, { record, names = [], agents = [], askRank }) {
+export async function mountReview(container, { record, names = [], agents = [], askRank, editorLink = true }) {
   container._rvAbort?.abort();
   const abort = (container._rvAbort = new AbortController());
   const draw = await import("./cards-svg.js");
@@ -129,21 +161,31 @@ export async function mountReview(container, { record, names = [], agents = [], 
 
   container.innerHTML =
     `<style>${draw.CARD_CSS}</style><div class="rv-root">` +
-    `<div class="rv-controls"><button data-go="first" aria-label="first move">⏮</button><button data-go="back" aria-label="back">◀</button>` +
-    `<span class="rv-count"></span><button data-go="next" aria-label="forward">▶</button><button data-go="last" aria-label="last move">⏭</button></div>` +
+    `<div class="rv-controls"><div class="rv-steps">${STEP("first", "Start", "M4 3v10M13 3 7 8l6 5z")}${STEP("back", "Back", "M11 3 5 8l6 5z")}` +
+    `<div class="rv-where"><b class="rv-count"></b><span class="rv-said"></span></div>` +
+    `${STEP("next", "Next", "M5 3l6 5-6 5z", true)}${STEP("last", "End", "M12 3v10M3 3l6 5-6 5z", true)}</div>` +
+    `<input type="range" class="rv-scrub" min="1" max="${Math.max(1, positions.length)}" value="1" aria-label="Move"${positions.length ? "" : " disabled"}>` +
+    `<p class="rv-hint">← → keys step through the hand</p></div>` +
     `<div class="rv-body"></div><div class="rv-net"></div></div>`;
   const body = container.querySelector(".rv-body");
   const countEl = container.querySelector(".rv-count");
+  const saidEl = container.querySelector(".rv-said");
+  const scrub = container.querySelector(".rv-scrub");
+  const say = (a) => (a === PASS ? "passed" : `played ${draw.describePlay(a, classify(a, record.numDecks ?? CONFIGS[n].numDecks, true))}`);
   const panel = mountRankPanel(container.querySelector(".rv-net"), {
     agents,
     askRank,
     draw,
     auto: true,
     getScenario: () => (positions.length ? positionScenario(positions[at], n) : null),
+    getTaken: () => (positions.length ? { action: positions[at].action, who: seatName(positions[at].seat) } : null),
   });
 
   function render() {
-    countEl.textContent = positions.length ? `move ${at + 1} of ${positions.length}` : "no moves";
+    countEl.textContent = positions.length ? `Move ${at + 1} of ${positions.length}` : "No moves";
+    saidEl.textContent = positions.length ? `${seatName(positions[at].seat)} ${say(positions[at].action)}` : "";
+    scrub.value = at + 1;
+    container.querySelectorAll("[data-go]").forEach((b) => (b.disabled = !positions.length || (["first", "back"].includes(b.dataset.go) ? at === 0 : at === last)));
     if (!positions.length) return void (body.innerHTML = "<p>This hand has no recorded moves.</p>");
     const p = positions[at];
     const seats = p.hands
@@ -165,7 +207,7 @@ export async function mountReview(container, { record, names = [], agents = [], 
     const legal = p.legal
       .map((a) => {
         const taken = a === p.action;
-        return `<li class="rv-move${taken ? " rv-taken" : ""}">${a === PASS ? "pass" : draw.cardsSvg(a, { small: true })}${taken ? ` <b>taken</b>` : ""}</li>`;
+        return `<li class="rv-move${taken ? " rv-taken" : ""}">${a === PASS ? "pass" : draw.cardsSvg(a, { small: true })}${taken ? ` <b>played</b>` : ""}</li>`;
       })
       .join("");
     const link = `/#scenario=${encodeScenario(positionScenario(p, n))}`;
@@ -175,9 +217,11 @@ export async function mountReview(container, { record, names = [], agents = [], 
         : "";
     body.innerHTML =
       `<div class="rv-seats">${seats}</div><div class="rv-table"><h3>Table</h3>${table}</div>` +
-      `<p class="rv-action"><b>${esc(seatName(p.seat))}</b> ${p.action === PASS ? "passed" : `played ${esc(actionText(p.action))}`}</p>` +
+
       `<h3>Legal moves (${p.legal.length})</h3><ul class="rv-legal">${legal}</ul>` +
-      `<p><a class="rv-open" href="${link}">open as scenario</a></p>${final}`;
+      `${editorLink ? `<p><a class="btn ghost rv-open" href="${link}">Open in position editor</a></p>` : ""}${final}`;
+    // Each card gets its own transition name, so stepping slides cards from a hand to the table.
+    body.querySelectorAll(".rv-seats .card, .rv-table .card").forEach((c) => (c.style.viewTransitionName = `rv${c.dataset.card}`));
   }
 
   function go(to) {
@@ -185,9 +229,11 @@ export async function mountReview(container, { record, names = [], agents = [], 
     const next = Math.max(0, Math.min(last, to));
     if (next === at) return;
     at = next;
-    render();
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (document.startViewTransition && !calm) document.startViewTransition(render).ready.catch(() => {}); else render();
     panel.refresh();
   }
+  scrub.addEventListener("input", () => go(Number(scrub.value) - 1));
   container.querySelector(".rv-controls").addEventListener("click", (e) => {
     const how = e.target.closest("[data-go]")?.dataset.go;
     if (how) go(how === "first" ? 0 : how === "last" ? last : how === "back" ? at - 1 : at + 1);
