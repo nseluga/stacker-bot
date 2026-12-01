@@ -8,7 +8,7 @@ import random
 
 from test_net import DEV_SEED
 
-from stacker.arms import CANDIDATE, LOSES, TIE, arm_verdict, end_scores
+from stacker.arms import CANDIDATE, LOSES, TIE, arm_verdict, end_scores, paired_seed_gaps
 
 # Enough deals for a tight interval; the bootstrap stays under a second.
 NUM_DEALS = 200
@@ -96,3 +96,72 @@ def test_verdict_known_answers():
     )
     assert low > 0
     assert label == TIE
+
+
+# The width rule's known answer: every arm seed sits exactly this far above its own base seed.
+PAIRED_GAP = 0.3
+PAIRED_SEEDS = (20, 21, 23)
+PAIRED_TOLERANCE = 1e-9
+
+
+def test_paired_seed_gaps_pair_by_seed_not_by_position():
+    # catches: arm and base paired by list position instead of by seed (the arm dict is built
+    # in another order, so positional pairing gives gaps 0.5, 0.2, 0.2, not 0.3 each); a wrong
+    # seed-level mean or interval (zero noise: both must be exactly the gap).
+    deal_rng = random.Random(DEV_SEED)
+    deal_luck = []
+    for _ in range(NUM_DEALS):
+        deal_luck.append(deal_rng.gauss(0.0, DEAL_SPREAD))
+    base_by_seed = {}
+    for seed, offset in zip(PAIRED_SEEDS, CONTROL_OFFSETS):
+        scores = []
+        for luck in deal_luck:
+            scores.append(luck + offset)
+        base_by_seed[seed] = scores
+    arm_by_seed = {}
+    for seed in (23, 20, 21):
+        scores = []
+        for base_score in base_by_seed[seed]:
+            scores.append(base_score + PAIRED_GAP)
+        arm_by_seed[seed] = scores
+
+    seed_rows, mean, ci_low, ci_high, passed = paired_seed_gaps(
+        arm_by_seed, base_by_seed, random.Random(f"{DEV_SEED}:paired")
+    )
+
+    for row in seed_rows:
+        assert abs(row["gap"] - PAIRED_GAP) < PAIRED_TOLERANCE
+    assert abs(mean - PAIRED_GAP) < PAIRED_TOLERANCE
+    assert abs(ci_low - PAIRED_GAP) < PAIRED_TOLERANCE
+    assert abs(ci_high - PAIRED_GAP) < PAIRED_TOLERANCE
+    assert passed
+
+
+# Seeds whose gaps differ: training luck that only the seed level of the interval can see.
+SPREAD_GAPS = (0.1, 0.2, 0.6)
+
+
+def test_paired_seed_interval_widens_with_seed_spread():
+    # catches: the seed level dropped (seeds held fixed, deals resampled only), which gives an
+    # interval about as narrow as one seed's while the seeds' gaps lie 0.5 apart.
+    noise_rng = random.Random(f"{DEV_SEED}:spread")
+    base_by_seed = {}
+    arm_by_seed = {}
+    for seed, gap in zip(PAIRED_SEEDS, SPREAD_GAPS):
+        base_scores = []
+        arm_scores = []
+        for _ in range(NUM_DEALS):
+            base_score = noise_rng.gauss(0.0, DEAL_SPREAD)
+            base_scores.append(base_score)
+            arm_scores.append(base_score + gap + noise_rng.gauss(0.0, ARM_NOISE))
+        base_by_seed[seed] = base_scores
+        arm_by_seed[seed] = arm_scores
+
+    seed_rows, _, ci_low, ci_high, _ = paired_seed_gaps(
+        arm_by_seed, base_by_seed, random.Random(f"{DEV_SEED}:spread-bootstrap")
+    )
+
+    widest_seed_interval = 0.0
+    for row in seed_rows:
+        widest_seed_interval = max(widest_seed_interval, row["ci_high"] - row["ci_low"])
+    assert ci_high - ci_low > widest_seed_interval

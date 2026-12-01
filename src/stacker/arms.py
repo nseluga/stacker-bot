@@ -8,13 +8,16 @@ counts").
 - arm_verdict compares an arm's end scores with the 3 control seeds' on the same deals and labels
   the arm candidate, loses or tie. A winner is a candidate whose second seed is also a candidate;
   the caller makes that call from two verdicts.
+- paired_seed_gaps is the width rule (decision log 2026-11-26): an arm against a base with the
+  same seeds, each seed paired with its own, over seeds and deals.
 
 The label is exploration only: it is not a claim, and Nate picks winners from the graphs.
 """
 
 import csv
+import statistics
 
-from stacker.evaluate import bootstrap_ci
+from stacker.evaluate import BOOTSTRAP_RESAMPLES, QUANTILE_STEPS, bootstrap_ci
 
 # The labels arm_verdict gives.
 CANDIDATE = "candidate"
@@ -114,3 +117,64 @@ def arm_verdict(arm_scores, control_scores, rng):
     else:
         label = TIE
     return label, mean, ci_low, ci_high
+
+
+def paired_seed_gaps(arm_by_seed, base_by_seed, rng):
+    """
+    The width rule (decision log 2026-11-26; Nate, 2026-12-01): is the arm better than the base
+    when each seed is paired with the same seed of the base?
+    arm_by_seed, base_by_seed: {seed: list of floats, one per deal, from end_scores}. The same
+      seeds on both sides, every list on the same deals.
+    rng: a random.Random, so the intervals replay.
+    Returns (seed_rows, mean, ci_low, ci_high, passed):
+      seed_rows: one dict per seed in seed order: seed, gap (mean over deals of arm - base),
+        ci_low, ci_high (95% bootstrap over deals).
+      mean: the gaps' mean, every seed weighted equally.
+      ci_low, ci_high: its 95% interval from a two-level bootstrap over seeds, then deals.
+      passed: ci_low > 0 (Nate, 2026-12-01: the seed-level interval clears 0).
+    Raises ValueError if the seeds differ between the sides or a pair's deal counts differ.
+
+    Why two levels: an interval over deals alone treats the seeds as fixed, so it misses
+    training luck, the bigger noise here. Each resample draws the seeds with replacement, then
+    the deals within each drawn seed, and averages; the spread of those averages is the interval
+    (the stratified bootstrap over runs of Agarwal et al. 2021, with deals inside each run).
+    With 3 seeds only 10 seed mixes exist, so the interval is coarse.
+    """
+    if sorted(arm_by_seed) != sorted(base_by_seed):
+        raise ValueError(f"arm seeds {sorted(arm_by_seed)} != base seeds {sorted(base_by_seed)}")
+
+    # Per seed: arm minus base on each deal, paired by the seed key, never by list position.
+    differences_by_seed = {}
+    seed_rows = []
+    for seed in sorted(arm_by_seed):
+        arm_scores = arm_by_seed[seed]
+        base_scores = base_by_seed[seed]
+        if len(arm_scores) != len(base_scores):
+            raise ValueError(f"seed {seed}: arm and base were not scored on the same deals")
+        differences = []
+        for deal_index in range(len(arm_scores)):
+            differences.append(arm_scores[deal_index] - base_scores[deal_index])
+        differences_by_seed[seed] = differences
+        gap, gap_low, gap_high = bootstrap_ci(differences, rng)
+        seed_rows.append({"seed": seed, "gap": gap, "ci_low": gap_low, "ci_high": gap_high})
+
+    gaps = []
+    for row in seed_rows:
+        gaps.append(row["gap"])
+    mean = sum(gaps) / len(gaps)
+
+    # Two-level bootstrap: seeds with replacement, then deals with replacement in each.
+    seeds = sorted(differences_by_seed)
+    resample_means = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        drawn_seeds = rng.choices(seeds, k=len(seeds))
+        total = 0.0
+        for seed in drawn_seeds:
+            differences = differences_by_seed[seed]
+            drawn_deals = rng.choices(differences, k=len(differences))
+            total += sum(drawn_deals) / len(drawn_deals)
+        resample_means.append(total / len(drawn_seeds))
+    cut_points = statistics.quantiles(resample_means, n=QUANTILE_STEPS, method="inclusive")
+    ci_low = cut_points[0]
+    ci_high = cut_points[-1]
+    return seed_rows, mean, ci_low, ci_high, ci_low > 0

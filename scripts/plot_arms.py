@@ -254,6 +254,35 @@ def output_path(results_dir, arms_json, name):
     return results_dir / (stem + name[len("arms"):])
 
 
+def run_mixed_path(results_dir, curve, run, table, arm_length):
+    """
+    The per-deal file one run's score on a mixed table is read from.
+    curve: the run's read_curve; table: a MIXED_TABLES key; arm_length: updates.
+    A mixed file names the same end checkpoints as the run's heuristic curve. A run scored at
+    every checkpoint instead has only the curve file; end_scores picks the end checkpoints out
+    of it, so either file gives the same score.
+    """
+    checkpoints = end_checkpoints(curve, FIELDS[0], arm_length)
+    end_only = mixed_deals_path(results_dir, run, table, checkpoints)
+    if end_only.exists():
+        return end_only
+    return mixed_curve_deals_path(results_dir, run, table)
+
+
+def run_field_scores(results_dir, curve, run, field, arm_length):
+    """
+    One run's end scores on one field (FIELDS or a MIXED_TABLES key): a list of floats, one per
+    deal, each the mean over the last END_CHECKPOINTS checkpoints at or before arm_length.
+    The control's 300M seed-20 run counts at arm length, not at the end of its file.
+    """
+    if field in MIXED_TABLES:
+        checkpoints = end_checkpoints(curve, FIELDS[0], arm_length)
+        return end_scores(run_mixed_path(results_dir, curve, run, field, arm_length), field,
+                          checkpoints)
+    checkpoints = end_checkpoints(curve, field, arm_length)
+    return end_scores(deals_path(results_dir, run), field, checkpoints)
+
+
 def load_arms(arms_json, results_dir, runs_dir):
     """
     Reads the arms list and resolves every run (piece 8a).
@@ -299,22 +328,10 @@ def load_arms(arms_json, results_dir, runs_dir):
         return arms, runs, verdicts, control_offsets
 
     def run_end_scores(run, field):
-        # The control's 300M seed-20 run counts at arm length, not at the end of its file.
-        if field in MIXED_TABLES:
-            checkpoints = end_checkpoints(runs[run]["curve"], FIELDS[0], arm_length)
-            return end_scores(mixed_path(run, field), field, checkpoints)
-        checkpoints = end_checkpoints(runs[run]["curve"], field, arm_length)
-        return end_scores(deals_path(results_dir, run), field, checkpoints)
+        return run_field_scores(results_dir, runs[run]["curve"], run, field, arm_length)
 
     def mixed_path(run, table):
-        # A mixed file names the same end checkpoints as the run's heuristic curve. A run
-        # scored at every checkpoint instead has only the curve file; end_scores picks the
-        # end checkpoints out of it, so either file gives the same score.
-        checkpoints = end_checkpoints(runs[run]["curve"], FIELDS[0], arm_length)
-        end_only = mixed_deals_path(results_dir, run, table, checkpoints)
-        if end_only.exists():
-            return end_only
-        return mixed_curve_deals_path(results_dir, run, table)
+        return run_mixed_path(results_dir, runs[run]["curve"], run, table, arm_length)
 
     # A mixed table counts once all 3 control seeds have played it.
     scored_fields = list(FIELDS)
