@@ -13,13 +13,18 @@ Input: a hand-edited arms list, results/specialist_explore/arms.json, updated as
         ...
       }
     }
+An arm may also carry "more_seed_runs": [<run>, ...], further seeds labelled one row each.
+Every run name carries "seed<N>"; the label rows read the seed from it.
 Per run it reads results/specialist_explore/<run>_eval_dev_n1000_seed22.csv and _deals.csv
 (evaluate_checkpoints.py) and runs/specialist_explore/<run>/log.jsonl (train_dmc.py). runs/ is
 gitignored and lives on teapot: run this there, or after an rsync.
 
-Writes to results/specialist_explore/:
-- arm_verdicts.csv: every arm's label per field (candidate / loses / tie, and winner when the
-  second seed is also a candidate), with the interval. The labels are exploration only.
+Writes to results/specialist_explore/, named after the arms list (arms.json shown; another list,
+e.g. arms_adam.json, swaps the leading "arms" for its own name: arms_adam_verdicts.csv,
+arms_adam_1_heuristic_by_samples.png, ...), so two lists never overwrite each other:
+- arm_verdicts.csv: one row per (arm, seed, field): its label (candidate / loses / tie, and
+  winner on the first seed when the second seed is also a candidate), with the interval.
+  The labels are exploration only.
 - arms_1_heuristic_by_samples.png, arms_2_greedy_by_samples.png, arms_3_heuristic_by_hours.png,
   arms_4_training.png, arms_5_end_scores.png, arms_6_repeat.png.
 Before arm_length_updates is set, only plot 6 is drawn.
@@ -32,6 +37,7 @@ import argparse
 import csv
 import json
 import random
+import re
 from pathlib import Path
 
 import matplotlib
@@ -153,6 +159,17 @@ def mixed_deals_path(results_dir, run, table, checkpoints):
     )
 
 
+def mixed_curve_deals_path(results_dir, run, table):
+    """
+    Path of a run's per-deal file for one mixed table scored at every checkpoint (a styles
+    curve, queues D and F): the same name as mixed_deals_path without the trailing _ckpt list.
+    """
+    return results_dir / (
+        f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}_{table}{MIXED_TABLES[table]['net_suffix']}"
+        f"_deals.csv"
+    )
+
+
 def read_curve(results_dir, run):
     """
     A run's curve: {field: list of rows in training order}, each row a dict with int checkpoint
@@ -205,19 +222,52 @@ def mean_of(values):
     return sum(values) / len(values)
 
 
+def seed_runs(arm):
+    """An arm's runs, one per seed: the first seed, the second, then any more_seed_runs."""
+    runs = [arm["run"]]
+    if arm["second_seed_run"]:
+        runs.append(arm["second_seed_run"])
+    for run in arm.get("more_seed_runs", []):
+        runs.append(run)
+    return runs
+
+
+def seed_of(run):
+    """The training seed a run name carries ("..._seed21_..." gives 21)."""
+    match = re.search(r"seed(\d+)", run)
+    if match is None:
+        raise ValueError(f"run name carries no seed: {run}")
+    return int(match.group(1))
+
+
+def output_path(results_dir, arms_json, name):
+    """
+    Where one output of an arms list goes. name is the arms.json file name ("arms_1_..." or
+    "arm_verdicts.csv"); another list swaps the leading "arms" for its own stem, so
+    arms_adam.json writes arms_adam_1_... and arms_adam_verdicts.csv.
+    """
+    stem = Path(arms_json).stem
+    if stem == "arms":
+        return results_dir / name
+    if name == "arm_verdicts.csv":
+        return results_dir / f"{stem}_verdicts.csv"
+    return results_dir / (stem + name[len("arms"):])
+
+
 def load_arms(arms_json, results_dir, runs_dir):
     """
     Reads the arms list and resolves every run (piece 8a).
     Returns (arms, runs, verdicts, control_offsets):
       arms: the parsed arms.json.
       runs: {run: {"curve": read_curve(...), "log": read_log(...) or None}} for every run named.
-      verdicts: list of dicts, one per (arm, field): family, label, run, field, verdict, mean,
-        ci_low, ci_high. Empty when arm_length_updates is not set yet.
+      verdicts: list of dicts, one per (arm, seed, field): family, label, seed, run, field,
+        verdict, mean, ci_low, ci_high. Only the first seed's row can read winner.
+        Empty when arm_length_updates is not set yet.
       control_offsets: {field: each control seed's end score minus the 3 seeds' mean}, the
         band plot 5 draws around 0.
     Each MIXED_TABLES field joins verdicts and control_offsets once every control seed has
     that table's file; an arm without one is left out of it. Its label is reported, not ruled on.
-    Writes results_dir/arm_verdicts.csv when there are verdicts.
+    Writes the list's verdicts file (output_path) when there are verdicts.
     """
     arms = json.loads(Path(arms_json).read_text())
 
@@ -227,9 +277,8 @@ def load_arms(arms_json, results_dir, runs_dir):
     run_names.append(arms["repeat"]["short"])
     for family_arms in arms["families"].values():
         for arm in family_arms:
-            run_names.append(arm["run"])
-            if arm["second_seed_run"]:
-                run_names.append(arm["second_seed_run"])
+            for run in seed_runs(arm):
+                run_names.append(run)
 
     # Each run's curve, and its training log where one is on this machine.
     runs = {}
@@ -258,9 +307,14 @@ def load_arms(arms_json, results_dir, runs_dir):
         return end_scores(deals_path(results_dir, run), field, checkpoints)
 
     def mixed_path(run, table):
-        # A mixed file names the same end checkpoints as the run's heuristic curve.
+        # A mixed file names the same end checkpoints as the run's heuristic curve. A run
+        # scored at every checkpoint instead has only the curve file; end_scores picks the
+        # end checkpoints out of it, so either file gives the same score.
         checkpoints = end_checkpoints(runs[run]["curve"], FIELDS[0], arm_length)
-        return mixed_deals_path(results_dir, run, table, checkpoints)
+        end_only = mixed_deals_path(results_dir, run, table, checkpoints)
+        if end_only.exists():
+            return end_only
+        return mixed_curve_deals_path(results_dir, run, table)
 
     # A mixed table counts once all 3 control seeds have played it.
     scored_fields = list(FIELDS)
@@ -288,41 +342,50 @@ def load_arms(arms_json, results_dir, runs_dir):
             offsets.append(seed_end - seed_mean)
         control_offsets[field] = offsets
 
-    # Each arm, on each field it was scored against.
+    def scored_on(run, field):
+        # A mixed table counts for a run only once its file exists; heuristic or greedy once
+        # its curve has the field.
+        if field in MIXED_TABLES:
+            return mixed_path(run, field).exists()
+        return field in runs[run]["curve"]
+
+    # Each arm, one row per seed on each field that seed was scored against.
     for family, family_arms in arms["families"].items():
         for arm in family_arms:
             for field in scored_fields:
-                if field in MIXED_TABLES:
-                    if not mixed_path(arm["run"], field).exists():
-                        continue
-                elif field not in runs[arm["run"]]["curve"]:
-                    continue
                 control_scores = control_scores_by_field[field]
-                # A named rng per (arm, field) so a label replays.
-                rng = random.Random(f"{EVAL_SEED}:{arm['label']}:{field}:bootstrap")
-                label, mean, ci_low, ci_high = arm_verdict(
-                    run_end_scores(arm["run"], field), control_scores, rng
-                )
-                # Winner: the second seed passes the same test.
-                second_scored = False
-                if arm["second_seed_run"]:
-                    second_scored = True
-                    if field in MIXED_TABLES:
-                        if not mixed_path(arm["second_seed_run"], field).exists():
-                            second_scored = False
-                if label == CANDIDATE and second_scored:
-                    second_rng = random.Random(f"{EVAL_SEED}:{arm['label']}:{field}:second")
-                    second_label, _, _, _ = arm_verdict(
-                        run_end_scores(arm["second_seed_run"], field), control_scores, second_rng
+                rows_by_position = {}
+                for position, run in enumerate(seed_runs(arm)):
+                    if not scored_on(run, field):
+                        continue
+                    # A named rng per (arm, seed, field) so a label replays. The first two
+                    # seeds keep the names they had before more seeds were added.
+                    if position == 0:
+                        rng_name = f"{EVAL_SEED}:{arm['label']}:{field}:bootstrap"
+                    elif position == 1:
+                        rng_name = f"{EVAL_SEED}:{arm['label']}:{field}:second"
+                    else:
+                        rng_name = f"{EVAL_SEED}:{arm['label']}:{field}:seed{seed_of(run)}"
+                    label, mean, ci_low, ci_high = arm_verdict(
+                        run_end_scores(run, field), control_scores, random.Random(rng_name)
                     )
-                    if second_label == CANDIDATE:
-                        label = WINNER
-                verdicts.append({
-                    "family": family, "label": arm["label"], "run": arm["run"], "field": field,
-                    "verdict": label, "mean": mean, "ci_low": ci_low, "ci_high": ci_high,
-                })
+                    row = {
+                        "family": family, "label": arm["label"], "seed": seed_of(run),
+                        "run": run, "field": field, "verdict": label, "mean": mean,
+                        "ci_low": ci_low, "ci_high": ci_high,
+                    }
+                    rows_by_position[position] = row
+                    verdicts.append(row)
+                # Winner (decision log 2026-11-22): the first seed is a candidate and the
+                # second seed passes the same test. Later seeds never change it.
+                if 0 in rows_by_position and 1 in rows_by_position:
+                    first_row = rows_by_position[0]
+                    if first_row["verdict"] == CANDIDATE:
+                        if rows_by_position[1]["verdict"] == CANDIDATE:
+                            first_row["verdict"] = WINNER
 
-    with open(results_dir / "arm_verdicts.csv", "w", newline="") as file:
+    verdicts_file = output_path(results_dir, arms_json, "arm_verdicts.csv")
+    with open(verdicts_file, "w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=list(verdicts[0]))
         writer.writeheader()
         writer.writerows(verdicts)
@@ -534,8 +597,8 @@ def plot_training(arms, runs, plot_path):
 def plot_end_scores(verdicts, control_offsets, plot_path, field="heuristic"):
     """
     Plot 5 (piece 8d): every arm's [arm - control mean] with its 95% interval over deals, one
-    row per arm, the label written beside it. 0 is the control's mean; the 3 control seeds are
-    dotted lines, so "above every seed" can be read off.
+    row per (arm, seed), the label written beside it. 0 is the control's mean; the 3 control
+    seeds are dotted lines, so "above every seed" can be read off.
     verdicts, control_offsets: from load_arms.
     """
     rows = []
@@ -554,7 +617,7 @@ def plot_end_scores(verdicts, control_offsets, plot_path, field="heuristic"):
                       color=TEXT_SECONDARY)
         axis.annotate(row["verdict"], (row["ci_high"], index), xytext=(LABEL_OFFSET_POINTS, 0),
                       textcoords="offset points", va="center", fontsize=TICK_FONT_SIZE)
-        tick_labels.append(f"{row['family']}: {row['label']}")
+        tick_labels.append(f"{row['family']}: {row['label']}, seed {row['seed']}")
 
     axis.axvline(0, color=CONTROL_COLOR, linewidth=LINE_WIDTH)
     for offset in control_offsets[field]:
@@ -607,33 +670,47 @@ def plot_repeat(arms, runs, plot_path):
 def make_all(arms_json, results_dir, runs_dir):
     """
     The labels and every plot the arms list supports: plot 6 always; the labels and plots 1-5
-    once arm_length_updates is set. Returns the Paths written.
+    once arm_length_updates is set (3 and 4 only when every run's training log is local).
+    Returns the Paths written.
     """
     arms, runs, verdicts, control_offsets = load_arms(arms_json, results_dir, runs_dir)
     written = []
-    path = results_dir / "arms_6_repeat.png"
+    path = output_path(results_dir, arms_json, "arms_6_repeat.png")
     plot_repeat(arms, runs, path)
     written.append(path)
     if not verdicts:
         return written
-    written.append(results_dir / "arm_verdicts.csv")
-    for path, field, x_axis in (
-        (results_dir / "arms_1_heuristic_by_samples.png", "heuristic", "samples"),
-        (results_dir / "arms_2_greedy_by_samples.png", "greedy", "samples"),
-        (results_dir / "arms_3_heuristic_by_hours.png", "heuristic", "hours"),
+    written.append(output_path(results_dir, arms_json, "arm_verdicts.csv"))
+    for name, field, x_axis in (
+        ("arms_1_heuristic_by_samples.png", "heuristic", "samples"),
+        ("arms_2_greedy_by_samples.png", "greedy", "samples"),
     ):
+        path = output_path(results_dir, arms_json, name)
         plot_curves(arms, runs, field, x_axis, path)
         written.append(path)
-    path = results_dir / "arms_4_training.png"
-    plot_training(arms, runs, path)
-    written.append(path)
-    path = results_dir / "arms_5_end_scores.png"
+    # Plots 3 (by hours) and 4 (training) read the training logs, which live on teapot; on a
+    # machine missing any of them both are skipped rather than drawn with runs left out.
+    missing_logs = []
+    for run, run_data in runs.items():
+        if run_data["log"] is None:
+            missing_logs.append(run)
+    if missing_logs:
+        print(f"skipped plots 3 and 4: no local log.jsonl for {len(missing_logs)} runs, "
+              f"e.g. {missing_logs[0]}")
+    else:
+        path = output_path(results_dir, arms_json, "arms_3_heuristic_by_hours.png")
+        plot_curves(arms, runs, "heuristic", "hours", path)
+        written.append(path)
+        path = output_path(results_dir, arms_json, "arms_4_training.png")
+        plot_training(arms, runs, path)
+        written.append(path)
+    path = output_path(results_dir, arms_json, "arms_5_end_scores.png")
     plot_end_scores(verdicts, control_offsets, path)
     written.append(path)
     # Plots 7 to 9: the same end scores on each mixed table the control seeds have all played.
     for table, table_settings in MIXED_TABLES.items():
         if table in control_offsets:
-            path = results_dir / table_settings["plot"]
+            path = output_path(results_dir, arms_json, table_settings["plot"])
             plot_end_scores(verdicts, control_offsets, path, field=table)
             written.append(path)
     return written

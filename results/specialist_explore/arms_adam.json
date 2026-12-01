@@ -10,6 +10,16 @@
     "short": "4p1d_dmc_teapot_a24_u18750_seed20"
   },
   "families": {
+    "width": [
+      {
+        "label": "W1024",
+        "run": "4p1d_dmc_teapot_a24_u37500_seed20_width1024-adam-lr3e-4",
+        "second_seed_run": "4p1d_dmc_teapot_a24_u37500_seed21_width1024-adam-lr3e-4",
+        "more_seed_runs": [
+          "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4"
+        ]
+      }
+    ],
     "depth": [
       {
         "label": "Depth 3",
@@ -26,7 +36,10 @@
       {
         "label": "Window 0",
         "run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4-window0",
-        "second_seed_run": null
+        "second_seed_run": "4p1d_dmc_teapot_a24_u37500_seed21_adam-lr3e-4-window0",
+        "more_seed_runs": [
+          "4p1d_dmc_teapot_a24_u37500_seed23_adam-lr3e-4-window0"
+        ]
       },
       {
         "label": "Window 96",

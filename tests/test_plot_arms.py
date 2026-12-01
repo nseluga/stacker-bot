@@ -84,21 +84,21 @@ def test_labels_read_the_control_at_arm_length_and_all_six_plots_are_written(tmp
     runs_dir = tmp_path / "runs"
     results_dir.mkdir()
     long_control_length = 2 * ARM_LENGTH
-    write_run(results_dir, runs_dir, "control-20", CONTROL_OFFSETS[0], long_control_length,
+    write_run(results_dir, runs_dir, "control_seed20", CONTROL_OFFSETS[0], long_control_length,
               PLANTED_LATE_SCORE)
-    write_run(results_dir, runs_dir, "control-21", CONTROL_OFFSETS[1], ARM_LENGTH)
-    write_run(results_dir, runs_dir, "control-23", CONTROL_OFFSETS[2], ARM_LENGTH)
+    write_run(results_dir, runs_dir, "control_seed21", CONTROL_OFFSETS[1], ARM_LENGTH)
+    write_run(results_dir, runs_dir, "control_seed23", CONTROL_OFFSETS[2], ARM_LENGTH)
     write_run(results_dir, runs_dir, "stage4-60M", CONTROL_OFFSETS[0], ARM_LENGTH)
-    write_run(results_dir, runs_dir, "wide-20", WIDE_OFFSET, ARM_LENGTH)
-    write_run(results_dir, runs_dir, "wide-21", WIDE_OFFSET, ARM_LENGTH)
-    write_run(results_dir, runs_dir, "narrow-20", NARROW_OFFSET, ARM_LENGTH)
+    write_run(results_dir, runs_dir, "wide_seed20", WIDE_OFFSET, ARM_LENGTH)
+    write_run(results_dir, runs_dir, "wide_seed21", WIDE_OFFSET, ARM_LENGTH)
+    write_run(results_dir, runs_dir, "narrow_seed20", NARROW_OFFSET, ARM_LENGTH)
     arms = {
         "arm_length_updates": ARM_LENGTH,
-        "control": ["control-20", "control-21", "control-23"],
-        "repeat": {"long": "control-20", "short": "stage4-60M"},
+        "control": ["control_seed20", "control_seed21", "control_seed23"],
+        "repeat": {"long": "control_seed20", "short": "stage4-60M"},
         "families": {"width": [
-            {"label": "W1024", "run": "wide-20", "second_seed_run": "wide-21"},
-            {"label": "W256", "run": "narrow-20", "second_seed_run": None},
+            {"label": "W1024", "run": "wide_seed20", "second_seed_run": "wide_seed21"},
+            {"label": "W256", "run": "narrow_seed20", "second_seed_run": None},
         ]},
     }
     arms_json = tmp_path / "arms.json"
@@ -109,10 +109,11 @@ def test_labels_read_the_control_at_arm_length_and_all_six_plots_are_written(tmp
     labels = {}
     with open(results_dir / "arm_verdicts.csv") as file:
         for row in csv.DictReader(file):
-            labels[(row["label"], row["field"])] = row["verdict"]
+            labels[(row["label"], row["seed"], row["field"])] = row["verdict"]
     assert labels == {
-        ("W1024", "heuristic"): plot_arms.WINNER, ("W1024", "greedy"): plot_arms.WINNER,
-        ("W256", "heuristic"): "loses", ("W256", "greedy"): "loses",
+        ("W1024", "20", "heuristic"): plot_arms.WINNER, ("W1024", "20", "greedy"): plot_arms.WINNER,
+        ("W1024", "21", "heuristic"): "candidate", ("W1024", "21", "greedy"): "candidate",
+        ("W256", "20", "heuristic"): "loses", ("W256", "20", "greedy"): "loses",
     }
     pngs = []
     for path in written:
@@ -123,12 +124,18 @@ def test_labels_read_the_control_at_arm_length_and_all_six_plots_are_written(tmp
         assert path.stat().st_size > 0
 
 
-def write_mixed(results_dir, run, table, offset):
-    """One synthetic per-deal file for one mixed table at checkpoints 0..ARM_LENGTH."""
+def write_mixed(results_dir, run, table, offset, as_curve=False):
+    """
+    One synthetic per-deal file for one mixed table at checkpoints 0..ARM_LENGTH, named as an
+    end-checkpoints file, or as a full-curve file when as_curve is True.
+    """
     checkpoints = []
     for checkpoint in range(0, ARM_LENGTH + 1, CHECKPOINT_EVERY):
         checkpoints.append(checkpoint)
-    path = plot_arms.mixed_deals_path(results_dir, run, table, checkpoints)
+    if as_curve:
+        path = plot_arms.mixed_curve_deals_path(results_dir, run, table)
+    else:
+        path = plot_arms.mixed_deals_path(results_dir, run, table, checkpoints)
     noise = random.Random(f"{run}:{table}")
     with open(path, "w", newline="") as file:
         deals = csv.writer(file)
@@ -158,33 +165,33 @@ def test_each_mixed_table_is_labelled_only_once_every_control_played_it(tmp_path
     results_dir = tmp_path / "results"
     runs_dir = tmp_path / "runs"
     results_dir.mkdir()
-    write_run(results_dir, runs_dir, "control-20", CONTROL_OFFSETS[0], 2 * ARM_LENGTH)
-    write_run(results_dir, runs_dir, "control-21", CONTROL_OFFSETS[1], ARM_LENGTH)
-    write_run(results_dir, runs_dir, "control-23", CONTROL_OFFSETS[2], ARM_LENGTH)
+    write_run(results_dir, runs_dir, "control_seed20", CONTROL_OFFSETS[0], 2 * ARM_LENGTH)
+    write_run(results_dir, runs_dir, "control_seed21", CONTROL_OFFSETS[1], ARM_LENGTH)
+    write_run(results_dir, runs_dir, "control_seed23", CONTROL_OFFSETS[2], ARM_LENGTH)
     write_run(results_dir, runs_dir, "stage4-60M", CONTROL_OFFSETS[0], ARM_LENGTH)
-    write_run(results_dir, runs_dir, "wide-20", WIDE_OFFSET, ARM_LENGTH)
-    write_run(results_dir, runs_dir, "wide-21", WIDE_OFFSET, ARM_LENGTH)
-    write_run(results_dir, runs_dir, "narrow-20", NARROW_OFFSET, ARM_LENGTH)
+    write_run(results_dir, runs_dir, "wide_seed20", WIDE_OFFSET, ARM_LENGTH)
+    write_run(results_dir, runs_dir, "wide_seed21", WIDE_OFFSET, ARM_LENGTH)
+    write_run(results_dir, runs_dir, "narrow_seed20", NARROW_OFFSET, ARM_LENGTH)
     # Styles: all controls and the wide arm's first seed; wide-21 and narrow have not played it.
     # Weak: control seed 23 has not played it yet, so it must not be labelled for anyone.
     played = (
-        ("mixed-styles", "control-20", CONTROL_OFFSETS[0]),
-        ("mixed-styles", "control-21", CONTROL_OFFSETS[1]),
-        ("mixed-styles", "control-23", CONTROL_OFFSETS[2]),
-        ("mixed-styles", "wide-20", WIDE_OFFSET),
-        ("mixed-weak", "control-20", CONTROL_OFFSETS[0]),
-        ("mixed-weak", "control-21", CONTROL_OFFSETS[1]),
-        ("mixed-weak", "wide-20", WIDE_OFFSET),
+        ("mixed-styles", "control_seed20", CONTROL_OFFSETS[0]),
+        ("mixed-styles", "control_seed21", CONTROL_OFFSETS[1]),
+        ("mixed-styles", "control_seed23", CONTROL_OFFSETS[2]),
+        ("mixed-styles", "wide_seed20", WIDE_OFFSET),
+        ("mixed-weak", "control_seed20", CONTROL_OFFSETS[0]),
+        ("mixed-weak", "control_seed21", CONTROL_OFFSETS[1]),
+        ("mixed-weak", "wide_seed20", WIDE_OFFSET),
     )
     for table, run, offset in played:
         write_mixed(results_dir, run, table, offset)
     arms = {
         "arm_length_updates": ARM_LENGTH,
-        "control": ["control-20", "control-21", "control-23"],
-        "repeat": {"long": "control-20", "short": "stage4-60M"},
+        "control": ["control_seed20", "control_seed21", "control_seed23"],
+        "repeat": {"long": "control_seed20", "short": "stage4-60M"},
         "families": {"width": [
-            {"label": "W1024", "run": "wide-20", "second_seed_run": "wide-21"},
-            {"label": "W256", "run": "narrow-20", "second_seed_run": None},
+            {"label": "W1024", "run": "wide_seed20", "second_seed_run": "wide_seed21"},
+            {"label": "W256", "run": "narrow_seed20", "second_seed_run": None},
         ]},
     }
     arms_json = tmp_path / "arms.json"
@@ -216,3 +223,125 @@ def test_rolling_mean_leaves_a_straight_line_unchanged_at_every_point():
     assert len(smoothed) == len(line)
     for raw, drawn in zip(line, smoothed):
         assert abs(raw - drawn) < LINE_TOLERANCE
+
+
+def write_width_family(results_dir, runs_dir):
+    """
+    The control seeds, the repeat pair and a W1024 arm with three seeds, all synthetic.
+    Returns the arms list (a dict) naming them.
+    """
+    write_run(results_dir, runs_dir, "control_seed20", CONTROL_OFFSETS[0], ARM_LENGTH)
+    write_run(results_dir, runs_dir, "control_seed21", CONTROL_OFFSETS[1], ARM_LENGTH)
+    write_run(results_dir, runs_dir, "control_seed23", CONTROL_OFFSETS[2], ARM_LENGTH)
+    write_run(results_dir, runs_dir, "stage4-60M", CONTROL_OFFSETS[0], ARM_LENGTH)
+    for seed in (20, 21, 23):
+        write_run(results_dir, runs_dir, f"wide_seed{seed}", WIDE_OFFSET, ARM_LENGTH)
+    return {
+        "arm_length_updates": ARM_LENGTH,
+        "control": ["control_seed20", "control_seed21", "control_seed23"],
+        "repeat": {"long": "control_seed20", "short": "stage4-60M"},
+        "families": {"width": [{
+            "label": "W1024", "run": "wide_seed20", "second_seed_run": "wide_seed21",
+            "more_seed_runs": ["wide_seed23"],
+        }]},
+    }
+
+
+def read_verdicts(path):
+    """A verdicts file's rows, as dicts of strings."""
+    rows = []
+    with open(path) as file:
+        for row in csv.DictReader(file):
+            rows.append(row)
+    return rows
+
+
+def test_every_seed_of_an_arm_gets_its_own_row(tmp_path):
+    # catches: extra seeds collapsing into one row or silently dropped; winner written on a
+    # later seed's row instead of only the first seed's.
+    results_dir = tmp_path / "results"
+    runs_dir = tmp_path / "runs"
+    results_dir.mkdir()
+    arms_json = tmp_path / "arms.json"
+    arms_json.write_text(json.dumps(write_width_family(results_dir, runs_dir)))
+
+    plot_arms.make_all(arms_json, results_dir, runs_dir)
+
+    verdicts_by_field = {}
+    for row in read_verdicts(results_dir / "arm_verdicts.csv"):
+        if row["field"] not in verdicts_by_field:
+            verdicts_by_field[row["field"]] = []
+        verdicts_by_field[row["field"]].append((row["seed"], row["verdict"]))
+    expected = [("20", plot_arms.WINNER), ("21", "candidate"), ("23", "candidate")]
+    assert verdicts_by_field == {"heuristic": expected, "greedy": expected}
+
+
+def test_two_arms_lists_write_separate_outputs(tmp_path):
+    # catches: one arms list overwriting another's verdicts or plots in the shared results dir.
+    results_dir = tmp_path / "results"
+    runs_dir = tmp_path / "runs"
+    results_dir.mkdir()
+    first_list = write_width_family(results_dir, runs_dir)
+    second_list = json.loads(json.dumps(first_list))
+    second_list["families"]["width"][0]["label"] = "W1024 again"
+    first_json = tmp_path / "arms.json"
+    second_json = tmp_path / "arms_adam.json"
+    first_json.write_text(json.dumps(first_list))
+    second_json.write_text(json.dumps(second_list))
+
+    first_written = plot_arms.make_all(first_json, results_dir, runs_dir)
+    second_written = plot_arms.make_all(second_json, results_dir, runs_dir)
+
+    first_labels = set()
+    for row in read_verdicts(results_dir / "arm_verdicts.csv"):
+        first_labels.add(row["label"])
+    second_labels = set()
+    for row in read_verdicts(results_dir / "arms_adam_verdicts.csv"):
+        second_labels.add(row["label"])
+    assert first_labels == {"W1024"}
+    assert second_labels == {"W1024 again"}
+    for path in first_written:
+        assert path not in second_written
+
+
+def test_a_run_with_only_a_styles_curve_file_is_still_labelled(tmp_path):
+    # catches: a run whose styles table was scored at every checkpoint (no end-only file)
+    # dropped from the styles labels.
+    results_dir = tmp_path / "results"
+    runs_dir = tmp_path / "runs"
+    results_dir.mkdir()
+    arms_json = tmp_path / "arms.json"
+    arms_json.write_text(json.dumps(write_width_family(results_dir, runs_dir)))
+    for run, offset in zip(("control_seed20", "control_seed21", "control_seed23"),
+                           CONTROL_OFFSETS):
+        write_mixed(results_dir, run, "mixed-styles", offset)
+    write_mixed(results_dir, "wide_seed20", "mixed-styles", WIDE_OFFSET, as_curve=True)
+
+    plot_arms.make_all(arms_json, results_dir, runs_dir)
+
+    styles_seeds = []
+    for row in read_verdicts(results_dir / "arm_verdicts.csv"):
+        if row["field"] == "mixed-styles":
+            styles_seeds.append((row["seed"], row["verdict"]))
+    assert styles_seeds == [("20", "candidate")]
+
+
+def test_labels_and_score_plots_are_written_without_local_training_logs(tmp_path):
+    # catches: the crash when a run's log.jsonl is not on this machine (plot 3 reads it), or
+    # the labels lost because a log-based plot failed first.
+    results_dir = tmp_path / "results"
+    runs_dir = tmp_path / "runs"
+    results_dir.mkdir()
+    arms_json = tmp_path / "arms.json"
+    arms_json.write_text(json.dumps(write_width_family(results_dir, runs_dir)))
+    (runs_dir / "wide_seed20" / "log.jsonl").unlink()
+
+    written = plot_arms.make_all(arms_json, results_dir, runs_dir)
+
+    written_names = []
+    for path in written:
+        written_names.append(path.name)
+    assert "arm_verdicts.csv" in written_names
+    assert "arms_5_end_scores.png" in written_names
+    assert "arms_3_heuristic_by_hours.png" not in written_names
+    assert "arms_4_training.png" not in written_names
