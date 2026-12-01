@@ -31,8 +31,8 @@ WIDTH_FAMILY = "width"
 
 def scores_by_seed(runs, curves, field, arm_length):
     """
-    {seed: end scores on field} for the given runs, or None when any run lacks that mixed
-    table (the field is then left out).
+    {seed: (deal_indices, scores) on field} for the given runs, or None when any run lacks
+    that mixed table (the field is then left out).
     """
     by_seed = {}
     for run in runs:

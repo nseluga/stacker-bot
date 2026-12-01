@@ -23,7 +23,8 @@ processes each actor runs slower (shared CPU cache), which batching may also cha
 
 Run from the repo root (about 5 minutes with the defaults):
     PYTHONPATH=src .venv/bin/python scripts/throughput_ceiling.py --players 4 --seed 14
-Output: results/specialist_explore/<config>_throughput_ceiling_<machine>_dev_s<seconds>_seed<s>.json
+Output: results/specialist_explore/checks/
+    <config>_throughput_ceiling_<machine>_dev_s<seconds>_seed<s>.json
 """
 
 import argparse
@@ -34,7 +35,7 @@ import time
 from pathlib import Path
 
 import torch
-from evaluate_agents import DEV_SEED_MIN, REPO_ROOT, RESULTS_ROOT, git_state
+from evaluate_agents import CHECKS_SUBDIR, DEV_SEED_MIN, REPO_ROOT, RESULTS_ROOT, git_state
 from throughput import NET_SEED
 
 from stacker.dmc import EPSILON, batched_choices, choose_action
@@ -56,7 +57,7 @@ DEFAULT_BATCH_SECONDS = 30.0
 DEFAULT_LEARNER_LOG = (
     REPO_ROOT / "runs" / "specialist_explore" / "4p1d_dmc_teapot_a24_u18750_seed20" / "log.jsonl"
 )
-DEFAULT_OUT_DIR = RESULTS_ROOT / "specialist_explore"
+DEFAULT_OUT_DIR = RESULTS_ROOT / "specialist_explore" / CHECKS_SUBDIR
 # The stage's stop rule: a projected run gain under this means a Finding and no build.
 BUILD_THRESHOLD = 1.5
 MICROSECONDS_PER_SECOND = 1e6

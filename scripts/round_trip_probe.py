@@ -39,7 +39,8 @@ Run from the repo root (about 10 minutes with the defaults, on teapot):
         --actor-net --hands 16,32,64
     PYTHONPATH=src .venv/bin/python scripts/round_trip_probe.py --players 4 --seed 14 \
         --actor-net --hands 32,64 --weight-copy none,shared,hybrid --refresh-every 1,10
-Output: results/specialist_explore/<config>_round_trip[_bulk|_actor_net[_weight_copy]]_<machine>_dev_s<seconds>_seed<s>.json
+Output: results/specialist_explore/checks/
+    <config>_round_trip[_bulk|_actor_net[_weight_copy]]_<machine>_dev_s<seconds>_seed<s>.json
 
 The fake costs come from the ceiling probe's split, so both probes rest on one measurement.
 
@@ -58,7 +59,7 @@ import time
 from pathlib import Path
 
 import torch
-from evaluate_agents import DEV_SEED_MIN, RESULTS_ROOT, git_state
+from evaluate_agents import CHECKS_SUBDIR, DEV_SEED_MIN, RESULTS_ROOT, git_state
 from throughput_ceiling import (
     BUILD_THRESHOLD,
     DECISION_POOL_SIZE,
@@ -106,9 +107,10 @@ P90 = 0.9
 # The ceiling probe's teapot result: its split gives the fake actor's costs, and its learner cap
 # bounds the run's gain.
 DEFAULT_CEILING_JSON = (
-    RESULTS_ROOT / "specialist_explore" / "4p1d_throughput_ceiling_teapot_dev_s60_seed14.json"
+    RESULTS_ROOT / "specialist_explore" / CHECKS_SUBDIR
+    / "4p1d_throughput_ceiling_teapot_dev_s60_seed14.json"
 )
-DEFAULT_OUT_DIR = RESULTS_ROOT / "specialist_explore"
+DEFAULT_OUT_DIR = RESULTS_ROOT / "specialist_explore" / CHECKS_SUBDIR
 DEFAULT_ACTORS = 24
 DEFAULT_HANDS = "1,4,16"
 DEFAULT_WARMUP_SECONDS = 10.0

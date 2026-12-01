@@ -4,7 +4,8 @@ Stage 5 (exploration arms) scoring: the rule that labels an arm against the cont
 counts").
 
 - end_scores reads one run's per-deal results (the _deals.csv evaluate_checkpoints.py writes) and
-  gives each deal its paired difference averaged over the run's last checkpoints.
+  gives each deal its paired difference averaged over the run's last checkpoints, with the deal
+  indices, so runs are matched deal by deal, never by list position.
 - arm_verdict compares an arm's end scores with the 3 control seeds' on the same deals and labels
   the arm candidate, loses or tie. A winner is a candidate whose second seed is also a candidate;
   the caller makes that call from two verdicts.
@@ -34,7 +35,8 @@ def end_scores(deals_csv, field, checkpoints):
     checkpoints: the updates-done numbers to average, e.g. the last 3 at or before arm length.
       Passed in, not taken from the file: the 300M control is read at arm length, so its last
       3 checkpoints in the file are not the ones that count.
-    Returns a list of floats, one per deal, in deal_index order.
+    Returns (deal_indices, scores): two lists in deal_index order, scores[i] the end score of
+      deal deal_indices[i]. The callers check the indices match before pairing two runs.
     Raises ValueError if a named checkpoint is missing, or if the checkpoints do not all hold the
     same deals.
     """
@@ -62,26 +64,44 @@ def end_scores(deals_csv, field, checkpoints):
             raise ValueError(f"{deals_csv}: checkpoint {checkpoint} holds different deals")
 
     # Per deal, the mean over checkpoints: deal d's end score.
+    deal_indices = sorted(first_deals)
     scores = []
-    for deal_index in sorted(first_deals):
+    for deal_index in deal_indices:
         total = 0.0
         for checkpoint in checkpoints:
             total += difference_by_checkpoint[checkpoint][deal_index]
         scores.append(total / len(checkpoints))
-    return scores
+    return deal_indices, scores
 
 
-def arm_verdict(arm_scores, control_scores, rng):
+def same_deals_scores(arm, others):
+    """
+    Checks every run scored the same deals as the arm, then returns the bare score lists.
+    arm: (deal_indices, scores) from end_scores; others: a list of such pairs.
+    Returns (arm_scores, other_scores): a list of floats and a list of lists, all in the same
+      deal order, so position i is the same deal in every list.
+    Raises ValueError if any run's deal indices differ from the arm's.
+    """
+    arm_deals, arm_scores = arm
+    other_scores = []
+    for deals, scores in others:
+        if deals != arm_deals:
+            raise ValueError("runs were not scored on the same deals")
+        other_scores.append(scores)
+    return arm_scores, other_scores
+
+
+def arm_verdict(arm, controls, rng):
     """
     Labels an arm against the control band (the stage plan's rule).
-    arm_scores: list of floats, one per deal, from end_scores.
-    control_scores: list of the control seeds' end_scores lists (3 seeds), on the same deals.
+    arm: (deal_indices, scores) from end_scores.
+    controls: list of the control seeds' (deal_indices, scores) pairs (3 seeds).
     rng: a random.Random for the bootstrap; the caller names it from the seed, so a label
       replays.
     Returns (label, mean, ci_low, ci_high): label is CANDIDATE, LOSES or TIE; the other three are
       the mean and 95% bootstrap interval over deals of [arm - mean of the control seeds].
       Positive means the arm is stronger.
-    Raises ValueError if the lists are not all the same length (not the same deals).
+    Raises ValueError if any control seed's deal indices differ from the arm's.
 
     candidate: interval low > 0, and the arm's end score is above every control seed's.
     loses: the mirror: interval high < 0, and the arm's end score is below every control seed's.
@@ -89,10 +109,8 @@ def arm_verdict(arm_scores, control_scores, rng):
     The interval removes deal luck (every net plays the same deals). It does not see training
     luck, so the end score must also clear every single control seed (decision log 2026-11-22).
     """
+    arm_scores, control_scores = same_deals_scores(arm, controls)
     num_deals = len(arm_scores)
-    for seed_scores in control_scores:
-        if len(seed_scores) != num_deals:
-            raise ValueError("arm and control seeds were not scored on the same deals")
 
     # Per deal: the arm minus the mean of the control seeds on that same deal.
     differences = []
@@ -123,8 +141,8 @@ def paired_seed_gaps(arm_by_seed, base_by_seed, rng):
     """
     The width rule (decision log 2026-11-26; Nate, 2026-12-01): is the arm better than the base
     when each seed is paired with the same seed of the base?
-    arm_by_seed, base_by_seed: {seed: list of floats, one per deal, from end_scores}. The same
-      seeds on both sides, every list on the same deals.
+    arm_by_seed, base_by_seed: {seed: (deal_indices, scores) from end_scores}. The same seeds
+      on both sides, every run on the same deals.
     rng: a random.Random, so the intervals replay.
     Returns (seed_rows, mean, ci_low, ci_high, passed):
       seed_rows: one dict per seed in seed order: seed, gap (mean over deals of arm - base),
@@ -132,7 +150,7 @@ def paired_seed_gaps(arm_by_seed, base_by_seed, rng):
       mean: the gaps' mean, every seed weighted equally.
       ci_low, ci_high: its 95% interval from a two-level bootstrap over seeds, then deals.
       passed: ci_low > 0 (Nate, 2026-12-01: the seed-level interval clears 0).
-    Raises ValueError if the seeds differ between the sides or a pair's deal counts differ.
+    Raises ValueError if the seeds differ between the sides or a pair's deal indices differ.
 
     Why two levels: an interval over deals alone treats the seeds as fixed, so it misses
     training luck, the bigger noise here. Each resample draws the seeds with replacement, then
@@ -147,10 +165,8 @@ def paired_seed_gaps(arm_by_seed, base_by_seed, rng):
     differences_by_seed = {}
     seed_rows = []
     for seed in sorted(arm_by_seed):
-        arm_scores = arm_by_seed[seed]
-        base_scores = base_by_seed[seed]
-        if len(arm_scores) != len(base_scores):
-            raise ValueError(f"seed {seed}: arm and base were not scored on the same deals")
+        arm_scores, paired_base = same_deals_scores(arm_by_seed[seed], [base_by_seed[seed]])
+        base_scores = paired_base[0]
         differences = []
         for deal_index in range(len(arm_scores)):
             differences.append(arm_scores[deal_index] - base_scores[deal_index])

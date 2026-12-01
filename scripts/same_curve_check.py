@@ -11,8 +11,9 @@ code change that bends the learning curve shows up as a mean outside the band at
 Run from the repo root, e.g. the same-curve run against stage 4's 10M smoke run:
     PYTHONPATH=src .venv/bin/python scripts/same_curve_check.py \
         --run 4p1d_dmc_teapot_a24_u3125_seed20_same-curve
-Output: results/specialist_explore/<run>_same_curve_vs_<reference>.json (points matched, each
-miss, the verdict, git commit). Exit 0 on a pass; exit 1 on any miss or no shared point.
+Output: results/specialist_explore/runs/<run>/<run>_same_curve_vs_<reference>.json (points
+matched, each miss, the verdict, git commit). Exit 0 on a pass; exit 1 on any miss or no shared
+point.
 """
 
 import argparse
@@ -20,9 +21,10 @@ import csv
 import json
 import sys
 
-from evaluate_agents import RESULTS_ROOT, git_state
+from evaluate_agents import RESULTS_ROOT, git_state, run_results_dir
 
-# Where evaluate_checkpoints.py writes curves, and the dev deal set both curves were scored on.
+# The results folder holding each run's curve folder, and the dev deal set both curves were
+# scored on.
 RESULTS_DIR = RESULTS_ROOT / "specialist_explore"
 EVAL_DEALS = 1000
 EVAL_SEED = 22
@@ -86,7 +88,7 @@ def points_outside(reference_rows, new_rows):
 
 def read_curve(run):
     """A run's curve file as a list of rows with typed values (see points_outside)."""
-    path = RESULTS_DIR / f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}.csv"
+    path = run_results_dir(RESULTS_DIR, run) / f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}.csv"
     rows = []
     with open(path) as file:
         for raw in csv.DictReader(file):
@@ -124,7 +126,9 @@ def main():
         "git_commit": commit,
         "uncommitted_changes": uncommitted_changes,
     }
-    out_path = RESULTS_DIR / f"{args.run}_same_curve_vs_{args.reference}.json"
+    out_path = (
+        run_results_dir(RESULTS_DIR, args.run) / f"{args.run}_same_curve_vs_{args.reference}.json"
+    )
     with open(out_path, "w") as file:
         json.dump(record, file, indent=2)
 

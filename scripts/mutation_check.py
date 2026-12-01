@@ -3,7 +3,8 @@ Mutation check of the DMC loop's, the checkpoint evaluation's and the stage 5 ar
 (stage plan specialist_explore, stage 4 pieces 2 and 9; stage 5 piece 9b: net sizes, run
 settings, net against net, the arm rule and the arm plots; actor-throughput piece 1b: the
 round-trip probe; the fast actor's build, piece P7: batched picks, lockstep hands, the fast
-actor process, the fast path in train and its flags).
+actor process, the fast path in train and its flags; stage 5 close: the arm rule's mean and
+loses clause, the width rule, deals matched by index, Adam's settings).
 
 A gate is only worth trusting if it goes red when the code is wrong. This script plants one
 known bug at a time in a copy of the code, runs the gate files against the copy, and records
@@ -23,10 +24,11 @@ screen output of a run that died part way and copies its finished bugs into the 
 of planting them again; the baseline always runs again, so the "no bug is green" check is fresh.
     PYTHONPATH=src .venv/bin/python scripts/mutation_check.py --first-red \
         --resume-log scratch/mutation_fast_actor_laptop_crashed.log
-Output: a table on screen, and under results/specialist_explore/ the file
-mutation_check_fast_actor.json (machine without a GPU) or mutation_check_fast_actor_cuda.json
-(with one). The earlier records, mutation_check_dmc*.json (stage 4) and mutation_check_arms*.json
-(stage 5 before the fast actor), are from their own commits and are not overwritten.
+Output: a table on screen, and under results/specialist_explore/checks/ the file
+mutation_check_arms_close.json (machine without a GPU) or mutation_check_arms_close_cuda.json
+(with one). The earlier records, mutation_check_dmc*.json (stage 4), mutation_check_arms*.json
+(stage 5 before the fast actor) and mutation_check_fast_actor*.json (the fast actor), are from
+their own commits and are not overwritten.
 """
 
 import argparse
@@ -73,9 +75,9 @@ PLANT_ERROR = "text found "
 GATES_SEPARATOR = ", "
 # Longest one gate run may take before it is recorded as hung (a normal run is about 40 s).
 GATES_TIMEOUT_SECONDS = 600
-RESULTS_DIR = REPO_ROOT / "results" / "specialist_explore"
+RESULTS_DIR = REPO_ROOT / "results" / "specialist_explore" / "checks"
 # The result file's name without its ending; "_cuda" is added on a machine with a GPU.
-RESULTS_STEM = "mutation_check_fast_actor"
+RESULTS_STEM = "mutation_check_arms_close"
 
 DMC = "src/stacker/dmc.py"
 NET = "src/stacker/net.py"
@@ -426,6 +428,51 @@ MUTATIONS = (
         ARMS,
         "elif ci_high < 0 and arm_end < min(control_ends):",
         "elif ci_high > 0 and arm_end < min(control_ends):",
+    ),
+    # Stage 5 close (audit 2026-11-30, M5 and M6; this session's width rule and deal check).
+    (
+        "arm compared with control seed 0, not the seeds' mean",
+        ARMS,
+        "        differences.append(arm_scores[deal_index] - control_mean)",
+        "        differences.append(arm_scores[deal_index] - control_scores[0][deal_index])",
+    ),
+    (
+        "arm rule's loses drops 'below every control seed'",
+        ARMS,
+        "elif ci_high < 0 and arm_end < min(control_ends):",
+        "elif ci_high < 0:",
+    ),
+    (
+        "width rule pairs seeds by position",
+        ARMS,
+        # Re-keys the base by the arm's seed order, so seeds pair by position.
+        "    differences_by_seed = {}\n",
+        "    base_by_seed = dict(zip(arm_by_seed, base_by_seed.values()))\n"
+        "    differences_by_seed = {}\n",
+    ),
+    (
+        "width rule's interval holds the seeds fixed",
+        ARMS,
+        "        drawn_seeds = rng.choices(seeds, k=len(seeds))",
+        "        drawn_seeds = seeds",
+    ),
+    (
+        "runs paired by deal count, not deal index",
+        ARMS,
+        "        if deals != arm_deals:",
+        "        if len(deals) != len(arm_deals):",
+    ),
+    (
+        "Adam ignores the run's learning rate",
+        DMC,
+        "q_net.parameters(), lr=learning_rate, betas=ADAM_BETAS, eps=ADAM_EPS",
+        "q_net.parameters(), lr=LEARNING_RATE, betas=ADAM_BETAS, eps=ADAM_EPS",
+    ),
+    (
+        "Adam keeps less of the squared-gradient average (beta2 0.99)",
+        DMC,
+        "ADAM_BETAS = (0.9, 0.999)",
+        "ADAM_BETAS = (0.9, 0.99)",
     ),
     (
         "long control seed read at the end of its file, not at arm length",
@@ -780,6 +827,7 @@ def main():
         "missed": missed,
         "not_planted": not_planted,
     }
+    results_path.parent.mkdir(parents=True, exist_ok=True)
     results_path.write_text(json.dumps(result, indent=2) + "\n")
     print(f"wrote {results_path.relative_to(REPO_ROOT)}")
 

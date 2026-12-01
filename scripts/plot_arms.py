@@ -15,7 +15,8 @@ Input: a hand-edited arms list, results/specialist_explore/arms.json, updated as
     }
 An arm may also carry "more_seed_runs": [<run>, ...], further seeds labelled one row each.
 Every run name carries "seed<N>"; the label rows read the seed from it.
-Per run it reads results/specialist_explore/<run>_eval_dev_n1000_seed22.csv and _deals.csv
+Per run it reads results/specialist_explore/runs/<run>/<run>_eval_dev_n1000_seed22.csv and
+_deals.csv
 (evaluate_checkpoints.py) and runs/specialist_explore/<run>/log.jsonl (train_dmc.py). runs/ is
 gitignored and lives on teapot: run this there, or after an rsync.
 
@@ -45,6 +46,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from evaluate_agents import run_results_dir
 from evaluate_checkpoints import RESULTS_DIR, RUNS_DIR
 from stacker.arms import CANDIDATE, arm_verdict, end_scores
 
@@ -137,12 +139,13 @@ SMALL_LEGEND_FONT_SIZE = 7
 
 def curve_path(results_dir, run):
     """Path of a run's curve file: one row per (checkpoint, field)."""
-    return results_dir / f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}.csv"
+    return run_results_dir(results_dir, run) / f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}.csv"
 
 
 def deals_path(results_dir, run):
     """Path of a run's per-deal file: one row per (checkpoint, field, deal)."""
-    return results_dir / f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}_deals.csv"
+    name = f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}_deals.csv"
+    return run_results_dir(results_dir, run) / name
 
 
 def mixed_deals_path(results_dir, run, table, checkpoints):
@@ -153,7 +156,7 @@ def mixed_deals_path(results_dir, run, table, checkpoints):
     checkpoint_names = []
     for checkpoint in checkpoints:
         checkpoint_names.append(str(checkpoint))
-    return results_dir / (
+    return run_results_dir(results_dir, run) / (
         f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}_{table}{MIXED_TABLES[table]['net_suffix']}"
         f"_ckpt{'-'.join(checkpoint_names)}_deals.csv"
     )
@@ -164,7 +167,7 @@ def mixed_curve_deals_path(results_dir, run, table):
     Path of a run's per-deal file for one mixed table scored at every checkpoint (a styles
     curve, queues D and F): the same name as mixed_deals_path without the trailing _ckpt list.
     """
-    return results_dir / (
+    return run_results_dir(results_dir, run) / (
         f"{run}_eval_dev_n{EVAL_DEALS}_seed{EVAL_SEED}_{table}{MIXED_TABLES[table]['net_suffix']}"
         f"_deals.csv"
     )
@@ -271,8 +274,9 @@ def run_mixed_path(results_dir, curve, run, table, arm_length):
 
 def run_field_scores(results_dir, curve, run, field, arm_length):
     """
-    One run's end scores on one field (FIELDS or a MIXED_TABLES key): a list of floats, one per
-    deal, each the mean over the last END_CHECKPOINTS checkpoints at or before arm_length.
+    One run's end scores on one field (FIELDS or a MIXED_TABLES key): (deal_indices, scores)
+    from end_scores, each score the mean over the last END_CHECKPOINTS checkpoints at or before
+    arm_length.
     The control's 300M seed-20 run counts at arm length, not at the end of its file.
     """
     if field in MIXED_TABLES:
@@ -349,9 +353,9 @@ def load_arms(arms_json, results_dir, runs_dir):
         control_scores = []
         seed_ends = []
         for run in arms["control"]:
-            scores = run_end_scores(run, field)
-            control_scores.append(scores)
-            seed_ends.append(mean_of(scores))
+            deals_and_scores = run_end_scores(run, field)
+            control_scores.append(deals_and_scores)
+            seed_ends.append(mean_of(deals_and_scores[1]))
         control_scores_by_field[field] = control_scores
         seed_mean = mean_of(seed_ends)
         offsets = []

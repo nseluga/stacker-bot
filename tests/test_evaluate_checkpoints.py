@@ -33,7 +33,7 @@ from stacker.net import QNet, collate_decisions
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import evaluate_agents  # noqa: E402
 import evaluate_checkpoints  # noqa: E402
-from evaluate_agents import AGENTS, select_deals  # noqa: E402
+from evaluate_agents import AGENTS, run_results_dir, select_deals  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -257,7 +257,8 @@ def test_script_scores_a_net_against_itself_as_exactly_zero(tmp_path):
     )
 
     # Read what the asserts need, then remove the run and its results.
-    result_paths = sorted(evaluate_checkpoints.RESULTS_DIR.glob(f"{run_name}_*"))
+    run_results = run_results_dir(evaluate_checkpoints.RESULTS_DIR, run_name)
+    result_paths = sorted(run_results.glob(f"{run_name}_*"))
     differences = []
     for path in result_paths:
         if path.name.endswith("_deals.csv"):
@@ -267,6 +268,7 @@ def test_script_scores_a_net_against_itself_as_exactly_zero(tmp_path):
     result_names = [path.name for path in result_paths]
     for path in result_paths:
         path.unlink()
+    run_results.rmdir()
     shutil.rmtree(run_dir)
 
     assert finished.returncode == 0, finished.stderr
@@ -328,7 +330,7 @@ def test_script_refuses_a_test_seed():
     # with an error, so the exit code alone proves nothing.
     assert "dev seeds are" in finished.stderr
     # The refusal comes before anything is written.
-    assert list(evaluate_checkpoints.RESULTS_DIR.glob(REFUSED_RUN_NAME + "*")) == []
+    assert not run_results_dir(evaluate_checkpoints.RESULTS_DIR, REFUSED_RUN_NAME).exists()
 
 
 def test_mixed_table_seats_its_named_agents_and_the_net_only_where_listed():
@@ -428,7 +430,8 @@ def test_each_mixed_table_writes_its_own_files(tmp_path):
         return_codes.append((finished.returncode, finished.stderr))
 
     # Read what the asserts need, then remove the run and its results.
-    result_paths = sorted(evaluate_checkpoints.RESULTS_DIR.glob(f"{run_name}_*"))
+    run_results = run_results_dir(evaluate_checkpoints.RESULTS_DIR, run_name)
+    result_paths = sorted(run_results.glob(f"{run_name}_*"))
     fields_by_name = {}
     for path in result_paths:
         if path.name.endswith(".csv"):
@@ -437,6 +440,7 @@ def test_each_mixed_table_writes_its_own_files(tmp_path):
                     fields_by_name[path.name] = row["field"]
     for path in result_paths:
         path.unlink()
+    run_results.rmdir()
     shutil.rmtree(run_dir)
 
     for return_code, stderr in return_codes:
@@ -449,3 +453,20 @@ def test_each_mixed_table_writes_its_own_files(tmp_path):
     )
     assert fields_by_name[weak_curve] == "mixed-weak"
     assert fields_by_name[styles_curve] == "mixed-styles"
+
+
+def test_nets_table_refuses_to_score_one_of_its_own_nets():
+    # catches: a run scored at a table that seats a copy of itself. The refusal must name the
+    # reason, so it is not the missing-checkpoint stop that a laptop without the nets also gives.
+    seated_run = evaluate_checkpoints.MIXED_TABLES["nets"][0][0]
+    environment = dict(os.environ)
+    environment["PYTHONPATH"] = str(REPO_ROOT / "src")
+    finished = subprocess.run(
+        [
+            sys.executable, str(REPO_ROOT / "scripts" / "evaluate_checkpoints.py"),
+            "--run", seated_run, "--mixed-table", "nets", "--workers", "1",
+        ],
+        cwd=REPO_ROOT, env=environment, capture_output=True, text=True,
+    )
+    assert finished.returncode != 0
+    assert "seats" in finished.stderr

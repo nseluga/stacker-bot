@@ -6,6 +6,8 @@ read from a deals file, and the arm rule's three known-answer cases.
 import csv
 import random
 
+import pytest
+
 from test_net import DEV_SEED
 
 from stacker.arms import CANDIDATE, LOSES, TIE, arm_verdict, end_scores, paired_seed_gaps
@@ -29,6 +31,12 @@ ARM_NOISE = 0.01
 CLEAR_WIN_OFFSET = 0.3
 CLEAR_LOSS_OFFSET = -0.1
 BETWEEN_OFFSET = 0.15
+# The mirror: below the band's mean (0.1) but above the worst seed (0.0).
+BELOW_MEAN_OFFSET = 0.05
+# The band's mean, and how far the arm's own noise can move a mean over NUM_DEALS deals
+# (ARM_NOISE / sqrt(200) is about 0.001).
+BAND_MEAN = 0.1
+MEAN_TOLERANCE = 0.005
 
 
 def test_end_scores_average_the_named_checkpoints_of_one_field(tmp_path):
@@ -46,7 +54,16 @@ def test_end_scores_average_the_named_checkpoints_of_one_field(tmp_path):
 
     # Checkpoints 10, 20, 30: deal 0 averages 20, deal 1 averages 120. Greedy rows are -1000,
     # so mixing fields would show.
-    assert end_scores(path, "heuristic", NAMED_CHECKPOINTS) == [20.0, 120.0]
+    assert end_scores(path, "heuristic", NAMED_CHECKPOINTS) == ([0, 1], [20.0, 120.0])
+
+
+def with_deals(scores, first_deal=0):
+    """A score list as end_scores returns it: (deal_indices, scores), deals numbered from
+    first_deal."""
+    deal_indices = []
+    for position in range(len(scores)):
+        deal_indices.append(first_deal + position)
+    return deal_indices, scores
 
 
 def known_band():
@@ -60,7 +77,7 @@ def known_band():
         seed_scores = []
         for value in base:
             seed_scores.append(value + offset)
-        control_scores.append(seed_scores)
+        control_scores.append(with_deals(seed_scores))
     return base, control_scores
 
 
@@ -73,7 +90,7 @@ def test_verdict_known_answers():
         scores = []
         for value in base:
             scores.append(value + offset + noise_rng.gauss(0.0, ARM_NOISE))
-        return scores
+        return with_deals(scores)
 
     # catches: a rule that never says candidate. Arm 0.3 clears every seed (best is 0.2).
     label, mean, low, high = arm_verdict(
@@ -96,6 +113,16 @@ def test_verdict_known_answers():
     )
     assert low > 0
     assert label == TIE
+    # catches: the arm compared with one control seed, not their mean (seed 0 gives 0.15).
+    assert abs(mean - (BETWEEN_OFFSET - BAND_MEAN)) < MEAN_TOLERANCE
+
+    # catches: loses without the "below every seed" clause. Arm 0.05 is under the band's mean
+    # on the interval, but above the worst seed (0): a tie.
+    label, mean, low, high = arm_verdict(
+        arm_at(BELOW_MEAN_OFFSET), control_scores, random.Random(DEV_SEED)
+    )
+    assert high < 0
+    assert label == TIE
 
 
 # The width rule's known answer: every arm seed sits exactly this far above its own base seed.
@@ -117,13 +144,13 @@ def test_paired_seed_gaps_pair_by_seed_not_by_position():
         scores = []
         for luck in deal_luck:
             scores.append(luck + offset)
-        base_by_seed[seed] = scores
+        base_by_seed[seed] = with_deals(scores)
     arm_by_seed = {}
     for seed in (23, 20, 21):
         scores = []
-        for base_score in base_by_seed[seed]:
+        for base_score in base_by_seed[seed][1]:
             scores.append(base_score + PAIRED_GAP)
-        arm_by_seed[seed] = scores
+        arm_by_seed[seed] = with_deals(scores)
 
     seed_rows, mean, ci_low, ci_high, passed = paired_seed_gaps(
         arm_by_seed, base_by_seed, random.Random(f"{DEV_SEED}:paired")
@@ -154,8 +181,8 @@ def test_paired_seed_interval_widens_with_seed_spread():
             base_score = noise_rng.gauss(0.0, DEAL_SPREAD)
             base_scores.append(base_score)
             arm_scores.append(base_score + gap + noise_rng.gauss(0.0, ARM_NOISE))
-        base_by_seed[seed] = base_scores
-        arm_by_seed[seed] = arm_scores
+        base_by_seed[seed] = with_deals(base_scores)
+        arm_by_seed[seed] = with_deals(arm_scores)
 
     seed_rows, _, ci_low, ci_high, _ = paired_seed_gaps(
         arm_by_seed, base_by_seed, random.Random(f"{DEV_SEED}:spread-bootstrap")
@@ -165,3 +192,12 @@ def test_paired_seed_interval_widens_with_seed_spread():
     for row in seed_rows:
         widest_seed_interval = max(widest_seed_interval, row["ci_high"] - row["ci_low"])
     assert ci_high - ci_low > widest_seed_interval
+
+
+def test_runs_on_shifted_deals_are_refused():
+    # catches: deals matched by list position. Same values, but the arm's deals are numbered
+    # one later than the controls', so position i is a different deal in each run.
+    _, control_scores = known_band()
+    shifted_arm = with_deals(control_scores[0][1], first_deal=1)
+    with pytest.raises(ValueError):
+        arm_verdict(shifted_arm, control_scores, random.Random(DEV_SEED))

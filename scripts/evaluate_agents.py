@@ -35,6 +35,15 @@ from stacker.sealed import config_name, load_sealed
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_ROOT = REPO_ROOT / "results"
+# Inside a milestone's results folder: one folder per training run for the files that score it,
+# and one folder for checks (mutation records, probes). Plots and arm tables stay at the top.
+RUNS_SUBDIR = "runs"
+CHECKS_SUBDIR = "checks"
+
+
+def run_results_dir(results_dir, run):
+    """The folder holding every result file that scores one training run."""
+    return results_dir / RUNS_SUBDIR / run
 
 # Agents a run can name with --test and --field: the ladder rungs built so far.
 AGENTS = {"random": random_agent, "greedy": greedy_agent, "heuristic": heuristic_agent}

@@ -49,8 +49,10 @@ def write_run(results_dir, runs_dir, run, offset, last_checkpoint, late_score=No
         base.append(rng.gauss(0.0, DEAL_SPREAD))
     noise = random.Random(run)
     stem = f"{run}_eval_dev_n{plot_arms.EVAL_DEALS}_seed{plot_arms.EVAL_SEED}"
-    with open(results_dir / f"{stem}.csv", "w", newline="") as curve_file, \
-            open(results_dir / f"{stem}_deals.csv", "w", newline="") as deals_file:
+    run_dir = plot_arms.run_results_dir(results_dir, run)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with open(run_dir / f"{stem}.csv", "w", newline="") as curve_file, \
+            open(run_dir / f"{stem}_deals.csv", "w", newline="") as deals_file:
         curve = csv.writer(curve_file)
         deals = csv.writer(deals_file)
         curve.writerow(["checkpoint", "samples", "field", "mean", "ci_low", "ci_high"])

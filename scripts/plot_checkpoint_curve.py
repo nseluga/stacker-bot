@@ -11,7 +11,7 @@ edge that many deals can detect, 2.8 σ / √N (2.8 = 1.96 + 0.84: a two-sided 5
 and 80% power; stage plan baselines, Colas 2018). The deal count was planned from σ = 0.376.
 
 Run from the repo root:
-    .venv/bin/python scripts/plot_checkpoint_curve.py --curve results/specialist_explore/<name>.csv
+    .venv/bin/python scripts/plot_checkpoint_curve.py --curve results/<slug>/runs/<run>/<name>.csv
 Reads <name>.csv and <name>.json (for the deal count). Writes <name>.png beside them.
 """
 

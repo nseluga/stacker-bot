@@ -77,7 +77,8 @@ FIXED_RETURNS = (2.0, 1.0, 0.0, 0.0, 2.0, 1.0, 0.0, 0.0)
 INITIAL_LOSS_TOLERANCE = 0.1
 # Steps compared in the determinism gate.
 DETERMINISM_STEPS = 5
-# The overfit gate: Adam is the gate's tool, not the training optimizer (stage 3 decides that).
+# The overfit gate uses Adam at a fixed rate, whatever the run trains with: it checks the net
+# can fit one batch, not the run's settings.
 OVERFIT_STEPS = 200
 OVERFIT_LEARNING_RATE = 1e-3
 OVERFIT_LOSS_CEILING = 1e-3

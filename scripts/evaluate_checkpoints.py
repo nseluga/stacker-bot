@@ -7,7 +7,8 @@ Exploration only (rule 2): dev seeds ≥ 10. There is no path to the sealed deal
 Run from the repo root, e.g. every checkpoint of a run against random and greedy:
     PYTHONPATH=src .venv/bin/python scripts/evaluate_checkpoints.py --run <run-name>
 Reads runs/specialist_explore/<run-name>/ (config.json and checkpoint_*.pt). Writes, under
-results/specialist_explore/, three files named <run-name>_eval_dev_n<deals>_seed<seed>:
+results/specialist_explore/runs/<run-name>/, three files named
+<run-name>_eval_dev_n<deals>_seed<seed>:
     .csv         the curve, one row per (checkpoint, field): checkpoint (updates done), samples
                  (training samples seen), field, mean, ci_low, ci_high, standard_deviation,
                  seconds
@@ -29,7 +30,8 @@ import time
 from pathlib import Path
 
 import torch
-from evaluate_agents import AGENTS, DEV_SEED_MIN, RESULTS_ROOT, git_state, select_deals
+from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, git_state, run_results_dir,
+                             select_deals)
 from train_dmc import RUNS_DIR
 
 from stacker.dmc import choose_action
@@ -323,6 +325,12 @@ def main():
                              "it has a net seat")
         if args.fields is not None:
             raise SystemExit("--fields and --mixed-table are separate evaluations; give one")
+        # A run seated at its own table would play copies of itself, which the other runs scored
+        # on that table do not: its score would not compare (review 2026-11-30).
+        for seat in MIXED_TABLES[args.mixed_table]:
+            if not isinstance(seat, str) and seat[0] == args.run:
+                raise SystemExit(f"--mixed-table {args.mixed_table} seats {args.run} itself; "
+                                 "score a run that is not one of the table's nets")
         # A missing listed net stops the run here, before the workers start.
         listed_net_checkpoints(args.mixed_table)
     field_checkpoint = None
@@ -424,10 +432,11 @@ def main():
         for updates in updates_by_path.values():
             chosen_numbers.append(str(updates))
         name += "_ckpt" + "-".join(chosen_numbers)
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = run_results_dir(RESULTS_DIR, args.run)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-    with open(RESULTS_DIR / (name + ".csv"), "w", newline="") as curve_file:
-        with open(RESULTS_DIR / (name + "_deals.csv"), "w", newline="") as deals_file:
+    with open(out_dir / (name + ".csv"), "w", newline="") as curve_file:
+        with open(out_dir / (name + "_deals.csv"), "w", newline="") as deals_file:
             curve = csv.writer(curve_file)
             deals = csv.writer(deals_file)
             curve.writerow(
@@ -471,7 +480,7 @@ def main():
         summary["field_run"] = args.field_run
         summary["field_checkpoint"] = args.field_checkpoint
         summary["field_run_git_commit"] = field_checkpoint[1]["git_commit"]
-    with open(RESULTS_DIR / (name + ".json"), "w") as file:
+    with open(out_dir / (name + ".json"), "w") as file:
         json.dump(summary, file, indent=2)
     print(f"{name}: {len(tasks)} evaluations in {total_seconds:.1f} s on {workers} workers")
 
