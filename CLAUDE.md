@@ -26,6 +26,7 @@ stacker-bot/
 └── docs/                 # manifest, decision log, notebook, stage plans; gitignored
 ```
 `dashboard/` (GitHub Pages, ONNX) is created at the `dashboard` milestone, not before.
+`web/` is a playable web app: a software add-on, not research. The rules below do not apply to it, its output is never evidence, and it never reads sealed deals. See `web/README.md`.
 
 ## Rules that block
 - **Rules of evidence** (plan §3) are frozen: sealed deals, test seeds 0–2 only in confirm runs,

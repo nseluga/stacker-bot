@@ -1,0 +1,25 @@
+# Web app checks (software add-on, not research). Runs only when the web app, the fixture
+# exporter, or the Python rules engine it copies changes.
+name: web
+on:
+  push:
+    paths: ["web/**", "scripts/export_web_fixtures.py", "src/stacker/**", ".github/workflows/web.yml"]
+  pull_request:
+    paths: ["web/**", "scripts/export_web_fixtures.py", "src/stacker/**", ".github/workflows/web.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      # Regenerate the rule fixtures from the Python engine; a diff means the committed
+      # fixtures (and maybe the JS engine) are behind the Python rules.
+      - run: uv run python scripts/export_web_fixtures.py
+      - run: git diff --exit-code web/fixtures
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: web
+      - run: npm test
+        working-directory: web

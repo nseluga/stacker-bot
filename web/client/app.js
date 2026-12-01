@@ -1,0 +1,460 @@
+// State and wiring. Views are in render.js, the socket is in net.js.
+import { legalPlays } from "/engine/moves.js";
+import { classify } from "/engine/patterns.js";
+import { decodeScenario } from "/engine/scenario.js";
+import { CARD_CSS, cardSvg } from "./cards-svg.js";
+import { clearSession, createNet, isLive, loadSession, saveSession, unlive } from "./net.js";
+import { HOWTO, MIN_RANKED_TARGET, TABS, boardHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
+
+document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
+
+const HOLD_MS = 1600; // the last play of a hand stays on the table this long before the results
+const LAND_MS = 700; // a play slides from its seat onto the pile
+const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
+const S = {
+  agents: [], joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
+  autoPass: pref.get("autopass") === "1", autoKey: null, howto: 0,
+  error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
+  seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
+  peek: undefined, // public lobby for the join screen's code: undefined loading, null no such table
+  revealAt: -1e9, final: null,
+};
+const $ = (id) => document.getElementById(id);
+// This browser's leaderboard identity: random, kept in localStorage, never shown. Clearing site data starts a new player.
+S.tab = TABS.includes(pref.get("tab")) ? pref.get("tab") : "play";
+S.tabAt = -1e9;
+function setTab(t, focus = false) {
+  S.tab = t; S.tabAt = performance.now(); S.error = ""; S.errAt = null;
+  pref.set("tab", t);
+  render();
+  if (focus) $("tab-" + t)?.focus();
+}
+// Tabs follow the ARIA pattern: arrow keys (and Home/End) move between them.
+document.addEventListener("keydown", (e) => {
+  if (e.target.getAttribute?.("role") !== "tab") return;
+  const i = TABS.indexOf(S.tab), n = TABS.length;
+  const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  setTab(TABS[to], true);
+});
+let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
+const screen = $("screen");
+
+// Patio floor: the night's mess, scattered fresh on every page load (one prop per cell of a jittered grid so it
+// spreads out). After each render, props that would sit under content are hidden.
+const PROPS = ["cup", "cup", "can", "can", "canside", "bottle", "lighter", "back", "back", "back", "face", "face", "cap gold", "cap silver", "cap red", "cap gold", "cap silver", "cap red"];
+const floor = document.createElement("div");
+floor.className = "floor";
+floor.setAttribute("aria-hidden", "true");
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const COLS = 12, ROWS = 8;
+for (let row = 0; row < ROWS; row++)
+  for (let col = 0; col < COLS; col++) {
+    if (Math.random() < 0.36) continue;
+    const k = pick(PROPS), i = document.createElement("i");
+    i.className = k;
+    i.style.cssText = `left:${((col + 0.1 + Math.random() * 0.8) / COLS * 100).toFixed(1)}%;top:${((row + 0.1 + Math.random() * 0.8) / ROWS * 100).toFixed(1)}%;rotate:${Math.round(Math.random() * 360)}deg`;
+    if (k === "face") i.innerHTML = cardSvg(Math.floor(Math.random() * 104));
+    floor.append(i);
+  }
+document.body.prepend(floor);
+const CONTENT = ".brand, #status, #error, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
+// Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
+// The home panel is measured with every tab open at once, so switching tabs hides nothing new.
+let clearing = 0, floorKey = "";
+function clearFloor(fresh) {
+  cancelAnimationFrame(clearing);
+  clearing = requestAnimationFrame(() => {
+    const key = location.hash + "|" + [...screen.children].map((c) => c.className).join();
+    const reset = fresh === true || key !== floorKey;
+    floorKey = key;
+    const shut = [...screen.querySelectorAll(".home .pane[inert]")];
+    shut.forEach((p) => (p.style.display = "flex"));
+    const pad = 14;
+    const busy = [...document.querySelectorAll(CONTENT)].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
+    shut.forEach((p) => (p.style.display = ""));
+    for (const i of floor.children) {
+      if (!reset && i.style.visibility === "hidden") continue;
+      i.style.visibility = "visible";
+      const p = i.getBoundingClientRect();
+      const hit = busy.some((b) => p.left < b.right + pad && p.right > b.left - pad && p.top < b.bottom + pad && p.bottom > b.top - pad);
+      i.style.visibility = hit ? "hidden" : "visible";
+    }
+  });
+}
+new MutationObserver(() => clearFloor()).observe(screen, { childList: true, subtree: true });
+addEventListener("resize", () => clearFloor(true));
+const store = { get: () => { try { return localStorage.getItem("name") ?? ""; } catch { return ""; } }, set: (v) => { try { localStorage.setItem("name", v); } catch { /* ignore */ } } };
+
+// Server errors are short and technical; say what happened and what to do next.
+const FRIENDLY = {
+  "no such lobby": "There's no table with that code. Check it with whoever sent it, or start your own table.",
+  "the game has already started": "That table has already dealt, so it can't take new players. Start your own table instead.",
+  "lobby is full": "That table is full. Ask the host to free a chair, or start your own table.",
+  "unknown lobby or token": "That table has ended, so your seat is gone. Start or join a new one.",
+  "already in a lobby": "This tab is already at a table. Leave it first.",
+  "not in a lobby": "You're no longer seated here. Go home and rejoin your table.",
+  "not your turn": "It's not your turn yet.",
+  "illegal move": "That play isn't allowed. Play the same kind of hand, higher, or pass.",
+  "only the host can do that": "Only the host (whoever started the table) can do that.",
+  "seats can only change in the lobby": "Chairs can only change before the deal.",
+  "that seat is taken by a person": "Someone is sitting in that chair.",
+  "every seat must be a person or a bot": "Fill every chair with a person or a bot before you deal.",
+  "that name is taken": "Someone else already plays under that name. Pick another one.",
+  "server full, try again later": "The server is busy right now. Try again in a minute.",
+  "name must be 1 to 24 characters": "Names can be 1 to 24 characters long.",
+  "unknown agent": "That bot isn't available on this server.",
+  "server error": "Something went wrong on our side. Try that again.",
+};
+const friendly = (msg) =>
+  FRIENDLY[msg] ?? (msg.startsWith("bad scenario") ? `This position can't be played: ${msg.replace(/^bad scenario:?\s*/, "") || "it isn't valid"}.` : `Something went wrong (${msg}). Try again.`);
+
+const oneTable = (code) => `You still have a seat at table ${code}. One table at a time: rejoin it above, or finish that game first.`;
+const tableCode = () => S.joined?.code ?? S.seated?.code;
+
+const net = createNet({
+  onStatus(s) {
+    S.status = s === "connected" ? "" : "Reconnecting…";
+    if (s === "connected") peekAll();
+    render();
+  },
+  onMessage(m) {
+    S.pending = false;
+    if (m.type === "hello") {
+      if (String(S.agents) !== String(m.agents)) shown = null; // remount the editor so its bot picker gets the list
+      S.agents = m.agents;
+    } else if (m.type === "joined") {
+      S.joined = { code: m.code, seat: m.seat }; S.rejoining = false; S.seated = null; S.error = "";
+      saveSession({ code: m.code, token: m.token, name: loadSession()?.code === m.code ? loadSession().name : store.get() });
+      if (location.hash !== `#lobby=${m.code}`) location.hash = `lobby=${m.code}`;
+    } else if (m.type === "lobby") {
+      S.lobby = m;
+      if (m.phase === "hand" || m.phase === "lobby") { S.over = null; S.final = null; S.reviewing = false; }
+      if (m.phase === "lobby") S.st = null;
+      S.error = "";
+    } else if (m.type === "state") {
+      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) S.dealAt = performance.now();
+      S.st = m; S.error = "";
+      // The pile is this trick's plays, oldest first; the server only sends the top one.
+      const key = (c) => [...c].sort((a, b) => a - b).join(",");
+      if (!m.table) S.pile = [];
+      else if (key(S.pile.at(-1)?.cards ?? []) !== key(m.table.cards)) { S.pile = [...S.pile, { seat: m.tableSeat, cards: m.table.cards }].slice(-6); S.landAt = performance.now(); }
+      S.selected = new Set([...S.selected].filter((c) => m.hand.includes(c)));
+      autoPass();
+    } else if (m.type === "handOver") {
+      S.over = m; S.selected.clear(); S.error = "";
+      S.revealAt = performance.now();
+      S.final = S.st ? finalState(S.st, m.record) : null;
+      if (S.final) { S.landAt = S.revealAt; setTimeout(render, HOLD_MS + 20); }
+    } else if (m.type === "peek") {
+      const s = loadSession();
+      if (s && m.code === s.code && !S.joined) {
+        // A seat counts until its match ends or the table is gone.
+        if (!m.lobby || m.lobby.phase === "matchOver") { clearSession(); S.seated = null; } else S.seated = m.lobby;
+      }
+      if (m.code === route().lobbyCode) S.peek = m.lobby;
+    } else if (m.type === "error") {
+      S.error = friendly(m.message);
+      S.errAt = m.message === "that name is taken" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
+      if (S.lastAct === "join") peekAll();
+    } else if (m.type === "leaderboard") {
+      S.board = m.rows;
+    } else if (m.type === "profile") {
+      S.profile = m;
+    } else if (m.type === "rejoinFailed") {
+      Object.assign(S, { rejoining: false, joined: null, lobby: null, st: null, seated: null, error: friendly("unknown lobby or token"), errAt: null });
+    }
+    render();
+  },
+});
+
+function peekAll() {
+  const s = loadSession();
+  if (s && !S.joined && !S.rejoining) net.send({ type: "peek", code: s.code });
+  const code = route().lobbyCode;
+  if (code && code !== S.joined?.code) net.send({ type: "peek", code });
+  const r = route();
+  // The home tabs and the two pages show the leaderboard and this browser's profile; refresh on every visit.
+  if (r.board || r.home) net.send({ type: "leaderboard", pid });
+  if (r.profile || r.home) net.send({ type: "profile", pid });
+}
+
+const route = () => {
+  const h = location.hash;
+  if (h.startsWith("#scenario=")) return { scenario: h.slice(10) };
+  if (h === "#howto") return { howto: true };
+  if (h === "#leaderboard") return { board: true };
+  if (h === "#profile") return { profile: true };
+  const lobbyCode = h.startsWith("#lobby=") ? h.slice(7).toUpperCase() : null;
+  return { lobbyCode, home: !lobbyCode };
+};
+
+// The hand's last play ends it, so the server never sends it as a state: rebuild it from the record.
+function finalState(st, record) {
+  const last = record.history.at(-1);
+  if (!last || last.action === "pass") return null;
+  const cardsLeft = [...st.cardsLeft];
+  cardsLeft[last.seat] -= last.action.length;
+  const finishOrder = cardsLeft[last.seat] === 0 && !st.finishOrder.includes(last.seat) ? [...st.finishOrder, last.seat] : st.finishOrder;
+  return {
+    ...st, turn: null, cardsLeft, finishOrder, history: record.history, passed: st.passed.map(() => false),
+    hand: last.seat === st.seat ? st.hand.filter((c) => !last.action.includes(c)) : st.hand,
+    table: { cards: last.action, pattern: classify(last.action, st.numDecks, true) }, tableSeat: last.seat,
+  };
+}
+
+// Legal plays for the selection, from the engine (never re-implemented here).
+function legality() {
+  const { st } = S;
+  if (!st || st.turn !== st.seat) return { canPlay: false, canPass: false, stuck: false };
+  const plays = legalPlays(st.hand, st.numDecks, st.table ? st.table.pattern : null, st.openingCard);
+  const pick = [...S.selected].sort((a, b) => a - b).join(",");
+  return { canPlay: plays.some((p) => [...p.cards].sort((a, b) => a - b).join(",") === pick), canPass: st.table !== null, stuck: st.table !== null && plays.length === 0 };
+}
+
+// Auto-pass: when it's on and nothing in the hand beats the table, pass after a short beat (once per turn).
+function autoPass() {
+  const { st } = S;
+  if (!S.autoPass || !S.joined || !legality().stuck) return;
+  const key = `${S.joined.code}:${S.lobby?.handNumber}:${st.history.length}`;
+  if (S.autoKey === key) return;
+  S.autoKey = key;
+  setTimeout(() => S.st === st && legality().stuck && send({ type: "move", action: "pass" }), 900);
+}
+
+let shown = null; // key of the mounted scenario editor, so it is not rebuilt on every message
+
+// review.js and scenario-editor.js come from another module set; a missing one must not break play.
+function mountExtra(name, el, opts, fn, then) {
+  el.textContent = "Loading…";
+  import(`./${name}.js`).then(
+    (mod) => { el.textContent = ""; Promise.resolve(mod[fn](el, opts)).then(then); },
+    () => { el.textContent = `${name.replace("-", " ")} is not available.`; },
+  );
+}
+
+// Errors on the home and join forms sit under the field they belong to; any other error is a toast.
+const onForm = () => !route().scenario && !(S.joined && S.lobby && route().lobbyCode === S.joined.code);
+function bar() {
+  $("status").textContent = S.status;
+  const toast = !!S.error && !(onForm() && S.errAt);
+  $("error").hidden = !toast;
+  $("error").textContent = toast ? S.error : "";
+}
+
+// The turn marker is rebuilt on every render; carry its angle over so it slides (shortest way round).
+function slideMarker(draw) {
+  const old = document.querySelector(".rimarc");
+  const from = old ? parseFloat(getComputedStyle(old).getPropertyValue("--a")) : NaN;
+  draw();
+  const el = document.querySelector(".rimarc");
+  if (!el || Number.isNaN(from)) return;
+  const to = parseFloat(el.style.getPropertyValue("--a"));
+  el.classList.add("slide");
+  el.style.setProperty("--a", `${from}deg`);
+  el.getBoundingClientRect();
+  el.style.setProperty("--a", `${from + ((((to - from) % 360) + 540) % 360) - 180}deg`);
+}
+
+// Values typed into the home form survive re-renders and failed requests.
+function formValues() {
+  const v = (id) => $(id)?.value;
+  return { name: (S.tab === "join" ? v("jname") : v("name")) ?? store.get(), code: v("code") ?? "", target: v("target") ?? "6", numPlayers: Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4) };
+}
+
+// Which screen render() draws; a change of screen cross-fades instead of cutting.
+function screenKind() {
+  const r = route();
+  if (r.scenario !== undefined) return tableCode() ? "blocked" : "scenario";
+  if (r.howto) return "howto";
+  if (r.board) return "board";
+  if (r.profile) return "profile";
+  const { lobby, joined } = S;
+  if (joined && lobby && r.lobbyCode === joined.code) return lobby.phase === "lobby" ? "lobby" : "table";
+  return S.rejoining ? "wait" : r.lobbyCode ? "join" : "home";
+}
+let lastKind = null;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function render() {
+  const kind = screenKind();
+  const fade = lastKind !== null && kind !== lastKind && document.startViewTransition && !calm.matches;
+  lastKind = kind;
+  if (fade) document.startViewTransition(draw).ready.catch(() => {}); else draw(); // a newer transition can cut this one short; that is fine
+}
+
+function draw() {
+  bar();
+  const r = route();
+  const askRank = net.askRank;
+  const code = tableCode();
+  const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
+  if (r.board) {
+    shown = null;
+    screen.innerHTML = boardHtml(S.board);
+    return;
+  }
+  if (r.profile) {
+    shown = null;
+    screen.innerHTML = profileHtml(S.profile, pid, S.codeErr);
+    return;
+  }
+  if (r.howto) {
+    shown = null;
+    screen.innerHTML = howtoHtml(S.howto);
+    return;
+  }
+  if (r.scenario !== undefined && code) {
+    shown = null;
+    screen.innerHTML = `<div class="narrow">${banner}<section class="panel"><h2>Practice a position</h2><p>You're in the middle of a match. Finish it (or wait for it to end), then come back to practice.</p></section></div>`;
+    return;
+  }
+  if (r.scenario !== undefined) {
+    const key = `scenario:${r.scenario}:${code ?? ""}`;
+    if (shown === key) return;
+    shown = key;
+    let scenario = null;
+    try { scenario = r.scenario ? decodeScenario(r.scenario) : null; } catch { S.error = "That position link is damaged or incomplete, so it can't be opened."; bar(); }
+    screen.innerHTML = `${banner}<div id="extra"></div>`;
+    mountExtra("scenario-editor", $("extra"), {
+      scenario, agents: S.agents, askRank,
+      onPlay(sc) {
+        if (code) { S.error = oneTable(code); S.errAt = null; return bar(); }
+        S.pending = true; S.lastAct = "create";
+        if (!net.send({ type: "create", name: store.get() || "Player", pid, target: 6, scenario: sc })) { S.pending = false; S.error = "Not connected to the server. Wait a moment and try again."; bar(); }
+      },
+    }, "mountScenarioEditor");
+    return;
+  }
+  shown = null;
+  const { lobby, st, over, joined } = S;
+  if (joined && lobby && r.lobbyCode === joined.code) {
+    const phase = lobby.phase;
+    const sinceReveal = performance.now() - S.revealAt;
+    if (phase === "lobby") {
+      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending });
+    } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
+      screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
+      if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, editorLink: phase === "matchOver" }, "mountReview",
+        () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" })));
+    } else if (st) {
+      const ending = (phase === "handOver" || phase === "matchOver") && S.final;
+      const dealt = performance.now() - (S.dealAt ?? -1e9);
+      slideMarker(() => (screen.innerHTML = tableHtml({
+        lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
+        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass,
+        land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
+        dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
+      })));
+    } else screen.innerHTML = "<p>Loading the table…</p>";
+    return;
+  }
+  if (S.rejoining) { screen.innerHTML = "<p>Reconnecting to your seat…</p>"; return; }
+  const form = formValues();
+  const err = onForm() ? { at: S.errAt, msg: S.error } : {};
+  screen.innerHTML = r.lobbyCode
+    ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode, banner: code === r.lobbyCode ? "" : banner, err })
+    : homeHtml({ ...form, pending: S.pending, banner, err, tab: (S.tab = err.at === "code" ? "join" : err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile });
+}
+
+function send(msg) {
+  S.error = ""; S.errAt = null;
+  S.pending = true; S.lastAct = msg.type;
+  if (!net.send(msg)) { S.pending = false; S.error = "Not connected to the server. Wait a moment and try again."; }
+  render();
+}
+
+function rejoin() {
+  const s = loadSession();
+  if (S.joined) { location.hash = `lobby=${S.joined.code}`; return; }
+  if (!s) return;
+  S.rejoining = true;
+  send({ type: "rejoin", code: s.code, token: s.token });
+}
+
+// Card selection: press a card to toggle it, keep the button down and drag across more to give them the same state.
+let drag = null; // { on: select or deselect, seen: ids already set in this drag }
+const cardAt = (x, y) => document.elementFromPoint(x, y)?.closest("button[data-card]");
+function dragTo(el) {
+  const id = Number(el.dataset.card);
+  if (drag.seen.has(id)) return;
+  drag.seen.add(id);
+  drag.on ? S.selected.add(id) : S.selected.delete(id);
+  render();
+}
+screen.addEventListener("pointerdown", (e) => {
+  const el = e.button === 0 && e.target.closest("button[data-card]");
+  if (!el) return;
+  e.preventDefault(); // no text selection or native drag while sweeping
+  drag = { on: !S.selected.has(Number(el.dataset.card)), seen: new Set() };
+  dragTo(el);
+});
+addEventListener("pointermove", (e) => { if (drag) { const el = cardAt(e.clientX, e.clientY); if (el) dragTo(el); } });
+addEventListener("pointerup", () => (drag = null));
+addEventListener("pointercancel", () => (drag = null));
+
+screen.addEventListener("click", (e) => {
+  const cardEl = e.target.closest("button[data-card]");
+  if (cardEl) {
+    if (e.detail !== 0) return; // pointer presses are handled above; this is the keyboard (Enter / Space)
+    const id = Number(cardEl.dataset.card);
+    S.selected.has(id) ? S.selected.delete(id) : S.selected.add(id);
+    render();
+    return;
+  }
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (!act) return;
+  const val = (id) => $(id)?.value.trim() ?? "";
+  if (act === "create" || act === "join") {
+    const name = val(act === "join" && $("jname") ? "jname" : "name");
+    if (!name) { S.error = "Enter your name first. It's what the table sees."; S.errAt = "name"; return render(); }
+    store.set(name);
+    const code = act === "join" ? val("code").toUpperCase() : null;
+    if (act === "join" && !code) { S.error = "Enter the table code from your invite link."; S.errAt = "code"; return render(); }
+    const mine = tableCode();
+    if (mine && code === mine) return rejoin();
+    if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
+    if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, target: Math.max(1, Number($("target").value) || 6) });
+    else send({ type: "join", code, name, pid });
+  } else if (act === "rejoin") rejoin();
+  else if (act === "copy") {
+    const link = $(e.target.dataset.src || "sharelink");
+    navigator.clipboard?.writeText(link.value).then(() => { e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy"), 1500); }, () => link.select());
+  } else if (act === "useCode") {
+    // Moving to a new browser (or after clearing site data): adopt the saved code, and with it the name and rating.
+    const v = val("usecode");
+    if (v.length < 8 || v.length > 64) { S.codeErr = "That doesn't look like a player code. Paste the whole thing."; return render(); }
+    pid = v; pref.set("pid", v); S.codeErr = ""; S.board = undefined;
+    S.profile = undefined; net.send({ type: "profile", pid }); render();
+  } else if (act === "tab") setTab(e.target.closest("[data-tab]").dataset.tab);
+  else if (act === "start") send({ type: "start" });
+  else if (act === "nextHand") send({ type: "nextHand" });
+  else if (act === "play") send({ type: "move", action: [...S.selected].sort((a, b) => a - b) });
+  else if (act === "pass") send({ type: "move", action: "pass" });
+  else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(HOWTO.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
+  else if (act === "review") { S.reviewing = !S.reviewing; S.scrollReview = S.reviewing; render(); }
+  else if (act === "leave") {
+    // Mid-match your seat is kept (rejoin from home); before the deal you just leave the table.
+    const keep = S.lobby && S.lobby.phase !== "matchOver" && S.lobby.phase !== "lobby";
+    net.send({ type: "leave" });
+    if (keep) unlive(); else clearSession();
+    Object.assign(S, { joined: null, lobby: null, st: null, over: null, final: null, reviewing: false, error: "", seated: null });
+    location.hash = "";
+    peekAll();
+    render();
+  }
+});
+
+// The casual chip follows the play-to box as it is typed, without a re-render (which would drop focus).
+screen.addEventListener("input", (e) => {
+  if (e.target.id === "target") $("targetchip")?.toggleAttribute("hidden", Number(e.target.value) >= MIN_RANKED_TARGET);
+});
+screen.addEventListener("change", (e) => {
+  if (e.target.id === "autopass") { S.autoPass = e.target.checked; pref.set("autopass", S.autoPass ? "1" : "0"); S.autoKey = null; autoPass(); return render(); }
+  if (e.target.dataset.seat !== undefined) send({ type: "setSeat", seat: Number(e.target.dataset.seat), agent: e.target.value || null });
+});
+screen.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches("input#name, input#code")) (e.target.closest(".row") ?? screen).querySelector("[data-act=create],[data-act=join]")?.click();
+});
+window.addEventListener("hashchange", () => { S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); render(); });
+render();

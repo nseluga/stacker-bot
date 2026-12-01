@@ -1,0 +1,353 @@
+// Pure view functions: plain data in, HTML string out. No game or network state here.
+import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
+export { describePlay };
+
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const ordinal = (n) => ["1st", "2nd", "3rd"][n] ?? `${n + 1}th`;
+const cardsHtml = (ids, opts) => [...ids].sort((a, b) => a - b).map((id) => cardSvg(id, opts)).join("");
+
+// A button; `pending` shows a working state and disables it.
+const btn = (act, label, { disabled = false, pending = false, cls = "" } = {}) =>
+  `<button type="button" data-act="${act}" class="btn ${cls}"${disabled || pending ? " disabled" : ""}>${pending ? esc(label) + "…" : esc(label)}</button>`;
+
+
+// ---------- round table ----------
+const seatName = (lobby, i) => lobby.seats[i]?.name || `Seat ${i + 1}`;
+const plaque = (i) => i + 1;
+const angle = (d, n) => 90 + (d * 360) / n; // display slot d; slot 0 (you) at the bottom
+const pos = (d, n) => { const a = (angle(d, n) * Math.PI) / 180; return [50 + 44 * Math.cos(a), 50 + 44 * Math.sin(a)]; };
+
+function pod({ i, d, n, name, sub, status, cls, control = "" }) {
+  const [x, y] = pos(d, n);
+  return `<div class="pod ${cls}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="av" aria-hidden="true">${plaque(i)}</div>` +
+    `<span class="nm">${esc(name)}</span>${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}</div>`;
+}
+
+// Small deterministic jitter so the pile looks thrown, not stacked, and stays still across re-renders.
+function jitter(seed) {
+  let t = (seed * 2654435761) >>> 0;
+  return () => { t = (t + 0x6d2b79f5) >>> 0; let x = Math.imul(t ^ (t >>> 15), 1 | t); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+}
+// land: ms since the top play arrived (null: no animation). It slides in from the seat that played it.
+function pileHtml(pile, land, me = 0, n = 4) {
+  return pile.map((p, k) => {
+    const top = k === pile.length - 1;
+    const r = jitter(p.cards[0] * 31 + k);
+    const spread = top ? 0.35 : 1;
+    const dx = (r() - 0.5) * 70 * spread, dy = (r() - 0.5) * 44 * spread, rot = (r() - 0.5) * (top ? 12 : 40);
+    let from = "";
+    if (top && land !== null && p.seat != null) {
+      const [x, y] = pos((p.seat - me + n) % n, n);
+      from = `;--fx:${(x - 50).toFixed(1)}cqw;--fy:${(y - 48).toFixed(1)}cqw;--el:${Math.round(land)}ms`;
+    }
+    return `<div class="play${top ? " top" : " old"}${from ? " land" : ""}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}">${cardsHtml(p.cards)}</div>`;
+  }).join("");
+}
+
+// Patio-table clutter (bottle caps, stray cards, cup stains) near the rim. Seeded once per page load, so it is
+// different every visit but stays put across re-renders. The bottom wedge stays clear for the caption and your seat.
+const LOAD_SEED = (Math.random() * 2 ** 31) | 0;
+function messHtml(seed, count, near = 18, far = 29) {
+  const r = jitter(LOAD_SEED ^ seed);
+  const kinds = ["cap gold", "cap silver", "cap red", "cap gold", "stray", "stray", "stain"];
+  return `<div class="mess" aria-hidden="true">${Array.from({ length: count }, (_, i) => {
+    const a = (125 + (i + 0.1 + r() * 0.8) * (290 / count)) * Math.PI / 180, dist = near + r() * (far - near);
+    return `<i class="${kinds[Math.floor(r() * kinds.length)]}" style="left:${(50 + dist * Math.cos(a)).toFixed(1)}%;top:${(50 + dist * Math.sin(a)).toFixed(1)}%;rotate:${Math.round(r() * 360)}deg"></i>`;
+  }).join("")}</div>`;
+}
+const seedOf = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
+
+const ring = (inner, turnSlot, n) =>
+  `<div class="ring"><div class="disc"></div>${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
+
+const chips = (list, extra = "") => `<div class="topmeta">${list.map((c) => `<span class="chip">${c}</span>`).join("")}${extra}</div>`;
+
+// ---------- screens ----------
+// Landing demo: one trick played round a small table, on a loop (id = rank*8 + suit*2 + deck, suits ♠♣♦♥).
+// [display slot, cards or null for a pass]: you, left, top, right.
+const DEMO = [[0, [19, 23]], [1, [49, 53]], [2, null], [3, [83, 87]]];
+const DEMO_S = 8; // seconds per loop
+function demoHtml() {
+  const n = 4, step = 1.25;
+  const css = DEMO.map(([d], k) => {
+    const t0 = ((0.6 + k * step) / DEMO_S) * 100, t1 = t0 + (0.55 / DEMO_S) * 100;
+    return `@keyframes demo${k}{0%,${t0.toFixed(1)}%{opacity:0;translate:var(--fx) var(--fy);scale:.55}${t1.toFixed(1)}%{opacity:1;translate:0 0;scale:1}84%{opacity:1;translate:0 0;scale:1}92%,100%{opacity:0;translate:0 0;scale:1}}`;
+  }).join("");
+  const plays = DEMO.map(([d, cards], k) => {
+    const [x, y] = pos(d, n);
+    const v = `--fx:${(x - 50).toFixed(1)}cqw;--fy:${(y - 50).toFixed(1)}cqw;animation-name:demo${k}`;
+    if (!cards) return "";
+    return `<div class="dplay" style="${v};--rot:${(k * 7 - 9)}deg;--dx:${(k - 1.5) * 10}px">${cardsHtml(cards)}</div>`;
+  }).join("");
+  // A pass shows as a word under that seat's plaque, never on the pile.
+  const seats = DEMO.map(([d, cards], k) => { const [x, y] = pos(d, n); return `<span class="dseat" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%">${k + 1}</span>` +
+    (cards ? "" : `<span class="dpass" style="left:${x.toFixed(1)}%;top:${(y + 7).toFixed(1)}%;animation-name:demo${k}">pass</span>`); }).join("");
+  return `<div class="demo" aria-hidden="true"><style>${css}.demo .dplay,.demo .dpass{animation-duration:${DEMO_S}s}</style><div class="disc"></div>${messHtml(5, 5, 24, 33)}${seats}<div class="dpile">${plays}</div></div>`;
+}
+
+// A field's error line: always takes its space, so showing an error never moves the page.
+const ferr = (err, at) => `<span class="ferr" role="alert">${err.at === at ? esc(err.msg) : ""}</span>`;
+
+// "You have a seat at table X": shown on home, join and the editor while a match is unfinished.
+export function seatBanner({ code, here, name, lobby, pending }) {
+  const what = !lobby ? "" : lobby.phase === "lobby" ? " · waiting to deal" : ` · hand ${lobby.handNumber}, in progress`;
+  return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? "Your game is still going." : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. While you're away your turns pass.`}</span></span>` +
+    (here ? `<a class="btn" href="#lobby=${esc(code)}">Back to your table</a>` : btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })) + `</div>`;
+}
+
+// Home: hero on the left, one tabbed panel on the right. Every pane sits in the same grid cell, so the panel
+// is as tall as its tallest pane and switching tabs never moves the page.
+export const TABS = ["play", "join", "ranks", "profile", "learn"];
+const TAB_LABEL = { play: "Play", join: "Join", ranks: "Ranks", profile: "Profile", learn: "Learn" };
+const nameField = (id, name, err) =>
+  `<label class="field"><span>Your name</span><input id="${id}" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>`;
+const signed = (n) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "±0");
+const recentLi = (m) => `<li><b>${ordinal(m.place - 1)}</b><span class="of">of ${m.opponents.length + 1} · to ${m.target}</span><span class="vs">vs ${esc(m.opponents.join(", "))}</span><em class="${m.change > 0 ? "up" : m.change < 0 ? "down" : ""}">${m.rated ? signed(m.change) : "casual"}</em></li>`;
+const stat = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
+function statsHtml(p) {
+  const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>`;
+}
+function panes({ name, code, target, numPlayers, pending, banner, err, board, profile }) {
+  const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
+  const top = (board ?? []).slice(0, 5);
+  const mine = board?.find((r) => r.me);
+  const row = (r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td>${esc(r.name)}${r.bot ? ' <span class="tag">bot</span>' : ""}</td><td class="num">${r.rating}</td></tr>`;
+  return {
+    play: `${nameField("name", name, err)}
+<fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
+<div class="row"><label class="field"><span>Play to ${targetChip(target)}</span><input id="target" type="number" min="1" value="${esc(target)}"></label>${btn("create", "Start a table", { pending })}</div>${ferr(err, "create")}`,
+    join: `${nameField("jname", name, err)}
+<div class="row"><label class="field"><span>Table code</span><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="PATIO7"${err.at === "code" ? ' aria-invalid="true"' : ""}></label>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`,
+    ranks: board === undefined ? `<p class="aside">Loading…</p>`
+      : `${top.length ? `<table class="standings board mini"><tbody>${top.map(row).join("")}${mine && !top.includes(mine) ? `<tr class="me gap"><td class="num">${board.indexOf(mine) + 1}</td><td>${esc(mine.name)}</td><td class="num">${mine.rating}</td></tr>` : ""}</tbody></table>`
+        : `<p class="empty">No ranked matches yet.</p>`}
+<div class="actions start"><a class="btn ghost" href="#leaderboard">Full leaderboard</a></div>`,
+    profile: profile === undefined ? `<p class="aside">Loading…</p>`
+      : `<p class="pname">${esc(profile.name ?? name ?? "") || "You"}${profile.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>${statsHtml(profile)}
+${profile.recent.length ? `<ol class="recent">${profile.recent.slice(0, 2).map(recentLi).join("")}</ol>` : ""}
+<div class="actions start"><a class="btn ghost" href="#profile">History &amp; player code</a></div>`,
+    learn: `<div class="learn"><a href="#howto"><b>How to play</b><span>The rules in seven short steps, with real cards.</span></a>
+${banner ? "" : `<a href="#scenario="><b>Practice</b><span>Set up any position and see what the bot would play.</span></a>`}</div>`,
+  };
+}
+// Whether a match will count, as a chip. Shown before it is too late to change: the target on the home form,
+// the bots in the lobby. The server's lobby.rated is the answer once every chair is filled.
+export const MIN_RANKED_TARGET = 6;
+const casual = (why) => `<span class="rankchip">Casual · ${why}</span>`;
+export const targetChip = (target) => `<span class="rankchip" id="targetchip"${Number(target) >= MIN_RANKED_TARGET ? " hidden" : ""}>Casual · under ${MIN_RANKED_TARGET} won't rank</span>`;
+function rankChip(lobby, full) {
+  if (lobby.target < MIN_RANKED_TARGET) return casual(`under ${MIN_RANKED_TARGET} won't rank`);
+  if (full && lobby.rated) return `<span class="rankchip ranked">Ranked match</span>`;
+  if (lobby.seats.some((s) => s.kind === "bot")) return casual("only the hardest bot ranks");
+  return "";
+}
+export function homeHtml({ tab = "play", fresh = false, ...form }) {
+  const p = panes(form);
+  const tabs = TABS.map((t) => `<button type="button" role="tab" id="tab-${t}" aria-controls="pane-${t}" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}" data-act="tab" data-tab="${t}">${TAB_LABEL[t]}</button>`).join("");
+  const body = TABS.map((t) => `<div class="pane${t === tab && fresh ? " enter" : ""}" role="tabpanel" id="pane-${t}" aria-labelledby="tab-${t}"${t === tab ? "" : " inert"}>${p[t]}</div>`).join("");
+  return `<div class="home">
+<div class="hero"><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml()}</div>
+<section class="panel tabbed">${form.banner}<div class="tabs" role="tablist" aria-label="Home">${tabs}</div><div class="panes">${body}</div></section></div>`;
+}
+
+// Profile page: everything the Profile tab shortens, plus the player code (the only way to move between browsers).
+export function profileHtml(p, pid, codeErr = "") {
+  const body = p === undefined ? `<p class="aside">Loading…</p>`
+    : `<p class="pname">${esc(p.name ?? "") || "You"}</p>${statsHtml(p)}
+${p.recent.length ? `<h3 class="kick">Last ${p.recent.length} matches</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}`;
+  return `<div class="narrow"><section class="panel"><h2>Profile</h2>${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#leaderboard">Leaderboard</a></div></section>
+<section class="panel"><h2>Your player code</h2>
+<p class="aside">There are no accounts. This code is how the site knows you: it holds your name and rating. Save it somewhere private. If you clear your browser or switch devices, paste it below to get them back. Anyone with the code can play as you.</p>
+<div class="linkrow"><input id="mycode" readonly value="${esc(pid)}" class="link" aria-label="Your player code" onfocus="this.select()"><button type="button" data-act="copy" data-src="mycode" class="btn ghost">Copy</button></div>
+<label class="field" for="usecode"><span>Use a saved code</span></label><div class="linkrow"><input id="usecode" class="link" autocomplete="off"${codeErr ? ' aria-invalid="true"' : ""}><button type="button" data-act="useCode" class="btn ghost">Use</button></div>
+${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}</section></div>`;
+}
+
+// How to play: one step at a time. Cards are drawn with the same faces as the game.
+const c = (rank, suit, deck = 1) => rank * 8 + suit * 2 + deck;
+const show = (ids, label = "") => `<figure class="hshow"><div class="hcards">${ids.map((id) => cardSvg(id)).join("")}</div>${label ? `<figcaption>${esc(label)}</figcaption>` : ""}</figure>`;
+export const HOWTO = [
+  ["Empty your hand", `<p>Everyone gets a hand of cards. Take turns playing onto the middle. Get rid of all your cards before anyone else.</p><p>The hand ends as soon as two players are out. First out scores <b>+2</b>, second out <b>+1</b>, everyone else 0. First to the target score wins the match.</p>`],
+  ["Card order", `<p>3 is the lowest card and 2 is the highest. Between two cards of the same rank, the suit decides: ♠ is lowest, then ♣, ♦, and ♥ is highest.</p>${show([c(0, 0), c(4, 2), c(10, 3), c(11, 1), c(12, 3)], "low → high")}<p>Games with 6 or more players use two decks, so every card has a twin. The second copy has a red notch in its corner and ranks just below the other one.</p>${show([c(6, 3, 0), c(6, 3, 1)], "second copy, then first copy")}`],
+  ["What you can play", `<p><b>Sets</b> are cards of one rank: a single, a pair or a triple.</p>${show([c(5, 1), c(5, 3)], "a pair of 8s")}<p><b>Runs</b> are three or more ranks in a row, with the same number of cards at each rank. Runs don't wrap around, so A-2-3 is not a run. When you lead, 6-7 also counts as a run.</p>${show([c(1, 0), c(2, 2), c(3, 1)], "4-5-6")}${show([c(4, 0), c(4, 2), c(5, 1), c(5, 3), c(6, 0), c(6, 2)], "7-7, 8-8, 9-9")}`],
+  ["Beat it or pass", `<p>To beat the table, play the same kind of hand with the same number of cards and a higher top card. A pair beats a lower pair. A three-card run beats a lower three-card run.</p>${show([c(7, 0), c(7, 3)], "10♥ is on top, so this beats a pair of 9s")}<p>If you can't or don't want to beat it, pass. After you pass, you sit out until the round ends. Once everyone else has passed, the last player who played leads a new round with anything.</p>`],
+  ["Bombs", `<p>Four of a kind is a bomb. With two decks, a bomb is five or more of a kind. A bomb beats anything that isn't a bomb. Between two bombs, the one with more cards wins. If they have the same number of cards, the higher one wins.</p>${show([c(2, 0), c(2, 1), c(2, 2), c(2, 3)], "four 5s")}`],
+  ["The first play", `<p>Whoever was dealt the lowest card leads the first round, and their play has to include that card. After that, the winner of each round leads the next one.</p>`],
+  ["At the table", `<p>Click cards to select them, or drag across several at once. Then press Play, or Pass.</p><p>Turn on <b>Auto-pass</b> and the game passes for you whenever nothing in your hand beats the table.</p><p>After each hand, <b>Review hand</b> steps through every move and shows what the bot would have played.</p>`],
+];
+export function howtoHtml(step) {
+  const [title, body] = HOWTO[step];
+  const dots = HOWTO.map((_, k) => `<span class="${k === step ? "on" : ""}"></span>`).join("");
+  return `<div class="narrow howtopage"><section class="panel"><span class="kick">How to play · ${step + 1} of ${HOWTO.length}</span>
+<div class="howstep" key="${step}"><h2>${esc(title)}</h2>${body}</div><div class="hdots" aria-hidden="true">${dots}</div>
+<div class="actions start">${step > 0 ? btn("howBack", "Back", { cls: "ghost" }) : `<a class="btn ghost" href="#">Home</a>`}${step < HOWTO.length - 1 ? btn("howNext", "Next") : `<a class="btn" href="#">Start playing</a>`}</div></section></div>`;
+}
+
+// Join form for /#lobby=CODE when this tab has no seat in it. peek: that table's public lobby
+// (undefined while loading, null when there is none); mine: this browser holds a seat there.
+export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {} }) {
+  const home = `<a class="btn ghost" href="#">Start your own table</a>`;
+  let status = `<p class="aside">Checking the table…</p>`, open = false;
+  if (peek === null) status = `<p>There's no table with code <b>${esc(code)}</b>. It may have ended, or the code has a typo.</p>`;
+  else if (peek) {
+    const taken = peek.seats.filter((s) => s.kind !== "open");
+    const names = taken.map((s) => esc(s.kind === "bot" ? `${s.name.split(" ")[0]} (bot)` : s.name)).join(", ");
+    const free = peek.seats.length - taken.length;
+    open = peek.phase === "lobby" && free > 0;
+    status = `<p class="aside">${peek.numPlayers} players · first to ${peek.target}</p><p>${names ? `At the table: ${names}.` : "Nobody is seated yet."} ` +
+      (peek.phase !== "lobby" ? "The game has already started, so new players can't join." : free ? `${free} chair${free === 1 ? "" : "s"} open.` : "Every chair is taken.") + `</p>`;
+  }
+  const action = mine ? btn("rejoin", "Rejoin your seat", { pending }) : open
+    ? `<label class="field"><span>Your name</span><input id="name" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>
+<input id="code" type="hidden" value="${esc(code)}">${btn("join", "Sit down", { pending })}${ferr(err, "code")}`
+    : peek === undefined ? "" : home;
+  return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : "Pull up a chair"}</h2>${status}${action}</section></div>`;
+}
+
+export function lobbyHtml({ lobby, seat, agents, link, pending }) {
+  const n = lobby.seats.length;
+  const isHost = lobby.host === seat;
+  const pods = lobby.seats.map((s, i) => {
+    const me = i === seat;
+    const status = s.kind === "open" ? "open seat" : s.kind === "bot" ? "bot" : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
+    let control = "";
+    if (isHost && s.kind !== "human") {
+      const opts = [`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`]
+        .concat(agents.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.name.split(" ")[0] === a ? " selected" : ""}>${esc(a)}</option>`));
+      control = `<select data-seat="${i}" aria-label="Seat ${i + 1}">${opts.join("")}</select>`;
+    }
+    const cls = [s.kind === "bot" && "bot", s.kind === "open" && "open", me && "me"].filter(Boolean).join(" ");
+    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control });
+  }).join("");
+  const filled = lobby.seats.filter((s) => s.kind !== "open").length;
+  const full = filled === n;
+  const center = `<div class="center"><div class="code">${esc(lobby.code)}</div><small>${filled} of ${n} seats filled</small></div>`;
+  return `${chips([`${n} players · first to ${lobby.target}`])}<div class="lobbygrid">
+<section class="panel"><h2>Your table</h2><p>Send this to the group chat:</p>
+<div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy</button></div>
+<p class="aside">${isHost ? "Pick a bot for any open chair, or wait for someone to join." : "Waiting for the host to deal."}</p>
+<div class="actions start">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${btn("leave", "Leave", { cls: "ghost" })}</div>
+${isHost && !full ? `<p class="aside">Fill every chair to deal.</p>` : ""}
+${rankChip(lobby, full)}</section>
+<div>${ring(center + pods, null, n)}</div></div>`;
+}
+
+const pct = (v, t) => Math.min(100, Math.max(0, (v / t) * 100)).toFixed(1);
+const scoresHtml = (lobby, me) => `<ul class="scores">${lobby.seats.map((s, i) => {
+  const v = lobby.scores[i] ?? 0;
+  return `<li><span>${esc(i === me ? "You" : seatName(lobby, i))}</span><b>${v} / ${lobby.target}</b><div class="bar${i === me ? " me" : ""}"><i style="width:${pct(v, lobby.target)}%"></i></div></li>`;
+}).join("")}</ul>`;
+
+// Indexes in history where a new round (fresh lead) starts. Replays the round rule from card counts:
+// a round ends when no seat but the table seat still holds cards without having passed.
+export function roundStarts(history, cardsLeft) {
+  const cnt = [...cardsLeft];
+  history.forEach((h) => h.action !== "pass" && (cnt[h.seat] += h.action.length));
+  const passed = cnt.map(() => false);
+  let tableSeat = null, fresh = false;
+  const starts = new Set();
+  history.forEach((h, k) => {
+    if (fresh) starts.add(k);
+    fresh = false;
+    if (h.action === "pass") passed[h.seat] = true;
+    else { cnt[h.seat] -= h.action.length; tableSeat = h.seat; }
+    if (tableSeat !== null && !cnt.some((c, i) => i !== tableSeat && c > 0 && !passed[i])) { passed.fill(false); tableSeat = null; fresh = true; }
+  });
+  return starts;
+}
+
+// pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
+// ending: ms since the hand ended (its last play is on the table), else null.
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null }) {
+  const n = lobby.seats.length;
+  const me = st.seat;
+  const name = (i) => (i === me ? "You" : seatName(lobby, i));
+  const mine = st.turn === me;
+  const pods = lobby.seats.map((s, i) => {
+    const place = st.finishOrder.indexOf(i);
+    const turn = st.turn === i;
+    const away = s.kind === "human" && !s.connected;
+    const status = place >= 0 ? `out · ${ordinal(place)}` : st.passed[i] ? "passed"
+      : away ? (turn ? "away · auto-pass" : "away")
+      : turn ? (i === me ? "your turn" : st.thinking === i ? "thinking…" : "to play") : "";
+    const cls = [s.kind === "bot" && "bot", away && "away", turn && "turn", place >= 0 && "out", st.passed[i] && "passed", i === me && "me"].filter(Boolean).join(" ");
+    const left = st.cardsLeft[i];
+    return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls });
+  }).join("");
+  const plays = st.table ? (pile.length ? pile : [{ seat: st.tableSeat, cards: st.table.cards }]) : [];
+  const what = st.table ? describePlay(st.table.cards, st.table.pattern) : "";
+  const caption = st.table ? `${name(st.tableSeat)} · ${what}` : st.turn === null ? "" : `${name(st.turn)} ${mine ? "lead" : "leads"}`;
+  // Deal: card backs fly from a deck in the middle to every seat, then your hand lands one card at a time.
+  const el = dealt === null ? "" : `--el:${Math.round(dealt)}ms`;
+  const flies = dealt === null ? "" : lobby.seats.map((_, i) => {
+    const [x, y] = pos((i - me + n) % n, n);
+    return [0, 1, 2].map((k) => `<span class="fly" style="--tx:${(x - 50).toFixed(1)}cqw;--ty:${(y - 50).toFixed(1)}cqw;--d:${(k * n + i) * 40}ms">${cardBackSvg()}</span>`).join("");
+  }).join("");
+  const deck = dealt === null ? "" : `<div class="deck" style="${el}" aria-hidden="true">${cardBackSvg()}${cardBackSvg()}${cardBackSvg()}${flies}</div>`;
+  const center = `${messHtml(seedOf(lobby.code), 11)}${deck}<div class="pile">${pileHtml(plays, land, me, n)}</div><div class="caption">${esc(caption)}</div>`;
+
+  const hist = st.history.slice(-history);
+  const start = st.history.length - hist.length;
+  const starts = roundStarts(st.history, st.cardsLeft);
+  // Newest first. The newest row slides in while its play lands.
+  const log = hist.map((h, k) => `<li value="${start + k + 1}" class="${[k === hist.length - 1 && "cur", k === hist.length - 1 && land !== null && "fresh", starts.has(start + k) && "newround"].filter(Boolean).join(" ")}"${k === hist.length - 1 && land !== null ? ` style="--el:${Math.round(land)}ms"` : ""}><span>${esc(name(h.seat))}</span>${h.action === "pass" ? "<em>pass</em>" : `<span class="mini">${cardsHtml(h.action, { small: true })}</span>`}</li>`).reverse().join("");
+
+  const button = (id) => `<button type="button" class="cbtn" style="--i:${st.hand.indexOf(id)}" data-card="${id}" aria-pressed="${selected.has(id)}" aria-label="${cardName(id)}">${cardSvg(id, { selected: selected.has(id) })}</button>`;
+  // Big hands split into two overlapping rows on narrow screens (CSS keeps one row when there is room).
+  const half = st.hand.length >= 14 ? Math.ceil(st.hand.length / 2) : st.hand.length;
+  const rows = [st.hand.slice(0, half), st.hand.slice(half)].filter((r) => r.length);
+  const hand = rows.map((r) => `<div class="handrow" style="--rk:${r.length}">${r.map(button).join("")}</div>`).join("");
+
+  const out = st.finishOrder.includes(me);
+  const note = ending !== null ? `${name(st.tableSeat)} ${st.tableSeat === me ? "go" : "goes"} out. That's the hand.`
+    : out ? "You're out this hand. Sit back and watch it finish."
+    : mine && stuck ? `Nothing in your hand beats the ${what}. Pass.`
+    : mine ? st.openingCard != null ? `Your lead. Your play must include the ${cardName(st.openingCard)}.` : st.table ? `Your turn. Beat the ${what} or pass.` : "Your lead. Play anything."
+    : st.turn === null ? "" : `Waiting on ${name(st.turn)}…`;
+
+  const auto = `<label class="autopass"><input type="checkbox" id="autopass"${autoPass ? " checked" : ""}> Auto-pass when I can't beat it</label>`;
+  return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`], btn("leave", "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
+<div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n)}
+<p class="note" role="status">${esc(note)}</p>
+<div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${st.hand.length};${el}">${hand}</div>
+<div class="actions">${btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${auto}</div></div>
+<aside class="panel"><h3>Scores</h3>${scoresHtml(lobby, me)}
+<h3>Recent plays</h3>${log ? `<ol class="log">${log}</ol>` : `<p class="aside">No plays yet.</p>`}</aside></div>`;
+}
+
+// el: ms since the results appeared, so the entrance animation survives re-renders.
+export function handOverHtml({ lobby, over, seat, reviewing, pending, el = 1e5 }) {
+  const name = (i) => (i === seat ? "You" : seatName(lobby, i));
+  const order = lobby.seats.map((_, i) => i).sort((a, b) => over.scores[b] - over.scores[a] || over.points[b] - over.points[a]);
+  const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td>${esc(name(i))}${lobby.seats[i]?.kind === "bot" ? " <small>(bot)</small>" : ""}</td>` +
+    `<td class="num">${over.points[i] > 0 ? "+" : ""}${over.points[i]}</td><td class="barcell"><div class="bar${i === seat ? " me" : ""}"><i style="width:${pct(over.scores[i], lobby.target)}%;--from:${pct(over.scores[i] - over.points[i], lobby.target)}%"></i></div></td><td class="num"><b>${over.scores[i]}</b></td></tr>`).join("");
+  const best = order.reduce((a, i) => (over.points[i] > over.points[a] ? i : a), order[0]);
+  const won = over.matchWinner !== null && over.matchWinner !== undefined;
+  const tied = !won && over.scores.some((s) => s >= lobby.target);
+  const title = won ? `${name(over.matchWinner)} ${over.matchWinner === seat ? "win" : "wins"} the match` : `${name(best)} ${best === seat ? "take" : "takes"} the hand`;
+  const sub = won ? `First to ${lobby.target}. Good game.` : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`;
+  const first = over.points.indexOf(2), second = over.points.indexOf(1);
+  const how = first < 0 ? "" : `<p class="aside scoring">${esc(name(first))} went out first (+2)${second >= 0 ? `, ${esc(name(second))} second (+1)` : ""}. Everyone else scores 0. The hand ends as soon as two players are out.</p>`;
+  const next = !won
+    ? lobby.host === seat ? btn("nextHand", "Deal next hand", { pending }) : `<span class="aside">Waiting for the host to deal.</span>`
+    : btn("leave", "Back to home");
+  return `${chips([`Table ${esc(lobby.code)}`])}<div class="overgrid reveal" style="--el:${Math.round(el)}ms"><section class="panel">
+<span class="kick">${won ? "Match over" : "Hand over"}</span><p class="winner">${esc(title)}</p><p>${sub}</p>${how}
+<table class="standings"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Hand</th><th>To ${lobby.target}</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="actions start">${next}${btn("review", reviewing ? "Hide review" : "Review hand", { cls: "ghost" })}</div></section>
+<div id="review"></div></div>`;
+}
+
+// Leaderboard: rows from the server, already sorted by rating. undefined = still loading.
+export function boardHtml(rows) {
+  const body = rows === undefined ? `<p class="aside">Loading…</p>`
+    : rows.length === 0 ? `<p>No ranked matches yet. Finish a match where every seat is a real person and it shows up here.</p>`
+    : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td>${esc(r.name)}${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+        .join("")}</tbody></table>`;
+  return `<div class="narrow"><section class="panel"><h2>Leaderboard</h2>
+<p class="aside">Finished matches count when every seat is a real person or the strongest bot. Everyone starts at 1000; beating a higher-rated player moves you more.</p>
+${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Your profile</a></div></section></div>`;
+}

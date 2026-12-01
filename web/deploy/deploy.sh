@@ -1,0 +1,24 @@
+#!/bin/sh
+# Push the current web/ folder to the droplet and restart. Run from the repo root:
+#   sh web/deploy/deploy.sh            (first time on a new box: run setup.sh there first)
+# Restarting drops every running lobby (state is in memory); the script waits for running matches first.
+set -eu
+HOST="${HOST:-root@146.190.149.92}"
+# A restart drops every match in progress, so wait (up to WAIT seconds) for the server to be idle.
+# FORCE=1 skips the wait. A server older than /status answers 404 and counts as idle.
+WAIT="${WAIT:-900}"
+while [ "${FORCE:-0}" != 1 ]; do
+  n=$(ssh "$HOST" 'curl -fsS localhost:8080/status 2>/dev/null' | sed -n 's/.*"playing":\([0-9]*\).*/\1/p')
+  [ "${n:-0}" = 0 ] && break
+  [ "$WAIT" -le 0 ] && { echo "still $n match(es) in progress; rerun later or with FORCE=1" >&2; exit 1; }
+  echo "$n match(es) in progress, waiting..."; sleep 30; WAIT=$((WAIT - 30))
+done
+npm ci --omit=dev --prefix web
+# Back up the leaderboard before anything changes (first deploy: nothing there yet).
+mkdir -p runs/leaderboard-backups
+scp -q "$HOST:/var/lib/stackerbot/results.jsonl" "runs/leaderboard-backups/results-$(date +%Y%m%d-%H%M%S).jsonl" || echo "no leaderboard to back up yet"
+rsync -az --delete --exclude fixtures --exclude test web "$HOST:/opt/stackerbot/"
+ssh "$HOST" 'cp /opt/stackerbot/web/deploy/stackerbot.service /etc/systemd/system/ &&
+  cp /opt/stackerbot/web/deploy/Caddyfile /etc/caddy/Caddyfile &&
+  systemctl daemon-reload && systemctl enable -q stackerbot && systemctl restart stackerbot &&
+  systemctl reload caddy && sleep 2 && curl -fsS -o /dev/null -w "app: %{http_code}\n" localhost:8080'
