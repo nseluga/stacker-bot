@@ -6,8 +6,9 @@ Exploration only (rule 2): dev seeds ≥ 10. There is no path to the sealed deal
 
 Run from the repo root, e.g. every checkpoint of a run against random and greedy:
     PYTHONPATH=src .venv/bin/python scripts/evaluate_checkpoints.py --run <run-name>
-Reads runs/specialist_explore/<run-name>/ (config.json and checkpoint_*.pt). Writes, under
-results/specialist_explore/runs/<run-name>/, three files named
+Reads runs/<slug>/<run-name>/ (config.json and checkpoint_*.pt); --slug names the milestone,
+default specialist_explore (M3), e.g. --slug specialist for M4. Writes, under
+results/<slug>/runs/<run-name>/, three files named
 <run-name>_eval_dev_n<deals>_seed<seed>:
     .csv         the curve, one row per (checkpoint, field): checkpoint (updates done), samples
                  (training samples seen), field, mean, ci_low, ci_high, standard_deviation,
@@ -32,7 +33,7 @@ from pathlib import Path
 import torch
 from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, git_state, run_results_dir,
                              select_deals)
-from train_dmc import RUNS_DIR
+from train_dmc import DEFAULT_SLUG, RUN_SLUGS, RUNS_DIR, slug_runs_dir
 
 from stacker.dmc import choose_action
 from stacker.encode import HISTORY_WINDOW, encode_decision
@@ -88,8 +89,8 @@ MIXED_TABLES = {
 }
 MIXED_PREFIX = "mixed-"
 
-# Results sit under the same slug as the runs they score.
-RESULTS_DIR = RESULTS_ROOT / RUNS_DIR.name
+# Results sit under the same slug as the runs they score. RESULTS_DIR is M3's, read by plot_arms.
+RESULTS_DIR = RESULTS_ROOT / DEFAULT_SLUG
 
 
 def load_checkpoint_net(path, config):
@@ -165,6 +166,7 @@ def listed_net_checkpoints(table_name):
         if isinstance(seat, str):
             continue
         run_name, updates = seat
+        # The listed nets are M3 runs, so they are found under M3's slug whatever --slug says.
         run_dir = RUNS_DIR / run_name
         checkpoint_path = run_dir / f"checkpoint_{updates:06d}.pt"
         config_path = run_dir / "config.json"
@@ -296,7 +298,14 @@ def evaluate_checkpoint(task):
 def main():
     """Parses the command line, scores the run's checkpoints, and writes the three files."""
     parser = argparse.ArgumentParser(description="Score a run's checkpoints on dev deals.")
-    parser.add_argument("--run", required=True, help="run name under runs/specialist_explore/")
+    parser.add_argument("--run", required=True, help="run name under runs/<slug>/")
+    # The same slug places the run (runs/<slug>/), any --field-run, and the results.
+    parser.add_argument(
+        "--slug",
+        choices=RUN_SLUGS,
+        default=DEFAULT_SLUG,
+        help=f"manifest slug of the run, runs/<slug>/ (default {DEFAULT_SLUG})",
+    )
     parser.add_argument("--fields", help="field agents, comma-separated; default random,greedy")
     # Net against net: a second run's checkpoint plays every field seat. Both flags or neither.
     parser.add_argument("--field-run", help="run whose checkpoint is the field")
@@ -337,7 +346,7 @@ def main():
     if args.field_run is not None:
         if args.fields is not None:
             raise SystemExit("--fields and --field-run are separate evaluations; give one")
-        field_dir = RUNS_DIR / args.field_run
+        field_dir = slug_runs_dir(args.slug) / args.field_run
         field_path = field_dir / f"checkpoint_{args.field_checkpoint:06d}.pt"
         if not field_path.exists():
             raise SystemExit(f"{field_path} not found")
@@ -358,7 +367,7 @@ def main():
             if field_name not in AGENTS:
                 raise SystemExit(f"unknown field {field_name!r}; choose from {sorted(AGENTS)}")
 
-    run_dir = RUNS_DIR / args.run
+    run_dir = slug_runs_dir(args.slug) / args.run
     config_path = run_dir / "config.json"
     if not config_path.exists():
         raise SystemExit(f"{config_path} not found: not a training run's directory")
@@ -432,7 +441,7 @@ def main():
         for updates in updates_by_path.values():
             chosen_numbers.append(str(updates))
         name += "_ckpt" + "-".join(chosen_numbers)
-    out_dir = run_results_dir(RESULTS_DIR, args.run)
+    out_dir = run_results_dir(RESULTS_ROOT / args.slug, args.run)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     with open(out_dir / (name + ".csv"), "w", newline="") as curve_file:

@@ -1424,7 +1424,7 @@ def test_train_script_hands_its_flags_to_train(monkeypatch, tmp_path):
         raise TrainReached
 
     # The run directory goes to a temporary folder, and train is replaced, so nothing trains.
-    monkeypatch.setattr(train_dmc, "RUNS_DIR", tmp_path)
+    monkeypatch.setattr(train_dmc, "RUNS_ROOT", tmp_path)
     monkeypatch.setattr(train_dmc, "train", recording_train)
     monkeypatch.setattr(sys, "argv", [
         "train_dmc.py", "--seed", str(DEV_SEED), "--actors", "1", "--updates", "1",

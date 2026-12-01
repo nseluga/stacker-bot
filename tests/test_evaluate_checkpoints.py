@@ -33,6 +33,7 @@ from stacker.net import QNet, collate_decisions
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import evaluate_agents  # noqa: E402
 import evaluate_checkpoints  # noqa: E402
+import train_dmc  # noqa: E402
 from evaluate_agents import AGENTS, run_results_dir, select_deals  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -470,3 +471,45 @@ def test_nets_table_refuses_to_score_one_of_its_own_nets():
     )
     assert finished.returncode != 0
     assert "seats" in finished.stderr
+
+
+# The M4 slug (manifest slug map): a run there must never land in M3's folders.
+M4_SLUG = "specialist"
+
+
+class CheckpointWritten(Exception):
+    """Raised by the stand-in train once it has saved a checkpoint, so nothing trains."""
+
+
+def test_slug_places_a_run_and_its_results_under_that_slug(monkeypatch, tmp_path):
+    # catches: one script still on runs/specialist_explore while the other takes --slug, so an M4
+    # run is trained in one folder and scored from, or written to, M3's.
+    runs_root = tmp_path / "runs"
+    results_root = tmp_path / "results"
+    monkeypatch.setattr(train_dmc, "RUNS_ROOT", runs_root)
+    monkeypatch.setattr(evaluate_checkpoints, "RESULTS_ROOT", results_root)
+
+    # The stand-in train saves an untrained net where training would put checkpoint 0, then stops.
+    def checkpoint_only_train(seed, num_actors, run_dir, *args, **kwargs):
+        torch.save(seeded_net().state_dict(), run_dir / "checkpoint_000000.pt")
+        raise CheckpointWritten
+
+    monkeypatch.setattr(train_dmc, "train", checkpoint_only_train)
+    run_name = "slug-gate"
+    monkeypatch.setattr(sys, "argv", [
+        "train_dmc.py", "--seed", str(DEV_SEED), "--actors", "1", "--updates", "1",
+        "--run-name", run_name, "--slug", M4_SLUG,
+    ])
+    with pytest.raises(CheckpointWritten):
+        train_dmc.main()
+
+    # The eval script finds that run by the same slug and writes its curve under it.
+    monkeypatch.setattr(sys, "argv", [
+        "evaluate_checkpoints.py", "--run", run_name, "--slug", M4_SLUG, "--fields", "random",
+        "--deals", str(GATE_DEALS), "--seed", str(DEV_SEED), "--workers", "1",
+    ])
+    evaluate_checkpoints.main()
+
+    assert (runs_root / M4_SLUG / run_name / "checkpoint_000000.pt").exists()
+    curve_name = f"{run_name}_eval_dev_n{GATE_DEALS}_seed{DEV_SEED}.csv"
+    assert (run_results_dir(results_root / M4_SLUG, run_name) / curve_name).exists()

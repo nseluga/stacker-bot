@@ -29,7 +29,9 @@ seat's decisions are not trained on; today's actor only, so it is refused with -
 An arm needs --base-run: before anything is made, its config is compared with the base run's
 config.json, and the run is refused if a setting differs that no flag on the command line
 named (check_against_base).
-Output, under runs/specialist_explore/<run-name>/ (gitignored):
+A run for another milestone names its slug (default specialist_explore, M3); an M4 run:
+    ... --slug specialist
+Output, under runs/<slug>/<run-name>/ (gitignored):
     config.json   arguments, loop settings, machine, git commit; written before training starts
     log.jsonl     one line per update: samples so far, loss, the variance of the batch's
                   returns, gradient norm, wait and learner seconds, samples/s
@@ -81,8 +83,14 @@ from stacker.net import (
 )
 from stacker.sealed import config_name
 
-# Every M3 training run lives under the milestone's slug (manifest: runs/<slug>/<run-name>/).
-RUNS_DIR = REPO_ROOT / "runs" / "specialist_explore"
+# Every training run lives under its milestone's slug (manifest: runs/<slug>/<run-name>/).
+RUNS_ROOT = REPO_ROOT / "runs"
+# The manifest slugs that hold DMC training runs: M3 exploration and the M4 specialist. --slug
+# refuses any other name, so a typo stops the run instead of starting a stray folder.
+RUN_SLUGS = ("specialist_explore", "specialist")
+DEFAULT_SLUG = "specialist_explore"
+# M3's runs: plot_arms and the mixed tables' listed nets are M3 runs and are read from here.
+RUNS_DIR = RUNS_ROOT / DEFAULT_SLUG
 # An arm tag goes into a directory name: lowercase letters, digits and dashes only.
 ARM_TAG_PATTERN = r"[a-z0-9-]+"
 # The optimizers build_optimizer knows; argparse refuses any other name before anything starts.
@@ -109,6 +117,11 @@ FAST_ACTOR_KEYS = ("fast_actor", "actor_hands", "actor_devices")
 # The flags whose config.json key is not the flag's own name; every other flag's key is its
 # argparse name (--samples-per-update -> samples_per_update).
 CONFIG_KEY_OF_FLAG = {"layers": "hidden_layers", "lr": "learning_rate"}
+
+
+def slug_runs_dir(slug):
+    """The folder holding every training run of one manifest slug: runs/<slug>/."""
+    return RUNS_ROOT / slug
 
 
 def check_against_base(config, base_config, named_keys):
@@ -244,7 +257,13 @@ def main():
     )
     parser.add_argument("--arm", help="arm tag, added to the run name: a-z, 0-9 and -")
     parser.add_argument(
-        "--base-run", help="the run this arm is compared with, a name under runs/specialist_explore/"
+        "--base-run", help="the run this arm is compared with, a name under runs/<slug>/"
+    )
+    parser.add_argument(
+        "--slug",
+        choices=RUN_SLUGS,
+        default=DEFAULT_SLUG,
+        help=f"manifest slug the run belongs to, runs/<slug>/ (default {DEFAULT_SLUG})",
     )
     args = parser.parse_args()
 
@@ -373,7 +392,7 @@ def main():
             config["reuse_pool_samples"] = args.reuse_pool_samples
         reuse_named_keys = {"reuse_updates", "reuse_pool_samples"}
     if args.base_run is not None:
-        base_config_path = RUNS_DIR / args.base_run / "config.json"
+        base_config_path = slug_runs_dir(args.slug) / args.base_run / "config.json"
         if not base_config_path.exists():
             raise SystemExit(f"--base-run {args.base_run}: no {base_config_path}")
         with open(base_config_path) as file:
@@ -392,7 +411,7 @@ def main():
 
     # Made only now, so a refused run leaves no directory behind.
     # exist_ok=False: a directory that is already there is an earlier run, and it is kept.
-    run_dir = RUNS_DIR / run_name
+    run_dir = slug_runs_dir(args.slug) / run_name
     try:
         run_dir.mkdir(parents=True, exist_ok=False)
     except FileExistsError:
