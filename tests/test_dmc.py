@@ -47,10 +47,8 @@ from test_net import DEV_SEED, real_decisions, seeded_net
 # scripts/ is not a package, so the folder goes on the import path for train_dmc.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import train_dmc  # noqa: E402
-from evaluate_checkpoints import load_checkpoint_net  # noqa: E402
 
 from stacker.dmc import (
-    ReusePool,
     EPSILON,
     FAST_ACTOR_HANDS,
     LEARNING_RATE,
@@ -60,6 +58,7 @@ from stacker.dmc import (
     RMSPROP_EPS,
     RMSPROP_MOMENTUM,
     HandSlot,
+    ReusePool,
     actor_loop,
     advance_slots,
     build_optimizer,
@@ -70,6 +69,7 @@ from stacker.dmc import (
     fast_actor_loop,
     hand_stream_name,
     learner_step,
+    load_checkpoint_net,
     make_shared_nets,
     self_play_hand,
     shuffle_returns,

@@ -115,6 +115,23 @@ FAST_ACTOR_REFRESH_EVERY = 1
 # so the first refresh always makes a whole, version-checked copy (see fast_actor_loop).
 HELD_BEFORE_FIRST_COPY = -1
 
+# Moved from scripts/evaluate_checkpoints.py (stage plan specialist, stage 2 piece 1): BR actors
+# load frozen nets with load_checkpoint_net, and src code must not import from scripts.
+# Evaluation plays the net's best action on every turn: no random moves (equation 15).
+EVAL_EPSILON = 0.0
+
+# The config.json keys that set the net's sizes and the history it reads (stage 5). A run's
+# checkpoint is scored with the net and window its own config names.
+NET_CONFIG_KEYS = ("width", "hidden_layers", "history_hidden", "history_window")
+# Configs written before stage 5 have none of those keys: every such run was the control, since
+# the settings did not exist yet (decision: Nate, 2026-11-22, piece 5, option C).
+CONTROL_NET_CONFIG = {
+    "width": DEFAULT_MLP_WIDTH,
+    "hidden_layers": DEFAULT_HIDDEN_LAYERS,
+    "history_hidden": DEFAULT_HISTORY_HIDDEN,
+    "history_window": HISTORY_WINDOW,
+}
+
 
 def choose_action(q_net, decision, epsilon, rng):
     """
@@ -146,6 +163,65 @@ def choose_action(q_net, decision, epsilon, rng):
 
     # argmax returns the lowest index among equal scores, so ties resolve the same way every run.
     return int(q_values[0].argmax())
+
+
+def load_checkpoint_net(path, config):
+    """
+    Builds the net a checkpoint file holds, at the sizes its run used, ready to play.
+    path: a checkpoint_<updates done>.pt written by stacker.dmc.train (a QNet state_dict).
+    config: the run's config.json, loaded.
+    Returns (net, history_window): a QNet on the CPU, in eval mode, and the number of history
+      moves its decisions must be encoded with.
+    A config with none of NET_CONFIG_KEYS is from before stage 5 and gets the control's values.
+    Raises ValueError for a config with some of the keys but not all: a stage 5 config always
+    has every one, so a gap is a broken record, never filled in.
+    """
+    missing = []
+    for key in NET_CONFIG_KEYS:
+        if key not in config:
+            missing.append(key)
+    if len(missing) == len(NET_CONFIG_KEYS):
+        net_config = CONTROL_NET_CONFIG
+    elif missing:
+        raise ValueError(f"run config lacks {missing}; it has the other stage 5 net keys")
+    else:
+        net_config = config
+
+    # A size that does not match the saved weights makes load_state_dict raise, so a wrong size
+    # fails loudly. A wrong window would not (the LSTM reads any number of rows), which is why
+    # the window is returned from the same config instead of left to a default.
+    # The head is read from the run's own config: only a classifier run has the key, so any
+    # other run, older ones included, is an mse net. A wrong head also fails loudly, since the
+    # last layer's size (1 or 3 outputs) would not match the saved weights.
+    net = QNet(
+        width=net_config["width"],
+        hidden_layers=net_config["hidden_layers"],
+        history_hidden=net_config["history_hidden"],
+        head=config.get("head", HEAD_MSE),
+    )
+    # map_location: a checkpoint is saved from the CPU copy, but loading must not depend on it.
+    # weights_only: the file holds tensors only, so torch refuses to run any code stored in it.
+    net.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    # Eval mode turns off anything that behaves differently in training (dropout, batch
+    # statistics). QNet has none today; this keeps evaluation right if one is added.
+    net.eval()
+    return net, net_config["history_window"]
+
+
+def checkpoint_agent(net, history_window, observation, actions, rng):
+    """
+    Plays the action the net scores highest (equation 15).
+    net, history_window: as load_checkpoint_net returns them. The caller binds both with
+    functools.partial, since play_out calls an agent as agent(observation, actions, rng).
+    observation, actions, rng: as play_out passes them. Returns one of actions.
+    A forced turn (one legal action) returns it without calling the net; equal scores go to the
+    lowest index; no gradients are recorded. All three are choose_action's own behaviour.
+    """
+    decision = encode_decision(observation, actions, history_window)
+    # With epsilon 0 choose_action still draws one number from rng on a turn with a choice, and
+    # then never takes the random branch. The draw is the same on every replay of a deal.
+    index = choose_action(net, decision, EVAL_EPSILON, rng)
+    return actions[index]
 
 
 def batched_choices(net, decisions, device):
