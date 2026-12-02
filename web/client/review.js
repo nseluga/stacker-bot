@@ -238,12 +238,6 @@ export async function mountReview(container, { record, names = [], agents = [], 
       })
       .join("");
     const table = p.table === null ? `<em>empty, ${esc(seatName(p.seat))} leads</em>` : `${draw.cardsSvg(p.table)} <span>by ${esc(seatName(p.tableSeat))}</span>`;
-    const legal = p.legal
-      .map((a) => {
-        const taken = a === p.action;
-        return `<li class="rv-move${taken ? " rv-taken" : ""}">${a === PASS ? "pass" : draw.cardsSvg(a, { small: true })}${taken ? ` <b>played</b>` : ""}</li>`;
-      })
-      .join("");
     const link = `/#scenario=${encodeScenario(positionScenario(p, n))}`;
     const final =
       at === last
@@ -251,8 +245,6 @@ export async function mountReview(container, { record, names = [], agents = [], 
         : "";
     body.innerHTML =
       `<div class="rv-seats">${seats}</div><div class="rv-table"><h3>Table</h3>${table}</div>` +
-
-      `<h3>Legal moves (${p.legal.length})</h3><ul class="rv-legal">${legal}</ul>` +
       `${editorLink ? `<p><a class="btn ghost rv-open" href="${link}">Open in position editor</a></p>` : ""}${final}`;
     // Each card gets its own transition name, so stepping slides cards from a hand to the table.
     body.querySelectorAll(".rv-seats .card, .rv-table .card").forEach((c) => (c.style.viewTransitionName = `rv${c.dataset.card}`));
