@@ -16,8 +16,10 @@ from stacker.encode import HISTORY_WINDOW
 from stacker.net import QNet, collate_decisions
 from test_net import real_decisions
 
-# Torch and ONNX Runtime agree to float rounding; a conversion bug is orders of magnitude larger.
-PARITY_TOLERANCE = 1e-5
+# Largest Q difference as a fraction of the decision's largest |Q|. Rounding gives about 1e-6 of
+# Q's size at any scale; a conversion bug (an LSTM matrix zeroed) gives about 4e-4. A fixed
+# absolute limit would not do: rounding noise grows with Q, and the random net's Q is small.
+PARITY_RELATIVE_TOLERANCE = 1e-5
 # Fixes the random weights, so a failure reproduces.
 NET_SEED = 0
 # The placeholder's width (M3 final config); the other QNet settings are at their defaults, as
@@ -35,7 +37,7 @@ FORWARD_ARGUMENT_NAMES = ("state", "history", "history_mask", "actions", "action
 def test_onnx_q_matches_torch_on_real_decisions(tmp_path):
     """
     Exports a random-weight QNet, then scores every decision of one played hand with torch and
-    with ONNX Runtime. Fails if any Q differs by PARITY_TOLERANCE or more.
+    with ONNX Runtime. Fails if any decision's Q differs by PARITY_RELATIVE_TOLERANCE of its size or more.
     catches: K frozen at the export sample; inputs bound to the wrong names; LSTM weights lost
     or reordered in conversion; the no-history first decision handled differently.
     """
@@ -67,11 +69,13 @@ def test_onnx_q_matches_torch_on_real_decisions(tmp_path):
             feed[name] = tensor.numpy()
         onnx_q = session.run(None, feed)[0]
 
-        difference = abs(torch_q - onnx_q).max()
-        assert difference < PARITY_TOLERANCE, (
-            f"decision {index} (K = {action_counts[index]}): Q differs by {difference:.2e}"
+        # Scale the difference by this decision's Q size, so one limit fits any net.
+        relative_difference = abs(torch_q - onnx_q).max() / abs(torch_q).max()
+        assert relative_difference < PARITY_RELATIVE_TOLERANCE, (
+            f"decision {index} (K = {action_counts[index]}): Q differs by "
+            f"{relative_difference:.2e} of its size"
         )
-        largest_difference = max(largest_difference, difference)
+        largest_difference = max(largest_difference, relative_difference)
 
-    print(f"max |Q_torch - Q_ort|: {largest_difference:.2e}")
+    print(f"largest relative Q difference: {largest_difference:.2e}")
     print(f"decisions: {len(decisions)}, K from {min(action_counts)} to {max(action_counts)}")
