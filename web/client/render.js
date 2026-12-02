@@ -197,7 +197,7 @@ export const HOWTO = [
   ["Beat it or pass", `<p>To beat the table, play the same kind of hand with the same number of cards and a higher top card. A pair beats a lower pair. A three-card run beats a lower three-card run.</p>${show([c(7, 0), c(7, 3)], "10♥ is on top, so this beats a pair of 9s")}<p>If you can't or don't want to beat it, pass. After you pass, you sit out until the round ends. Once everyone else has passed, the last player who played leads a new round with anything.</p>`],
   ["Bombs", `<p>Four of a kind is a bomb. With two decks, a bomb is five or more of a kind. A bomb beats anything that isn't a bomb. Between two bombs, the one with more cards wins. If they have the same number of cards, the higher one wins.</p>${show([c(2, 0), c(2, 1), c(2, 2), c(2, 3)], "four 5s")}`],
   ["The first play", `<p>Whoever was dealt the lowest card leads the first round, and their play has to include that card. After that, the winner of each round leads the next one.</p>`],
-  ["At the table", `<p>Click cards to select them, or drag across several at once. Then press Play, or Pass.</p><p>Turn on <b>Auto-pass</b> and the game passes for you whenever nothing in your hand beats the table.</p><p>After each hand, <b>Review hand</b> steps through every move and shows what the bot would have played.</p>`],
+  ["At the table", `<p>Click cards to select them, or drag across several at once. Then press Play, or Pass.</p><p><b>Auto-pass</b> is on by default: the game passes for you whenever nothing in your hand beats the table. Untick it to pass by hand.</p><p>After each hand, <b>Review hand</b> steps through every move and shows what the bot would have played.</p>`],
 ];
 export function howtoHtml(step) {
   const [title, body] = HOWTO[step];

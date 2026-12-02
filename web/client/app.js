@@ -13,7 +13,7 @@ const LAND_MS = 700; // a play slides from its seat onto the pile
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
   agents: [], models: [], joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
-  autoPass: pref.get("autopass") === "1", sound: pref.get("sound") !== "0", autoKey: null, howto: 0,
+  autoPass: pref.get("autopass") !== "0", sound: pref.get("sound") !== "0", autoKey: null, howto: 0,
   error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
   seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
   peek: undefined, // public lobby for the join screen's code: undefined loading, null no such table
