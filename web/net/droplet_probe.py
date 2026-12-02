@@ -3,9 +3,11 @@ Probe, run once per new net before it goes on the site (stage plan `dashboard`, 
 much memory and time the site's sidecar needs to play the ONNX net, measured on the machine it
 runs on.
 
-The sidecar's whole job per move is: encode the decision with encode_decision, score it with
-ONNX Runtime, pick the highest Q. This script does exactly that inside play_out, with the net in
-all four seats, so the positions timed are the ones the net will face on the site.
+The sidecar's whole job per move is net_bot.choose_index: encode the decision, score it with
+ONNX Runtime, pick the highest Q (a forced turn skips the net). This script calls exactly that
+inside play_out, with the net in all four seats, so the positions timed are the ones the net
+will face on the site. The net loads through net_bot.load_net, so its encoder fingerprint is
+checked too.
 
 Memory is peak RSS (the RAM the process actually holds), read at three points: after imports,
 after the net loads, after all play. The peak only rises, so each reading shows what that stage
@@ -22,10 +24,7 @@ import statistics
 import sys
 import time
 
-import numpy as np
-import onnxruntime
-
-from stacker.encode import encode_decision
+from net_bot import choose_index, load_net
 from stacker.game import new_hand, play_out
 
 # The dev seed test_net uses; never the test seeds 0-2.
@@ -34,8 +33,6 @@ PROBE_SEED = 10
 # seconds of play.
 PROBE_HANDS = 20
 NUM_PLAYERS = 4
-# The net scores one decision per call.
-BATCH_AXIS = 0
 # ru_maxrss is kilobytes on Linux and bytes on macOS.
 KB_PER_MB = 1024
 BYTES_PER_MB = 1024 * 1024
@@ -61,29 +58,18 @@ def main():
 
     print(f"peak memory after imports: {peak_memory_mb():.0f} MB")
 
-    # Default session options: what the sidecar will use.
+    # Loaded exactly as the sidecar loads it.
     load_start = time.perf_counter()
-    session = onnxruntime.InferenceSession(arguments.model)
+    session, history_window = load_net(arguments.model)
     load_seconds = time.perf_counter() - load_start
     print(f"net load: {load_seconds:.2f} s, peak memory: {peak_memory_mb():.0f} MB")
 
     move_times_ms = []
 
-    # One sidecar move: encode, add the batch axis, score, take the highest Q. Every candidate
-    # is real (no padding), so the action mask is all True. Forced turns are timed too.
+    # One sidecar move, timed. Forced turns are timed too: they are moves the site makes.
     def net_agent(observation, actions, rng):
         move_start = time.perf_counter()
-        state, history, history_mask, action_matrix = encode_decision(observation, actions)
-        action_mask = np.ones((1, len(actions)), dtype=bool)
-        feed = {
-            "state": np.expand_dims(state, BATCH_AXIS),
-            "history": np.expand_dims(history, BATCH_AXIS),
-            "history_mask": np.expand_dims(history_mask, BATCH_AXIS),
-            "actions": np.expand_dims(action_matrix, BATCH_AXIS),
-            "action_mask": action_mask,
-        }
-        q = session.run(None, feed)[0]
-        index = int(np.argmax(q[0]))
+        index = choose_index(session, history_window, observation, actions)
         move_times_ms.append((time.perf_counter() - move_start) * MS_PER_SECOND)
         return actions[index]
 
