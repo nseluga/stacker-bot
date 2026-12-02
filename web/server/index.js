@@ -33,9 +33,12 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
 // Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
 // and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
-// A retrained net (new agent) needs new names. Practice positions never count.
+// Naming: "<version> <persona>", the version short for the agent (specialist-v0.1 → s0.1), so each row says which
+// model it is. A retrained net (new agent) gets the same personas under its own version: s0.2 Ace, ...
+// Practice positions never count.
 const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as the bot
-const RANKED_BOTS = { "specialist-v0.1": ["Ace", "King", "Queen", "Jack"] };
+const PERSONAS = ["Ace", "King", "Queen", "Jack"];
+const RANKED_BOTS = { "specialist-v0.1": PERSONAS.map((p) => `s0.1 ${p}`) };
 const MIN_RATED_TARGET = 6; // shorter matches are mostly luck
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
 
