@@ -77,7 +77,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       const won = line.scores[i] === top;
       // Counted per seat: a bot in three seats played three matches and won at most one, so its win rate
       // compares with a person's.
-      if (rated) {
+      // A deleted account ("deleted:" id) keeps its seat in the ratings math so the others' results stand, but gets no row.
+      if (rated && !p.id.startsWith("deleted:")) {
         const row = rows.get(p.id) ?? { name: p.name, bot: p.bot, matches: 0, wins: 0 };
         Object.assign(row, { name: p.name, matches: row.matches + 1, wins: row.wins + (won ? 1 : 0) });
         rows.set(p.id, row);

@@ -15,6 +15,7 @@ import { PASS, applyAction, legalActions, newHand, observe, points } from "../en
 import { scenarioState, validateScenario } from "../engine/scenario.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
+import { unsafeName } from "./names.js";
 import { netAgentsFromManifest } from "./netBot.js";
 import { handStrength, percentile } from "./strength.js";
 
@@ -625,6 +626,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (needsName.has(m.type)) {
           if (typeof m.name !== "string" || m.name.trim().length < 1 || m.name.length > 24) return fail(ws, "name must be 1 to 24 characters");
           m.name = m.name.trim();
+          if (unsafeName(m.name)) return fail(ws, "that name isn't allowed");
           // pid: the browser's random leaderboard id. Optional; without one a player is never rated.
           if (m.pid !== undefined && (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64)) return fail(ws, "bad pid");
         }

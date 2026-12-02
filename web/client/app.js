@@ -102,6 +102,7 @@ const FRIENDLY = {
   "that seat is taken by a person": "Someone is sitting in that chair.",
   "every seat must be a person or a bot": "Fill every chair with a person or a bot before you deal.",
   "that name is taken": "Someone else already plays under that name. Pick another one.",
+  "that name isn't allowed": "That name isn't allowed here. Pick another one.",
   "server full, try again later": "The server is busy right now. Try again in a minute.",
   "name must be 1 to 24 characters": "Names can be 1 to 24 characters long.",
   "unknown agent": "That bot isn't available on this server.",
@@ -161,7 +162,7 @@ const net = createNet({
       if (m.code === route().lobbyCode) S.peek = m.lobby;
     } else if (m.type === "error") {
       S.error = friendly(m.message);
-      S.errAt = m.message === "that name is taken" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
+      S.errAt = m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
       if (S.lastAct === "join") peekAll();
     } else if (m.type === "leaderboard") {
       S.board = m.rows;

@@ -8,7 +8,8 @@ import { card } from "../engine/cards.js";
 import { PASS, legalActions, newHand, observe } from "../engine/game.js";
 import { startServer } from "../server/index.js";
 import { netAgentsFromManifest, startNetBot } from "../server/netBot.js";
-import { rateMatch } from "../server/leaderboard.js";
+import { openLeaderboard, rateMatch } from "../server/leaderboard.js";
+import { unsafeName } from "../server/names.js";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -718,6 +719,32 @@ test("profile: best-move tracker skips practice positions", async () => {
   assert.equal(seen.length, 0, "the grader is never asked");
   assert.deepEqual((await profileOf(server, "pid-pip-0001")).picks, { moves: 0, best: 0 });
   host.close();
+});
+
+// catches: offensive names getting through (including spaced-out and leetspeak ones), and ordinary names
+// that happen to contain a bad word across a word gap being refused.
+test("names: offensive names are refused at create and join; ordinary names pass", async () => {
+  for (const bad of ["sh1t", "f u c k", "F_U_C_K", "fuuuuck", "s.h.i.t"]) assert.ok(unsafeName(bad), `refuses a masked ${bad.length}-char name`);
+  for (const ok of ["Goon", "cj", "Anna Lee", "Pen Island", "Scunthorpe", "classic", "J R R"]) assert.ok(!unsafeName(ok), ok);
+  const server = await boot();
+  const c = await Client.make(server);
+  c.send({ type: "create", name: "s h i t", pid: "pid-rude-0001", numPlayers: 3 });
+  assert.equal((await c.type("error")).message, "that name isn't allowed");
+  c.send({ type: "join", name: "sh1t", code: "ABCD" });
+  assert.equal((await c.waitFor((m) => m.type === "error" && m !== c.msgs.find((x) => x.type === "error"))).message, "that name isn't allowed");
+  c.close();
+});
+
+// catches: a deleted account still showing on the leaderboard, or its removal shifting other players' ratings.
+test("leaderboard: a deleted: id keeps the others' ratings but gets no row", () => {
+  const match = (id) => ({ rated: true, numPlayers: 3, target: 6, players: [{ id: "a", name: "A", bot: false }, { id, name: "X", bot: false }, { id: "c", name: "C", bot: false }], scores: [6, 3, 1] });
+  const kept = openLeaderboard(null);
+  kept.record(match("b"));
+  const gone = openLeaderboard(null);
+  gone.record(match("deleted:1"));
+  assert.deepEqual(gone.top().map((r) => r.name), ["A", "C"]);
+  const ratings = (b) => Object.fromEntries(b.top().map((r) => [r.name, r.rating]));
+  assert.deepEqual(ratings(gone), { A: ratings(kept).A, C: ratings(kept).C });
 });
 
 // ---- net bot wrapper (stage plan `dashboard`, piece 5), on a fake sidecar ----
