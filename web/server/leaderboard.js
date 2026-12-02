@@ -11,19 +11,26 @@ const K = 32;
 const RECENT = 10;
 const key = (name) => name.trim().toLowerCase();
 
-// Elo between every pair at the table, by final score (tie = draw). K is split over the opponents so a
-// big table moves a rating about as much as a heads-up match.
+// Elo by place in final score. Place p earns a result S: 2nd earns 1/2 (even), 3rd..last fall evenly to 0 for last,
+// and 1st takes the rest, so results sum to n/2 like expectations do and the match is zero-sum. At equal ratings
+// 1st gains, 2nd stays, the rest lose (4 players: +16, 0, -5, -11). Tied scores share their places' results.
+// K = 64/(n-1): a 3-player table moves ratings as a heads-up match would, and a big table no more.
+export const placeResults = (n) => {
+  const rest = Array.from({ length: n - 2 }, (_, q) => (0.5 * (n - 3 - q)) / Math.max(1, n - 2)); // places 3..n
+  return [n / 2 - 0.5 - rest.reduce((a, b) => a + b, 0), 0.5, ...rest];
+};
 export function rateMatch(ratings, players, scores) {
+  const n = players.length;
   const r = players.map((p) => ratings.get(p.id) ?? START);
-  const k = K / (players.length - 1);
-  const delta = r.map(() => 0);
-  for (let i = 0; i < players.length; i++)
-    for (let j = i + 1; j < players.length; j++) {
-      const expect = 1 / (1 + 10 ** ((r[j] - r[i]) / 400));
-      const got = scores[i] > scores[j] ? 1 : scores[i] < scores[j] ? 0 : 0.5;
-      delta[i] += k * (got - expect);
-      delta[j] -= k * (got - expect);
-    }
+  const k = (2 * K) / (n - 1);
+  const S = placeResults(n);
+  const order = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
+  const delta = r.map((ri, i) => {
+    const places = order.flatMap((j, p) => (scores[j] === scores[i] ? [p] : []));
+    const got = places.reduce((a, p) => a + S[p], 0) / places.length;
+    const expect = r.reduce((a, rj, j) => (j === i ? a : a + 1 / (1 + 10 ** ((rj - ri) / 400))), 0) / (n - 1);
+    return k * (got - expect);
+  });
   // Sum per id: a bot in two seats gets both seats' changes (its games against itself cancel out).
   const start = new Map(players.map((p, i) => [p.id, r[i]]));
   players.forEach((p, i) => start.set(p.id, start.get(p.id) + delta[i]));
@@ -31,7 +38,8 @@ export function rateMatch(ratings, players, scores) {
 }
 
 // file: where lines go (null keeps everything in memory, as in tests). reserved: names nobody can claim.
-export function openLeaderboard(file, reserved = []) {
+// botNames: bot id → the name it shows now, also over matches recorded under an older name.
+export function openLeaderboard(file, reserved = [], botNames = {}) {
   const owner = new Map(reserved.map((n) => [key(n), "bot:" + n])); // name → id
   const nameOf = new Map(); // id → the one name it holds
   const ratings = new Map();
@@ -52,6 +60,7 @@ export function openLeaderboard(file, reserved = []) {
     if (line.type !== "match") return;
     const rated = line.rated !== false;
     const before = line.players.map((p) => ratings.get(p.id) ?? START);
+    line = { ...line, players: line.players.map((p) => (botNames[p.id] ? { ...p, name: botNames[p.id] } : p)) };
     if (rated) rateMatch(ratings, line.players, line.scores);
     const top = Math.max(...line.scores);
     line.players.forEach((p, i) => {
@@ -114,7 +123,6 @@ export function openLeaderboard(file, reserved = []) {
       write({ type: "match", t: Date.now(), ...match });
     },
     top,
-    matches: (id) => rows.get(id)?.matches ?? 0, // rated matches
     // One browser's stats. rating/best/rank are null until it finishes a rated match.
     profile(id) {
       const me = people.get(id) ?? { played: 0, won: 0, recent: [] };

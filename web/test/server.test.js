@@ -537,12 +537,20 @@ function seeded(seed) {
   return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
 }
 
-test("leaderboard: Elo by final score is zero-sum and splits K over the table", () => {
+test("leaderboard: Elo by place is zero-sum; at even ratings 1st gains, 2nd stays, the rest lose", () => {
   const r = new Map();
   rateMatch(r, [{ id: "a" }, { id: "b" }, { id: "c" }], [2, 1, 0]);
   assert.deepEqual([r.get("a"), r.get("b"), r.get("c")], [1016, 1000, 984]);
   rateMatch(r, [{ id: "a" }, { id: "c" }], [3, 3]);
   assert.ok(r.get("a") < 1016 && r.get("c") > 984, "a draw moves the favourite down and the underdog up");
+  const four = new Map();
+  rateMatch(four, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 4, 2, 0]);
+  const d = ["w", "x", "y", "z"].map((id) => four.get(id) - 1000);
+  assert.ok(d[0] > 0 && Math.abs(d[1]) < 1e-9 && d[2] < 0 && d[3] < d[2], `4 players: ${d}`);
+  assert.ok(Math.abs(d.reduce((a, b) => a + b)) < 1e-9, "zero-sum");
+  const tie = new Map();
+  rateMatch(tie, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 2, 2, 0]);
+  assert.ok(Math.abs(tie.get("x") - tie.get("y")) < 1e-9, "tied scores share their places");
   const twice = new Map();
   rateMatch(twice, [{ id: "p" }, { id: "bot" }, { id: "bot" }], [2, 1, 0]);
   assert.deepEqual([twice.get("p"), twice.get("bot")], [1016, 984], "a bot in two seats keeps both seats' changes");
@@ -550,7 +558,7 @@ test("leaderboard: Elo by final score is zero-sum and splits K over the table", 
 
 test("leaderboard: a finished match with a ranked bot is recorded, names are unique, the file replays", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "lb-")), "results.jsonl");
-  const server = await boot({ resultsFile: file, rankedBots: { greedy: ["Gus", "Hal", "Ivy"] } });
+  const server = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot v0.1" } });
   const host = await Client.make(server);
   host.send({ type: "create", name: "Ana", pid: "pid-ana-1", numPlayers: 3, target: 6 });
   await host.type("joined");
@@ -559,44 +567,37 @@ test("leaderboard: a finished match with a ranked bot is recorded, names are uni
   assert.equal((await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot")).rated, false, "random is not a ranked bot");
   host.send({ type: "setSeat", seat: 2, agent: "greedy" });
   const seated = await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot" && m.rated);
-  const [b1, b2] = [seated.seats[1].name, seated.seats[2].name];
-  assert.ok(b1 !== b2 && ["Gus", "Hal", "Ivy"].includes(b1) && ["Gus", "Hal", "Ivy"].includes(b2), "two ranked seats get two different names");
+  assert.deepEqual([seated.seats[1].name, seated.seats[2].name], ["stackerbot v0.1 #2", "stackerbot v0.1 #3"], "one account, seats told apart");
   host.autoplay({ nextHands: true });
   host.send({ type: "start" });
   await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
 
   const other = await Client.make(server);
-  for (const name of ["ana", "Greedy", "StackerBot", "gus"]) {
+  for (const name of ["ana", "Greedy", "StackerBot", "STACKERBOT v0.1"]) {
     other.send({ type: "create", name, pid: "pid-bob-1", numPlayers: 3 });
     await other.waitFor((m) => m.type === "error" && m.message === "that name is taken");
     other.msgs.length = 0;
   }
   other.send({ type: "leaderboard", pid: "pid-ana-1" });
   const rows = (await other.type("leaderboard")).rows;
-  assert.deepEqual(rows.map((r) => [r.name, r.bot, r.matches]).sort(), [["Ana", false, 1], [b1, true, 1], [b2, true, 1]].sort());
+  assert.deepEqual(rows.map((r) => [r.name, r.bot, r.matches]).sort(), [["Ana", false, 1], ["stackerbot v0.1", true, 2]]);
   assert.ok(rows.every((r) => !("id" in r)), "browser ids stay on the server");
   assert.equal(rows.find((r) => r.name === "Ana").me, true);
 
-  // catches: one name hogging every game. The name with no matches yet takes the next seat, also after a restart.
-  const unplayed = ["Gus", "Hal", "Ivy"].find((n) => n !== b1 && n !== b2);
-  other.send({ type: "create", name: "Bob", pid: "pid-bob-1", numPlayers: 3 });
-  await other.type("joined");
-  other.send({ type: "setSeat", seat: 1, agent: "greedy" });
-  assert.equal((await other.waitFor((m) => m.type === "lobby" && m.seats[1].kind === "bot")).seats[1].name, unplayed);
-
-  const again = await boot({ resultsFile: file, rankedBots: { greedy: ["Gus", "Hal", "Ivy"] } });
+  const again = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot v0.1" } });
   const c = await Client.make(again);
   c.send({ type: "leaderboard" });
   assert.deepEqual((await c.type("leaderboard")).rows.map((r) => ({ ...r, me: true })), rows.map((r) => ({ ...r, me: true })));
-  c.send({ type: "create", name: "Cy", pid: "pid-cy-1", numPlayers: 3 });
-  await c.type("joined");
-  c.send({ type: "setSeat", seat: 1, agent: "greedy" });
-  assert.equal((await c.waitFor((m) => m.type === "lobby" && m.seats[1].kind === "bot")).seats[1].name, unplayed);
-  [host, other, c].forEach((x) => x.close());
+  // A renamed model keeps its row (and rating) and shows the new name, also over matches recorded under the old one.
+  const renamed = await boot({ resultsFile: file, rankedBots: { greedy: "renamed bot" } });
+  const d = await Client.make(renamed);
+  d.send({ type: "leaderboard" });
+  assert.deepEqual((await d.type("leaderboard")).rows.map((r) => r.name).sort(), ["Ana", "renamed bot"]);
+  [host, other, c, d].forEach((x) => x.close());
 });
 
 test("leaderboard: matches shorter than 6 don't count; /status counts matches mid-play", async () => {
-  const server = await boot({ rankedBots: { greedy: ["Gus", "Hal", "Ivy"] } });
+  const server = await boot({ rankedBots: { greedy: "stackerbot v0.1" } });
   const { host } = await makeLobby(server, { numPlayers: 3, target: 5, seats: ["greedy", "greedy"] });
   assert.equal((await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot")).rated, false);
   const status = async () => (await (await fetch(`http://localhost:${server.port}/status`)).json()).playing;
@@ -609,7 +610,7 @@ test("leaderboard: matches shorter than 6 don't count; /status counts matches mi
 
 // catches: practice positions ("Play from here") counting once bots are ranked.
 test("leaderboard: a practice position with ranked bots never counts", async () => {
-  const server = await boot({ rankedBots: { greedy: ["Gus", "Hal", "Ivy"] } });
+  const server = await boot({ rankedBots: { greedy: "stackerbot v0.1" } });
   const host = await Client.make(server);
   host.send({ type: "create", name: "Pia", pid: "pid-pia-1", target: 6, scenario: scenario3() });
   await host.type("joined");
@@ -827,7 +828,7 @@ test("past games: finished hands are kept per match, found by your history or th
 });
 
 test("move clock: a person who runs out of time passes or leads their lowest; ranked tables always get 30s", async () => {
-  const server = await boot({ clockMs: 10, rankedBots: { greedy: ["Gus", "Hal"] } }); // a clock second is 10ms here
+  const server = await boot({ clockMs: 10, rankedBots: { greedy: "stackerbot v0.1" } }); // a clock second is 10ms here
   const bad = await Client.make(server);
   bad.send({ type: "create", name: "x", numPlayers: 3, moveSecs: 25 });
   assert.match((await bad.type("error")).message, /moveSecs/);

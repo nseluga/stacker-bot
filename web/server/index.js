@@ -34,15 +34,13 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
 // Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
 // and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
-// Naming: "<version> <persona>", the version short for the agent (specialist-v0.1 → s0.1), so each row says which
-// model it is. A retrained net (new agent) gets the same personas under its own version: s0.2 Ace, ...
-// Practice positions never count.
+// Bots whose matches count, as agent → leaderboard name. One row per model: a retrained net (new agent) gets
+// its own row and name, "stackerbot v0.2" and so on. Practice positions never count.
 const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as the bot
 // Seconds a person gets per move (0 = no limit). Ranked matches always use RANKED_MOVE_SECS.
 const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
 const RANKED_MOVE_SECS = 30;
-const PERSONAS = ["Ace", "King", "Queen", "Jack"];
-const RANKED_BOTS = { "specialist-v0.1": PERSONAS.map((p) => `s0.1 ${p}`) };
+const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
 const MIN_RATED_TARGET = 6; // shorter matches are mostly luck
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
 const GAMES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "games.jsonl") : null;
@@ -102,7 +100,8 @@ const withTimeout = (promise) => {
 
 export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000 } = {}) {
   const games = openGames(gamesFile);
-  const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots).flat()]);
+  const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
+    Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])));
   const lobbies = new Map();
   let closed = false;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -243,7 +242,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         rated: rated(l) && !l.autoDealt,
         numPlayers: l.numPlayers,
         target: l.target,
-        players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + (s.persona ?? s.agent), name: s.persona ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
+        players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
         scores: [...l.scores],
       });
     sendLobby(l);
@@ -260,18 +259,6 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     setTimeout(() => alone() && ((l.autoDealt = true), startHand(l, null)), 3 * botDelayMs).unref();
   }
 
-  // A ranked bot's seat takes the name with the fewest rated matches not already at this table (random among ties).
-  function botName(l, seat, agent) {
-    const names = rankedBots[agent];
-    if (!names) return { name: `${agent} ${seat + 1}` };
-    const here = new Set(l.seats.map((s, i) => i !== seat && s.kind === "bot" && s.persona));
-    const free = names.filter((n) => !here.has(n));
-    const pool = free.length ? free : names;
-    const fewest = Math.min(...pool.map((n) => board.matches("bot:" + n)));
-    const ties = pool.filter((n) => board.matches("bot:" + n) === fewest);
-    const persona = ties[Math.floor(random() * ties.length)];
-    return { name: persona, persona };
-  }
 
   // A match counts when it is a normal deal to at least 6 and every seat is a person (one seat per browser) or a ranked bot.
   function rated(l) {
@@ -456,7 +443,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent) && !seatsAt(m.agent, l.numPlayers))
         return fail(ws, `${m.agent} plays only at ${models.find((e) => e.agent === m.agent).numPlayers.join(", ")}-player tables`);
       else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent))
-        Object.assign(target, { kind: "bot", agent: m.agent, persona: null }, botName(l, m.seat, m.agent));
+        Object.assign(target, { kind: "bot", agent: m.agent, name: `${rankedBots[m.agent] ?? m.agent} #${m.seat + 1}` });
       else return fail(ws, "unknown agent");
       sendLobby(l);
     },
