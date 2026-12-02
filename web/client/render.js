@@ -110,7 +110,7 @@ function statsHtml(p) {
   const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
   return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>`;
 }
-function panes({ name, code, target, numPlayers, pending, banner, err, board, profile }) {
+function panes({ name, code, target, numPlayers, clock = "30", pending, banner, err, board, profile }) {
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
   const top = (board ?? []).slice(0, 5);
   const mine = board?.find((r) => r.me);
@@ -118,7 +118,10 @@ function panes({ name, code, target, numPlayers, pending, banner, err, board, pr
   return {
     play: `${nameField("name", name, err)}
 <fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
-<div class="row"><label class="field"><span>Play to ${targetChip(target)}</span><input id="target" type="number" min="1" value="${esc(target)}"></label>${btn("create", "Start a table", { pending })}</div>${ferr(err, "create")}`,
+<div class="row"><label class="field"><span>Play to ${targetChip(target)}</span><input id="target" type="number" min="1" value="${esc(target)}"></label>
+<label class="field"><span>Time per move</span><select id="clock" class="clock">${[0, 10, 15, 20, 30, 45, 60].map((v) => `<option value="${v}"${String(v) === String(clock) ? " selected" : ""}>${v ? v + " seconds" : "No limit"}</option>`).join("")}</select></label></div>
+<p class="aside">Ranked matches always give 30 seconds a move.</p>
+<div class="row">${btn("create", "Start a table", { pending })}</div>${ferr(err, "create")}`,
     join: `${nameField("jname", name, err)}
 <div class="row"><label class="field"><span>Table code</span><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="PATIO7"${err.at === "code" ? ' aria-invalid="true"' : ""}></label>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`,
     ranks: board === undefined ? `<p class="aside">Loading…</p>`
@@ -137,6 +140,7 @@ ${banner ? "" : `<a href="#scenario="><b>Practice</b><span>Set up any position a
 // the bots in the lobby. The server's lobby.rated is the answer once every chair is filled.
 export const MIN_RANKED_TARGET = 6;
 const casual = (why) => `<span class="rankchip">Casual · ${why}</span>`;
+const clockChip = (lobby) => (lobby.moveSecs ? `${lobby.moveSecs}s a move${lobby.rated ? " · ranked" : ""}` : "no move clock");
 export const targetChip = (target) => `<span class="rankchip" id="targetchip"${Number(target) >= MIN_RANKED_TARGET ? " hidden" : ""}>Casual · under ${MIN_RANKED_TARGET} won't rank</span>`;
 function rankChip(lobby, full) {
   if (lobby.target < MIN_RANKED_TARGET) return casual(`under ${MIN_RANKED_TARGET} won't rank`);
@@ -247,7 +251,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending }) {
   const filled = lobby.seats.filter((s) => s.kind !== "open").length;
   const full = filled === n;
   const center = `<div class="center"><div class="code">${esc(lobby.code)}</div><small>${filled} of ${n} seats filled</small></div>`;
-  return `${chips([`${n} players · first to ${lobby.target}`])}<div class="lobbygrid">
+  return `${chips([`${n} players · first to ${lobby.target}`, clockChip(lobby)])}<div class="lobbygrid">
 <section class="panel"><h2>Your table</h2><p>Send this to the group chat:</p>
 <div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy</button></div>
 <p class="aside">${!isHost ? "Waiting for the host to deal." : offered.length > 0 ? "Pick a bot for any open chair, or wait for someone to join." : `Bots for ${n}-player tables are coming soon. For now, fill every chair with people.`}</p>
@@ -283,7 +287,7 @@ export function roundStarts(history, cardsLeft) {
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
 // ending: ms since the hand ended (its last play is on the table), else null.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null }) {
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, sound = true, pending, pile = [], land = null, history = 24, dealt = null, ending = null }) {
   const n = lobby.seats.length;
   const me = st.seat;
   const name = (i) => (i === me ? "You" : seatName(lobby, i));
@@ -330,10 +334,10 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     : mine ? st.openingCard != null ? `Your lead. Your play must include the ${cardName(st.openingCard)}.` : st.table ? `Your turn. Beat the ${what} or pass.` : "Your lead. Play anything."
     : st.turn === null ? "" : `Waiting on ${name(st.turn)}…`;
 
-  const auto = `<label class="autopass"><input type="checkbox" id="autopass"${autoPass ? " checked" : ""}> Auto-pass when I can't beat it</label>`;
-  return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`], btn("leave", "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
+  const auto = `<label class="autopass"><input type="checkbox" id="autopass"${autoPass ? " checked" : ""}> Auto-pass when I can't beat it</label><label class="autopass"><input type="checkbox" id="sound"${sound ? " checked" : ""}> Sound on my turn</label>`;
+  return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], btn("leave", "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
 <div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n)}
-<p class="note" role="status">${esc(note)}</p>
+<p class="note" role="status">${esc(note)}${st.clockMs != null && st.turn !== null && ending === null ? ` <b class="turnclock${mine ? " mine" : ""}" id="turnclock"></b>` : ""}</p>
 <div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${st.hand.length};${el}">${hand}</div>
 <div class="actions">${btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${auto}</div></div>
 <aside class="panel"><h3>Scores</h3>${scoresHtml(lobby, me)}

@@ -36,6 +36,9 @@ const IDLE_LOBBY_MS = 30 * 60 * 1000;
 // and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
 // A retrained net (new agent) needs new names. Practice positions never count.
 const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as the bot
+// Seconds a person gets per move (0 = no limit). Ranked matches always use RANKED_MOVE_SECS.
+const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
+const RANKED_MOVE_SECS = 30;
 const RANKED_BOTS = { "specialist-v0.1": ["Ace", "King", "Queen", "Jack"] };
 const MIN_RATED_TARGET = 6; // shorter matches are mostly luck
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
@@ -94,7 +97,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000 } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots).flat()]);
   const lobbies = new Map();
@@ -133,6 +136,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     target: l.target,
     host: l.host,
     rated: rated(l),
+    moveSecs: moveSecs(l),
     seats: l.seats.map((s) => ({ kind: s.kind, name: s.name, agent: s.agent ?? null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
     scores: [...l.scores],
     handNumber: l.handNumber,
@@ -145,13 +149,38 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const obs = clone(observe(g.state, g.history, seat));
     // The opening card sits in the leader's hand; only the seat that must play it is told.
     if (seat !== g.state.turn) obs.openingCard = null;
-    return { type: "state", ...obs, turn: g.state.turn, thinking: l.thinking };
+    return { type: "state", ...obs, turn: g.state.turn, thinking: l.thinking, clockMs: l.turnEnds ? Math.max(0, l.turnEnds - Date.now()) : null };
   };
   const sendState = (l, seat) => {
     const s = l.seats[seat];
     if (s.kind === "human") sendTo(s.ws, stateMsg(l, seat));
   };
-  const sendStates = (l) => l.seats.forEach((_, seat) => sendState(l, seat));
+  const sendStates = (l) => {
+    armClock(l);
+    l.seats.forEach((_, seat) => sendState(l, seat));
+  };
+
+  // The move clock: a person to act gets moveSecs(l); when it runs out they pass (or play their lowest when leading),
+  // the same move an away player gets. Re-armed whenever the move count changes.
+  const moveSecs = (l) => (rated(l) ? RANKED_MOVE_SECS : l.moveSecs);
+  function armClock(l) {
+    const g = l.game;
+    const key = `${l.handNumber}:${g.history.length}`;
+    if (l.clockKey === key) return;
+    clearTimeout(l.clockTimer);
+    l.clockKey = key;
+    l.turnEnds = null;
+    const secs = moveSecs(l);
+    if (!secs || g.state.turn === null || l.seats[g.state.turn].kind !== "human") return;
+    const ms = (secs + (g.history.length === 0 ? 2 : 0)) * clockMs; // +2: the deal animation
+    l.turnEnds = Date.now() + ms;
+    l.clockTimer = setTimeout(() => {
+      if (closed || l.dead || l.game !== g || l.clockKey !== key || l.phase !== "hand") return;
+      const actions = legalActions(g.state);
+      play(l, actions.find((a) => a === PASS) ?? actions[0]);
+      drive(l).catch(log);
+    }, ms);
+  }
 
   // ---- hand flow ----
   function startHand(l, scenario) {
@@ -316,7 +345,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   function walkAway(l, seat) {
     if (seat === l.host) {
       const next = l.seats.findIndex((s, i) => i !== seat && s.kind === "human");
-      if (next < 0) return ((l.dead = true), clearTimeout(l.idleTimer), lobbies.delete(l.code));
+      if (next < 0) return ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code));
       l.host = next;
     }
     away(l, seat, true);
@@ -336,7 +365,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     sendTo(ws, { type: "joined", code: l.code, token: l.seats[seat].token, seat });
   }
 
-  function newLobby(numPlayers, target) {
+  function newLobby(numPlayers, target, moveSecs = 0) {
     let code;
     do code = Array.from({ length: 4 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join("");
     while (lobbies.has(code));
@@ -344,6 +373,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       code,
       numPlayers,
       target,
+      moveSecs,
       phase: "lobby",
       host: 0,
       handNumber: 0,
@@ -365,7 +395,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   const handlers = {
     create(ws, m) {
-      let { numPlayers, target = 6, scenario } = m;
+      let { numPlayers, target = 6, scenario, moveSecs = 0 } = m;
       if (scenario !== undefined && scenario !== null) {
         if (numPlayers === undefined) numPlayers = scenario?.numPlayers;
         let problems;
@@ -379,10 +409,11 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       }
       if (!Number.isInteger(numPlayers) || numPlayers < 3 || numPlayers > 8) return fail(ws, "numPlayers must be 3 to 8");
       if (!Number.isInteger(target) || target < 1 || target > 1000) return fail(ws, "target must be a whole number from 1 to 1000");
+      if (!MOVE_SECS.includes(moveSecs)) return fail(ws, `moveSecs must be one of ${MOVE_SECS.join(", ")}`);
       // Bounds memory and keeps free lobby codes plentiful.
       if (lobbies.size >= MAX_LOBBIES) return fail(ws, "server full, try again later");
       if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
-      const l = newLobby(numPlayers, target);
+      const l = newLobby(numPlayers, target, moveSecs);
       l.scenario = scenario ?? null;
       takeHuman(l.seats[0], m.name, m.pid);
       attach(ws, l, 0);
@@ -565,7 +596,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     port: http.address().port,
     close() {
       closed = true;
-      for (const l of lobbies.values()) (l.dead = true), clearTimeout(l.idleTimer);
+      for (const l of lobbies.values()) (l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer);
       wss.clients.forEach((c) => c.terminate());
       return new Promise((r) => (wss.close(), http.close(() => r()), http.closeAllConnections?.()));
     },

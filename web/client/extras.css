@@ -94,3 +94,10 @@
 .rv-rank-out:not(:empty) { margin-top: 12px; }
 .se-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .se-actions .btn { padding: .6rem .5rem; font-size: .95rem; justify-content: center; }
+
+/* Move clock beside the turn note */
+.turnclock { font-variant-numeric: tabular-nums; margin-left: .4em; padding: 0 .45em; border-radius: 6px; background: rgba(255,255,255,.08); }
+.turnclock.mine { color: var(--amber); }
+.turnclock.low { color: var(--error); animation: clockpulse 1s ease-in-out infinite; }
+@keyframes clockpulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .turnclock.low { animation: none; } }

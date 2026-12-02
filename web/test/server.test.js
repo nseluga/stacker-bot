@@ -163,7 +163,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
   const over = await host.type("handOver");
   await other.type("handOver");
 
-  const NOT_CARDS = new Set(["seat", "turn", "thinking", "tableSeat", "cardsLeft", "finishOrder", "numDecks", "groupSize", "numRanks"]);
+  const NOT_CARDS = new Set(["seat", "turn", "thinking", "clockMs", "tableSeat", "cardsLeft", "finishOrder", "numDecks", "groupSize", "numRanks"]);
   const cardsIn = (value, key = "", out = []) => {
     if (NOT_CARDS.has(key)) return out;
     if (typeof value === "number") out.push(value);
@@ -176,7 +176,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
   for (const [client, seat] of [[host, 0], [other, 1]]) {
     for (const m of client.msgs) {
       if (m.type === "handOver") continue;
-      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["code", "handNumber", "host", "numDecks", "numPlayers", "phase", "rated", "scores", "seats", "target", "type"]);
+      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "scores", "seats", "target", "type"]);
       if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["agent", "connected", "kind", "name"]);
       if (m.type !== "state") continue;
       checked++;
@@ -824,4 +824,36 @@ test("past games: finished hands are kept per match, found by your history or th
   const replayed = (await c.type("game")).match;
   assert.deepEqual([replayed.me, replayed.hands.length], [0, list[0].hands]);
   [host, other, c].forEach((x) => x.close());
+});
+
+test("move clock: a person who runs out of time passes or leads their lowest; ranked tables always get 30s", async () => {
+  const server = await boot({ clockMs: 10, rankedBots: { greedy: ["Gus", "Hal"] } }); // a clock second is 10ms here
+  const bad = await Client.make(server);
+  bad.send({ type: "create", name: "x", numPlayers: 3, moveSecs: 25 });
+  assert.match((await bad.type("error")).message, /moveSecs/);
+  bad.close();
+
+  // Casual (target 1, scenario): the chosen 10s applies; the host sits idle and the clock moves for them.
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "idle", numPlayers: 3, target: 1, moveSecs: 10, scenario: scenario3() });
+  await host.type("joined");
+  host.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  host.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot")).moveSecs, 10);
+  host.send({ type: "start" });
+  const st = await host.waitFor((m) => m.type === "state" && m.turn === 0);
+  assert.ok(st.clockMs > 0 && st.clockMs <= 120, `clockMs ${st.clockMs}`); // 10 + 2 for the deal, in 10ms seconds
+  const over = await host.type("handOver");
+  assert.deepEqual(over.record.history.find((e) => e.seat === 0).action, [card(1, 0)], "timed out on the lead: lowest card");
+  host.close();
+
+  // Ranked (a pid, ranked bots, target 6): 30s whatever was asked for.
+  const r = await Client.make(server);
+  r.send({ type: "create", name: "Ranked", pid: "pid-clock-1", numPlayers: 3, target: 6, moveSecs: 60 });
+  await r.type("joined");
+  r.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  r.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  assert.equal((await r.waitFor((m) => m.type === "lobby" && m.rated)).moveSecs, 30);
+  r.send({ type: "forfeit" });
+  r.close();
 });

@@ -13,7 +13,7 @@ const LAND_MS = 700; // a play slides from its seat onto the pile
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
   agents: [], models: [], joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
-  autoPass: pref.get("autopass") === "1", autoKey: null, howto: 0,
+  autoPass: pref.get("autopass") === "1", sound: pref.get("sound") !== "0", autoKey: null, howto: 0,
   error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
   seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
   peek: undefined, // public lobby for the join screen's code: undefined loading, null no such table
@@ -137,7 +137,10 @@ const net = createNet({
     } else if (m.type === "state") {
       // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
       if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear();
+      // A chime when the turn comes to you (not on every re-send of the same turn).
+      if (m.turn === m.seat && (S.st?.turn !== m.seat || S.st.history.length !== m.history.length)) chime();
       S.st = m; S.error = "";
+      S.turnEnds = m.clockMs == null ? null : performance.now() + m.clockMs;
       // The pile is this trick's plays, oldest first; the server only sends the top one.
       const key = (c) => [...c].sort((a, b) => a - b).join(",");
       if (!m.table) S.pile = [];
@@ -279,8 +282,40 @@ function slideMarker(draw) {
 // was typed, so both tabs' name boxes (both always in the page) show the latest.
 function formValues() {
   const v = (id) => $(id)?.value;
-  return { name: store.get(), code: v("code") ?? "", target: v("target") ?? "6", numPlayers: Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4) };
+  return { name: store.get(), code: v("code") ?? "", target: v("target") ?? "6", clock: v("clock") ?? S.clock ?? "30", numPlayers: Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4) };
 }
+
+// Your-turn chime: two soft notes from Web Audio (no file to load). Browsers only allow sound after a click, which
+// every seated player has made by now.
+let audio = null;
+function chime() {
+  if (!S.sound) return;
+  try {
+    audio ??= new AudioContext();
+    audio.resume();
+    [[660, 0], [880, 0.12]].forEach(([hz, at]) => {
+      const t = audio.currentTime + at, o = audio.createOscillator(), g = audio.createGain();
+      o.type = "sine"; o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g).connect(audio.destination);
+      o.start(t); o.stop(t + 0.4);
+    });
+  } catch {}
+}
+
+// The move clock picked on the Play tab survives switching tabs.
+screen.addEventListener("change", (e) => e.target.id === "clock" && (S.clock = e.target.value));
+
+// The move clock counts down between server states (each state carries the time left).
+setInterval(() => {
+  const el = $("turnclock");
+  if (!el || S.turnEnds == null) return;
+  const left = Math.max(0, Math.ceil((S.turnEnds - performance.now()) / 1000));
+  el.textContent = `${left}s`;
+  el.classList.toggle("low", left <= 5);
+}, 200);
 
 // A typed name is kept as it's typed, so switching tabs (which re-renders the form) doesn't bring back an old one.
 screen.addEventListener("input", (e) => {
@@ -377,7 +412,7 @@ function draw() {
       const dealt = performance.now() - (S.dealAt ?? -1e9);
       slideMarker(() => (screen.innerHTML = tableHtml({
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
-        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass,
+        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
       })));
@@ -449,7 +484,7 @@ screen.addEventListener("click", (e) => {
     const mine = tableCode();
     if (mine && code === mine) return rejoin();
     if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
-    if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, target: Math.max(1, Number($("target").value) || 6) });
+    if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, target: Math.max(1, Number($("target").value) || 6), moveSecs: Number($("clock").value) });
     else send({ type: "join", code, name, pid });
   } else if (act === "rejoin") rejoin();
   else if (act === "forfeit") {
@@ -500,6 +535,7 @@ screen.addEventListener("input", (e) => {
 screen.addEventListener("change", (e) => {
   if (e.target.id === "pastpick" && e.target.value) return void net.send({ type: "game", id: e.target.value, pid });
   if (e.target.id === "pasthand") { S.pastHand = Number(e.target.value); return render(); }
+  if (e.target.id === "sound") { S.sound = e.target.checked; pref.set("sound", S.sound ? "1" : "0"); if (S.sound) chime(); return; }
   if (e.target.id === "autopass") { S.autoPass = e.target.checked; pref.set("autopass", S.autoPass ? "1" : "0"); S.autoKey = null; autoPass(); return render(); }
   // Only the lobby's seat pickers; the practice editor's inputs carry data-seat too.
   if (e.target.matches(".lobbygrid select[data-seat]")) send({ type: "setSeat", seat: Number(e.target.dataset.seat), agent: e.target.value || null });
