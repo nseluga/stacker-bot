@@ -1,8 +1,11 @@
 #!/bin/sh
-# Push the current web/ folder to the droplet and restart. Run from the repo root:
+# Push main's web/ folder to the droplet and restart. Run from the root of the main checkout:
 #   sh web/deploy/deploy.sh            (first time on a new box: run setup.sh there first)
 # Restarting drops every running lobby (state is in memory); the script waits for running matches first.
 set -eu
+# The live site serves main: refuse to push a feature branch's web/ or src/ to the droplet.
+branch=$(git rev-parse --abbrev-ref HEAD)
+[ "$branch" = main ] || { echo "deploy from main only (this checkout is on $branch)" >&2; exit 1; }
 HOST="${HOST:-root@146.190.149.92}"
 # A restart drops every match in progress, so wait (up to WAIT seconds) for the server to be idle.
 # FORCE=1 skips the wait. A server older than /status answers 404 and counts as idle.
