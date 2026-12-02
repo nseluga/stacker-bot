@@ -33,6 +33,17 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   const size = () => CONFIGS[s.numPlayers].handSize;
   const fullCounts = () => s.hands.map((_, k) => (k === 0 ? 0 : size()));
   let counts = fullCounts();
+  let countsEdited = false; // until someone types a count, the hidden counts follow the cards left
+  // The cards still held by the other seats, split evenly: whatever was dealt, less your hand, the
+  // table and the played pile.
+  const autoCounts = () => {
+    const dealt = Math.min(buildDeck(CONFIGS[s.numPlayers].numDecks).length, size() * s.numPlayers);
+    let left = Math.max(0, dealt - s.hands[0].length - s.table.length - s.played.length);
+    const c = s.hands.map(() => 0);
+    for (let k = 1; left > 0 && c.some((x, i) => i > 0 && x < size()); k = (k % (s.numPlayers - 1)) + 1)
+      if (c[k] < size()) c[k]++, left--;
+    return c;
+  };
   let hidden = null; // { key, hands }: the random fill for blind seats, kept until its inputs change
 
   const blindHands = () => {
@@ -121,6 +132,17 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   }
 
   function render() {
+    if (blind && !countsEdited) (counts = autoCounts()), syncOut();
+    // Cards on the table with nobody named as their player: the nearest seat before the one to
+    // act that still holds cards.
+    if (s.table.length && s.tableSeat === null && s.turn !== null)
+      for (let i = 1; i < s.numPlayers; i++) {
+        const k = (s.turn - i + s.numPlayers) % s.numPlayers;
+        if (held(k) > 0) {
+          s.tableSeat = k;
+          break;
+        }
+      }
     const n = s.numPlayers;
     const cfg = CONFIGS[n];
     const probs = problems();
@@ -199,6 +221,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
         const d = deal(s.numPlayers);
         Object.assign(s, { hands: d.hands, turn: d.leaderSeat, table: [], tableSeat: null, passed: Array(s.numPlayers).fill(false), finishOrder: [], openingCard: d.openingCard, played: [] });
         counts = d.hands.map((h, k) => (k === 0 ? 0 : h.length));
+        countsEdited = false;
         hidden = null;
         if (blind) {
           s.hands = s.hands.map((h, k) => (k === 0 ? h : []));
@@ -232,6 +255,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
       dirty = true;
       s = blank(Number(t.value));
       counts = fullCounts();
+      countsEdited = false;
       hidden = null;
       target = "seat:0";
       return render();
@@ -242,11 +266,12 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
       else if (t.matches(".se-tseat")) s.tableSeat = v;
       else if (t.matches(".se-open")) s.openingCard = v;
       else if (t.matches(".se-pass")) s.passed[seat] = t.checked;
-      else if (t.matches(".se-cnt")) (counts[seat] = Math.max(0, Math.min(size(), Math.floor(v ?? 0)))), syncOut();
+      else if (t.matches(".se-cnt")) (countsEdited = true), (counts[seat] = Math.max(0, Math.min(size(), Math.floor(v ?? 0)))), syncOut();
       else if (t.name === "se-mode") {
         if (t.value === "blind") {
           // what you dealt becomes the hidden counts
           counts = s.hands.map((h, k) => (k === 0 ? 0 : h.length || size()));
+          countsEdited = true; // the hands you placed decide the counts
           s.hands = s.hands.map((h, k) => (k === 0 ? h : []));
           if (s.turn > 0) s.openingCard = null;
         } else s.hands = handsNow(); // the random fill becomes real, editable hands

@@ -739,6 +739,12 @@ test("served nets: the server seats a manifest bot only at the table sizes it li
   const ranker = await boot({ agents: { [NET_MODEL.agent]: rankingNet }, models: [NET_MODEL] }).then((s) => Client.make(s));
   ranker.send({ type: "rank", id: "r3", scenario: scenario3(), agent: NET_MODEL.agent });
   assert.equal((await ranker.type("ranked")).moves, null);
+  // catches: the size check reading a field the dealt state lacks (state.numPlayers), so even a
+  // trained size got null and Ask the bot always said the bot wasn't loaded.
+  const scenario4 = { ...scenario3(), numPlayers: 4, hands: [...scenario3().hands, [card(4, 0), card(8, 0)]], passed: [false, false, false, false] };
+  ranker.send({ type: "rank", id: "r4", scenario: scenario4, agent: NET_MODEL.agent });
+  const r4 = await ranker.waitFor((m) => m.type === "ranked" && m.id === "r4");
+  assert.ok(r4.moves?.length > 0);
   four.host.close();
   three.host.close();
   ranker.close();

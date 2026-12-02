@@ -457,12 +457,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     }
     const agent = agents[m.agent];
     // A net scores only the table sizes it was trained on; elsewhere its numbers would mean nothing.
-    if (typeof agent.rank !== "function" || !seatsAt(m.agent, state.numPlayers)) return sendTo(ws, { type: "ranked", id: m.id, moves: null });
+    if (typeof agent.rank !== "function" || !seatsAt(m.agent, state.hands.length)) return sendTo(ws, { type: "ranked", id: m.id, moves: null });
     const actions = legalActions(state);
     let moves;
     try {
       moves = await withTimeout(agent.rank(clone(observe(state, [], state.turn)), clone(actions)));
-    } catch {
+    } catch (error) {
+      console.error(`rank ${m.agent}: ${error.message}`);
       return sendTo(ws, { type: "ranked", id: m.id, moves: null });
     }
     sendTo(ws, {
