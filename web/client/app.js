@@ -166,6 +166,8 @@ const net = createNet({
       if (S.lastAct === "join") peekAll();
     } else if (m.type === "leaderboard") {
       S.board = m.rows;
+    } else if (m.type === "player") {
+      S.player = m;
     } else if (m.type === "profile") {
       S.profile = m;
     } else if (m.type === "games") {
@@ -199,6 +201,7 @@ function peekAll() {
   if (r.board || r.home) net.send({ type: "leaderboard", pid });
   if (r.profile || r.home) net.send({ type: "profile", pid });
   if (r.games) net.send({ type: "games", pid });
+  if (r.player) net.send({ type: "player", name: r.player });
 }
 
 const route = () => {
@@ -208,6 +211,7 @@ const route = () => {
   if (h === "#leaderboard") return { board: true };
   if (h === "#profile") return { profile: true };
   if (h === "#games") return { games: true };
+  if (h.startsWith("#player=")) return { player: decodeURIComponent(h.slice(8)) };
   const lobbyCode = h.startsWith("#lobby=") ? h.slice(7).toUpperCase() : null;
   return { lobbyCode, home: !lobbyCode };
 };
@@ -330,6 +334,7 @@ function screenKind() {
   if (r.howto) return "howto";
   if (r.board) return "board";
   if (r.profile) return "profile";
+  if (r.player) return "player";
   if (r.games) return "games";
   const { lobby, joined } = S;
   if (joined && lobby && r.lobbyCode === joined.code) return lobby.phase === "lobby" ? "lobby" : "table";
@@ -358,6 +363,11 @@ function draw() {
   if (r.profile) {
     shown = null;
     screen.innerHTML = profileHtml(S.profile, pid, S.codeErr);
+    return;
+  }
+  if (r.player) {
+    shown = null;
+    screen.innerHTML = profileHtml(S.player?.ask === r.player ? S.player : undefined, null);
     return;
   }
   if (r.games) {

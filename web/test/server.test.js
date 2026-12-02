@@ -747,6 +747,25 @@ test("leaderboard: a deleted: id keeps the others' ratings but gets no row", () 
   assert.deepEqual(ratings(gone), { A: ratings(kept).A, C: ratings(kept).C });
 });
 
+// catches: clicking a leaderboard name leaking that player's id (their login), showing a bot's empty page, or
+// unknown names erroring instead of saying so.
+test("player: a leaderboard name opens that person's stats, never their id", async () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "pl-")), "results.jsonl");
+  writeFileSync(file, JSON.stringify({ type: "match", t: 1, rated: true, numPlayers: 3, target: 6, scores: [6, 2, 1],
+    players: [{ id: "pid-secret-aaaa", name: "Ana", bot: false }, { id: "bot-x", name: "stackerbot v0.1", bot: true }, { id: "pid-secret-cccc", name: "Cy", bot: false }] }) + "\n");
+  const server = await boot({ resultsFile: file });
+  const c = await Client.make(server);
+  const ask = async (name) => { c.send({ type: "player", name }); return c.waitFor((m) => m.type === "player" && m.ask === name); };
+  const ana = await ask("Ana");
+  assert.equal(ana.name, "Ana");
+  assert.equal(ana.played, 1);
+  assert.equal(ana.rank, 1);
+  assert.ok(!JSON.stringify(c.msgs).includes("pid-secret"));
+  assert.equal((await ask("stackerbot v0.1")).missing, true);
+  assert.equal((await ask("nobody")).missing, true);
+  c.close();
+});
+
 // ---- net bot wrapper (stage plan `dashboard`, piece 5), on a fake sidecar ----
 const FAKE_SIDECAR = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "fixtures", "fake_sidecar.js");
 // A fake that dies is started again at once, so restarts happen within one test hand.

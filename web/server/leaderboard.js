@@ -139,12 +139,18 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       write({ type: "pick", id, agent, best });
     },
     top,
+    // Someone else's stats by leaderboard name, for clicking a row: same shape as profile(), id kept server-side.
+    // ponytail: a renamed player's old row name can briefly match a newcomer's; the higher-rated row wins.
+    player(name) {
+      const hit = [...rows].filter(([, r]) => !r.bot && r.name === name).sort(([a], [b]) => ratings.get(b) - ratings.get(a))[0];
+      return hit ? this.profile(hit[0]) : null;
+    },
     // One browser's stats. rating/best/rank are null until it finishes a rated match.
     profile(id) {
       const me = people.get(id) ?? { played: 0, won: 0, recent: [] };
       const row = rows.get(id);
       return {
-        name: nameOf.get(id) ?? null,
+        name: nameOf.get(id) ?? rows.get(id)?.name ?? null,
         rating: row ? Math.round(ratings.get(id)) : null,
         best: row ? Math.round(best.get(id)) : null,
         rank: row ? top(id, Infinity).findIndex((r) => r.me) + 1 : null,

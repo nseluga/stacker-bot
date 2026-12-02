@@ -106,20 +106,20 @@ const nameField = (id, name, err) =>
 const signed = (n) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "±0");
 const recentLi = (m) => `<li><b>${ordinal(m.place - 1)}</b><span class="of">of ${m.opponents.length + 1} · to ${m.target}</span><span class="vs">vs ${esc(m.opponents.join(", "))}</span><em class="${m.change > 0 ? "up" : m.change < 0 ? "down" : ""}">${m.rated ? signed(m.change) : "casual"}</em></li>`;
 const stat = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
-function statsHtml(p) {
+function statsHtml(p, you = true) {
   const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${picksHtml(p.picks)}`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${picksHtml(p.picks, you)}`;
 }
 // Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
-function picksHtml(k) {
-  if (!k?.moves) return `<p class="aside">Bot's top move: no choices scored yet. Your moves at tables the bot knows get compared with its pick.</p>`;
-  return `<p class="aside">You played the bot's top move <b>${Math.round((100 * k.best) / k.moves)}%</b> of the time (${k.best} of ${k.moves} choices).</p>`;
+function picksHtml(k, you = true) {
+  if (!k?.moves) return `<p class="aside">Bot's top move: no choices scored yet. ${you ? "Your" : "Their"} moves at tables the bot knows get compared with its pick.</p>`;
+  return `<p class="aside">${you ? "You" : "They"} played the bot's top move <b>${Math.round((100 * k.best) / k.moves)}%</b> of the time (${k.best} of ${k.moves} choices).</p>`;
 }
 function panes({ name, code, target, numPlayers, clock = "30", pending, banner, err, board, profile }) {
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
   const top = (board ?? []).slice(0, 5);
   const mine = board?.find((r) => r.me);
-  const row = (r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td>${esc(r.name)}${r.bot ? ' <span class="tag">bot</span>' : ""}</td><td class="num">${r.rating}</td></tr>`;
+  const row = (r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td>${r.bot ? esc(r.name) : `<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>`}${r.bot ? ' <span class="tag">bot</span>' : ""}</td><td class="num">${r.rating}</td></tr>`;
   return {
     play: `${nameField("name", name, err)}
 <fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
@@ -135,7 +135,7 @@ function panes({ name, code, target, numPlayers, clock = "30", pending, banner, 
     profile: profile === undefined ? `<p class="aside">Loading…</p>`
       : `<p class="pname">${esc(profile.name ?? name ?? "") || "You"}${profile.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>${statsHtml(profile)}
 ${profile.recent.length ? `<ol class="recent">${profile.recent.slice(0, 2).map(recentLi).join("")}</ol>` : ""}
-<div class="actions start"><a class="btn ghost" href="#profile">History &amp; player code</a><a class="btn ghost" href="#games">Review past games</a></div>`,
+<div class="actions start"><a class="btn ghost" href="#profile">Full profile</a><a class="btn ghost" href="#games">Past games</a></div>`,
     learn: `<div class="learn"><a href="#howto"><b>How to play</b><span>The rules in seven short steps, with real cards.</span></a>
 ${banner ? "" : `<a href="#scenario="><b>Practice</b><span>Set up any position and see what the bot would play.</span></a>`}</div>`,
   };
@@ -163,11 +163,19 @@ export function homeHtml({ tab = "play", fresh = false, ...form }) {
 }
 
 // Profile page: everything the Profile tab shortens, plus the player code (the only way to move between browsers).
+// pid null: someone else's page, opened from the leaderboard; no player code, and "they" instead of "you".
 export function profileHtml(p, pid, codeErr = "") {
+  const you = pid !== null;
   const body = p === undefined ? `<p class="aside">Loading…</p>`
-    : `<p class="pname">${esc(p.name ?? "") || "You"}</p>${statsHtml(p)}
+    : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
+    : `<p class="pname">${esc(p.name ?? "") || "You"}</p>${statsHtml(p, you)}
 ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}`;
-  return `<div class="narrow"><section class="panel"><h2>Profile</h2>${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#games">Review past games</a><a class="btn ghost" href="#leaderboard">Leaderboard</a></div></section>
+  const nav = you
+    ? `<a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#games">Past games</a><a class="btn ghost" href="#leaderboard">Leaderboard</a>`
+    : `<a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#leaderboard">Leaderboard</a><a class="btn ghost" href="#profile">You</a>`;
+  const panel = `<div class="narrow"><section class="panel"><h2>${you ? "Profile" : "Player"}</h2>${body}<div class="actions start">${nav}</div></section>`;
+  if (!you) return panel + `</div>`;
+  return panel + `
 <section class="panel"><h2>Your player code</h2>
 <p class="aside">There are no accounts. This code is how the site knows you: it holds your name and rating. Save it somewhere private. If you clear your browser or switch devices, paste it below to get them back. Anyone with the code can play as you.</p>
 <div class="linkrow"><input id="mycode" readonly value="${esc(pid)}" class="link" aria-label="Your player code" onfocus="this.select()"><button type="button" data-act="copy" data-src="mycode" class="btn ghost">Copy</button></div>
@@ -189,7 +197,7 @@ export function gamesHtml({ list, match, hand = 0, code = "", err = "" }) {
 <div id="review"></div></section>` : "";
   return `<div class="overgrid"><section class="panel"><h2>Review past games</h2>${pick}
 <label class="field" for="pastcode"><span>${list?.length ? "Or a table code" : "Table code"}</span></label><div class="linkrow"><input id="pastcode" class="link" autocomplete="off" maxlength="8" value="${esc(code)}"${err ? ' aria-invalid="true"' : ""}><button type="button" data-act="pastCode" class="btn ghost">Open</button></div>
-${err ? `<p class="ferr">${esc(err)}</p>` : ""}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Your profile</a></div></section>${hands}</div>`;
+${err ? `<p class="ferr">${esc(err)}</p>` : ""}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section>${hands}</div>`;
 }
 
 // How to play: one step at a time. Cards are drawn with the same faces as the game.
@@ -377,9 +385,9 @@ export function boardHtml(rows) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
     : rows.length === 0 ? `<p>No ranked matches yet. Finish a match where every seat is a real person and it shows up here.</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
-        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td>${esc(r.name)}${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td>${r.bot ? esc(r.name) : `<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>`}${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   return `<div class="narrow"><section class="panel"><h2>Leaderboard</h2>
-<p class="aside">Finished matches count when every seat is a real person or the strongest bot. Everyone starts at 1000; beating a higher-rated player moves you more.</p>
-${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Your profile</a></div></section></div>`;
+<p class="aside">Finished matches count when every seat is a real person or the strongest bot. Everyone starts at 1000; beating a higher-rated player moves you more. Tap a name to see their stats.</p>
+${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section></div>`;
 }

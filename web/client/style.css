@@ -405,3 +405,10 @@ body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), tr
 .floor .cap { width: 34px; height: 34px; }
 .floor .lighter { width: 70px; height: 26px; border-radius: 5px; background: linear-gradient(90deg, #b9bcc1 0 22%, #3a6fa6 22%); box-shadow: 0 4px 8px rgba(0,0,0,.5); }
 @media (max-width: 860px) { .floor i { scale: .6; } }
+/* Leaderboard names open that player's stats: same ink, a quiet underline that firms up on hover. */
+.plink { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
+.plink:hover, .plink:focus-visible { text-decoration-color: currentColor; }
+/* Nav rows: one line of equal-width buttons instead of a ragged wrap on phones. */
+.actions.start { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.actions.start .btn { justify-content: center; padding-inline: .5rem; white-space: nowrap; }
+@media (max-width: 600px) { .actions.start .btn { font-size: .9rem; letter-spacing: .05em; } }
