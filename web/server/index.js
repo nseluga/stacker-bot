@@ -199,7 +199,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     // Every finished normal match goes in the file for profiles; only rated ones move ratings.
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid))
       board.record({
-        rated: rated(l),
+        rated: rated(l) && !l.autoDealt,
         numPlayers: l.numPlayers,
         target: l.target,
         players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
@@ -207,6 +207,16 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       });
     sendLobby(l);
     broadcast(l, l.lastOver);
+    autoDeal(l);
+  }
+
+  // Nobody is connected between hands at a table with bots: the bots deal on by themselves (away people
+  // keep auto-passing). An all-human table waits instead. A match dealt this way is never rated.
+  // ponytail: a ghost table runs until its target or the 30-min idle timer; add a hand cap if CPU matters
+  function autoDeal(l) {
+    const alone = () => !closed && !l.dead && l.phase === "handOver" && !l.seats.some((s) => s.ws) && l.seats.some((s) => s.kind === "bot");
+    if (!alone()) return;
+    setTimeout(() => alone() && ((l.autoDealt = true), startHand(l, null)), 3 * botDelayMs).unref();
   }
 
   // A match counts when it is a normal deal to at least 6 and every seat is a person (one seat per browser) or a ranked bot.
@@ -270,6 +280,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     l.seats[seat].ws = null;
     sendLobby(l);
     if (l.phase === "hand") drive(l).catch(log);
+    autoDeal(l);
     if (!l.seats.some((s) => s.ws)) {
       // ponytail: idle lobbies are dropped after 30 min with nobody connected; persist if restarts matter
       l.idleTimer = setTimeout(() => ((l.dead = true), lobbies.delete(l.code)), IDLE_LOBBY_MS);
@@ -382,7 +393,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       startHand(l, l.scenario);
     },
     nextHand(ws, m, { l, seat }) {
-      if (seat !== l.host) return fail(ws, "only the host can do that");
+      // If the host is away, anyone still at the table can deal on.
+      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
       if (l.phase !== "handOver") return fail(ws, "no next hand to start");
       startHand(l, null);
     },

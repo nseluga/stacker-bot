@@ -334,7 +334,7 @@ export function handOverHtml({ lobby, over, seat, reviewing, pending, el = 1e5 }
   const first = over.points.indexOf(2), second = over.points.indexOf(1);
   const how = first < 0 ? "" : `<p class="aside scoring">${esc(name(first))} went out first (+2)${second >= 0 ? `, ${esc(name(second))} second (+1)` : ""}. Everyone else scores 0. The hand ends as soon as two players are out.</p>`;
   const next = !won
-    ? lobby.host === seat ? btn("nextHand", "Deal next hand", { pending }) : `<span class="aside">Waiting for the host to deal.</span>`
+    ? lobby.host === seat || !lobby.seats[lobby.host].connected ? btn("nextHand", "Deal next hand", { pending }) : `<span class="aside">Waiting for the host to deal.</span>`
     : btn("leave", "Back to home");
   return `${chips([`Table ${esc(lobby.code)}`])}<div class="overgrid reveal" style="--el:${Math.round(el)}ms"><section class="panel">
 <span class="kick">${won ? "Match over" : "Hand over"}</span><p class="winner">${esc(title)}</p><p>${sub}</p>${how}

@@ -36,7 +36,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `setSeat` | `seat, agent` | host only, lobby phase. `agent` = agent name → bot seat; `null` → open seat |
 | `start` | | host only; every seat must be a human or a bot |
 | `move` | `action` | must be the sender's turn and a legal action, else `error` and nothing changes |
-| `nextHand` | | host only, after `handOver`, when no one has reached target |
+| `nextHand` | | host (or anyone, if the host is away), after `handOver`, when no one has reached target. With no human connected, the server deals on by itself |
 | `rank` | `id, scenario, agent` | reply `ranked`. Not tied to a lobby |
 | `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass |
 | `peek` | `code` | reply `peek`. Not tied to a lobby |

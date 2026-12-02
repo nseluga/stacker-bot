@@ -218,7 +218,8 @@ test("rejoin: a dropped human reclaims the seat with its token and can move", as
 
 test("a human who leaves mid-hand is skipped until they rejoin", async () => {
   const server = await boot();
-  const { host, code, joined } = await makeLobby(server, { numPlayers: 3, scenario: scenario3(), seats: ["greedy", "greedy"] });
+  // target 1: the hand ends the match, so the bots do not deal on before the rejoin
+  const { host, code, joined } = await makeLobby(server, { numPlayers: 3, target: 1, scenario: scenario3(), seats: ["greedy", "greedy"] });
   host.send({ type: "start" });
   await host.type("state");
   host.ws.close();
@@ -230,6 +231,69 @@ test("a human who leaves mid-hand is skipped until they rejoin", async () => {
   const mine = over.record.history.filter((e) => e.seat === 0);
   assert.deepEqual(mine[0].action, [card(1, 0)]); // led its lowest card while away
   back.close();
+});
+
+test("bots deal on by themselves once no human is connected, until the match ends", async () => {
+  const server = await boot();
+  const { host, code, joined } = await makeLobby(server, { numPlayers: 4, target: 6, seats: ["greedy", "greedy", "greedy"] });
+  host.send({ type: "start" });
+  await host.type("state");
+  host.send({ type: "leave" });
+  // Nobody is at the table: watch it with peek until the bots have played the match out alone.
+  let lobby;
+  for (let i = 0; i < 300 && lobby?.phase !== "matchOver"; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    const from = host.msgs.length;
+    host.send({ type: "peek", code });
+    lobby = (await host.type("peek", { from })).lobby;
+  }
+  assert.equal(lobby.phase, "matchOver");
+  assert.ok(lobby.handNumber > 1, "later hands were dealt with nobody clicking");
+  assert.ok(Math.max(...lobby.scores) >= 6);
+  host.close();
+});
+
+test("an all-human table with everyone gone waits instead of playing itself out", async () => {
+  const server = await boot();
+  const { host, code } = await makeLobby(server, { numPlayers: 3, target: 6, seats: [] });
+  const guests = [];
+  for (const name of ["g1", "g2"]) {
+    const g = await Client.make(server);
+    g.send({ type: "join", code, name });
+    await g.type("joined");
+    g.autoplay();
+    guests.push(g);
+  }
+  host.autoplay();
+  host.send({ type: "start" });
+  await host.type("handOver");
+  guests.forEach((g) => g.close());
+  host.send({ type: "leave" });
+  await new Promise((r) => setTimeout(r, 300));
+  host.send({ type: "peek", code });
+  const { lobby } = await host.type("peek");
+  assert.equal(lobby.phase, "handOver");
+  assert.equal(lobby.handNumber, 1);
+  host.close();
+});
+
+test("nextHand: anyone at the table can deal on when the host is away", async () => {
+  const server = await boot();
+  const { host, code } = await makeLobby(server, { numPlayers: 3, target: 50, seats: [null, "greedy"] });
+  const guest = await Client.make(server);
+  guest.send({ type: "join", code, name: "g" });
+  await guest.type("joined");
+  guest.autoplay();
+  host.autoplay();
+  host.send({ type: "start" });
+  await guest.type("handOver");
+  host.ws.close();
+  await guest.waitFor((m) => m.type === "lobby" && m.seats[0].connected === false);
+  const from = guest.msgs.length;
+  guest.send({ type: "nextHand" });
+  assert.equal((await guest.waitFor((m) => m.type === "lobby", { from })).handNumber, 2);
+  assert.deepEqual(guest.msgs.filter((m) => m.type === "error"), []);
+  guest.close();
 });
 
 test("leave: a guest leaving the lobby frees the seat; mid-game the seat stays yours; peek", async () => {
