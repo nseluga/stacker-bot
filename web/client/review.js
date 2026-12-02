@@ -161,8 +161,10 @@ export async function mountReview(container, { record, names = [], agents = [], 
   // The moves the stepper walks: every move, or only yours ("Only my moves"). k indexes it; at = view[k].
   const all = positions.map((_, i) => i);
   const minePos = all.filter((i) => positions[i].seat === me);
-  let view = all;
+  // Starts on: you mostly want your own decisions.
+  let view = minePos.length ? minePos : all;
   let k = 0;
+  at = view[0] ?? 0;
 
   container.innerHTML =
     `<style>${draw.CARD_CSS}</style><div class="rv-root">` +
@@ -170,7 +172,7 @@ export async function mountReview(container, { record, names = [], agents = [], 
     `<div class="rv-where"><b class="rv-count"></b><span class="rv-said"></span></div>` +
     `${STEP("next", "Next", "M5 3l6 5-6 5z", true)}${STEP("last", "End", "M12 3v10M3 3l6 5-6 5z", true)}</div>` +
     `<input type="range" class="rv-scrub" min="1" max="${Math.max(1, positions.length)}" value="1" aria-label="Move"${positions.length ? "" : " disabled"}>` +
-    `<p class="rv-hint">← → keys step through the hand</p>${minePos.length ? `<label class="rv-mine"><input type="checkbox"> Only my moves</label>` : ""}</div>` +
+    `<p class="rv-hint">← → keys step through the hand</p>${minePos.length ? `<label class="rv-mine"><input type="checkbox" checked> Only my moves</label>` : ""}</div>` +
     `<div class="rv-body"></div><div class="rv-net"></div></div>`;
   const body = container.querySelector(".rv-body");
   const countEl = container.querySelector(".rv-count");
