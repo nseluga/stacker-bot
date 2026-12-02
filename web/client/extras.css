@@ -101,3 +101,6 @@
 .turnclock.low { color: var(--error); animation: clockpulse 1s ease-in-out infinite; }
 @keyframes clockpulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .turnclock.low { animation: none; } }
+/* the "won't count toward ranked" notice: a toast like #error, amber instead of red */
+#notice { position: fixed; z-index: 50; left: 50%; bottom: 20px; translate: -50% 0; width: min(32rem, calc(100% - 32px)); margin: 0; padding: .6rem 16px;
+  border-left: 3px solid var(--amber); border-radius: 4px; color: var(--amber); background: #2a251a; box-shadow: 0 12px 30px rgba(0,0,0,.5); animation: toastin .2s ease-out; }

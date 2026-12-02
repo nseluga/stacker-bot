@@ -560,14 +560,15 @@ test("leaderboard: a finished match with a ranked bot is recorded, names are uni
   const file = path.join(mkdtempSync(path.join(tmpdir(), "lb-")), "results.jsonl");
   const server = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot v0.1" } });
   const host = await Client.make(server);
-  host.send({ type: "create", name: "Ana", pid: "pid-ana-1", numPlayers: 3, target: 6 });
+  host.send({ type: "create", name: "Ana", pid: "pid-ana-1", numPlayers: 4, target: 6, moveSecs: 30 });
   await host.type("joined");
   host.send({ type: "setSeat", seat: 1, agent: "greedy" });
-  host.send({ type: "setSeat", seat: 2, agent: "random" });
-  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot")).rated, false, "random is not a ranked bot");
   host.send({ type: "setSeat", seat: 2, agent: "greedy" });
-  const seated = await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot" && m.rated);
-  assert.deepEqual([seated.seats[1].name, seated.seats[2].name], ["stackerbot v0.1 #2", "stackerbot v0.1 #3"], "one account, seats told apart");
+  host.send({ type: "setSeat", seat: 3, agent: "random" });
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.seats[3].kind === "bot")).rated, false, "random is not a ranked bot");
+  host.send({ type: "setSeat", seat: 3, agent: "greedy" });
+  const seated = await host.waitFor((m) => m.type === "lobby" && m.seats[3].agent === "greedy" && m.rated);
+  assert.deepEqual(seated.seats.slice(1).map((s) => s.name), ["stackerbot v0.1 #2", "stackerbot v0.1 #3", "stackerbot v0.1 #4"], "one account, seats told apart");
   host.autoplay({ nextHands: true });
   host.send({ type: "start" });
   await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
@@ -580,7 +581,7 @@ test("leaderboard: a finished match with a ranked bot is recorded, names are uni
   }
   other.send({ type: "leaderboard", pid: "pid-ana-1" });
   const rows = (await other.type("leaderboard")).rows;
-  assert.deepEqual(rows.map((r) => [r.name, r.bot, r.matches]).sort(), [["Ana", false, 1], ["stackerbot v0.1", true, 2]]);
+  assert.deepEqual(rows.map((r) => [r.name, r.bot, r.matches]).sort(), [["Ana", false, 1], ["stackerbot v0.1", true, 3]]);
   assert.ok(rows.every((r) => !("id" in r)), "browser ids stay on the server");
   assert.equal(rows.find((r) => r.name === "Ana").me, true);
 
@@ -848,13 +849,17 @@ test("move clock: a person who runs out of time passes or leads their lowest; ra
   assert.deepEqual(over.record.history.find((e) => e.seat === 0).action, [card(1, 0)], "timed out on the lead: lowest card");
   host.close();
 
-  // Ranked (a pid, ranked bots, target 6): 30s whatever was asked for.
+  // Ranked is exactly 4 players, first to 6, 30s: the same table at 60s is casual.
   const r = await Client.make(server);
-  r.send({ type: "create", name: "Ranked", pid: "pid-clock-1", numPlayers: 3, target: 6, moveSecs: 60 });
-  await r.type("joined");
-  r.send({ type: "setSeat", seat: 1, agent: "greedy" });
-  r.send({ type: "setSeat", seat: 2, agent: "greedy" });
-  assert.equal((await r.waitFor((m) => m.type === "lobby" && m.rated)).moveSecs, 30);
+  for (const [moveSecs, rated] of [[60, false], [30, true]]) {
+    r.send({ type: "create", name: "Ranked", pid: "pid-clock-1", numPlayers: 4, target: 6, moveSecs });
+    await r.type("joined");
+    for (const seat of [1, 2, 3]) r.send({ type: "setSeat", seat, agent: "greedy" });
+    const l = await r.waitFor((m) => m.type === "lobby" && m.seats[3].kind === "bot");
+    assert.deepEqual([l.moveSecs, l.rated], [moveSecs, rated]);
+    r.send({ type: "leave" });
+    r.msgs.length = 0;
+  }
   r.send({ type: "forfeit" });
   r.close();
 });
