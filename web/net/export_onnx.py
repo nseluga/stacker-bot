@@ -35,8 +35,8 @@ BYTES_PER_MB = 1e6
 
 # The sidecar scores one decision per call.
 EXPORT_BATCH = 1
-# K used for the sample run. The exporter fixes any axis whose sample size is 0 or 1 even when it
-# is marked free, so the smallest sample that keeps K free is 2.
+# K used for the sample run. Torch 2.15 keeps a declared-free axis free at any sample size
+# (checked), but older versions fix axes whose sample size is 0 or 1; 2 keeps K free on both.
 EXPORT_SAMPLE_ACTIONS = 2
 # Names the sidecar feeds and reads by, in QNet.forward's argument order.
 INPUT_NAMES = ["state", "history", "history_mask", "actions", "action_mask"]
