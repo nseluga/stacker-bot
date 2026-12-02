@@ -108,7 +108,12 @@ const recentLi = (m) => `<li><b>${ordinal(m.place - 1)}</b><span class="of">of $
 const stat = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
 function statsHtml(p) {
   const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${picksHtml(p.picks)}`;
+}
+// Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
+function picksHtml(k) {
+  if (!k?.moves) return `<p class="aside">Bot's top move: no choices scored yet. Your moves at tables the bot knows get compared with its pick.</p>`;
+  return `<p class="aside">You played the bot's top move <b>${Math.round((100 * k.best) / k.moves)}%</b> of the time (${k.best} of ${k.moves} choices).</p>`;
 }
 function panes({ name, code, target, numPlayers, clock = "30", pending, banner, err, board, profile }) {
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");

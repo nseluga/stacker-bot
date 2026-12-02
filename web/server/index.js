@@ -201,6 +201,28 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     }, ms);
   }
 
+  // Best-move tracker: a person's own move (not a timeout or away pass) at a normal deal, scored by the served
+  // net for this table size, the one behind "What the bot would play". Forced moves (one legal action) are skipped.
+  // The rank runs after the move is played, so the table never waits; a failed rank just goes unscored.
+  const grader = (n) => models.find((e) => typeof agents[e.agent]?.rank === "function" && e.numPlayers.includes(n))?.agent;
+  const actionKey = (a) => wireKey(a === PASS || Array.isArray(a) ? a : wire(a));
+  function scorePick(l, seat, chosen) {
+    const g = l.game;
+    const pid = l.seats[seat].pid;
+    const by = grader(l.numPlayers);
+    const actions = legalActions(g.state);
+    if (!by || l.scenario || !pid || actions.length < 2) return;
+    const obs = clone(observe(g.state, g.history, seat));
+    const mine = actionKey(chosen);
+    // Inside then(): a rank that throws synchronously (e.g. a sidecar spawn failing) must not reject the move itself.
+    withTimeout(Promise.resolve().then(() => agents[by].rank(obs, clone(actions))))
+      .then((ranked) => {
+        const taken = ranked.find((r) => actionKey(r.action) === mine);
+        if (taken && typeof taken.value === "number" && typeof ranked[0].value === "number") board.pick(pid, by, taken.value >= ranked[0].value);
+      })
+      .catch((e) => console.error(`pick ${by}: ${e.message}`));
+  }
+
   // ---- hand flow ----
   function startHand(l, scenario) {
     const state = scenario ? scenarioState(scenario) : newHand(l.numPlayers, random);
@@ -501,6 +523,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const key = wireKey(m.action === PASS ? PASS : [...m.action].sort((a, b) => a - b));
       const chosen = legalActions(l.game.state).find((a) => wireKey(wire(a)) === key);
       if (!chosen) return fail(ws, "illegal move");
+      scorePick(l, seat, chosen);
       play(l, chosen);
       drive(l).catch(log);
     },

@@ -2,6 +2,7 @@
 // A person is a random id their browser keeps; a bot is its agent name. Each line is one of
 //   { type: "name",  name, id }                     a browser id takes a name (and frees its old one)
 //   { type: "match", t, rated, numPlayers, target, players: [{ id, name, bot }], scores }
+//   { type: "pick",  id, agent, best }              one of a person's moves, scored by agent: was it the top move?
 // Every finished normal match is kept for profiles; only rated ones (rated missing = rated) move ratings.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -46,6 +47,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   const best = new Map();
   const rows = new Map(); // id → { name, bot, matches, wins }  (rated only)
   const people = new Map(); // id → { played, won, recent }  (rated and casual, people only)
+  // ponytail: every model's picks pool together; key by line.agent once a second net is served.
+  const picks = new Map(); // id → { moves, best }
 
   function apply(line) {
     if (line.type === "name") {
@@ -55,6 +58,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       if (old && key(old) !== key(line.name)) owner.delete(key(old));
       owner.set(key(line.name), line.id);
       nameOf.set(line.id, line.name);
+      return;
+    }
+    if (line.type === "pick") {
+      const p = picks.get(line.id) ?? { moves: 0, best: 0 };
+      p.moves++;
+      if (line.best) p.best++;
+      picks.set(line.id, p);
       return;
     }
     if (line.type !== "match") return;
@@ -122,6 +132,11 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
     record(match) {
       write({ type: "match", t: Date.now(), ...match });
     },
+    // ponytail: one line per scored move (~100 B) grows results.jsonl ~20x faster than matches alone; write
+    // per-hand totals instead if replay time or deploy.sh's backup copy gets slow.
+    pick(id, agent, best) {
+      write({ type: "pick", id, agent, best });
+    },
     top,
     // One browser's stats. rating/best/rank are null until it finishes a rated match.
     profile(id) {
@@ -137,6 +152,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
         played: me.played,
         won: me.won,
         recent: me.recent,
+        picks: picks.get(id) ?? { moves: 0, best: 0 },
       };
     },
   };

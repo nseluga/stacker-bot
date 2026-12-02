@@ -652,6 +652,74 @@ test("profile: casual matches show in a profile without a rating; taking a new n
   [host, c, d].forEach((x) => x.close());
 });
 
+// A fake grader for the best-move tracker: rates the first legal action best (or worst), and logs how many
+// actions each rank call saw. The person in these tests always plays the first legal action.
+function judgeAgent(firstIsBest) {
+  const seen = [];
+  const judge = {
+    name: "judge",
+    act: (obs, actions) => actions[0],
+    rank(obs, actions) {
+      seen.push(actions.length);
+      const ranked = actions.map((action, i) => ({ action, value: firstIsBest ? -i : i }));
+      return firstIsBest ? ranked : ranked.reverse();
+    },
+  };
+  return { seen, options: { agents: { ...AGENTS, judge }, models: [{ agent: "judge", label: "judge", numPlayers: [3], model: "x" }] } };
+}
+async function profileOf(server, pid) {
+  const c = await Client.make(server);
+  c.send({ type: "profile", pid });
+  const p = await c.type("profile");
+  c.close();
+  return p;
+}
+
+// catches: the tracker counting forced moves, missing scored ones, grading the wrong way round, or losing its
+// counts on a restart.
+test("profile: best-move tracker scores each of a person's own choices against the grader's top move", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "picks-"));
+  for (const firstIsBest of [true, false]) {
+    const { seen, options } = judgeAgent(firstIsBest);
+    const resultsFile = path.join(dir, `results-${firstIsBest}.jsonl`);
+    const server = await boot({ ...options, resultsFile });
+    const pid = `pid-judge-${firstIsBest}`;
+    const host = await Client.make(server);
+    host.send({ type: "create", name: `Jo${firstIsBest}`, pid, numPlayers: 3, target: 2 });
+    await host.type("joined");
+    host.send({ type: "setSeat", seat: 1, agent: "greedy" });
+    host.send({ type: "setSeat", seat: 2, agent: "greedy" });
+    await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot");
+    host.autoplay({ nextHands: true });
+    host.send({ type: "start" });
+    await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
+    const { picks } = await profileOf(server, pid);
+    assert.ok(seen.length > 0, "some of the person's moves were real choices");
+    assert.ok(seen.every((n) => n >= 2), "forced moves are never sent to the grader");
+    assert.deepEqual(picks, { moves: seen.length, best: firstIsBest ? seen.length : 0 });
+    host.close();
+    const again = await boot({ ...options, resultsFile }); // a restart replays the counts from the file
+    assert.deepEqual((await profileOf(again, pid)).picks, picks);
+  }
+});
+
+// catches: practice positions ("Play from here") feeding the tracker; one could replay an easy spot to pad the rate.
+test("profile: best-move tracker skips practice positions", async () => {
+  const { seen, options } = judgeAgent(true);
+  const server = await boot(options);
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "Pip", pid: "pid-pip-0001", target: 6, scenario: scenario3() });
+  await host.type("joined");
+  for (const seat of [1, 2]) host.send({ type: "setSeat", seat, agent: "greedy" });
+  await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot");
+  host.autoplay();
+  host.send({ type: "start" });
+  await host.type("handOver", { ms: 60000 });
+  assert.equal(seen.length, 0, "the grader is never asked");
+  assert.deepEqual((await profileOf(server, "pid-pip-0001")).picks, { moves: 0, best: 0 });
+  host.close();
+});
+
 // ---- net bot wrapper (stage plan `dashboard`, piece 5), on a fake sidecar ----
 const FAKE_SIDECAR = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "fixtures", "fake_sidecar.js");
 // A fake that dies is started again at once, so restarts happen within one test hand.
