@@ -17,12 +17,14 @@ results/<slug>/runs/<run-name>/, three files named
                  Every checkpoint plays the same deals, so two can be compared deal by deal.
     .json        the arguments, git state now, and the training run's own commit
 A rerun with the same run, deals and seed replaces the three files. With --checkpoints the
-name ends _ckpt<numbers>, so scoring a few checkpoints never replaces the full curve.
+name ends _ckpt<numbers> (or first, last, count and a hash for a long list), so scoring a few
+checkpoints never replaces the full curve.
 """
 
 import argparse
 import csv
 import functools
+import hashlib
 import json
 import os
 import random
@@ -35,35 +37,12 @@ from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, git_state, run_
                              select_deals)
 from train_dmc import DEFAULT_SLUG, RUN_SLUGS, RUNS_DIR, slug_runs_dir
 
-from stacker.dmc import choose_action
-from stacker.encode import HISTORY_WINDOW, encode_decision
+from stacker.dmc import checkpoint_agent, load_checkpoint_net
 from stacker.evaluate import bootstrap_ci, mixed_table_differences, paired_differences
-from stacker.net import (
-    DEFAULT_HIDDEN_LAYERS,
-    DEFAULT_HISTORY_HIDDEN,
-    DEFAULT_MLP_WIDTH,
-    HEAD_MSE,
-    QNet,
-)
-
-# Evaluation plays the net's best action on every turn: no random moves (equation 15).
-EVAL_EPSILON = 0.0
 
 # The format: the checkpoint holds seat 0 at rotation 0 and the field agent the other seats
 # (1v3 at four players). paired_differences plays every rotation of it.
 TEST_SEATS = (0,)
-
-# The config.json keys that set the net's sizes and the history it reads (stage 5). A run's
-# checkpoint is scored with the net and window its own config names.
-NET_CONFIG_KEYS = ("width", "hidden_layers", "history_hidden", "history_window")
-# Configs written before stage 5 have none of those keys: every such run was the control, since
-# the settings did not exist yet (decision: Nate, 2026-11-22, piece 5, option C).
-CONTROL_NET_CONFIG = {
-    "width": DEFAULT_MLP_WIDTH,
-    "hidden_layers": DEFAULT_HIDDEN_LAYERS,
-    "history_hidden": DEFAULT_HISTORY_HIDDEN,
-    "history_window": HISTORY_WINDOW,
-}
 
 # The mixed tables (stage 5, "Mixed table"; decision log 2026-11-26, generalization tables):
 # the three field seats hold one agent each, never the test net's own copy. A seat is one of:
@@ -89,67 +68,14 @@ MIXED_TABLES = {
 }
 MIXED_PREFIX = "mixed-"
 
+# A partial curve's file name lists its checkpoints only up to this many. Past it the list is
+# replaced by first, last, count and a hash: 39 listed numbers overflow Linux's 255-byte name
+# limit (M4 long run, 2026-12-02). Short lists stay listed, so plot_arms still finds those files.
+MAX_LISTED_CHECKPOINTS = 8
+CHECKPOINT_HASH_CHARS = 8
+
 # Results sit under the same slug as the runs they score. RESULTS_DIR is M3's, read by plot_arms.
 RESULTS_DIR = RESULTS_ROOT / DEFAULT_SLUG
-
-
-def load_checkpoint_net(path, config):
-    """
-    Builds the net a checkpoint file holds, at the sizes its run used, ready to play.
-    path: a checkpoint_<updates done>.pt written by stacker.dmc.train (a QNet state_dict).
-    config: the run's config.json, loaded.
-    Returns (net, history_window): a QNet on the CPU, in eval mode, and the number of history
-      moves its decisions must be encoded with.
-    A config with none of NET_CONFIG_KEYS is from before stage 5 and gets the control's values.
-    Raises ValueError for a config with some of the keys but not all: a stage 5 config always
-    has every one, so a gap is a broken record, never filled in.
-    """
-    missing = []
-    for key in NET_CONFIG_KEYS:
-        if key not in config:
-            missing.append(key)
-    if len(missing) == len(NET_CONFIG_KEYS):
-        net_config = CONTROL_NET_CONFIG
-    elif missing:
-        raise ValueError(f"run config lacks {missing}; it has the other stage 5 net keys")
-    else:
-        net_config = config
-
-    # A size that does not match the saved weights makes load_state_dict raise, so a wrong size
-    # fails loudly. A wrong window would not (the LSTM reads any number of rows), which is why
-    # the window is returned from the same config instead of left to a default.
-    # The head is read from the run's own config: only a classifier run has the key, so any
-    # other run, older ones included, is an mse net. A wrong head also fails loudly, since the
-    # last layer's size (1 or 3 outputs) would not match the saved weights.
-    net = QNet(
-        width=net_config["width"],
-        hidden_layers=net_config["hidden_layers"],
-        history_hidden=net_config["history_hidden"],
-        head=config.get("head", HEAD_MSE),
-    )
-    # map_location: a checkpoint is saved from the CPU copy, but loading must not depend on it.
-    # weights_only: the file holds tensors only, so torch refuses to run any code stored in it.
-    net.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
-    # Eval mode turns off anything that behaves differently in training (dropout, batch
-    # statistics). QNet has none today; this keeps evaluation right if one is added.
-    net.eval()
-    return net, net_config["history_window"]
-
-
-def checkpoint_agent(net, history_window, observation, actions, rng):
-    """
-    Plays the action the net scores highest (equation 15).
-    net, history_window: as load_checkpoint_net returns them. The caller binds both with
-    functools.partial, since play_out calls an agent as agent(observation, actions, rng).
-    observation, actions, rng: as play_out passes them. Returns one of actions.
-    A forced turn (one legal action) returns it without calling the net; equal scores go to the
-    lowest index; no gradients are recorded. All three are choose_action's own behaviour.
-    """
-    decision = encode_decision(observation, actions, history_window)
-    # With epsilon 0 choose_action still draws one number from rng on a turn with a choice, and
-    # then never takes the random branch. The draw is the same on every replay of a deal.
-    index = choose_action(net, decision, EVAL_EPSILON, rng)
-    return actions[index]
 
 
 def listed_net_checkpoints(table_name):
@@ -295,6 +221,24 @@ def evaluate_checkpoint(task):
     }
 
 
+def checkpoint_name_suffix(checkpoint_numbers):
+    """
+    The file-name ending for a curve scored on only some checkpoints.
+    checkpoint_numbers: list of int, the update counts scored, in scoring order.
+    Returns "_ckpt<a>-<b>-..." for a short list. For a long one, returns
+    "_ckpt<first>-<last>_n<count>_<hash>": the hash is the start of a SHA-1 of the full list,
+    so two different lists never share a file. The full list is kept in the .json summary.
+    """
+    listed = []
+    for number in checkpoint_numbers:
+        listed.append(str(number))
+    joined = "-".join(listed)
+    if len(listed) <= MAX_LISTED_CHECKPOINTS:
+        return "_ckpt" + joined
+    digest = hashlib.sha1(joined.encode()).hexdigest()[:CHECKPOINT_HASH_CHARS]
+    return f"_ckpt{listed[0]}-{listed[-1]}_n{len(listed)}_{digest}"
+
+
 def main():
     """Parses the command line, scores the run's checkpoints, and writes the three files."""
     parser = argparse.ArgumentParser(description="Score a run's checkpoints on dev deals.")
@@ -437,10 +381,7 @@ def main():
         name += f"_vs_{args.field_run}_ckpt{args.field_checkpoint}"
     # A partial curve gets its own name, so it cannot replace the full one.
     if args.checkpoints is not None:
-        chosen_numbers = []
-        for updates in updates_by_path.values():
-            chosen_numbers.append(str(updates))
-        name += "_ckpt" + "-".join(chosen_numbers)
+        name += checkpoint_name_suffix(list(updates_by_path.values()))
     out_dir = run_results_dir(RESULTS_ROOT / args.slug, args.run)
     out_dir.mkdir(parents=True, exist_ok=True)
 

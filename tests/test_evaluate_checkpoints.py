@@ -24,6 +24,7 @@ import pytest
 import torch
 from test_net import DEV_SEED, seeded_net
 
+from stacker.dmc import CONTROL_NET_CONFIG
 from stacker.encode import encode_decision
 from stacker.evaluate import bootstrap_ci, paired_differences
 from stacker.net import QNet, collate_decisions
@@ -193,8 +194,8 @@ def test_decisions_are_encoded_at_the_runs_window(tmp_path, monkeypatch):
         history_rows_seen.append(decision[1].shape[0])
         return 0
 
-    monkeypatch.setattr(evaluate_checkpoints, "choose_action", recording_choose_action)
-    window_zero_config = dict(evaluate_checkpoints.CONTROL_NET_CONFIG, history_window=0)
+    monkeypatch.setattr("stacker.dmc.choose_action", recording_choose_action)
+    window_zero_config = dict(CONTROL_NET_CONFIG, history_window=0)
     task = (
         str(save_seeded_checkpoint(tmp_path)),
         FIELD_NAME,
@@ -513,3 +514,30 @@ def test_slug_places_a_run_and_its_results_under_that_slug(monkeypatch, tmp_path
     assert (runs_root / M4_SLUG / run_name / "checkpoint_000000.pt").exists()
     curve_name = f"{run_name}_eval_dev_n{GATE_DEALS}_seed{DEV_SEED}.csv"
     assert (run_results_dir(results_root / M4_SLUG, run_name) / curve_name).exists()
+
+
+# Linux refuses a file name longer than this many bytes.
+MAX_FILE_NAME_BYTES = 255
+
+
+def test_long_checkpoint_lists_get_short_distinct_names():
+    """
+    catches: a partial curve named by listing every checkpoint, which overflows the file-name
+    limit at the M4 long run's 39 checkpoints, and a shortened name that lets two different
+    checkpoint lists share one file.
+    """
+    run_name = "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4"
+    every_second = []
+    for updates in range(0, 92501, 2500):
+        every_second.append(updates)
+    every_second.append(93750)
+    # Same first, last and count as every_second; one middle checkpoint differs.
+    one_shifted = list(every_second)
+    one_shifted[5] += 1250
+    names = []
+    for checkpoints in (every_second, one_shifted):
+        suffix = evaluate_checkpoints.checkpoint_name_suffix(checkpoints)
+        name = f"{run_name}_eval_dev_n1000_seed22_mixed-nets{suffix}_deals.csv"
+        assert len(name.encode()) <= MAX_FILE_NAME_BYTES
+        names.append(name)
+    assert names[0] != names[1]

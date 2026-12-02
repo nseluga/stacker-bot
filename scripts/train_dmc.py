@@ -195,7 +195,7 @@ def main():
     parser.add_argument("--updates", type=int, required=True, help="learner updates")
     parser.add_argument("--samples-per-update", type=int, default=SAMPLES_PER_UPDATE)
     parser.add_argument("--checkpoint-every", type=int, default=CHECKPOINT_EVERY_UPDATES)
-    parser.add_argument("--run-name", help="directory name under runs/specialist_explore/")
+    parser.add_argument("--run-name", help="directory name under runs/<slug>/")
     parser.add_argument("--device", default="cpu", help="where the learner runs: cpu, cuda, cuda:1")
     parser.add_argument("--learner-threads", type=int, help="CPU threads of the learner process")
     parser.add_argument(

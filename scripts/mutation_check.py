@@ -223,15 +223,15 @@ MUTATIONS = (
     ),
     (
         "evaluation makes random moves",
-        EVAL_SCRIPT,
+        DMC,
         "EVAL_EPSILON = 0.0",
         "EVAL_EPSILON = 0.05",
     ),
     (
         "checkpoint net left in training mode",
-        EVAL_SCRIPT,
-        "    net.eval()\n",
-        "    net.train()\n",
+        DMC,
+        "    net.eval()\n    return net, net_config",
+        "    net.train()\n    return net, net_config",
     ),
     (
         "bootstrap rng not named by the seed",
