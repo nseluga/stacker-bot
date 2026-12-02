@@ -3,6 +3,8 @@
 // server's fallback plays the FIRST, so a test can tell a real reply from a fallback.
 //   --die-after N   exit after N replies (a sidecar crashing mid-hand)
 //   --error-on N    answer request number N (counting from 0) with {id, error}
+// Like net_bot.py, it reads each history entry's action, and answers a request whose history has an
+// entry without one with an error, so a server test catches a history sent in the wrong shape.
 // Lives outside test/, where node --test would run it as a test file.
 // Run: node fixtures/fake_sidecar.js [--die-after N] [--error-on N]
 
@@ -23,8 +25,16 @@ const errorOn = flag("--error-on");
 let requests = 0;
 createInterface({ input: process.stdin }).on("line", (line) => {
   const request = JSON.parse(line);
+  let historyReadable = true;
+  for (const entry of request.observation.history) {
+    if (entry.action === undefined) {
+      historyReadable = false;
+    }
+  }
   if (requests === errorOn) {
     process.stdout.write(JSON.stringify({ id: request.id, error: "planted error" }) + "\n");
+  } else if (!historyReadable) {
+    process.stdout.write(JSON.stringify({ id: request.id, error: "history entry without an action" }) + "\n");
   } else {
     process.stdout.write(JSON.stringify({ id: request.id, index: request.actions.length - 1 }) + "\n");
   }

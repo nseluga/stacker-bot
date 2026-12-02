@@ -12,7 +12,7 @@ const HOLD_MS = 1600; // the last play of a hand stays on the table this long be
 const LAND_MS = 700; // a play slides from its seat onto the pile
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
-  agents: [], joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
+  agents: [], models: [], joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
   autoPass: pref.get("autopass") === "1", autoKey: null, howto: 0,
   error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
   seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
@@ -124,6 +124,7 @@ const net = createNet({
     if (m.type === "hello") {
       if (String(S.agents) !== String(m.agents)) shown = null; // remount the editor so its bot picker gets the list
       S.agents = m.agents;
+      S.models = m.models ?? [];
     } else if (m.type === "joined") {
       S.joined = { code: m.code, seat: m.seat }; S.rejoining = false; S.seated = null; S.error = "";
       saveSession({ code: m.code, token: m.token, name: loadSession()?.code === m.code ? loadSession().name : store.get() });
@@ -332,7 +333,7 @@ function draw() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending });
+      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, editorLink: phase === "matchOver" }, "mountReview",

@@ -1,4 +1,5 @@
 // Pure view functions: plain data in, HTML string out. No game or network state here.
+import { botLabel, offeredBots } from "./bots.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 export { describePlay };
 
@@ -206,16 +207,18 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
   return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : "Pull up a chair"}</h2>${status}${action}</section></div>`;
 }
 
-export function lobbyHtml({ lobby, seat, agents, link, pending }) {
+export function lobbyHtml({ lobby, seat, agents, models = [], link, pending }) {
   const n = lobby.seats.length;
   const isHost = lobby.host === seat;
+  const offered = offeredBots(agents, models, lobby.numPlayers);
   const pods = lobby.seats.map((s, i) => {
     const me = i === seat;
-    const status = s.kind === "open" ? "open seat" : s.kind === "bot" ? "bot" : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
+    const botLabel = s.kind === "bot" ? botLabel(models, s.name.split(" ")[0], "bot") : "";
+    const status = s.kind === "open" ? (isHost && offered.length === 0 ? "bots coming soon" : "open seat") : s.kind === "bot" ? botLabel : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
     let control = "";
-    if (isHost && s.kind !== "human") {
+    if (isHost && s.kind !== "human" && offered.length > 0) {
       const opts = [`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`]
-        .concat(agents.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.name.split(" ")[0] === a ? " selected" : ""}>${esc(a)}</option>`));
+        .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.name.split(" ")[0] === a ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`));
       control = `<select data-seat="${i}" aria-label="Seat ${i + 1}">${opts.join("")}</select>`;
     }
     const cls = [s.kind === "bot" && "bot", s.kind === "open" && "open", me && "me"].filter(Boolean).join(" ");
@@ -227,7 +230,7 @@ export function lobbyHtml({ lobby, seat, agents, link, pending }) {
   return `${chips([`${n} players · first to ${lobby.target}`])}<div class="lobbygrid">
 <section class="panel"><h2>Your table</h2><p>Send this to the group chat:</p>
 <div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy</button></div>
-<p class="aside">${isHost ? "Pick a bot for any open chair, or wait for someone to join." : "Waiting for the host to deal."}</p>
+<p class="aside">${!isHost ? "Waiting for the host to deal." : offered.length > 0 ? "Pick a bot for any open chair, or wait for someone to join." : `Bots for ${n}-player tables are coming soon. For now, fill every chair with people.`}</p>
 <div class="actions start">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${btn("leave", "Leave", { cls: "ghost" })}</div>
 ${isHost && !full ? `<p class="aside">Fill every chair to deal.</p>` : ""}
 ${rankChip(lobby, full)}</section>

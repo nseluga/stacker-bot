@@ -7,9 +7,9 @@ import { AGENTS, greedyAgent } from "../engine/agents.js";
 import { card } from "../engine/cards.js";
 import { PASS, legalActions, newHand, observe } from "../engine/game.js";
 import { startServer } from "../server/index.js";
-import { startNetBot } from "../server/netBot.js";
+import { netAgentsFromManifest, startNetBot } from "../server/netBot.js";
 import { rateMatch } from "../server/leaderboard.js";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -573,4 +573,37 @@ test("net bot: an error reply rejects the move at once", async () => {
   // The opening position of a dealt hand: the leader always has more than one legal play.
   const state = newHand(4);
   await assert.rejects(net.act(observe(state, []), legalActions(state)), /planted error/);
+});
+
+// ---- served nets: web/models.json (stage plan `dashboard`, piece 6) ----
+// A manifest entry like the live one, for a 4-player-only bot.
+const NET_ONLY_AT = 4;
+const NET_MODEL = { agent: "specialist-v0.1", label: "Specialist v0.1 · test", numPlayers: [NET_ONLY_AT], model: "runs/web/net.onnx" };
+
+// catches: the server's table-size check missing or inverted (the lobby filter alone can be bypassed).
+test("served nets: the server seats a manifest bot only at the table sizes it lists", async () => {
+  const server = await boot({ agents: { [NET_MODEL.agent]: greedyAgent }, models: [NET_MODEL] });
+
+  const four = await makeLobby(server, { numPlayers: NET_ONLY_AT, seats: [NET_MODEL.agent] });
+  assert.equal((await four.host.waitFor((m) => m.type === "lobby" && m.seats[1].kind === "bot")).seats[1].kind, "bot");
+
+  const three = await makeLobby(server, { numPlayers: 3, seats: [NET_MODEL.agent] });
+  assert.match((await three.host.type("error")).message, /only at 4-player/);
+  four.host.close();
+  three.host.close();
+});
+
+// catches: an entry whose .onnx is missing still becoming an agent (it would fall back on every move).
+test("served nets: a manifest entry becomes an agent only when its .onnx and the venv python exist", () => {
+  const repoRoot = mkdtempSync(path.join(tmpdir(), "repo-"));
+  for (const file of ["web/net/.venv/bin/python", NET_MODEL.model]) {
+    mkdirSync(path.dirname(path.join(repoRoot, file)), { recursive: true });
+    writeFileSync(path.join(repoRoot, file), "");
+  }
+  const missing = { ...NET_MODEL, agent: "missing-net", model: "runs/web/absent.onnx" };
+
+  const agents = netAgentsFromManifest([NET_MODEL, missing], repoRoot);
+
+  assert.deepEqual(Object.keys(agents), [NET_MODEL.agent]);
+  agents[NET_MODEL.agent].close();
 });

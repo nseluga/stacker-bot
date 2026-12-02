@@ -14,6 +14,7 @@ import { CONFIGS } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
 import { openLeaderboard } from "./leaderboard.js";
+import { netAgentsFromManifest } from "./netBot.js";
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ROOTS = { client: path.join(WEB, "client"), engine: path.join(WEB, "engine") };
@@ -72,6 +73,15 @@ async function serveStatic(req, res) {
   }
 }
 
+// web/models.json: the served nets, [{ agent, label, numPlayers, model }]. Missing or unreadable: none.
+function readModels() {
+  try {
+    return JSON.parse(readFileSync(path.join(WEB, "models.json"), "utf8"));
+  } catch {
+    return [];
+  }
+}
+
 // ---- server ----
 const MAX_LOBBIES = 500;
 // An agent that never answers must not freeze a lobby: after this long the bot plays its first
@@ -83,17 +93,19 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, rankedBots = RANKED_BOTS } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, rankedBots = RANKED_BOTS } = {}) {
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME]);
   const lobbies = new Map();
   let closed = false;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const log = (e) => console.error("server error:", e);
 
-  let models = [];
-  try {
-    models = JSON.parse(readFileSync(path.join(WEB, "models.json"), "utf8"));
-  } catch {}
+  // A manifest agent sits only at the table sizes its entry lists (a net trained on 4p1d sees nothing else).
+  // The lobby hides it elsewhere too; this check is the one that holds.
+  const seatsAt = (agent, numPlayers) => {
+    const entry = models.find((m) => m.agent === agent);
+    return entry === undefined || entry.numPlayers.includes(numPlayers);
+  };
 
   // /status: how many matches are mid-play, so a deploy can wait for them instead of dropping them.
   const playing = () => [...lobbies.values()].filter((l) => l.phase !== "lobby" && l.phase !== "matchOver").length;
@@ -356,6 +368,8 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
       if (target.kind === "human" && target.ws) return fail(ws, "that seat is taken by a person");
       target.token = null;
       if (m.agent === null) Object.assign(target, { kind: "open", name: "", agent: null });
+      else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent) && !seatsAt(m.agent, l.numPlayers))
+        return fail(ws, `${m.agent} plays only at ${models.find((e) => e.agent === m.agent).numPlayers.join(", ")}-player tables`);
       else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent))
         Object.assign(target, { kind: "bot", name: `${m.agent} ${m.seat + 1}`, agent: m.agent });
       else return fail(ws, "unknown agent");
@@ -490,6 +504,9 @@ export async function startServer({ port = 0, agents = AGENTS, random = Math.ran
 // Run as main: `node web/server` or `node web/server/index.js`.
 const entry = process.argv[1] && realpathSync(process.argv[1]);
 if (entry === fileURLToPath(import.meta.url) || entry === path.dirname(fileURLToPath(import.meta.url))) {
-  const { port } = await startServer({ port: Number(process.env.PORT) || 8080 });
+  // The live site offers only the served nets; the scripted bots (engine/agents.js) stay for tests.
+  const models = readModels();
+  const agents = netAgentsFromManifest(models, path.resolve(WEB, ".."));
+  const { port } = await startServer({ port: Number(process.env.PORT) || 8080, agents, models });
   console.log(`Big Two server listening on http://localhost:${port}`);
 }

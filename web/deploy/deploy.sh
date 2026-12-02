@@ -18,6 +18,14 @@ npm ci --omit=dev --prefix web
 mkdir -p runs/leaderboard-backups
 scp -q "$HOST:/var/lib/stackerbot/results.jsonl" "runs/leaderboard-backups/results-$(date +%Y%m%d-%H%M%S).jsonl" || echo "no leaderboard to back up yet"
 rsync -az --delete --exclude fixtures --exclude test --exclude .venv --exclude __pycache__ --exclude .pytest_cache web "$HOST:/opt/stackerbot/"
+# The net sidecar (web/net/net_bot.py) imports the research package from src/ and loads the .onnx files
+# web/models.json names from runs/web/ (built on the laptop by web/net/export_onnx.py; gitignored).
+ssh "$HOST" 'mkdir -p /opt/stackerbot/src /opt/stackerbot/runs/web'
+rsync -az --delete --exclude __pycache__ src/stacker "$HOST:/opt/stackerbot/src/"
+rsync -az --delete runs/web/ "$HOST:/opt/stackerbot/runs/web/"
+# The sidecar's venv: runtime dependencies only (no torch). Its Python goes under /opt, not uv's default in
+# /root, which the service user cannot read. A server whose venv or .onnx is missing just offers no net bot.
+ssh "$HOST" 'cd /opt/stackerbot/web/net && UV_PYTHON_INSTALL_DIR=/opt/stackerbot/python /root/.local/bin/uv sync --no-dev --frozen --managed-python --quiet'
 ssh "$HOST" 'cp /opt/stackerbot/web/deploy/stackerbot.service /etc/systemd/system/ &&
   cp /opt/stackerbot/web/deploy/Caddyfile /etc/caddy/Caddyfile &&
   systemctl daemon-reload && systemctl enable -q stackerbot && systemctl restart stackerbot &&

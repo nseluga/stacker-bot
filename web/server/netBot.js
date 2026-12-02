@@ -10,6 +10,8 @@
 // for the server's 60 s agent timeout.
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { createInterface } from "node:readline";
 
 import { PASS } from "../engine/game.js";
@@ -19,10 +21,16 @@ const FORCED_ACTIONS = 1;
 // After a start, the next start waits at least this long. A sidecar that can never start (net
 // refused, file missing) would otherwise be started again, about 1 s each, on every net move.
 const DEFAULT_RESTART_DELAY_MS = 10_000;
+// Where the sidecar and its Python live, relative to the repo root. The same layout holds on the
+// laptop and on the droplet (/opt/stackerbot), so web/models.json names one path for both.
+const NET_DIR = path.join("web", "net");
+const VENV_PYTHON = path.join(NET_DIR, ".venv", "bin", "python");
+const SIDECAR_SCRIPT = "net_bot.py";
+const PYTHON_SOURCE = "src";
 
 // One action in wire form (web/PROTOCOL.md): "pass", or the play's card ids, which the engine
 // keeps lowest first.
-function wireAction(action) {
+export function wireAction(action) {
   if (action === PASS) {
     return PASS;
   }
@@ -31,10 +39,11 @@ function wireAction(action) {
 
 /**
  * Builds the sidecar message for one decision.
- * observation: what observe() in engine/game.js returns for the seat to act.
+ * observation: what observe() in engine/game.js returns for the seat to act, given the server's
+ * game history, whose entries are already { seat, action } in wire form (server/index.js play()).
  * actions: legalActions(state), in the engine's order; the sidecar answers with an index into it.
- * Returns { observation, actions }: the observation's fields unchanged except that the table and
- * every history entry carry wire actions, and the actions as a list of wire actions.
+ * Returns { observation, actions }: the observation's fields unchanged except that the table is
+ * its card ids, and the actions as a list of wire actions.
  */
 export function sidecarMessage(observation, actions) {
   // An empty table stays null; a play on the table becomes its card ids.
@@ -43,18 +52,13 @@ export function sidecarMessage(observation, actions) {
     table = wireAction(observation.table);
   }
 
-  const history = [];
-  for (const entry of observation.history) {
-    history.push({ seat: entry.seat, action: wireAction(entry.action) });
-  }
-
   const wireActions = [];
   for (const action of actions) {
     wireActions.push(wireAction(action));
   }
 
   return {
-    observation: { ...observation, table, history },
+    observation: { ...observation, table },
     actions: wireActions,
   };
 }
@@ -189,4 +193,32 @@ export function startNetBot({ name, command, args, cwd, env, restartDelayMs = DE
   }
 
   return { name, act, close };
+}
+
+/**
+ * Builds the site's net agents from web/models.json (stage plan `dashboard`, piece 6).
+ * models: the parsed manifest, a list of { agent, label, numPlayers, model }; model is the .onnx
+ * path relative to repoRoot. repoRoot: the folder holding web/, src/ and runs/.
+ * Returns { agentName: agent }. An entry whose .onnx or venv python is missing is skipped with one
+ * log line, so a checkout without the file shows no bot that would fall back on every move.
+ */
+export function netAgentsFromManifest(models, repoRoot) {
+  const python = path.join(repoRoot, VENV_PYTHON);
+  const agents = {};
+  for (const entry of models) {
+    const modelPath = path.join(repoRoot, entry.model);
+    if (!existsSync(modelPath) || !existsSync(python)) {
+      console.error(`net bot ${entry.agent}: skipped, ${modelPath} or ${python} is missing`);
+      continue;
+    }
+    // net_bot.py imports the stacker package from src/ and the adapter from its own folder.
+    agents[entry.agent] = startNetBot({
+      name: entry.agent,
+      command: python,
+      args: [SIDECAR_SCRIPT, modelPath],
+      cwd: path.join(repoRoot, NET_DIR),
+      env: { ...process.env, PYTHONPATH: path.join(repoRoot, PYTHON_SOURCE) },
+    });
+  }
+  return agents;
 }
