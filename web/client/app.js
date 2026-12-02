@@ -135,7 +135,8 @@ const net = createNet({
       if (m.phase === "lobby") S.st = null;
       S.error = "";
     } else if (m.type === "state") {
-      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) S.dealAt = performance.now();
+      // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
+      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear();
       S.st = m; S.error = "";
       // The pile is this trick's plays, oldest first; the server only sends the top one.
       const key = (c) => [...c].sort((a, b) => a - b).join(",");
