@@ -31,12 +31,10 @@ const TYPES = {
 };
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
-// Bots whose matches count for the leaderboard: the strongest setting only. Empty until the strong net ships,
-// so for now only all-human tables count. A retrained net needs a new agent name, or it inherits the old rating.
 // Bots whose matches count, as agent → leaderboard name. The rating is kept per agent, so a retrained net
-// (new agent name) starts a fresh row; all of them show as "stackerbot". Empty until the strong net is served.
-const RANKED_BOTS = {};
+// (new agent name) starts a fresh row; all of them show as "stackerbot". Practice positions never count.
 const BOT_NAME = "stackerbot";
+const RANKED_BOTS = { "specialist-v0.1": BOT_NAME };
 const MIN_RATED_TARGET = 6; // shorter matches are mostly luck
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
 

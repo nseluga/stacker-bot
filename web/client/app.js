@@ -266,11 +266,17 @@ function slideMarker(draw) {
   el.style.setProperty("--a", `${from + ((((to - from) % 360) + 540) % 360) - 180}deg`);
 }
 
-// Values typed into the home form survive re-renders and failed requests.
+// Values typed into the home form survive re-renders and failed requests. The name is the one saved as it
+// was typed, so both tabs' name boxes (both always in the page) show the latest.
 function formValues() {
   const v = (id) => $(id)?.value;
-  return { name: (S.tab === "join" ? v("jname") : v("name")) ?? store.get(), code: v("code") ?? "", target: v("target") ?? "6", numPlayers: Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4) };
+  return { name: store.get(), code: v("code") ?? "", target: v("target") ?? "6", numPlayers: Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4) };
 }
+
+// A typed name is kept as it's typed, so switching tabs (which re-renders the form) doesn't bring back an old one.
+screen.addEventListener("input", (e) => {
+  if (e.target.id === "name" || e.target.id === "jname") store.set(e.target.value.trim());
+});
 
 // Which screen render() draws; a change of screen cross-fades instead of cutting.
 function screenKind() {

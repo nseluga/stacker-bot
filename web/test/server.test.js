@@ -594,6 +594,18 @@ test("leaderboard: matches shorter than 6 don't count; /status counts matches mi
   host.close();
 });
 
+// catches: practice positions ("Play from here") counting once bots are ranked.
+test("leaderboard: a practice position with ranked bots never counts", async () => {
+  const server = await boot({ rankedBots: { greedy: "stackerbot" } });
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "Pia", pid: "pid-pia-1", target: 6, scenario: scenario3() });
+  await host.type("joined");
+  for (const seat of [1, 2]) host.send({ type: "setSeat", seat, agent: "greedy" });
+  const lobby = await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot");
+  assert.equal(lobby.rated, false);
+  host.close();
+});
+
 test("profile: casual matches show in a profile without a rating; taking a new name frees the old one", async () => {
   const server = await boot();
   const host = await Client.make(server);
