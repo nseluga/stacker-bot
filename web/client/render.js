@@ -118,7 +118,7 @@ function panes({ name, code, target, numPlayers, clock = "30", pending, banner, 
   return {
     play: `${nameField("name", name, err)}
 <fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
-<div class="row"><label class="field"><span>Play to</span><input id="target" type="number" min="1" value="${esc(target)}"></label>
+<div class="row setrow"><label class="field"><span>Play to</span><input id="target" type="number" min="1" value="${esc(target)}"></label>
 <label class="field"><span>Time per move</span><select id="clock" class="clock">${[0, 10, 15, 20, 30, 45, 60].map((v) => `<option value="${v}"${String(v) === String(clock) ? " selected" : ""}>${v ? v + " seconds" : "No limit"}</option>`).join("")}</select></label></div>
 <div class="row">${btn("create", "Start a table", { pending })}</div>${ferr(err, "create")}`,
     join: `${nameField("jname", name, err)}
