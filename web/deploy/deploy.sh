@@ -17,7 +17,7 @@ npm ci --omit=dev --prefix web
 # Back up the leaderboard before anything changes (first deploy: nothing there yet).
 mkdir -p runs/leaderboard-backups
 scp -q "$HOST:/var/lib/stackerbot/results.jsonl" "runs/leaderboard-backups/results-$(date +%Y%m%d-%H%M%S).jsonl" || echo "no leaderboard to back up yet"
-rsync -az --delete --exclude fixtures --exclude test web "$HOST:/opt/stackerbot/"
+rsync -az --delete --exclude fixtures --exclude test --exclude .venv --exclude __pycache__ --exclude .pytest_cache web "$HOST:/opt/stackerbot/"
 ssh "$HOST" 'cp /opt/stackerbot/web/deploy/stackerbot.service /etc/systemd/system/ &&
   cp /opt/stackerbot/web/deploy/Caddyfile /etc/caddy/Caddyfile &&
   systemctl daemon-reload && systemctl enable -q stackerbot && systemctl restart stackerbot &&

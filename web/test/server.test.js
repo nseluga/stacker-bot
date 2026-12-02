@@ -5,8 +5,9 @@ import WebSocket from "ws";
 
 import { AGENTS, greedyAgent } from "../engine/agents.js";
 import { card } from "../engine/cards.js";
-import { PASS, legalActions } from "../engine/game.js";
+import { PASS, legalActions, newHand, observe } from "../engine/game.js";
 import { startServer } from "../server/index.js";
+import { startNetBot } from "../server/netBot.js";
 import { rateMatch } from "../server/leaderboard.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -491,4 +492,85 @@ test("profile: casual matches show in a profile without a rating; taking a new n
   d.send({ type: "create", name: "kit", pid: "pid-other-1", numPlayers: 3 });
   await d.type("joined");
   [host, c, d].forEach((x) => x.close());
+});
+
+// ---- net bot wrapper (stage plan `dashboard`, piece 5), on a fake sidecar ----
+const FAKE_SIDECAR = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "fixtures", "fake_sidecar.js");
+// A fake that dies is started again at once, so restarts happen within one test hand.
+const NO_RESTART_WAIT = 0;
+// Dies after this many replies: early enough that the hand is still going.
+const DIE_AFTER_REPLIES = 5;
+
+// A net agent on the fake sidecar, wrapped to record what came back: every answer it gave (with the
+// legal actions it chose among) and how many requests were rejected (each one a server fallback).
+function recordedNetBot(fakeArgs, restartDelayMs = NO_RESTART_WAIT) {
+  const net = startNetBot({ name: "net", command: process.execPath, args: [FAKE_SIDECAR, ...fakeArgs], restartDelayMs });
+  const record = { answers: [], rejected: 0 };
+  const agent = {
+    name: "net",
+    async act(observation, actions) {
+      try {
+        const answer = await net.act(observation, actions);
+        record.answers.push({ answer, actions });
+        return answer;
+      } catch (error) {
+        record.rejected += 1;
+        throw error;
+      }
+    },
+  };
+  after(() => net.close());
+  return { agent, record };
+}
+
+// Plays one 4-player hand: the host (seat 0) plays its first legal action, seats 1-3 are the net.
+async function playNetHand(agent) {
+  const server = await boot({ agents: { ...AGENTS, net: agent } });
+  const { host } = await makeLobby(server, { numPlayers: 4, target: 1, seats: ["net", "net", "net"] });
+  host.autoplay();
+  host.send({ type: "start" });
+  await host.type("handOver", { ms: 20000 });
+  host.close();
+}
+
+test("net bot: three net seats play a full hand on the sidecar's own picks", async () => {
+  // catches: replies matched to the wrong request, the index mapped to the wrong action, moves
+  // silently falling back.
+  const { agent, record } = recordedNetBot([]);
+  await playNetHand(agent);
+
+  assert.equal(record.rejected, 0);
+  assert.ok(record.answers.length > 0);
+  for (const { answer, actions } of record.answers) {
+    if (actions.length > 1) {
+      assert.equal(answer, actions[actions.length - 1]);
+    }
+  }
+});
+
+test("net bot: a sidecar that dies mid-hand is restarted and the hand finishes", async () => {
+  // catches: no restart, requests left waiting when the sidecar dies (each would hold the table for
+  // the 60 s agent timeout, past this test's 20 s wait), an EPIPE crashing the server.
+  const { agent, record } = recordedNetBot(["--die-after", String(DIE_AFTER_REPLIES)]);
+  await playNetHand(agent);
+
+  // Some moves fell back when it died; more than one sidecar's worth of moves were real replies.
+  assert.ok(record.rejected > 0);
+  let sidecarAnswers = 0;
+  for (const { actions } of record.answers) {
+    if (actions.length > 1) {
+      sidecarAnswers += 1;
+    }
+  }
+  assert.ok(sidecarAnswers > DIE_AFTER_REPLIES);
+});
+
+test("net bot: an error reply rejects the move at once", async () => {
+  // catches: an error reply treated as no reply (the move would wait out the 60 s timeout).
+  const net = startNetBot({ name: "net", command: process.execPath, args: [FAKE_SIDECAR, "--error-on", "0"] });
+  after(() => net.close());
+
+  // The opening position of a dealt hand: the leader always has more than one legal play.
+  const state = newHand(4);
+  await assert.rejects(net.act(observe(state, []), legalActions(state)), /planted error/);
 });

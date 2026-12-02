@@ -12,7 +12,7 @@ const seatLabel = (k) => (k === 0 ? "You" : `Player ${k + 1}`);
 const seatTag = (k) => (k === 0 ? "You" : String(k + 1));
 
 function blank(n) {
-  return { numPlayers: n, hands: Array.from({ length: n }, () => []), turn: 0, table: [], tableSeat: null, passed: Array(n).fill(false), finishOrder: [], openingCard: null };
+  return { numPlayers: n, hands: Array.from({ length: n }, () => []), turn: 0, table: [], tableSeat: null, passed: Array(n).fill(false), finishOrder: [], openingCard: null, played: [] };
 }
 
 export async function mountScenarioEditor(container, { scenario, agents = [], askRank, onPlay }) {
@@ -21,7 +21,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   let s = blank(CONFIGS[scenario?.numPlayers] ? scenario.numPlayers : 4);
   if (scenario) {
     const raw = JSON.parse(JSON.stringify(scenario));
-    s = { ...s, ...raw, table: arr(raw.table), hands: s.hands.map((_, i) => arr(raw.hands?.[i])), passed: s.passed.map((_, i) => !!raw.passed?.[i]), finishOrder: arr(raw.finishOrder) };
+    s = { ...s, ...raw, table: arr(raw.table), hands: s.hands.map((_, i) => arr(raw.hands?.[i])), passed: s.passed.map((_, i) => !!raw.passed?.[i]), finishOrder: arr(raw.finishOrder), played: [] };
     s.turn = Number.isInteger(raw.turn) ? raw.turn : null;
     s.tableSeat = Number.isInteger(raw.tableSeat) ? raw.tableSeat : null;
     s.openingCard = Number.isInteger(raw.openingCard) ? raw.openingCard : null;
@@ -36,9 +36,9 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   let hidden = null; // { key, hands }: the random fill for blind seats, kept until its inputs change
 
   const blindHands = () => {
-    const key = JSON.stringify([s.numPlayers, s.hands[0], s.table, counts]);
+    const key = JSON.stringify([s.numPlayers, s.hands[0], s.table, s.played, counts]);
     if (hidden?.key !== key) {
-      const used = new Set([...s.hands[0], ...s.table]);
+      const used = new Set([...s.hands[0], ...s.table, ...s.played]);
       const free = buildDeck(CONFIGS[s.numPlayers].numDecks).filter((c) => !used.has(c));
       for (let i = free.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -52,7 +52,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   const handsNow = () => (blind ? s.hands.map((h, k) => [...(k === 0 ? h : blindHands()[k])]) : s.hands.map((h) => [...h]));
   const blindShort = () => {
     if (!blind) return 0;
-    const free = buildDeck(CONFIGS[s.numPlayers].numDecks).length - s.hands[0].length - s.table.length;
+    const free = buildDeck(CONFIGS[s.numPlayers].numDecks).length - s.hands[0].length - s.table.length - s.played.length;
     return Math.max(0, counts.reduce((a, b) => a + b, 0) - free);
   };
   const out = () => ({
@@ -101,16 +101,18 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
 
   const where = (c) => {
     if (s.table.includes(c)) return "table";
+    if (s.played.includes(c)) return "played";
     const k = s.hands.findIndex((h) => h.includes(c));
     return k >= 0 ? `seat:${k}` : null;
   };
-  const list = (zone) => (zone === "table" ? s.table : s.hands[Number(zone.slice(5))]);
+  const list = (zone) => (zone === "table" ? s.table : zone === "played" ? s.played : s.hands[Number(zone.slice(5))]);
 
   function clickCard(c) {
     dirty = true;
     const here = where(c) === target;
     // remove every copy of the card id, so a duplicate loaded from a bad URL is cleaned up too
     s.table = s.table.filter((x) => x !== c);
+    s.played = s.played.filter((x) => x !== c);
     s.hands = s.hands.map((h) => h.filter((x) => x !== c));
     if (!here) list(target).push(c);
     if (here && s.openingCard === c) s.openingCard = null;
@@ -124,8 +126,8 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
     const probs = problems();
     const seats = [...Array(n).keys()];
     const opt = (v, label, cur) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${esc(label)}</option>`;
-    const zones = blind ? ["seat:0", "table"] : [...seats.map((k) => `seat:${k}`), "table"];
-    const zoneName = (z) => (z === "table" ? "Table" : seatLabel(Number(z.slice(5))));
+    const zones = blind ? ["seat:0", "table", "played"] : [...seats.map((k) => `seat:${k}`), "table", "played"];
+    const zoneName = (z) => (z === "table" ? "Table" : z === "played" ? "Played" : seatLabel(Number(z.slice(5))));
     if (!zones.includes(target)) target = "seat:0";
     const leadHand = s.turn !== null && !s.table.length && !(blind && s.turn > 0) ? s.hands[s.turn] : [];
 
@@ -147,8 +149,8 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
       `<div class="picker">${buildDeck(cfg.numDecks)
         .map((c) => {
           const w = where(c);
-          const tag = w === null ? "" : w === "table" ? "T" : seatTag(Number(w.slice(5)));
-          const label = `${draw.cardName(c)}${w ? `, with ${w === "table" ? "the table" : zoneName(w)}` : ""}`;
+          const tag = w === null ? "" : w === "table" ? "T" : w === "played" ? "P" : seatTag(Number(w.slice(5)));
+          const label = `${draw.cardName(c)}${w === "played" ? ", already played" : w ? `, with ${w === "table" ? "the table" : zoneName(w)}` : ""}`;
           return `<button type="button" class="pk${w !== null ? " used" : ""}${w === target ? " here" : ""}" data-card="${c}" aria-pressed="${w === target}" aria-label="${esc(label)}">${draw.cardSvg(c)}${tag ? `<span class="tag">${tag}</span>` : ""}</button>`;
         })
         .join("")}</div>` +
@@ -195,7 +197,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
     if (t.closest(".se-deal")) {
       return change(() => {
         const d = deal(s.numPlayers);
-        Object.assign(s, { hands: d.hands, turn: d.leaderSeat, table: [], tableSeat: null, passed: Array(s.numPlayers).fill(false), finishOrder: [], openingCard: d.openingCard });
+        Object.assign(s, { hands: d.hands, turn: d.leaderSeat, table: [], tableSeat: null, passed: Array(s.numPlayers).fill(false), finishOrder: [], openingCard: d.openingCard, played: [] });
         counts = d.hands.map((h, k) => (k === 0 ? 0 : h.length));
         hidden = null;
         if (blind) {

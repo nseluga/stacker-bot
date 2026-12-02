@@ -1,0 +1,35 @@
+// A stand-in for web/net/net_bot.py in the server tests (stage plan `dashboard`, piece 5). It speaks
+// the same protocol, one JSON line in and one out, but always picks the LAST legal action. The
+// server's fallback plays the FIRST, so a test can tell a real reply from a fallback.
+//   --die-after N   exit after N replies (a sidecar crashing mid-hand)
+//   --error-on N    answer request number N (counting from 0) with {id, error}
+// Lives outside test/, where node --test would run it as a test file.
+// Run: node fixtures/fake_sidecar.js [--die-after N] [--error-on N]
+
+import { createInterface } from "node:readline";
+
+// Flag values from the command line; null when the flag is absent.
+function flag(flagName) {
+  const at = process.argv.indexOf(flagName);
+  if (at === -1) {
+    return null;
+  }
+  return Number(process.argv[at + 1]);
+}
+
+const dieAfter = flag("--die-after");
+const errorOn = flag("--error-on");
+
+let requests = 0;
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const request = JSON.parse(line);
+  if (requests === errorOn) {
+    process.stdout.write(JSON.stringify({ id: request.id, error: "planted error" }) + "\n");
+  } else {
+    process.stdout.write(JSON.stringify({ id: request.id, index: request.actions.length - 1 }) + "\n");
+  }
+  requests += 1;
+  if (requests === dieAfter) {
+    process.exit(1);
+  }
+});
