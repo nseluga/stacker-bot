@@ -13,6 +13,7 @@ import { AGENTS } from "../engine/agents.js";
 import { CONFIGS } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
+import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
 import { netAgentsFromManifest } from "./netBot.js";
 
@@ -38,6 +39,7 @@ const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as t
 const RANKED_BOTS = { "specialist-v0.1": ["Ace", "King", "Queen", "Jack"] };
 const MIN_RATED_TARGET = 6; // shorter matches are mostly luck
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
+const GAMES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "games.jsonl") : null;
 
 const wire = (action) => (action === PASS ? PASS : action.cards);
 const wireKey = (w) => (w === PASS ? PASS : w.join(","));
@@ -92,7 +94,8 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, rankedBots = RANKED_BOTS } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS } = {}) {
+  const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots).flat()]);
   const lobbies = new Map();
   let closed = false;
@@ -195,6 +198,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const matchWinner = top >= l.target && leaders.length === 1 ? leaders[0] : null;
     l.phase = matchWinner === null ? "handOver" : "matchOver";
     l.lastOver = { type: "handOver", record: clone(g.record), points: pts, scores: [...l.scores], matchWinner };
+    // Kept for review after the match ("Past games"), for any table with a person at it.
+    if (l.seats.some((s) => s.kind === "human" && s.pid))
+      games.record({
+        id: l.id, code: l.code, t: Date.now(), numPlayers: l.numPlayers, target: l.target, hand: l.handNumber,
+        names: l.seats.map((s) => s.name), pids: l.seats.map((s) => (s.kind === "human" && s.pid) || null),
+        record: l.lastOver.record, points: pts, scores: [...l.scores],
+      });
     // Every finished normal match goes in the file for profiles; only rated ones move ratings.
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid))
       board.record({
@@ -337,6 +347,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       phase: "lobby",
       host: 0,
       handNumber: 0,
+      id: randomUUID(), // a code is reused once its table is gone; past games are kept by this
       scores: Array(numPlayers).fill(0),
       seats: Array.from({ length: numPlayers }, () => ({ kind: "open", name: "", ws: null })),
       scenario: null,
@@ -512,6 +523,14 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", rows: board.top(typeof m.pid === "string" ? m.pid : null) });
         if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, { type: "profile", ...board.profile(m.pid) }) : fail(ws, "bad pid");
         if (m.type === "rank") return await rank(ws, m);
+        // Past games: your recent matches (by pid), or one match by id or table code. pid only marks your seat.
+        const pidOf = typeof m.pid === "string" ? m.pid : null;
+        if (m.type === "games") return pidOf ? sendTo(ws, { type: "games", list: games.mine(pidOf) }) : fail(ws, "bad pid");
+        if (m.type === "game") {
+          const id = typeof m.id === "string" ? m.id : null;
+          const code = typeof m.code === "string" ? m.code.trim().toUpperCase() : null;
+          return sendTo(ws, { type: "game", code, match: id || code ? games.get({ id, code }, pidOf) : null });
+        }
         // peek: the public lobby message for a code, without joining; null if there is no such table.
         if (m.type === "peek") {
           const l = typeof m.code === "string" ? lobbies.get(m.code.toUpperCase()) : undefined;

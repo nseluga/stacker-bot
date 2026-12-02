@@ -256,6 +256,7 @@ export async function mountReview(container, { record, names = [], agents = [], 
   document.addEventListener(
     "keydown",
     (e) => {
+      if (!container.isConnected) return abort.abort(); // a redraw replaced this review
       if (/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (e.key === "ArrowLeft") go(k - 1);
       else if (e.key === "ArrowRight") go(k + 1);

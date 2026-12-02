@@ -128,7 +128,7 @@ function panes({ name, code, target, numPlayers, pending, banner, err, board, pr
     profile: profile === undefined ? `<p class="aside">Loading…</p>`
       : `<p class="pname">${esc(profile.name ?? name ?? "") || "You"}${profile.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>${statsHtml(profile)}
 ${profile.recent.length ? `<ol class="recent">${profile.recent.slice(0, 2).map(recentLi).join("")}</ol>` : ""}
-<div class="actions start"><a class="btn ghost" href="#profile">History &amp; player code</a></div>`,
+<div class="actions start"><a class="btn ghost" href="#profile">History &amp; player code</a><a class="btn ghost" href="#games">Review past games</a></div>`,
     learn: `<div class="learn"><a href="#howto"><b>How to play</b><span>The rules in seven short steps, with real cards.</span></a>
 ${banner ? "" : `<a href="#scenario="><b>Practice</b><span>Set up any position and see what the bot would play.</span></a>`}</div>`,
   };
@@ -158,12 +158,29 @@ export function profileHtml(p, pid, codeErr = "") {
   const body = p === undefined ? `<p class="aside">Loading…</p>`
     : `<p class="pname">${esc(p.name ?? "") || "You"}</p>${statsHtml(p)}
 ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}`;
-  return `<div class="narrow"><section class="panel"><h2>Profile</h2>${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#leaderboard">Leaderboard</a></div></section>
+  return `<div class="narrow"><section class="panel"><h2>Profile</h2>${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#games">Review past games</a><a class="btn ghost" href="#leaderboard">Leaderboard</a></div></section>
 <section class="panel"><h2>Your player code</h2>
 <p class="aside">There are no accounts. This code is how the site knows you: it holds your name and rating. Save it somewhere private. If you clear your browser or switch devices, paste it below to get them back. Anyone with the code can play as you.</p>
 <div class="linkrow"><input id="mycode" readonly value="${esc(pid)}" class="link" aria-label="Your player code" onfocus="this.select()"><button type="button" data-act="copy" data-src="mycode" class="btn ghost">Copy</button></div>
 <label class="field" for="usecode"><span>Use a saved code</span></label><div class="linkrow"><input id="usecode" class="link" autocomplete="off"${codeErr ? ' aria-invalid="true"' : ""}><button type="button" data-act="useCode" class="btn ghost">Use</button></div>
 ${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}</section></div>`;
+}
+
+// Past games: pick one of your recent matches or type a table code, then a hand; the review stepper mounts in #review.
+// list: your matches (undefined while loading). match: the open one (null: none found). hand: its index.
+const when = (t) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const matchLabel = (m) => `${when(m.t)} · ${m.code} · ${m.names.map((n, i) => `${i === m.me ? "You" : n} ${m.scores[i]}`).join(", ")}`;
+export function gamesHtml({ list, match, hand = 0, code = "", err = "" }) {
+  const pick = list === undefined ? `<p class="aside">Loading your games…</p>`
+    : list.length === 0 ? `<p class="aside">No games yet. Every hand you finish shows up here.</p>`
+    : `<label class="field" for="pastpick"><span>Your recent games</span></label><select id="pastpick" class="pastpick"><option value="">Pick a game…</option>${list.map((m) => `<option value="${esc(m.id)}"${match?.id === m.id ? " selected" : ""}>${esc(matchLabel(m))}</option>`).join("")}</select>`;
+  const hands = match
+    ? `<section class="panel"><h2>Table ${esc(match.code)}</h2><p class="aside">${match.numPlayers} players · first to ${match.target} · ${match.names.map((n, i) => `${esc(n)}${i === match.me ? " (you)" : ""} ${match.scores[i]}`).join(", ")}</p>
+<label class="field" for="pasthand"><span>Hand</span></label><select id="pasthand" class="pasthand">${match.hands.map((h, i) => `<option value="${i}"${i === hand ? " selected" : ""}>Hand ${i + 1}${match.me >= 0 ? ` · you ${h.points[match.me] > 0 ? "+" : ""}${h.points[match.me]}` : ""}</option>`).join("")}</select>
+<div id="review"></div></section>` : "";
+  return `<div class="overgrid"><section class="panel"><h2>Review past games</h2>${pick}
+<label class="field" for="pastcode"><span>${list?.length ? "Or a table code" : "Table code"}</span></label><div class="linkrow"><input id="pastcode" class="link" autocomplete="off" maxlength="8" value="${esc(code)}"${err ? ' aria-invalid="true"' : ""}><button type="button" data-act="pastCode" class="btn ghost">Open</button></div>
+${err ? `<p class="ferr">${esc(err)}</p>` : ""}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Your profile</a></div></section>${hands}</div>`;
 }
 
 // How to play: one step at a time. Cards are drawn with the same faces as the game.

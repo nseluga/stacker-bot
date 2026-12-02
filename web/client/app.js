@@ -4,7 +4,7 @@ import { classify } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { clearSession, createNet, isLive, loadSession, saveSession, unlive } from "./net.js";
-import { HOWTO, MIN_RANKED_TARGET, TABS, boardHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
+import { HOWTO, MIN_RANKED_TARGET, TABS, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -164,6 +164,12 @@ const net = createNet({
       S.board = m.rows;
     } else if (m.type === "profile") {
       S.profile = m;
+    } else if (m.type === "games") {
+      S.pastList = m.list;
+    } else if (m.type === "game") {
+      S.past = m.match ?? S.past;
+      S.pastHand = 0;
+      S.pastErr = m.match ? "" : m.code ? `No game found at table ${m.code}. Codes are kept for finished hands only.` : "That game is gone.";
     } else if (m.type === "replaced") {
       // Another tab rejoined this seat; this tab steps back to home, where Rejoin takes it back.
       unlive();
@@ -188,6 +194,7 @@ function peekAll() {
   // The home tabs and the two pages show the leaderboard and this browser's profile; refresh on every visit.
   if (r.board || r.home) net.send({ type: "leaderboard", pid });
   if (r.profile || r.home) net.send({ type: "profile", pid });
+  if (r.games) net.send({ type: "games", pid });
 }
 
 const route = () => {
@@ -196,6 +203,7 @@ const route = () => {
   if (h === "#howto") return { howto: true };
   if (h === "#leaderboard") return { board: true };
   if (h === "#profile") return { profile: true };
+  if (h === "#games") return { games: true };
   const lobbyCode = h.startsWith("#lobby=") ? h.slice(7).toUpperCase() : null;
   return { lobbyCode, home: !lobbyCode };
 };
@@ -286,6 +294,7 @@ function screenKind() {
   if (r.howto) return "howto";
   if (r.board) return "board";
   if (r.profile) return "profile";
+  if (r.games) return "games";
   const { lobby, joined } = S;
   if (joined && lobby && r.lobbyCode === joined.code) return lobby.phase === "lobby" ? "lobby" : "table";
   return S.rejoining ? "wait" : r.lobbyCode ? "join" : "home";
@@ -313,6 +322,16 @@ function draw() {
   if (r.profile) {
     shown = null;
     screen.innerHTML = profileHtml(S.profile, pid, S.codeErr);
+    return;
+  }
+  if (r.games) {
+    // Drawn only when what it shows changes, so the mounted review survives unrelated messages.
+    const { pastList: list, past: match, pastHand: hand = 0, pastErr: err = "" } = S;
+    const key = `games:${list?.map((m) => m.id + m.hands)}:${match?.id}:${match?.hands.length}:${hand}:${err}`;
+    if (shown === key) return;
+    shown = key;
+    screen.innerHTML = gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" });
+    if (match?.hands[hand]) mountExtra("review", $("review"), { record: match.hands[hand].record, names: match.names, agents: S.agents, askRank, me: match.me }, "mountReview");
     return;
   }
   if (r.howto) {
@@ -452,6 +471,9 @@ screen.addEventListener("click", (e) => {
     if (v.length < 8 || v.length > 64) { S.codeErr = "That doesn't look like a player code. Paste the whole thing."; return render(); }
     pid = v; pref.set("pid", v); S.codeErr = ""; S.board = undefined;
     S.profile = undefined; net.send({ type: "profile", pid }); render();
+  } else if (act === "pastCode") {
+    S.pastCode = val("pastcode").toUpperCase();
+    if (S.pastCode) net.send({ type: "game", code: S.pastCode, pid });
   } else if (act === "tab") setTab(e.target.closest("[data-tab]").dataset.tab);
   else if (act === "start") send({ type: "start" });
   else if (act === "nextHand") send({ type: "nextHand" });
@@ -476,11 +498,14 @@ screen.addEventListener("input", (e) => {
   if (e.target.id === "target") $("targetchip")?.toggleAttribute("hidden", Number(e.target.value) >= MIN_RANKED_TARGET);
 });
 screen.addEventListener("change", (e) => {
+  if (e.target.id === "pastpick" && e.target.value) return void net.send({ type: "game", id: e.target.value, pid });
+  if (e.target.id === "pasthand") { S.pastHand = Number(e.target.value); return render(); }
   if (e.target.id === "autopass") { S.autoPass = e.target.checked; pref.set("autopass", S.autoPass ? "1" : "0"); S.autoKey = null; autoPass(); return render(); }
   // Only the lobby's seat pickers; the practice editor's inputs carry data-seat too.
   if (e.target.matches(".lobbygrid select[data-seat]")) send({ type: "setSeat", seat: Number(e.target.dataset.seat), agent: e.target.value || null });
 });
 screen.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "pastcode") return void screen.querySelector("[data-act=pastCode]")?.click();
   if (e.key === "Enter" && e.target.matches("input#name, input#code")) (e.target.closest(".row") ?? screen).querySelector("[data-act=create],[data-act=join]")?.click();
 });
 window.addEventListener("hashchange", () => { S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); render(); });

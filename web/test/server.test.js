@@ -789,3 +789,39 @@ test("served nets: a manifest entry becomes an agent only when its .onnx and the
   assert.deepEqual(Object.keys(agents), [NET_MODEL.agent]);
   agents[NET_MODEL.agent].close();
 });
+
+// catches: past games not kept, lost on restart, or leaking browser ids.
+test("past games: finished hands are kept per match, found by your history or the table code, and replay", async () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "pg-")), "games.jsonl");
+  const server = await boot({ gamesFile: file });
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "Pam", pid: "pid-pam-1", numPlayers: 3, target: 2 });
+  const { code } = await host.type("joined");
+  host.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  host.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot");
+  host.autoplay({ nextHands: true });
+  host.send({ type: "start" });
+  const over = await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
+
+  const other = await Client.make(server);
+  other.send({ type: "games", pid: "pid-pam-1" });
+  const list = (await other.type("games")).list;
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].code, list[0].me, list[0].scores], [code, 0, over.scores]);
+  assert.ok(!JSON.stringify(list).includes("pid-"), "browser ids stay on the server");
+  other.send({ type: "game", code: code.toLowerCase() });
+  const byCode = (await other.type("game")).match;
+  assert.equal(byCode.hands.length, list[0].hands);
+  assert.deepEqual(byCode.hands.at(-1).record, over.record);
+  assert.equal(byCode.me, -1, "no pid, no seat");
+  other.send({ type: "game", code: "ZZZZ" });
+  assert.equal((await other.waitFor((m) => m.type === "game" && m.code === "ZZZZ")).match, null);
+
+  const again = await boot({ gamesFile: file });
+  const c = await Client.make(again);
+  c.send({ type: "game", id: list[0].id, pid: "pid-pam-1" });
+  const replayed = (await c.type("game")).match;
+  assert.deepEqual([replayed.me, replayed.hands.length], [0, list[0].hands]);
+  [host, other, c].forEach((x) => x.close());
+});
