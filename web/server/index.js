@@ -1,0 +1,695 @@
+// Game server: static files + WebSocket lobbies. Contract: web/PROTOCOL.md.
+// The server is the only authority; every client message is validated; hidden hands stay hidden.
+
+import { randomUUID } from "node:crypto";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { createServer } from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
+
+import { AGENTS } from "../engine/agents.js";
+import { CONFIGS, buildDeck } from "../engine/cards.js";
+import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
+import { scenarioState, validateScenario } from "../engine/scenario.js";
+import { openGames } from "./games.js";
+import { openLeaderboard } from "./leaderboard.js";
+import { unsafeName } from "./names.js";
+import { netAgentsFromManifest } from "./netBot.js";
+import { handStrength, percentile } from "./strength.js";
+
+const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOTS = { client: path.join(WEB, "client"), engine: path.join(WEB, "engine") };
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+};
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const IDLE_LOBBY_MS = 30 * 60 * 1000;
+// Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
+// and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
+// Bots whose matches count, as agent → leaderboard name. One row per model: a retrained net (new agent) gets
+// its own row and name, "stackerbot v0.2" and so on. Practice positions never count.
+const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as the bot
+// Seconds a person gets per move (0 = no limit).
+const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
+const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
+// The one ranked setup; any other table is casual. The client's RANKED (render.js) must match.
+const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
+const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
+const GAMES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "games.jsonl") : null;
+
+const wire = (action) => (action === PASS ? PASS : action.cards);
+const wireKey = (w) => (w === PASS ? PASS : w.join(","));
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const isCardList = (a) => Array.isArray(a) && a.length > 0 && a.length <= 104 && a.every((c) => Number.isInteger(c) && c >= 0);
+
+// ---- static files ----
+async function serveStatic(req, res) {
+  const send = (code, body = "", type = "text/plain; charset=utf-8") => {
+    res.writeHead(code, { "content-type": type, "x-content-type-options": "nosniff" });
+    res.end(req.method === "HEAD" ? undefined : body);
+  };
+  if (req.method !== "GET" && req.method !== "HEAD") return send(405, "method not allowed");
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  } catch {
+    return send(400, "bad path");
+  }
+  if (pathname.includes("\0")) return send(400, "bad path");
+  let root = ROOTS.client;
+  let rel = pathname === "/" ? "/index.html" : pathname;
+  if (rel === "/models.json") [root, rel] = [WEB, "/models.json"];
+  else if (rel.startsWith("/engine/")) [root, rel] = [ROOTS.engine, rel.slice("/engine".length)];
+  const file = path.resolve(root, "." + rel);
+  if (!file.startsWith(root + path.sep)) return send(403, "forbidden");
+  try {
+    if (!(await stat(file)).isFile()) return send(404, "not found");
+    return send(200, await readFile(file), TYPES[path.extname(file)] ?? "application/octet-stream");
+  } catch {
+    return send(404, "not found");
+  }
+}
+
+// web/models.json: the served nets, [{ agent, label, numPlayers, model }]. Missing or unreadable: none.
+// web/strength/*.json: hand-strength rulers (scripts/calibrate-strength.js), keyed "agent-<n>p" ->
+// { samples, values (ascending) }. Missing folder or unreadable file: no ruler, strength answers null.
+function readRulers() {
+  const rulers = {};
+  try {
+    for (const f of readdirSync(path.join(WEB, "strength"))) {
+      if (!f.endsWith(".json")) continue;
+      try {
+        const r = JSON.parse(readFileSync(path.join(WEB, "strength", f), "utf8"));
+        rulers[`${r.agent}-${r.numPlayers}p`] = { model: r.model, samples: r.samples, values: r.values };
+      } catch {}
+    }
+  } catch {}
+  return rulers;
+}
+
+function readModels() {
+  try {
+    return JSON.parse(readFileSync(path.join(WEB, "models.json"), "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+// ---- server ----
+const MAX_LOBBIES = 500;
+// An agent that never answers must not freeze a lobby: after this long the bot plays its first
+// legal action (and a rank query answers "no list").
+const AGENT_TIMEOUT_MS = 60_000;
+const withTimeout = (promise) => {
+  let timer;
+  const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("agent timed out")), AGENT_TIMEOUT_MS)));
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
+
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers() } = {}) {
+  const games = openGames(gamesFile);
+  const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
+    Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])));
+  const lobbies = new Map();
+  let closed = false;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const log = (e) => console.error("server error:", e);
+
+  // A manifest agent sits only at the table sizes its entry lists (a net trained on 4p1d sees nothing else).
+  // The lobby hides it elsewhere too; this check is the one that holds.
+  const seatsAt = (agent, numPlayers) => {
+    const entry = models.find((m) => m.agent === agent);
+    return entry === undefined || entry.numPlayers.includes(numPlayers);
+  };
+
+  // /status: how many matches are mid-play, so a deploy can wait for them instead of dropping them.
+  const playing = () => [...lobbies.values()].filter((l) => l.phase !== "lobby" && l.phase !== "matchOver").length;
+  const http = createServer((req, res) =>
+    req.url === "/status"
+      ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ playing: playing() }))
+      : serveStatic(req, res).catch((e) => (log(e), res.destroy())),
+  );
+  const wss = new WebSocketServer({ server: http, path: "/ws", maxPayload: 256 * 1024 });
+  // Without a listener, an HTTP-level error (e.g. out of file descriptors) would crash the process.
+  wss.on("error", log);
+
+  const sendTo = (ws, msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
+  const fail = (ws, message) => sendTo(ws, { type: "error", message });
+
+  // ---- messages out ----
+  const lobbyMsg = (l) => ({
+    type: "lobby",
+    code: l.code,
+    phase: l.phase,
+    numPlayers: l.numPlayers,
+    numDecks: CONFIGS[l.numPlayers].numDecks,
+    target: l.target,
+    host: l.host,
+    rated: rated(l),
+    moveSecs: moveSecs(l),
+    seats: l.seats.map((s) => ({ kind: s.kind, name: s.name, agent: s.agent ?? null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
+    scores: [...l.scores],
+    handNumber: l.handNumber,
+  });
+  const broadcast = (l, msg) => l.seats.forEach((s) => s.kind === "human" && sendTo(s.ws, msg));
+  const sendLobby = (l) => broadcast(l, lobbyMsg(l));
+
+  const stateMsg = (l, seat) => {
+    const g = l.game;
+    const obs = clone(observe(g.state, g.history, seat));
+    // The opening card sits in the leader's hand; only the seat that must play it is told.
+    if (seat !== g.state.turn) obs.openingCard = null;
+    return { type: "state", ...obs, turn: g.state.turn, thinking: l.thinking, clockMs: l.turnEnds ? Math.max(0, l.turnEnds - Date.now()) : null };
+  };
+  const sendState = (l, seat) => {
+    const s = l.seats[seat];
+    if (s.kind === "human") sendTo(s.ws, stateMsg(l, seat));
+  };
+  const sendStates = (l) => {
+    armClock(l);
+    l.seats.forEach((_, seat) => sendState(l, seat));
+  };
+
+  // The move clock: a person to act gets moveSecs(l); when it runs out they pass (or play their lowest when leading),
+  // the same move an away player gets. Re-armed whenever the move count changes.
+  const moveSecs = (l) => l.moveSecs;
+  function armClock(l) {
+    const g = l.game;
+    const key = `${l.handNumber}:${g.history.length}`;
+    if (l.clockKey === key) return;
+    clearTimeout(l.clockTimer);
+    l.clockKey = key;
+    l.turnEnds = null;
+    const secs = moveSecs(l);
+    if (!secs || g.state.turn === null || l.seats[g.state.turn].kind !== "human") return;
+    const ms = (secs + (g.history.length === 0 ? 2 : 0)) * clockMs; // +2: the deal animation
+    l.turnEnds = Date.now() + ms;
+    l.clockTimer = setTimeout(() => {
+      if (closed || l.dead || l.game !== g || l.clockKey !== key || l.phase !== "hand") return;
+      const actions = legalActions(g.state);
+      play(l, actions.find((a) => a === PASS) ?? actions[0]);
+      drive(l).catch(log);
+    }, ms);
+  }
+
+  // Best-move tracker: a person's own move (not a timeout or away pass) at a normal deal, scored by the served
+  // net for this table size, the one behind "What the bot would play". Forced moves (one legal action) are skipped.
+  // The rank runs after the move is played, so the table never waits; a failed rank just goes unscored.
+  const grader = (n) => models.find((e) => typeof agents[e.agent]?.rank === "function" && e.numPlayers.includes(n))?.agent;
+  const actionKey = (a) => wireKey(a === PASS || Array.isArray(a) ? a : wire(a));
+  function scorePick(l, seat, chosen) {
+    const g = l.game;
+    const pid = l.seats[seat].pid;
+    const by = grader(l.numPlayers);
+    const actions = legalActions(g.state);
+    if (!by || l.scenario || !pid || actions.length < 2) return;
+    const obs = clone(observe(g.state, g.history, seat));
+    const mine = actionKey(chosen);
+    // Inside then(): a rank that throws synchronously (e.g. a sidecar spawn failing) must not reject the move itself.
+    withTimeout(Promise.resolve().then(() => agents[by].rank(obs, clone(actions))))
+      .then((ranked) => {
+        const taken = ranked.find((r) => actionKey(r.action) === mine);
+        if (taken && typeof taken.value === "number" && typeof ranked[0].value === "number") board.pick(pid, by, taken.value >= ranked[0].value);
+      })
+      .catch((e) => console.error(`pick ${by}: ${e.message}`));
+  }
+
+  // ---- hand flow ----
+  function startHand(l, scenario) {
+    const state = scenario ? scenarioState(scenario) : newHand(l.numPlayers, random);
+    l.handNumber++;
+    l.phase = "hand";
+    l.thinking = null;
+    l.lastOver = null;
+    l.game = {
+      state,
+      history: [],
+      record: {
+        numPlayers: l.numPlayers,
+        numDecks: state.numDecks,
+        hands: clone(state.hands),
+        aside: [...state.aside],
+        start: {
+          turn: state.turn,
+          table: state.table && [...state.table.cards],
+          tableSeat: state.tableSeat,
+          passed: [...state.passed],
+          finishOrder: [...state.finishOrder],
+          openingCard: state.openingCard,
+        },
+        history: [],
+      },
+    };
+    sendLobby(l);
+    sendStates(l);
+    drive(l).catch(log);
+  }
+
+  function play(l, action) {
+    const g = l.game;
+    const entry = { seat: g.state.turn, action: wire(action) };
+    applyAction(g.state, action);
+    g.history.push(entry);
+    g.record.history.push(entry);
+    if (g.state.turn !== null) return sendStates(l);
+    const pts = points(g.state);
+    pts.forEach((p, i) => (l.scores[i] += p));
+    const top = Math.max(...l.scores);
+    const leaders = l.scores.flatMap((s, i) => (s === top ? [i] : []));
+    const matchWinner = top >= l.target && leaders.length === 1 ? leaders[0] : null;
+    l.phase = matchWinner === null ? "handOver" : "matchOver";
+    l.lastOver = { type: "handOver", record: clone(g.record), points: pts, scores: [...l.scores], matchWinner };
+    // Kept for review after the match ("Past games"), for any table with a person at it.
+    if (l.seats.some((s) => s.kind === "human" && s.pid))
+      games.record({
+        id: l.id, code: l.code, t: Date.now(), numPlayers: l.numPlayers, target: l.target, hand: l.handNumber,
+        names: l.seats.map((s) => s.name), pids: l.seats.map((s) => (s.kind === "human" && s.pid) || null),
+        record: l.lastOver.record, points: pts, scores: [...l.scores],
+      });
+    // Every finished normal match goes in the file for profiles; only rated ones move ratings.
+    if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid))
+      board.record({
+        rated: rated(l) && !l.autoDealt,
+        numPlayers: l.numPlayers,
+        target: l.target,
+        players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
+        scores: [...l.scores],
+      });
+    sendLobby(l);
+    broadcast(l, l.lastOver);
+    autoDeal(l);
+  }
+
+  // Nobody is connected between hands at a table with bots: the bots deal on by themselves (away people
+  // keep auto-passing). An all-human table waits instead. A match dealt this way is never rated.
+  // ponytail: a ghost table runs until its target or the 30-min idle timer; add a hand cap if CPU matters
+  function autoDeal(l) {
+    const alone = () => !closed && !l.dead && l.phase === "handOver" && !l.seats.some((s) => s.ws) && l.seats.some((s) => s.kind === "bot");
+    if (!alone()) return;
+    setTimeout(() => alone() && ((l.autoDealt = true), startHand(l, null)), 3 * botDelayMs).unref();
+  }
+
+
+  // A match counts when it is a normal deal in the ranked setup and every seat is a person (one seat per browser) or a ranked bot.
+  function rated(l) {
+    if (l.scenario || Object.entries(RANKED).some(([k, v]) => l[k] !== v)) return false;
+    const ids = l.seats.filter((s) => s.kind === "human").map((s) => s.pid);
+    return (
+      ids.every(Boolean) && new Set(ids).size === ids.length &&
+      l.seats.every((s) => s.kind === "human" || (s.kind === "bot" && Object.hasOwn(rankedBots, s.agent)))
+    );
+  }
+
+  // Runs bot seats until a human is to act (or the hand ends). One loop per lobby; never blocks others.
+  async function drive(l) {
+    if (l.driving) return;
+    l.driving = true;
+    try {
+      while (!closed && !l.dead && l.phase === "hand" && l.game.state.turn !== null) {
+        const g = l.game;
+        const seat = g.state.turn;
+        const bot = l.seats[seat];
+        // A person who left is skipped (pass, or their lowest play when leading) until they rejoin.
+        const away = () => bot.kind === "human" && !bot.ws;
+        if (bot.kind !== "bot" && !away()) break;
+        if (away()) {
+          await sleep(botDelayMs);
+          if (closed || l.dead || l.game !== g || !away() || g.state.turn !== seat) continue;
+          const actions = legalActions(g.state);
+          play(l, actions.find((a) => a === PASS) ?? actions[0]);
+          continue;
+        }
+        // Right after the deal, give people a beat to see their hand before the first bot plays.
+        if (g.history.length === 0) {
+          await sleep(2 * botDelayMs); // the deal animation runs about 2s
+          if (closed || l.dead || l.game !== g || g.state.turn !== seat) continue;
+        }
+        l.thinking = seat;
+        sendStates(l);
+        await sleep(botDelayMs);
+        const actions = legalActions(g.state);
+        let chosen = actions[0];
+        try {
+          const obs = clone(observe(g.state, g.history, seat));
+          const answer = await withTimeout(agents[bot.agent].act(obs, clone(actions), random));
+          const key = answer === PASS || answer?.cards ? wireKey(wire(answer)) : null;
+          chosen = actions.find((a) => wireKey(wire(a)) === key) ?? chosen;
+        } catch {}
+        if (closed || l.dead || l.game !== g) break;
+        l.thinking = null;
+        play(l, chosen);
+      }
+    } finally {
+      l.driving = false;
+    }
+  }
+
+  // A seat's person is gone (closed tab or Leave). The seat stays theirs (rejoin with the token);
+  // drive() auto-passes for them meanwhile. free: give the seat up instead (a guest leaving before the deal).
+  function away(l, seat, free = false) {
+    if (free) Object.assign(l.seats[seat], { kind: "open", name: "", token: null, agent: null });
+    l.seats[seat].ws = null;
+    sendLobby(l);
+    if (l.phase === "hand") drive(l).catch(log);
+    autoDeal(l);
+    if (!l.seats.some((s) => s.ws)) {
+      // ponytail: idle lobbies are dropped after 30 min with nobody connected; persist if restarts matter
+      clearTimeout(l.idleTimer); // away() can run again with nobody connected (forfeit); one timer only
+      l.idleTimer = setTimeout(() => ((l.dead = true), lobbies.delete(l.code)), IDLE_LOBBY_MS);
+      l.idleTimer.unref();
+    }
+  }
+
+  // Before the deal anyone can walk away. If the host goes, the next person at the table hosts;
+  // with nobody left, the table closes.
+  function walkAway(l, seat) {
+    if (seat === l.host) {
+      const next = l.seats.findIndex((s, i) => i !== seat && s.kind === "human");
+      if (next < 0) return ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code));
+      l.host = next;
+    }
+    away(l, seat, true);
+  }
+
+  // ---- per-socket handlers ----
+  function attach(ws, l, seat) {
+    // A reclaimed seat drops its old socket's claim.
+    const old = l.seats[seat].ws;
+    if (old && old !== ws) {
+      old.binding = null;
+      sendTo(old, { type: "replaced", code: l.code }); // else that tab looks live but gets nothing
+    }
+    l.seats[seat].ws = ws;
+    ws.binding = { l, seat };
+    clearTimeout(l.idleTimer);
+    sendTo(ws, { type: "joined", code: l.code, token: l.seats[seat].token, seat });
+  }
+
+  function newLobby(numPlayers, target, moveSecs = 0) {
+    let code;
+    do code = Array.from({ length: 4 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join("");
+    while (lobbies.has(code));
+    const l = {
+      code,
+      numPlayers,
+      target,
+      moveSecs,
+      phase: "lobby",
+      host: 0,
+      handNumber: 0,
+      id: randomUUID(), // a code is reused once its table is gone; past games are kept by this
+      scores: Array(numPlayers).fill(0),
+      seats: Array.from({ length: numPlayers }, () => ({ kind: "open", name: "", ws: null })),
+      scenario: null,
+      thinking: null,
+      driving: false,
+      dead: false,
+      game: null,
+      lastOver: null,
+    };
+    lobbies.set(code, l);
+    return l;
+  }
+
+  const takeHuman = (s, name, pid) => Object.assign(s, { kind: "human", name, pid, token: randomUUID(), agent: null });
+
+  const handlers = {
+    create(ws, m) {
+      let { numPlayers, target = 6, scenario, moveSecs = 0 } = m;
+      if (scenario !== undefined && scenario !== null) {
+        if (numPlayers === undefined) numPlayers = scenario?.numPlayers;
+        let problems;
+        try {
+          problems = validateScenario(scenario);
+        } catch {
+          problems = ["unreadable scenario"];
+        }
+        if (problems.length) return fail(ws, `bad scenario: ${problems.join("; ")}`);
+        if (scenario.numPlayers !== numPlayers) return fail(ws, "scenario player count does not match numPlayers");
+      }
+      if (!Number.isInteger(numPlayers) || numPlayers < 3 || numPlayers > 8) return fail(ws, "numPlayers must be 3 to 8");
+      if (!Number.isInteger(target) || target < 1 || target > 1000) return fail(ws, "target must be a whole number from 1 to 1000");
+      if (!MOVE_SECS.includes(moveSecs)) return fail(ws, `moveSecs must be one of ${MOVE_SECS.join(", ")}`);
+      // Bounds memory and keeps free lobby codes plentiful.
+      if (lobbies.size >= MAX_LOBBIES) return fail(ws, "server full, try again later");
+      if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
+      const l = newLobby(numPlayers, target, moveSecs);
+      l.scenario = scenario ?? null;
+      takeHuman(l.seats[0], m.name, m.pid);
+      attach(ws, l, 0);
+      sendLobby(l);
+    },
+    join(ws, m) {
+      const l = lobbies.get(m.code);
+      if (!l) return fail(ws, "no such lobby");
+      if (l.phase !== "lobby") return fail(ws, "the game has already started");
+      const seat = l.seats.findIndex((s) => s.kind === "open");
+      if (seat < 0) return fail(ws, "lobby is full");
+      if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
+      takeHuman(l.seats[seat], m.name, m.pid);
+      attach(ws, l, seat);
+      sendLobby(l);
+    },
+    rejoin(ws, m) {
+      const l = lobbies.get(m.code);
+      const seat = l ? l.seats.findIndex((s) => s.kind === "human" && s.token === m.token) : -1;
+      if (seat < 0) return fail(ws, "unknown lobby or token");
+      attach(ws, l, seat);
+      sendLobby(l);
+      if (l.phase === "hand") sendState(l, seat);
+      else if (l.lastOver) sendTo(ws, l.lastOver);
+    },
+    setSeat(ws, m, { l, seat }) {
+      // If the host is away (tab closed, phone asleep), anyone still at the table can run the lobby.
+      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
+      if (l.phase !== "lobby") return fail(ws, "seats can only change in the lobby");
+      if (!Number.isInteger(m.seat) || m.seat < 0 || m.seat >= l.numPlayers) return fail(ws, "bad seat");
+      const target = l.seats[m.seat];
+      // A person who is connected keeps the seat; a seat whose person left can be reassigned.
+      if (target.kind === "human" && target.ws) return fail(ws, "that seat is taken by a person");
+      if (m.seat === l.host) return fail(ws, "the host's seat stays theirs");
+      target.token = null;
+      if (m.agent === null) Object.assign(target, { kind: "open", name: "", agent: null });
+      else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent) && !seatsAt(m.agent, l.numPlayers))
+        return fail(ws, `${m.agent} plays only at ${models.find((e) => e.agent === m.agent).numPlayers.join(", ")}-player tables`);
+      else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent))
+        Object.assign(target, { kind: "bot", agent: m.agent, name: `${rankedBots[m.agent] ?? m.agent} #${m.seat + 1}` });
+      else return fail(ws, "unknown agent");
+      sendLobby(l);
+    },
+    start(ws, m, { l, seat }) {
+      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
+      if (l.phase !== "lobby") return fail(ws, "already started");
+      if (l.seats.some((s) => s.kind === "open")) return fail(ws, "every seat must be a person or a bot");
+      startHand(l, l.scenario);
+    },
+    nextHand(ws, m, { l, seat }) {
+      // If the host is away, anyone still at the table can deal on.
+      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
+      if (l.phase !== "handOver") return fail(ws, "no next hand to start");
+      startHand(l, null);
+    },
+    leave(ws, m, { l, seat }) {
+      ws.binding = null;
+      if (l.seats[seat].ws !== ws) return;
+      if (l.phase !== "lobby") return away(l, seat);
+      walkAway(l, seat);
+    },
+    // forfeit: give the seat up for good, from any socket holding its token. Mid-match the seat
+    // plays on auto-pass and can no longer be rejoined; before the deal it opens.
+    forfeit(ws, m) {
+      const l = lobbies.get(m.code);
+      const seat = l ? l.seats.findIndex((s) => s.kind === "human" && s.token === m.token) : -1;
+      if (seat < 0) return sendTo(ws, { type: "forfeited", code: m.code }); // already gone: nothing to give up
+      const old = l.seats[seat].ws;
+      if (old) { old.binding = null; sendTo(old, { type: "rejoinFailed" }); }
+      if (l.phase === "lobby") walkAway(l, seat);
+      else { l.seats[seat].token = null; away(l, seat); }
+      sendTo(ws, { type: "forfeited", code: m.code });
+    },
+    move(ws, m, { l, seat }) {
+      if (l.phase !== "hand") return fail(ws, "no hand in progress");
+      if (l.game.state.turn !== seat) return fail(ws, "not your turn");
+      if (m.action !== PASS && !isCardList(m.action)) return fail(ws, "bad action");
+      const key = wireKey(m.action === PASS ? PASS : [...m.action].sort((a, b) => a - b));
+      const chosen = legalActions(l.game.state).find((a) => wireKey(wire(a)) === key);
+      if (!chosen) return fail(ws, "illegal move");
+      scorePick(l, seat, chosen);
+      play(l, chosen);
+      drive(l).catch(log);
+    },
+  };
+
+  // rank is not tied to a lobby: score the legal moves of a scenario with one agent.
+  async function rank(ws, m) {
+    if (typeof m.agent !== "string" || !Object.hasOwn(agents, m.agent)) return fail(ws, "unknown agent");
+    let state;
+    try {
+      if (validateScenario(m.scenario).length) return fail(ws, "bad scenario");
+      state = scenarioState(m.scenario);
+    } catch {
+      return fail(ws, "bad scenario");
+    }
+    const agent = agents[m.agent];
+    // A net scores only the table sizes it was trained on; elsewhere its numbers would mean nothing.
+    if (typeof agent.rank !== "function" || !seatsAt(m.agent, state.hands.length)) return sendTo(ws, { type: "ranked", id: m.id, moves: null });
+    const actions = legalActions(state);
+    let moves;
+    try {
+      moves = await withTimeout(agent.rank(clone(observe(state, [], state.turn)), clone(actions)));
+    } catch (error) {
+      console.error(`rank ${m.agent}: ${error.message}`);
+      return sendTo(ws, { type: "ranked", id: m.id, moves: null });
+    }
+    sendTo(ws, {
+      type: "ranked",
+      id: m.id,
+      moves: moves.map((r) => ({ action: r.action === PASS || Array.isArray(r.action) ? r.action : wire(r.action), value: r.value })),
+    });
+  }
+
+  // strength is not tied to a lobby: a freshly dealt hand's blind strength, 0-100 against the agent's
+  // ruler of random hands. Scored with the ruler's own sample count so both are measured alike.
+  // Scoring costs up to ~128 sidecar calls, on the same sidecar that plays live bots, so: answers are
+  // cached (they are deterministic), one score runs at a time, at most STRENGTH_QUEUE wait, and a score
+  // not finished STRENGTH_MS after it was asked for stops and answers null.
+  // ponytail: one global queue, per-socket fairness if many people use it at once.
+  const STRENGTH_QUEUE = 8;
+  const STRENGTH_MS = 10_000;
+  const strengthCache = new Map();
+  let strengthTail = Promise.resolve();
+  let strengthWaiting = 0;
+  async function strength(ws, m) {
+    if (typeof m.agent !== "string" || !Object.hasOwn(agents, m.agent)) return fail(ws, "unknown agent");
+    if (!Number.isInteger(m.numPlayers) || !Object.hasOwn(CONFIGS, m.numPlayers)) return fail(ws, "bad hand");
+    const config = CONFIGS[m.numPlayers];
+    const deck = new Set(buildDeck(config.numDecks));
+    const hand = m.hand;
+    if (!Array.isArray(hand) || hand.length !== config.handSize || new Set(hand).size !== hand.length || !hand.every((c) => deck.has(c))) return fail(ws, "bad hand");
+    const agent = agents[m.agent];
+    const ruler = rulers[`${m.agent}-${m.numPlayers}p`];
+    const none = () => sendTo(ws, { type: "strength", id: m.id, points: null, score: null });
+    // A ruler built for another checkpoint would rank against the wrong net: show nothing instead.
+    const model = models.find((e) => e.agent === m.agent)?.model;
+    if (typeof agent.rank !== "function" || !seatsAt(m.agent, m.numPlayers) || !ruler || (ruler.model && model && ruler.model !== model)) return none();
+    const key = `${m.agent}|${m.numPlayers}|${[...hand].sort((a, b) => a - b)}`;
+    let points = strengthCache.get(key);
+    if (points === undefined) {
+      if (strengthWaiting >= STRENGTH_QUEUE) return none();
+      const deadline = Date.now() + STRENGTH_MS;
+      strengthWaiting++;
+      // The timer also covers a sidecar call that never returns, so a stall cannot jam the queue.
+      let timer;
+      const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("strength timed out")), deadline - Date.now())));
+      const run = Promise.race([strengthTail.then(() => handStrength(agent, m.numPlayers, hand, { samples: ruler.samples, deadline })), late]).finally(() => clearTimeout(timer));
+      strengthTail = run.catch(() => {}).finally(() => strengthWaiting--);
+      try {
+        ({ points } = await run);
+      } catch (error) {
+        console.error(`strength ${m.agent}: ${error.message}`);
+        return none();
+      }
+      if (strengthCache.size >= 10_000) strengthCache.clear();
+      strengthCache.set(key, points);
+    }
+    sendTo(ws, { type: "strength", id: m.id, points, score: percentile(points, ruler.values) });
+  }
+
+  const needsName = new Set(["create", "join"]);
+  wss.on("connection", (ws) => {
+    ws.binding = null;
+    sendTo(ws, { type: "hello", agents: Object.keys(agents), models });
+    ws.on("error", () => {});
+    ws.on("close", () => {
+      const b = ws.binding;
+      if (b && b.l.seats[b.seat].ws === ws) away(b.l, b.seat);
+    });
+    ws.on("message", async (data) => {
+      try {
+        let m;
+        try {
+          m = JSON.parse(data.toString());
+        } catch {
+          return fail(ws, "bad JSON");
+        }
+        if (!m || typeof m !== "object" || typeof m.type !== "string") return fail(ws, "bad message");
+        if (needsName.has(m.type)) {
+          if (typeof m.name !== "string" || m.name.trim().length < 1 || m.name.length > 24) return fail(ws, "name must be 1 to 24 characters");
+          m.name = m.name.trim();
+          if (unsafeName(m.name)) return fail(ws, "that name isn't allowed");
+          // pid: the browser's random leaderboard id. Optional; without one a player is never rated.
+          if (m.pid !== undefined && (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64)) return fail(ws, "bad pid");
+        }
+        if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", rows: board.top(typeof m.pid === "string" ? m.pid : null) });
+        if (m.type === "player") return sendTo(ws, { type: "player", ask: m.name, ...((typeof m.name === "string" && board.player(m.name)) || { missing: true }) });
+        if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, { type: "profile", ...board.profile(m.pid) }) : fail(ws, "bad pid");
+        if (m.type === "rank") return await rank(ws, m);
+        if (m.type === "strength") return await strength(ws, m);
+        // Past games: your recent matches (by pid), or one match by id or table code. pid only marks your seat.
+        const pidOf = typeof m.pid === "string" ? m.pid : null;
+        if (m.type === "games") return pidOf ? sendTo(ws, { type: "games", list: games.mine(pidOf) }) : fail(ws, "bad pid");
+        if (m.type === "game") {
+          const id = typeof m.id === "string" ? m.id : null;
+          const code = typeof m.code === "string" ? m.code.trim().toUpperCase() : null;
+          return sendTo(ws, { type: "game", code, match: id || code ? games.get({ id, code }, pidOf) : null });
+        }
+        // peek: the public lobby message for a code, without joining; null if there is no such table.
+        if (m.type === "peek") {
+          const l = typeof m.code === "string" ? lobbies.get(m.code.toUpperCase()) : undefined;
+          return sendTo(ws, { type: "peek", code: m.code, lobby: l && !l.dead ? lobbyMsg(l) : null });
+        }
+        if (!Object.hasOwn(handlers, m.type)) return fail(ws, "unknown message type");
+        if (m.type === "forfeit") {
+          if (typeof m.code !== "string" || typeof m.token !== "string") return fail(ws, "code (and token) required");
+          return handlers.forfeit(ws, { ...m, code: m.code.toUpperCase() });
+        }
+        if (m.type === "create" || m.type === "join" || m.type === "rejoin") {
+          if (ws.binding) return fail(ws, "already in a lobby");
+          if (m.type !== "create" && (typeof m.code !== "string" || (m.type === "rejoin" && typeof m.token !== "string")))
+            return fail(ws, "code (and token) required");
+          if (m.type !== "create") m.code = m.code.toUpperCase();
+          return handlers[m.type](ws, m);
+        }
+        if (!ws.binding) return fail(ws, "not in a lobby");
+        handlers[m.type](ws, m, ws.binding);
+      } catch (e) {
+        log(e);
+        fail(ws, "server error");
+      }
+    });
+  });
+
+  await new Promise((resolve, reject) => {
+    http.once("error", reject);
+    http.listen(port, resolve);
+  });
+  return {
+    port: http.address().port,
+    close() {
+      closed = true;
+      for (const l of lobbies.values()) (l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer);
+      wss.clients.forEach((c) => c.terminate());
+      return new Promise((r) => (wss.close(), http.close(() => r()), http.closeAllConnections?.()));
+    },
+  };
+}
+
+// Run as main: `node web/server` or `node web/server/index.js`.
+const entry = process.argv[1] && realpathSync(process.argv[1]);
+if (entry === fileURLToPath(import.meta.url) || entry === path.dirname(fileURLToPath(import.meta.url))) {
+  // The live site offers only the served nets; the scripted bots (engine/agents.js) stay for tests.
+  const models = readModels();
+  const agents = netAgentsFromManifest(models, path.resolve(WEB, ".."));
+  const { port } = await startServer({ port: Number(process.env.PORT) || 8080, agents, models });
+  console.log(`Big Two server listening on http://localhost:${port}`);
+}

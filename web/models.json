@@ -1,0 +1,8 @@
+[
+  {
+    "agent": "specialist-v0.1",
+    "label": "Specialist v0.1 · early training, not the final bot",
+    "numPlayers": [4],
+    "model": "runs/web/4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4_checkpoint_037500.onnx"
+  }
+]

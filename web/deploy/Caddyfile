@@ -1,0 +1,4 @@
+# Caddy gets and renews the TLS certificate itself; reverse_proxy passes WebSocket (/ws) as is.
+stackerbot.org, www.stackerbot.org {
+	reverse_proxy localhost:8080
+}

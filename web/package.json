@@ -1,0 +1,13 @@
+{
+  "name": "big-two-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "obscenity": "^0.4.6",
+    "ws": "^8.18.0"
+  }
+}

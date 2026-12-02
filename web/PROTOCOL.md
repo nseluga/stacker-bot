@@ -1,0 +1,79 @@
+# Server ↔ client contract (pinned; change only through the orchestrator)
+
+## Files and ownership
+```
+web/engine/        shared pure modules (browser + server). cards, patterns, moves, game, agents, scenario
+web/models.json    model manifest. `[]` today
+web/server/        index.js exports startServer(options); run as main it listens
+web/client/        static files served at /
+  index.html app.js net.js render.js style.css     play UI
+  cards-svg.js                                     card drawing (shared, already written)
+  review.js  scenario-editor.js  extras.css        review + scenario editor
+web/test/          node --test files (*.test.js)
+```
+HTTP: `/` → `web/client/`, `/engine/*` → `web/engine/`, `/models.json`. WebSocket at `/ws`.
+The browser imports the engine as `/engine/game.js` etc. No bundler, no framework, only dep `ws`.
+
+`startServer({ port = 0, agents = AGENTS, random = Math.random, botDelayMs = 400 })`
+→ `Promise<{ port, close() }>`. `agents` is a name → agent map (engine/agents.js contract);
+tests inject slow or ranking agents through it. `node web/server` listens on `PORT` or 8080.
+
+## Data shapes
+- card: integer id (engine/cards.js). action: `[ids]` sorted ascending, or `"pass"`, on the wire.
+  The server maps a wire action to the engine action by matching it against `legalActions`.
+- scenario: see engine/scenario.js (`validateScenario`, `scenarioState`, `encodeScenario`, `decodeScenario`).
+- record (one finished or running hand, enough to replay with the engine):
+  `{ numPlayers, numDecks, hands:[[ids]], aside:[ids], start:{ turn, table:[ids]|null, tableSeat, passed, finishOrder, openingCard }, history:[{ seat, action }] }`
+  Replay = `scenarioState`-style start state, then `applyAction` per history entry.
+- model manifest entry (none yet): `{ name, file, configs:[numPlayers], encoding_version, history_window, score_meaning: "expected_points"|"pick_chance" }`
+
+## Client → server (JSON, one object per message, all have `type`)
+| type | fields | notes |
+|---|---|---|
+| `create` | `name, numPlayers (3-8), target (int ≥1, default 6), scenario?` | creator takes seat 0 and is host. With `scenario`, hand 1 starts from it |
+| `join` | `code, name` | takes the lowest open seat |
+| `rejoin` | `code, token` | reclaims the seat; server resends `joined`, `lobby`, `state` |
+| `setSeat` | `seat, agent` | host only, lobby phase. `agent` = agent name → bot seat; `null` → open seat |
+| `start` | | host only; every seat must be a human or a bot |
+| `move` | `action` | must be the sender's turn and a legal action, else `error` and nothing changes |
+| `nextHand` | | host (or anyone, if the host is away), after `handOver`, when no one has reached target. With no human connected, the server deals on by itself |
+| `rank` | `id, scenario, agent` | reply `ranked`. Not tied to a lobby |
+| `strength` | `id, agent, numPlayers, hand:[ids]` | reply `strength`. A full hand for `numPlayers`, distinct ids, else `error`. Not tied to a lobby |
+| `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass |
+| `peek` | `code` | reply `peek`. Not tied to a lobby |
+| `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
+
+## Server → client
+| type | fields |
+|---|---|
+| `hello` | `agents:[names], models:[manifest]` — sent on connect |
+| `joined` | `code, token, seat` |
+| `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, target, host, seats:[{ kind:"open"|"human"|"bot", name, connected }], scores:[int], handNumber` — sent to all on any change |
+| `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking |
+| `handOver` | `record, points:[int], scores:[int], matchWinner: seat|null` — first message that reveals other hands |
+| `ranked` | `id, moves: [{ action(wire), value }] | null` — null when the agent has no `rank` or the scenario's table size isn't one the agent seats at |
+| `strength` | `id, points, score` — blind strength of a freshly dealt hand: `points` the agent's expected points for it, `score` 0–100, the share of random hands it beats (`web/strength/`). Both null when the agent has no `rank`, doesn't seat at that size, or has no ruler |
+| `peek` | `code, lobby` — the `lobby` message for that code, or null if there is no such table |
+| `forfeited` | `code` — reply to `forfeit` |
+| `replaced` | `code`: another socket rejoined this seat; this one is no longer bound to it |
+| `rejoinFailed` | — this socket's seat was given up (forfeited from another tab); its session is gone |
+| `error` | `message` |
+
+## Rules for the server
+- Authority: state lives on the server; clients never send state.
+- Hidden cards: before `handOver`, a message to a seat contains no card from another seat's
+  hand or the aside pile unless that card has been played. No per-seat data in `lobby`.
+- Agents: every `act` / `rank` call is awaited and never blocks other lobbies or sockets.
+  A throwing or illegal-move agent falls back to the first legal action.
+- Match: scores add `points` per hand; match ends when any score ≥ target (highest score wins;
+  ties → play another hand).
+- Client stores `{code, token}` in localStorage (one table at a time) and shows the lobby at `/#lobby=CODE`.
+  Scenario URLs are `/#scenario=<encodeScenario>`; review is client-side from `record`.
+
+## Clarifications (as built)
+- `state.openingCard` is sent only to the seat whose turn it is; everyone else gets `null`.
+- `create` with a scenario: `numPlayers` may be omitted; the scenario applies to hand 1 only.
+- `matchWinner` is the single top scorer once someone reaches target; a tie at the top gives
+  `null`, phase stays `handOver`, and `nextHand` plays on. `matchOver` only with a winner.
+- Host is seat 0. `setSeat` cannot change a human seat. `rejoin` between hands resends the last `handOver`.
+- Lobbies with nobody connected are dropped after 30 minutes. No rematch after `matchOver` (create a new lobby).
