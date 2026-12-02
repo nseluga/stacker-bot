@@ -6,14 +6,24 @@ about a second.
 """
 
 import json
+import os
+import random
+import select
+import subprocess
+import sys
+from pathlib import Path
 
 import onnx
 import pytest
 import torch
 
+from adapter import adapt
 from export_onnx import export_onnx
 from net_bot import ENCODER_FINGERPRINT_KEY, answer, load_net
+from stacker.dmc import choose_action
+from stacker.encode import encode_decision
 from stacker.net import QNet
+from test_adapter import node_messages
 
 # Fixes the random weights, so a failure reproduces.
 NET_SEED = 0
@@ -27,6 +37,16 @@ OTHER_FINGERPRINT = "0" * 64
 # A 3 of spades (id 1) and an 8 of spades (id 41): two cards that make no pattern.
 NOT_A_PLAY = [1, 41]
 REQUEST_ID = 7
+# The end-to-end test runs a net of the placeholder's width.
+PLACEHOLDER_WIDTH = 1024
+# choose_action at epsilon 0 is the move evaluation and the site both play.
+GREEDY_EPSILON = 0.0
+# How long to wait for one reply before calling the sidecar stuck. A move takes milliseconds.
+REPLY_TIMEOUT_SECONDS = 10
+# The sidecar runs as Python runs it on the droplet: net_bot.py beside adapter.py, the
+# stacker package from src/.
+NET_BOT = Path(__file__).resolve().parent / "net_bot.py"
+SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 
 
 def export_small_net(path, history_window):
@@ -92,3 +112,56 @@ def test_bad_requests_get_error_replies(tmp_path):
     reply = json.loads(answer("not json", session, history_window))
     assert reply["id"] is None
     assert "error" in reply
+
+
+def test_piped_decisions_match_choose_action(tmp_path):
+    """
+    Starts the real sidecar on a random net and sends it Node's message for every 4-player
+    fixture decision, one line at a time, waiting for each reply as Node will. Each reply must
+    carry its request's id and the index choose_action picks with the same net in torch.
+    The net uses window 7, not the default 15, so a window left out of the encoding shows.
+    The reference adapts the same message: test_adapter showed adapt equals Python's own
+    observe at every one of these decisions.
+    catches: wrong ONNX input names or batch axis; the window not passed to the encoder; a reply
+    not flushed (it times out); ids mixed up; adapt not wired in; the loop not ending when stdin
+    closes.
+    """
+    messages = node_messages()
+    torch.manual_seed(NET_SEED)
+    net = QNet(width=PLACEHOLDER_WIDTH)
+    path = tmp_path / "qnet.onnx"
+    export_onnx(net, UNUSUAL_WINDOW, path)
+    net.eval()
+
+    environment = dict(os.environ)
+    environment["PYTHONPATH"] = str(SRC_DIR)
+    sidecar = subprocess.Popen(
+        [sys.executable, str(NET_BOT), str(path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        env=environment,
+    )
+
+    rng = random.Random(NET_SEED)
+    for request_id in range(len(messages)):
+        message = messages[request_id]
+        message["id"] = request_id
+        sidecar.stdin.write(json.dumps(message) + "\n")
+        sidecar.stdin.flush()
+
+        # Wait for this one reply before sending the next, so an unflushed reply shows as a
+        # timeout instead of arriving later at exit.
+        ready, _, _ = select.select([sidecar.stdout], [], [], REPLY_TIMEOUT_SECONDS)
+        assert ready, f"no reply to request {request_id} within {REPLY_TIMEOUT_SECONDS} s"
+        reply = json.loads(sidecar.stdout.readline())
+
+        observation, actions = adapt(message["observation"], message["actions"])
+        decision = encode_decision(observation, actions, window=UNUSUAL_WINDOW)
+        expected_index = choose_action(net, decision, GREEDY_EPSILON, rng)
+        assert reply == {"id": request_id, "index": expected_index}
+
+    # Node going away closes stdin; the sidecar must then end by itself.
+    sidecar.stdin.close()
+    assert sidecar.wait(timeout=REPLY_TIMEOUT_SECONDS) == 0
