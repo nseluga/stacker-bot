@@ -5,7 +5,7 @@
 
 import { CONFIGS, buildDeck, cardText, deal } from "../engine/cards.js";
 import { encodeScenario, validateScenario } from "../engine/scenario.js";
-import { mountRankPanel } from "./review.js";
+import { mountRankPanel, mountStrength } from "./review.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const seatLabel = (k) => (k === 0 ? "You" : `Player ${k + 1}`);
@@ -15,7 +15,7 @@ function blank(n) {
   return { numPlayers: n, hands: Array.from({ length: n }, () => []), turn: 0, table: [], tableSeat: null, passed: Array(n).fill(false), finishOrder: [], openingCard: null, played: [] };
 }
 
-export async function mountScenarioEditor(container, { scenario, agents = [], askRank, onPlay }) {
+export async function mountScenarioEditor(container, { scenario, agents = [], askRank, askStrength, onPlay }) {
   const draw = await import("./cards-svg.js");
   const arr = (x) => (Array.isArray(x) ? x : []);
   let s = blank(CONFIGS[scenario?.numPlayers] ? scenario.numPlayers : 4);
@@ -96,12 +96,22 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   container._seAbort?.abort();
   container.innerHTML =
     `<style>${draw.CARD_CSS}</style><div class="scengrid se-root"><section class="panel se-form"></section>` +
-    `<aside class="panel"><h3>Check</h3><div class="se-check" aria-live="polite"></div><div class="se-net"></div>` +
+    `<aside class="panel"><h3>Check</h3><div class="se-check" aria-live="polite"></div><div class="se-strength" aria-live="polite"></div><div class="se-net"></div>` +
     `<div class="se-actions"><button type="button" class="btn ghost se-play">Play from here</button><button type="button" class="btn ghost se-copy">Copy link</button></div></aside></div>`;
   const form = container.querySelector(".se-form");
   const check = container.querySelector(".se-check");
   const playBtn = container.querySelector(".se-play");
   const copyBtn = container.querySelector(".se-copy");
+  // Blind strength shows only for a fresh blind deal: your full hand placed, nothing on the table or played.
+  const showStrength = mountStrength(container.querySelector(".se-strength"), { askStrength, agents });
+  let strengthKey = null;
+  const refreshStrength = () => {
+    const fresh = blind && !s.table.length && !s.played.length && !s.finishOrder.length && s.hands[0].length === size();
+    const key = fresh ? `${s.numPlayers}:${[...s.hands[0]].sort((a, b) => a - b)}` : null;
+    if (key === strengthKey) return;
+    strengthKey = key;
+    showStrength(s.numPlayers, fresh ? [...s.hands[0]] : null);
+  };
   mountRankPanel(container.querySelector(".se-net"), {
     agents,
     askRank,
@@ -200,6 +210,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
       ? `<ul class="problems">${probs.map((p) => `<li>${esc(p.charAt(0).toUpperCase() + p.slice(1))}.</li>`).join("")}</ul>`
       : `<p class="se-ok">Ready. ${esc(seatLabel(s.turn))} to play.</p>`;
     playBtn.disabled = copyBtn.disabled = probs.length > 0 || (!dirty && !scenario);
+    refreshStrength();
   }
 
   const change = (fn) => {

@@ -41,6 +41,8 @@
 .rv-agentpick { display: inline-flex; align-items: center; gap: .5rem; color: var(--mute); font-size: .85rem; }
 .rv-verdict { margin: .7rem 0; line-height: 1.45; }
 .rv-verdict b { color: var(--amber); }
+.rv-strength { margin: .5rem 0; line-height: 1.45; }
+.rv-strength b { color: var(--amber); font-size: 1.15em; }
 .rv-ranked { max-height: 22rem; }
 .rv-ranked li { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "cards say value" "bar bar bar"; gap: .25rem .6rem; align-items: center; padding: .5rem .4rem; }
 .rv-ranked .rv-cards { grid-area: cards; --cws: 30px; } .rv-ranked .rv-cards .card + .card { margin-left: -12px; }

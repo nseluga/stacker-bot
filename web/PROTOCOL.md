@@ -38,6 +38,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `move` | `action` | must be the sender's turn and a legal action, else `error` and nothing changes |
 | `nextHand` | | host (or anyone, if the host is away), after `handOver`, when no one has reached target. With no human connected, the server deals on by itself |
 | `rank` | `id, scenario, agent` | reply `ranked`. Not tied to a lobby |
+| `strength` | `id, agent, numPlayers, hand:[ids]` | reply `strength`. A full hand for `numPlayers`, distinct ids, else `error`. Not tied to a lobby |
 | `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass |
 | `peek` | `code` | reply `peek`. Not tied to a lobby |
 | `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
@@ -51,6 +52,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking |
 | `handOver` | `record, points:[int], scores:[int], matchWinner: seat|null` — first message that reveals other hands |
 | `ranked` | `id, moves: [{ action(wire), value }] | null` — null when the agent has no `rank` or the scenario's table size isn't one the agent seats at |
+| `strength` | `id, points, score` — blind strength of a freshly dealt hand: `points` the agent's expected points for it, `score` 0–100, the share of random hands it beats (`web/strength/`). Both null when the agent has no `rank`, doesn't seat at that size, or has no ruler |
 | `peek` | `code, lobby` — the `lobby` message for that code, or null if there is no such table |
 | `forfeited` | `code` — reply to `forfeit` |
 | `replaced` | `code`: another socket rejoined this seat; this one is no longer bound to it |

@@ -2,7 +2,7 @@
 // The server is the only authority; every client message is validated; hidden hands stay hidden.
 
 import { randomUUID } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -10,12 +10,13 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 
 import { AGENTS } from "../engine/agents.js";
-import { CONFIGS } from "../engine/cards.js";
+import { CONFIGS, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
 import { netAgentsFromManifest } from "./netBot.js";
+import { handStrength, percentile } from "./strength.js";
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ROOTS = { client: path.join(WEB, "client"), engine: path.join(WEB, "engine") };
@@ -79,6 +80,22 @@ async function serveStatic(req, res) {
 }
 
 // web/models.json: the served nets, [{ agent, label, numPlayers, model }]. Missing or unreadable: none.
+// web/strength/*.json: hand-strength rulers (scripts/calibrate-strength.js), keyed "agent-<n>p" ->
+// { samples, values (ascending) }. Missing folder or unreadable file: no ruler, strength answers null.
+function readRulers() {
+  const rulers = {};
+  try {
+    for (const f of readdirSync(path.join(WEB, "strength"))) {
+      if (!f.endsWith(".json")) continue;
+      try {
+        const r = JSON.parse(readFileSync(path.join(WEB, "strength", f), "utf8"));
+        rulers[`${r.agent}-${r.numPlayers}p`] = { model: r.model, samples: r.samples, values: r.values };
+      } catch {}
+    }
+  } catch {}
+  return rulers;
+}
+
 function readModels() {
   try {
     return JSON.parse(readFileSync(path.join(WEB, "models.json"), "utf8"));
@@ -98,7 +115,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000 } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers() } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])));
@@ -517,6 +534,53 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     });
   }
 
+  // strength is not tied to a lobby: a freshly dealt hand's blind strength, 0-100 against the agent's
+  // ruler of random hands. Scored with the ruler's own sample count so both are measured alike.
+  // Scoring costs up to ~128 sidecar calls, on the same sidecar that plays live bots, so: answers are
+  // cached (they are deterministic), one score runs at a time, at most STRENGTH_QUEUE wait, and a score
+  // not finished STRENGTH_MS after it was asked for stops and answers null.
+  // ponytail: one global queue, per-socket fairness if many people use it at once.
+  const STRENGTH_QUEUE = 8;
+  const STRENGTH_MS = 10_000;
+  const strengthCache = new Map();
+  let strengthTail = Promise.resolve();
+  let strengthWaiting = 0;
+  async function strength(ws, m) {
+    if (typeof m.agent !== "string" || !Object.hasOwn(agents, m.agent)) return fail(ws, "unknown agent");
+    if (!Number.isInteger(m.numPlayers) || !Object.hasOwn(CONFIGS, m.numPlayers)) return fail(ws, "bad hand");
+    const config = CONFIGS[m.numPlayers];
+    const deck = new Set(buildDeck(config.numDecks));
+    const hand = m.hand;
+    if (!Array.isArray(hand) || hand.length !== config.handSize || new Set(hand).size !== hand.length || !hand.every((c) => deck.has(c))) return fail(ws, "bad hand");
+    const agent = agents[m.agent];
+    const ruler = rulers[`${m.agent}-${m.numPlayers}p`];
+    const none = () => sendTo(ws, { type: "strength", id: m.id, points: null, score: null });
+    // A ruler built for another checkpoint would rank against the wrong net: show nothing instead.
+    const model = models.find((e) => e.agent === m.agent)?.model;
+    if (typeof agent.rank !== "function" || !seatsAt(m.agent, m.numPlayers) || !ruler || (ruler.model && model && ruler.model !== model)) return none();
+    const key = `${m.agent}|${m.numPlayers}|${[...hand].sort((a, b) => a - b)}`;
+    let points = strengthCache.get(key);
+    if (points === undefined) {
+      if (strengthWaiting >= STRENGTH_QUEUE) return none();
+      const deadline = Date.now() + STRENGTH_MS;
+      strengthWaiting++;
+      // The timer also covers a sidecar call that never returns, so a stall cannot jam the queue.
+      let timer;
+      const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("strength timed out")), deadline - Date.now())));
+      const run = Promise.race([strengthTail.then(() => handStrength(agent, m.numPlayers, hand, { samples: ruler.samples, deadline })), late]).finally(() => clearTimeout(timer));
+      strengthTail = run.catch(() => {}).finally(() => strengthWaiting--);
+      try {
+        ({ points } = await run);
+      } catch (error) {
+        console.error(`strength ${m.agent}: ${error.message}`);
+        return none();
+      }
+      if (strengthCache.size >= 10_000) strengthCache.clear();
+      strengthCache.set(key, points);
+    }
+    sendTo(ws, { type: "strength", id: m.id, points, score: percentile(points, ruler.values) });
+  }
+
   const needsName = new Set(["create", "join"]);
   wss.on("connection", (ws) => {
     ws.binding = null;
@@ -544,6 +608,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", rows: board.top(typeof m.pid === "string" ? m.pid : null) });
         if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, { type: "profile", ...board.profile(m.pid) }) : fail(ws, "bad pid");
         if (m.type === "rank") return await rank(ws, m);
+        if (m.type === "strength") return await strength(ws, m);
         // Past games: your recent matches (by pid), or one match by id or table code. pid only marks your seat.
         const pidOf = typeof m.pid === "string" ? m.pid : null;
         if (m.type === "games") return pidOf ? sendTo(ws, { type: "games", list: games.mine(pidOf) }) : fail(ws, "bad pid");

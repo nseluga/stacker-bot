@@ -41,6 +41,16 @@ A bot is an object with `act(observation, actions)` and optionally `rank(observa
 them. Add the agent to the map passed to `startServer`, and describe the model in `models.json`
 (fields in `PROTOCOL.md`). Nothing else in the app changes.
 
+## Hand strength
+A freshly dealt hand gets a blind 0-100 score (position editor in blind mode, and the start of a
+game review): the net's best Q at your first turn, averaged over 32 random openings, ranked against
+1000 random hands (`server/strength.js`). The ruler lives in `strength/<agent>-<n>p.json`;
+**rebuild it whenever `models.json` names a new checkpoint**, or the scores compare against the old net:
+```
+node web/scripts/calibrate-strength.js      # from the repo root; ~3 min per agent and table size
+```
+No ruler for an agent or table size means no score is shown.
+
 ## Hosting
 Droplet `stackerbot-web` (DigitalOcean, 1 GB, SFO3, 146.190.149.92), Caddy in front for TLS, systemd unit `stackerbot`.
 - New box: `ssh root@HOST 'sh -s' < web/deploy/setup.sh`

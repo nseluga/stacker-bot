@@ -141,6 +141,27 @@ export function mountRankPanel(el, { agents = [], askRank, getScenario, getTaken
   return { refresh };
 }
 
+// The blind hand-strength line: a freshly dealt hand scored 0-100 against random hands (server
+// `strength`). Returns show(numPlayers, hand): asks for that hand, or clears the line when hand is
+// null. A newer ask makes an older answer stale, and stale answers are dropped.
+export function mountStrength(el, { askStrength, agents = [] }) {
+  const agent = agents.find((a) => typeof a === "string");
+  let ticket = 0;
+  return async (numPlayers, hand) => {
+    const mine = ++ticket;
+    if (!askStrength || !agent || !hand) return void (el.innerHTML = "");
+    el.innerHTML = `<p class="rv-strength rv-none">Sizing up the hand…</p>`;
+    let r = null;
+    try {
+      r = await askStrength(numPlayers, hand, agent);
+    } catch {}
+    if (mine !== ticket) return;
+    el.innerHTML = r
+      ? `<p class="rv-strength">Hand strength <b>${r.score}</b>/100 · better than ${r.score}% of random hands · the bot expects ${signed(r.points)} points from it</p>`
+      : "";
+  };
+}
+
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // Stepper button: icon + label (label hides on narrow screens; aria-label keeps it named).
 const STEP = (go, label, d, after = false) => {
@@ -148,7 +169,7 @@ const STEP = (go, label, d, after = false) => {
   return `<button type="button" data-go="${go}" aria-label="${label}">${after ? "" : icon}<span>${label}</span>${after ? icon : ""}</button>`;
 };
 
-export async function mountReview(container, { record, names = [], agents = [], askRank, editorLink = true, me = null }) {
+export async function mountReview(container, { record, names = [], agents = [], askRank, askStrength, editorLink = true, me = null }) {
   container._rvAbort?.abort();
   const abort = (container._rvAbort = new AbortController());
   const draw = await import("./cards-svg.js");
@@ -173,7 +194,7 @@ export async function mountReview(container, { record, names = [], agents = [], 
     `${STEP("next", "Next", "M5 3l6 5-6 5z", true)}${STEP("last", "End", "M12 3v10M3 3l6 5-6 5z", true)}</div>` +
     `<input type="range" class="rv-scrub" min="1" max="${Math.max(1, positions.length)}" value="1" aria-label="Move"${positions.length ? "" : " disabled"}>` +
     `<p class="rv-hint">← → keys step through the hand</p>${minePos.length ? `<label class="rv-mine"><input type="checkbox" checked> Only my moves</label>` : ""}</div>` +
-    `<div class="rv-body"></div><div class="rv-net"></div></div>`;
+    `<div class="rv-str"></div><div class="rv-body"></div><div class="rv-net"></div></div>`;
   const body = container.querySelector(".rv-body");
   const countEl = container.querySelector(".rv-count");
   const saidEl = container.querySelector(".rv-said");
@@ -187,6 +208,11 @@ export async function mountReview(container, { record, names = [], agents = [], 
     getScenario: () => (positions.length ? positionScenario(positions[at], n) : null),
     getTaken: () => (positions.length ? { action: positions[at].action, who: seatName(positions[at].seat) } : null),
   });
+
+  // Your starting hand's blind strength, when the record starts at a fresh deal (not a practice position).
+  const start = record.start;
+  const fresh = me !== null && record.hands[me] && start.table == null && !(start.finishOrder ?? []).length && record.hands.every((h) => h.length === CONFIGS[n].handSize);
+  mountStrength(container.querySelector(".rv-str"), { askStrength, agents })(n, fresh ? [...record.hands[me]] : null);
 
   function render() {
     countEl.textContent = !positions.length ? "No moves" : view === all ? `Move ${at + 1} of ${positions.length}` : `Your move ${k + 1} of ${view.length} (move ${at + 1})`;

@@ -346,7 +346,7 @@ function render() {
 function draw() {
   bar();
   const r = route();
-  const askRank = net.askRank;
+  const { askRank, askStrength } = net;
   const code = tableCode();
   const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
   if (r.board) {
@@ -366,7 +366,7 @@ function draw() {
     if (shown === key) return;
     shown = key;
     screen.innerHTML = gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" });
-    if (match?.hands[hand]) mountExtra("review", $("review"), { record: match.hands[hand].record, names: match.names, agents: S.agents, askRank, me: match.me }, "mountReview");
+    if (match?.hands[hand]) mountExtra("review", $("review"), { record: match.hands[hand].record, names: match.names, agents: S.agents, askRank, askStrength, me: match.me }, "mountReview");
     return;
   }
   if (r.howto) {
@@ -387,7 +387,7 @@ function draw() {
     try { scenario = r.scenario ? decodeScenario(r.scenario) : null; } catch { S.error = "That position link is damaged or incomplete, so it can't be opened."; bar(); }
     screen.innerHTML = `${banner}<div id="extra"></div>`;
     mountExtra("scenario-editor", $("extra"), {
-      scenario, agents: S.agents, askRank,
+      scenario, agents: S.agents, askRank, askStrength,
       onPlay(sc) {
         if (code) { S.error = oneTable(code); S.errAt = null; return bar(); }
         S.pending = true; S.lastAct = "create";
@@ -405,7 +405,7 @@ function draw() {
       screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
-      if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
+      if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
         () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" })));
     } else if (st) {
       const ending = (phase === "handOver" || phase === "matchOver") && S.final;
