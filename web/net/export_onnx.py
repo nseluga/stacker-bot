@@ -19,10 +19,12 @@ import argparse
 import json
 from pathlib import Path
 
+import onnx
 import torch
 from torch.export import Dim
 
 from evaluate_checkpoints import load_checkpoint_net
+from net_bot import ENCODER_FINGERPRINT_KEY, encoder_fingerprint
 from stacker.encode import ACTION_DIM, MOVE_DIM, STATE_DIM
 
 # The repo root is two folders above this file (web/net/), so the output lands in the same place
@@ -62,7 +64,9 @@ def export_onnx(net, history_window, path):
     trained with. path: where the .onnx goes; its folder must exist.
     The file takes state [1, STATE_DIM], history [1, H, MOVE_DIM], history_mask bool [1, H],
     actions [1, K, ACTION_DIM] and action_mask bool [1, K] for any K >= 1, and returns
-    q [1, K], the same Q values QNet.forward gives.
+    q [1, K], the same Q values QNet.forward gives. The file's metadata carries the fingerprint
+    of the encode.py in use, under ENCODER_FINGERPRINT_KEY, so the sidecar can refuse to run the
+    net with a different encoder.
     """
     # Eval mode and no gradients: record the forward pass only, as it runs when playing.
     net.eval()
@@ -87,6 +91,12 @@ def export_onnx(net, history_window, path):
             dynamic_shapes=DYNAMIC_SHAPES,
             external_data=False,
         )
+
+    # Stamp the encoder's fingerprint into the file's metadata (ONNX's key-value slot), then
+    # write it back in place.
+    model = onnx.load(path)
+    onnx.helper.set_model_props(model, {ENCODER_FINGERPRINT_KEY: encoder_fingerprint()})
+    onnx.save(model, path)
 
 
 def main():

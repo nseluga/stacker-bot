@@ -12,6 +12,7 @@ import onnxruntime
 import torch
 
 from export_onnx import EXPORT_SAMPLE_ACTIONS, export_onnx
+from net_bot import ENCODER_FINGERPRINT_KEY, encoder_fingerprint
 from stacker.encode import HISTORY_WINDOW
 from stacker.net import QNet, collate_decisions
 from test_net import real_decisions
@@ -39,13 +40,18 @@ def test_onnx_q_matches_torch_on_real_decisions(tmp_path):
     Exports a random-weight QNet, then scores every decision of one played hand with torch and
     with ONNX Runtime. Fails if any decision's Q differs by PARITY_RELATIVE_TOLERANCE of its size or more.
     catches: K frozen at the export sample; inputs bound to the wrong names; LSTM weights lost
-    or reordered in conversion; the no-history first decision handled differently.
+    or reordered in conversion; the no-history first decision handled differently; the encoder
+    fingerprint missing from the file's metadata.
     """
     torch.manual_seed(NET_SEED)
     net = QNet(width=NET_WIDTH)
     path = tmp_path / "qnet.onnx"
     export_onnx(net, HISTORY_WINDOW, path)
     session = onnxruntime.InferenceSession(path)
+
+    # The file carries the fingerprint of the encoder in use, for the sidecar to check.
+    metadata = session.get_modelmeta().custom_metadata_map
+    assert metadata[ENCODER_FINGERPRINT_KEY] == encoder_fingerprint()
 
     # The test data must reach the cases it is for: a forced turn (K = 1), and a K other than
     # the sample K the export traced with. The first decision has no history.
