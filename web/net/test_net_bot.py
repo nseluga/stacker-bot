@@ -165,3 +165,24 @@ def test_piped_decisions_match_choose_action(tmp_path):
     # Node going away closes stdin; the sidecar must then end by itself.
     sidecar.stdin.close()
     assert sidecar.wait(timeout=REPLY_TIMEOUT_SECONDS) == 0
+
+
+def test_rank_request_returns_q_whose_argmax_is_the_index(tmp_path):
+    """
+    A request with "rank": true gets a Q per action besides the index.
+    catches: q missing, of the wrong length, or not agreeing with the move the bot plays.
+    """
+    path = tmp_path / "qnet.onnx"
+    export_small_net(path, DEFAULT_WINDOW)
+    session, history_window = load_net(path)
+    # Seat 0 holds the 3 of clubs and a pair of 4s: three singles and a pair to choose among.
+    observation = {
+        "seat": 0, "hand": [0, 4, 5], "numDecks": 1, "table": None, "tableSeat": None,
+        "passed": [False, False, False, False], "cardsLeft": [3, 13, 13, 13],
+        "finishOrder": [], "openingCard": 0, "history": [],
+    }
+    actions = [[0], [4], [5], [4, 5]]
+    reply = json.loads(answer(json.dumps({"id": REQUEST_ID, "observation": observation, "actions": actions, "rank": True}), session, history_window))
+    assert "error" not in reply, reply
+    assert len(reply["q"]) == len(actions)
+    assert reply["q"].index(max(reply["q"])) == reply["index"]

@@ -40,6 +40,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `rank` | `id, scenario, agent` | reply `ranked`. Not tied to a lobby |
 | `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass |
 | `peek` | `code` | reply `peek`. Not tied to a lobby |
+| `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
 
 ## Server → client
 | type | fields |
@@ -49,8 +50,11 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, target, host, seats:[{ kind:"open"|"human"|"bot", name, connected }], scores:[int], handNumber` — sent to all on any change |
 | `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking |
 | `handOver` | `record, points:[int], scores:[int], matchWinner: seat|null` — first message that reveals other hands |
-| `ranked` | `id, moves: [{ action(wire), value }] | null` — null when the agent has no `rank` |
+| `ranked` | `id, moves: [{ action(wire), value }] | null` — null when the agent has no `rank` or the scenario's table size isn't one the agent seats at |
 | `peek` | `code, lobby` — the `lobby` message for that code, or null if there is no such table |
+| `forfeited` | `code` — reply to `forfeit` |
+| `replaced` | `code`: another socket rejoined this seat; this one is no longer bound to it |
+| `rejoinFailed` | — this socket's seat was given up (forfeited from another tab); its session is gone |
 | `error` | `message` |
 
 ## Rules for the server

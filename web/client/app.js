@@ -163,6 +163,14 @@ const net = createNet({
       S.board = m.rows;
     } else if (m.type === "profile") {
       S.profile = m;
+    } else if (m.type === "replaced") {
+      // Another tab rejoined this seat; this tab steps back to home, where Rejoin takes it back.
+      unlive();
+      Object.assign(S, { joined: null, lobby: null, st: null, over: null, final: null, reviewing: false, seated: null });
+      const why = () => { S.error = "Your seat is open in another tab or device now. Rejoin here to take it back."; S.errAt = null; render(); };
+      // Going home clears errors on hashchange, so say why after it.
+      // Only the table page leaves; elsewhere (practice, home) you keep your place and the banner refreshes.
+      if (route().lobbyCode) { window.addEventListener("hashchange", why, { once: true }); location.hash = ""; } else { peekAll(); why(); }
     } else if (m.type === "rejoinFailed") {
       Object.assign(S, { rejoining: false, joined: null, lobby: null, st: null, seated: null, error: friendly("unknown lobby or token"), errAt: null });
     }
@@ -236,7 +244,7 @@ function mountExtra(name, el, opts, fn, then) {
 }
 
 // Errors on the home and join forms sit under the field they belong to; any other error is a toast.
-const onForm = () => !route().scenario && !(S.joined && S.lobby && route().lobbyCode === S.joined.code);
+const onForm = () => route().scenario === undefined && !(S.joined && S.lobby && route().lobbyCode === S.joined.code);
 function bar() {
   $("status").textContent = S.status;
   const toast = !!S.error && !(onForm() && S.errAt);
@@ -322,7 +330,7 @@ function draw() {
       onPlay(sc) {
         if (code) { S.error = oneTable(code); S.errAt = null; return bar(); }
         S.pending = true; S.lastAct = "create";
-        if (!net.send({ type: "create", name: store.get() || "Player", pid, target: 6, scenario: sc })) { S.pending = false; S.error = "Not connected to the server. Wait a moment and try again."; bar(); }
+        if (!net.send({ type: "create", name: store.get() || `Player ${pid.slice(0, 4)}`, pid, target: 6, scenario: sc })) { S.pending = false; S.error = "Not connected to the server. Wait a moment and try again."; bar(); }
       },
     }, "mountScenarioEditor");
     return;
@@ -418,6 +426,16 @@ screen.addEventListener("click", (e) => {
     if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, target: Math.max(1, Number($("target").value) || 6) });
     else send({ type: "join", code, name, pid });
   } else if (act === "rejoin") rejoin();
+  else if (act === "forfeit") {
+    // Give the saved seat up for good, so this browser is free to sit at another table. First click arms.
+    const b = e.target.closest("[data-act]");
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Tap again to forfeit"; return; }
+    const s = loadSession();
+    if (s) net.send({ type: "forfeit", code: s.code, token: s.token });
+    clearSession();
+    Object.assign(S, { seated: null, error: "" });
+    render();
+  }
   else if (act === "copy") {
     const link = $(e.target.dataset.src || "sharelink");
     navigator.clipboard?.writeText(link.value).then(() => { e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy"), 1500); }, () => link.select());

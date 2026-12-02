@@ -86,7 +86,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   container.innerHTML =
     `<style>${draw.CARD_CSS}</style><div class="scengrid se-root"><section class="panel se-form"></section>` +
     `<aside class="panel"><h3>Check</h3><div class="se-check" aria-live="polite"></div><div class="se-net"></div>` +
-    `<div class="actions start se-actions"><button type="button" class="btn se-play">Play from here</button><button type="button" class="btn ghost se-copy">Copy link</button></div></aside></div>`;
+    `<div class="se-actions"><button type="button" class="btn ghost se-play">Play from here</button><button type="button" class="btn ghost se-copy">Copy link</button></div></aside></div>`;
   const form = container.querySelector(".se-form");
   const check = container.querySelector(".se-check");
   const playBtn = container.querySelector(".se-play");

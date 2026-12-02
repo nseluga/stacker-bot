@@ -283,16 +283,31 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     autoDeal(l);
     if (!l.seats.some((s) => s.ws)) {
       // ponytail: idle lobbies are dropped after 30 min with nobody connected; persist if restarts matter
+      clearTimeout(l.idleTimer); // away() can run again with nobody connected (forfeit); one timer only
       l.idleTimer = setTimeout(() => ((l.dead = true), lobbies.delete(l.code)), IDLE_LOBBY_MS);
       l.idleTimer.unref();
     }
+  }
+
+  // Before the deal anyone can walk away. If the host goes, the next person at the table hosts;
+  // with nobody left, the table closes.
+  function walkAway(l, seat) {
+    if (seat === l.host) {
+      const next = l.seats.findIndex((s, i) => i !== seat && s.kind === "human");
+      if (next < 0) return ((l.dead = true), clearTimeout(l.idleTimer), lobbies.delete(l.code));
+      l.host = next;
+    }
+    away(l, seat, true);
   }
 
   // ---- per-socket handlers ----
   function attach(ws, l, seat) {
     // A reclaimed seat drops its old socket's claim.
     const old = l.seats[seat].ws;
-    if (old && old !== ws) old.binding = null;
+    if (old && old !== ws) {
+      old.binding = null;
+      sendTo(old, { type: "replaced", code: l.code }); // else that tab looks live but gets nothing
+    }
     l.seats[seat].ws = ws;
     ws.binding = { l, seat };
     clearTimeout(l.idleTimer);
@@ -371,12 +386,14 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       else if (l.lastOver) sendTo(ws, l.lastOver);
     },
     setSeat(ws, m, { l, seat }) {
-      if (seat !== l.host) return fail(ws, "only the host can do that");
+      // If the host is away (tab closed, phone asleep), anyone still at the table can run the lobby.
+      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
       if (l.phase !== "lobby") return fail(ws, "seats can only change in the lobby");
       if (!Number.isInteger(m.seat) || m.seat < 0 || m.seat >= l.numPlayers) return fail(ws, "bad seat");
       const target = l.seats[m.seat];
       // A person who is connected keeps the seat; a seat whose person left can be reassigned.
       if (target.kind === "human" && target.ws) return fail(ws, "that seat is taken by a person");
+      if (m.seat === l.host) return fail(ws, "the host's seat stays theirs");
       target.token = null;
       if (m.agent === null) Object.assign(target, { kind: "open", name: "", agent: null });
       else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent) && !seatsAt(m.agent, l.numPlayers))
@@ -387,7 +404,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       sendLobby(l);
     },
     start(ws, m, { l, seat }) {
-      if (seat !== l.host) return fail(ws, "only the host can do that");
+      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
       if (l.phase !== "lobby") return fail(ws, "already started");
       if (l.seats.some((s) => s.kind === "open")) return fail(ws, "every seat must be a person or a bot");
       startHand(l, l.scenario);
@@ -402,14 +419,19 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       ws.binding = null;
       if (l.seats[seat].ws !== ws) return;
       if (l.phase !== "lobby") return away(l, seat);
-      // Before the deal anyone can walk away. If the host goes, the next person at the table hosts;
-      // with nobody left, the table closes.
-      if (seat === l.host) {
-        const next = l.seats.findIndex((s, i) => i !== seat && s.kind === "human");
-        if (next < 0) return ((l.dead = true), clearTimeout(l.idleTimer), lobbies.delete(l.code));
-        l.host = next;
-      }
-      away(l, seat, true);
+      walkAway(l, seat);
+    },
+    // forfeit: give the seat up for good, from any socket holding its token. Mid-match the seat
+    // plays on auto-pass and can no longer be rejoined; before the deal it opens.
+    forfeit(ws, m) {
+      const l = lobbies.get(m.code);
+      const seat = l ? l.seats.findIndex((s) => s.kind === "human" && s.token === m.token) : -1;
+      if (seat < 0) return sendTo(ws, { type: "forfeited", code: m.code }); // already gone: nothing to give up
+      const old = l.seats[seat].ws;
+      if (old) { old.binding = null; sendTo(old, { type: "rejoinFailed" }); }
+      if (l.phase === "lobby") walkAway(l, seat);
+      else { l.seats[seat].token = null; away(l, seat); }
+      sendTo(ws, { type: "forfeited", code: m.code });
     },
     move(ws, m, { l, seat }) {
       if (l.phase !== "hand") return fail(ws, "no hand in progress");
@@ -434,7 +456,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       return fail(ws, "bad scenario");
     }
     const agent = agents[m.agent];
-    if (typeof agent.rank !== "function") return sendTo(ws, { type: "ranked", id: m.id, moves: null });
+    // A net scores only the table sizes it was trained on; elsewhere its numbers would mean nothing.
+    if (typeof agent.rank !== "function" || !seatsAt(m.agent, state.numPlayers)) return sendTo(ws, { type: "ranked", id: m.id, moves: null });
     const actions = legalActions(state);
     let moves;
     try {
@@ -482,6 +505,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           return sendTo(ws, { type: "peek", code: m.code, lobby: l && !l.dead ? lobbyMsg(l) : null });
         }
         if (!Object.hasOwn(handlers, m.type)) return fail(ws, "unknown message type");
+        if (m.type === "forfeit") {
+          if (typeof m.code !== "string" || typeof m.token !== "string") return fail(ws, "code (and token) required");
+          return handlers.forfeit(ws, { ...m, code: m.code.toUpperCase() });
+        }
         if (m.type === "create" || m.type === "join" || m.type === "rejoin") {
           if (ws.binding) return fail(ws, "already in a lobby");
           if (m.type !== "create" && (typeof m.code !== "string" || (m.type === "rejoin" && typeof m.token !== "string")))

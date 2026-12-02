@@ -168,7 +168,7 @@ body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right ther
 .lobbygrid { display: grid; grid-template-columns: 22rem minmax(0, 1fr); gap: 28px; align-items: start; padding: 10px 0; }
 .lobbygrid .ring { width: min(100%, 560px, max(320px, calc(100svh - 290px))); }
 @media (max-width: 900px) { .lobbygrid { grid-template-columns: 1fr; } }
-.overgrid { max-width: 46rem; margin: 0 auto; padding: 16px 0; display: grid; gap: 20px; }
+.overgrid { max-width: 46rem; margin: 0 auto; padding: 16px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; } /* minmax: the review never pushes the page wider than a phone */
 .winner { font-size: 3rem; line-height: .95; margin: 0 0 .3rem; color: var(--amber); }
 .standings { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .standings tr { border-bottom: 1px solid var(--line); }

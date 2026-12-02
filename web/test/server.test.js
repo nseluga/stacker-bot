@@ -233,6 +233,30 @@ test("a human who leaves mid-hand is skipped until they rejoin", async () => {
   back.close();
 });
 
+test("forfeit: mid-match the token stops working; before the deal the seat opens", async () => {
+  const server = await boot({ botDelayMs: 1000 });
+  const { host, code, joined } = await makeLobby(server, { numPlayers: 3, scenario: scenario3(), seats: ["greedy", "greedy"] });
+  host.send({ type: "start" });
+  await host.type("state");
+  const other = await Client.make(server);
+  other.send({ type: "forfeit", code: code.toLowerCase(), token: joined.token });
+  await other.type("forfeited");
+  await host.type("rejoinFailed"); // the tab still on the seat is told it is gone
+  other.send({ type: "rejoin", code, token: joined.token });
+  await other.waitFor((m) => m.type === "error" && m.message === "unknown lobby or token");
+
+  const pre = await makeLobby(server, { numPlayers: 3, seats: [] });
+  const g = await Client.make(server);
+  g.send({ type: "join", code: pre.code, name: "g1" });
+  const gj = await g.type("joined");
+  g.ws.close();
+  await new Promise((r) => g.ws.once("close", r));
+  pre.host.send({ type: "forfeit", code: pre.code, token: gj.token });
+  const open = await pre.host.waitFor((m) => m.type === "lobby" && m.seats[gj.seat].kind === "open");
+  assert.equal(open.host, 0);
+  for (const c of [host, other, g, pre.host]) c.close();
+});
+
 test("bots deal on by themselves once no human is connected, until the match ends", async () => {
   const server = await boot();
   const { host, code, joined } = await makeLobby(server, { numPlayers: 4, target: 6, seats: ["greedy", "greedy", "greedy"] });
@@ -294,6 +318,49 @@ test("nextHand: anyone at the table can deal on when the host is away", async ()
   assert.equal((await guest.waitFor((m) => m.type === "lobby", { from })).handNumber, 2);
   assert.deepEqual(guest.msgs.filter((m) => m.type === "error"), []);
   guest.close();
+});
+
+// catches: a lobby whose host's tab died stuck for good (Deal and the seat pickers were host-only).
+test("lobby: with the host away, a guest can free a dropped seat, fill it and deal; the host's seat stays", async () => {
+  const server = await boot();
+  const { host, code } = await makeLobby(server, { numPlayers: 3, seats: [] });
+  const guests = [];
+  for (const name of ["g1", "g2"]) {
+    const g = await Client.make(server);
+    g.send({ type: "join", code, name });
+    await g.type("joined");
+    guests.push(g);
+  }
+  const [g1, g2] = guests;
+  g1.send({ type: "start" }); // host still here: guests can't run the lobby
+  assert.match((await g1.type("error")).message, /only the host/);
+  g2.ws.close(); // dropped before the deal: the seat stays g2's until someone frees it
+  host.ws.close();
+  await g1.waitFor((m) => m.type === "lobby" && !m.seats[0].connected && !m.seats[2].connected);
+  const from = g1.msgs.length;
+  g1.send({ type: "setSeat", seat: 0, agent: "greedy" });
+  assert.match((await g1.waitFor((m) => m.type === "error", { from })).message, /host's seat/);
+  g1.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  await g1.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot");
+  g1.send({ type: "start" });
+  assert.equal((await g1.type("state")).hand.length > 0, true);
+  g1.close();
+});
+
+// catches: an old tab that silently lost its seat to a newer tab and still looked live.
+test("rejoin from a second tab tells the first one it was replaced", async () => {
+  const server = await boot();
+  const { host, code, joined } = await makeLobby(server, { numPlayers: 3, seats: [] });
+  const tab2 = await Client.make(server);
+  tab2.send({ type: "rejoin", code, token: joined.token });
+  await tab2.type("joined");
+  assert.deepEqual(await host.type("replaced"), { type: "replaced", code });
+  const from = tab2.msgs.length;
+  host.ws.close(); // the replaced tab closing must not mark the seat away
+  tab2.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  const l = await tab2.waitFor((m) => m.type === "lobby", { from });
+  assert.equal(l.seats[0].connected, true);
+  tab2.close();
 });
 
 test("leave: a guest leaving the lobby frees the seat; mid-game the seat stays yours; peek", async () => {
@@ -634,9 +701,23 @@ test("net bot: an error reply rejects the move at once", async () => {
   const net = startNetBot({ name: "net", command: process.execPath, args: [FAKE_SIDECAR, "--error-on", "0"] });
   after(() => net.close());
 
-  // The opening position of a dealt hand: the leader always has more than one legal play.
-  const state = newHand(4);
+  // An opening position with a real choice: a leader whose only play is the lone 3♣ is forced, and a
+  // forced move never reaches the sidecar.
+  let state = newHand(4);
+  while (legalActions(state).length < 2) state = newHand(4);
   await assert.rejects(net.act(observe(state, []), legalActions(state)), /planted error/);
+});
+
+test("net bot: rank returns every legal action with its Q, best first", async () => {
+  // catches: the net agent without rank (the site's "Ask the bot" said no bot was loaded).
+  const net = startNetBot({ name: "net", command: process.execPath, args: [FAKE_SIDECAR] });
+  after(() => net.close());
+  const state = newHand(4);
+  const actions = legalActions(state);
+  const ranked = await net.rank(observe(state, []), actions);
+  assert.equal(ranked.length, actions.length);
+  assert.deepEqual(ranked[0], { action: actions.at(-1), value: actions.length - 1 });
+  assert.ok(ranked.every((r, i) => i === 0 || ranked[i - 1].value >= r.value));
 });
 
 // ---- served nets: web/models.json (stage plan `dashboard`, piece 6) ----
@@ -653,8 +734,14 @@ test("served nets: the server seats a manifest bot only at the table sizes it li
 
   const three = await makeLobby(server, { numPlayers: 3, seats: [NET_MODEL.agent] });
   assert.match((await three.host.type("error")).message, /only at 4-player/);
+  // ...and scores only positions of those sizes (its Q on a 3-player deal would mean nothing).
+  const rankingNet = { ...greedyAgent, rank: async (_obs, actions) => actions.map((action) => ({ action, value: 0 })) };
+  const ranker = await boot({ agents: { [NET_MODEL.agent]: rankingNet }, models: [NET_MODEL] }).then((s) => Client.make(s));
+  ranker.send({ type: "rank", id: "r3", scenario: scenario3(), agent: NET_MODEL.agent });
+  assert.equal((await ranker.type("ranked")).moves, null);
   four.host.close();
   three.host.close();
+  ranker.close();
 });
 
 // catches: an entry whose .onnx is missing still becoming an agent (it would fall back on every move).

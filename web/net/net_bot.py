@@ -22,6 +22,7 @@ Run from web/net:
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -89,6 +90,23 @@ def load_net(path):
     return session, history_window
 
 
+def q_values(session, history_window, observation, actions):
+    """
+    The net's Q for every row of actions (any K, forced turns included). Returns a list of floats.
+    """
+    state, history, history_mask, action_matrix = encode_decision(
+        observation, actions, window=history_window
+    )
+    feed = {
+        STATE_INPUT: np.expand_dims(state, BATCH_AXIS),
+        HISTORY_INPUT: np.expand_dims(history, BATCH_AXIS),
+        HISTORY_MASK_INPUT: np.expand_dims(history_mask, BATCH_AXIS),
+        ACTIONS_INPUT: np.expand_dims(action_matrix, BATCH_AXIS),
+        ACTION_MASK_INPUT: np.ones((BATCH_SIZE, len(actions)), dtype=bool),
+    }
+    return [float(v) for v in session.run([Q_OUTPUT], feed)[0][0]]
+
+
 def choose_index(session, history_window, observation, actions):
     """
     Picks the net's move: the row of actions with the highest Q, as dmc.choose_action does at
@@ -121,7 +139,8 @@ def answer(line, session, history_window):
     """
     Answers one request line from Node. line: str, a JSON object {id, observation, actions} in
     the form adapter.adapt reads.
-    Returns the reply as a JSON string: {"id": id, "index": i} with i the chosen row of actions,
+    Returns the reply as a JSON string: {"id": id, "index": i} with i the chosen row of actions
+    (plus "q": [Q per row] when the request has "rank": true),
     or {"id": id, "error": "<type>: <message>"} if the request cannot be answered. A line that
     is not JSON has no id to answer to, so its reply's id is null.
     Never raises on a bad request: one bad line must not stop the sidecar.
@@ -136,11 +155,22 @@ def answer(line, session, history_window):
     request_id = request.get("id")
     try:
         observation, actions = adapt(request["observation"], request["actions"])
-        index = choose_index(session, history_window, observation, actions)
+        # A rank request (the site's "Ask the bot") wants every action's Q; its pick is the first best
+        # row, as choose_index's argmax would give, so the net runs once.
+        if request.get("rank"):
+            q = q_values(session, history_window, observation, actions)
+            if not all(math.isfinite(v) for v in q):
+                raise ValueError("non-finite Q")  # NaN is not JSON; reply with an error, not a hang
+            index = q.index(max(q))
+        else:
+            q = None
+            index = choose_index(session, history_window, observation, actions)
     except Exception as error:
         # Exception, not everything: Ctrl-C and normal shutdown still stop the process.
         print(f"net_bot error on request {request_id}: {type(error).__name__}: {error}", file=sys.stderr)
         return json.dumps({"id": request_id, "error": f"{type(error).__name__}: {error}"})
+    if q is not None:
+        return json.dumps({"id": request_id, "index": index, "q": q})
     return json.dumps({"id": request_id, "index": index})
 
 

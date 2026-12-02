@@ -67,7 +67,7 @@ export function sidecarMessage(observation, actions) {
  * Runs a net sidecar as an agent for the server (engine/agents.js interface).
  * name: the agent's name. command, args, cwd, env: how to start the sidecar process, e.g. the venv's
  * python with ["net_bot.py", "<model .onnx>"]. restartDelayMs: least time between two starts.
- * Returns { name, act, close }. act(observation, actions) resolves with one of actions, or rejects
+ * Returns { name, act, rank, close }. act(observation, actions) resolves with one of actions, or rejects
  * at once when the sidecar cannot answer. close() stops the sidecar for good.
  * The sidecar starts on the first act that needs it, and again after it dies (lazy restart).
  */
@@ -76,7 +76,7 @@ export function startNetBot({ name, command, args, cwd, env, restartDelayMs = DE
   let lastStartMs = null;
   let closed = false;
   let nextId = 0;
-  // Requests sent and not yet answered: id -> { resolve, reject, actions }.
+  // Requests sent and not yet answered: id -> { resolve, reject, actions, rank }.
   const pending = new Map();
 
   // Ends every waiting request with an error, so each of those moves falls back now.
@@ -106,6 +106,15 @@ export function startNetBot({ name, command, args, cwd, env, restartDelayMs = DE
 
     if (reply.error !== undefined) {
       request.reject(new Error(`sidecar: ${reply.error}`));
+    } else if (request.rank) {
+      if (!Array.isArray(reply.q) || reply.q.length !== request.actions.length) {
+        request.reject(new Error(`sidecar q missing or wrong length: ${line}`));
+        return;
+      }
+      // Best first; on equal Q the lower row first, as the sidecar's argmax picks.
+      const ranked = request.actions.map((action, i) => ({ action, value: reply.q[i], i }));
+      ranked.sort((a, b) => b.value - a.value || a.i - b.i);
+      request.resolve(ranked.map(({ action, value }) => ({ action, value })));
     } else if (Number.isInteger(reply.index) && reply.index >= 0 && reply.index < request.actions.length) {
       request.resolve(request.actions[reply.index]);
     } else {
@@ -163,10 +172,8 @@ export function startNetBot({ name, command, args, cwd, env, restartDelayMs = DE
     return sidecar;
   }
 
-  function act(observation, actions) {
-    if (actions.length === FORCED_ACTIONS) {
-      return actions[0];
-    }
+  // Sends one request; resolves with the move, or with the ranked list when rank is true.
+  function ask(observation, actions, rank) {
     const child = running();
     if (child === null) {
       return Promise.reject(new Error(`net bot ${name}: no sidecar running`));
@@ -176,10 +183,22 @@ export function startNetBot({ name, command, args, cwd, env, restartDelayMs = DE
     const id = nextId;
     nextId += 1;
     const answered = new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject, actions });
+      pending.set(id, { resolve, reject, actions, rank });
     });
-    child.stdin.write(JSON.stringify({ id, ...sidecarMessage(observation, actions) }) + "\n");
+    child.stdin.write(JSON.stringify({ id, ...sidecarMessage(observation, actions), ...(rank && { rank: true }) }) + "\n");
     return answered;
+  }
+
+  function act(observation, actions) {
+    if (actions.length === FORCED_ACTIONS) {
+      return actions[0];
+    }
+    return ask(observation, actions, false);
+  }
+
+  // rank(observation, actions): every action with its Q, best first (engine/agents.js interface).
+  function rank(observation, actions) {
+    return ask(observation, actions, true);
   }
 
   // Stops the sidecar for good: no more restarts, nothing left waiting.
@@ -192,7 +211,7 @@ export function startNetBot({ name, command, args, cwd, env, restartDelayMs = DE
     }
   }
 
-  return { name, act, close };
+  return { name, act, rank, close };
 }
 
 /**

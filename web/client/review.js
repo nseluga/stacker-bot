@@ -69,7 +69,7 @@ export function positionScenario(position, numPlayers) {
   };
 }
 
-export const NO_MODEL = "The trained bot isn't loaded yet, so it can't score moves.";
+export const NO_MODEL = "The bot can't score this position: it only knows the table sizes it was trained on, and it has to be loaded.";
 
 const signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(2)}`;
 
@@ -81,8 +81,8 @@ const signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixe
 export function mountRankPanel(el, { agents = [], askRank, getScenario, getTaken, draw, auto }) {
   const list = agents.filter((a) => typeof a === "string");
   el.innerHTML =
-    `<h3>What the bot would play</h3><label class="rv-agentpick">Bot <select class="rv-agent">${list.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label> ` +
-    `${auto ? "" : `<button type="button" class="rv-rank-go">Ask the bot</button>`}<div class="rv-rank-out" aria-live="polite"></div>`;
+    `<h3>What the bot would play</h3><label class="rv-agentpick">Bot <select class="rv-agent">${list.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label>` +
+    `${auto ? "" : `<button type="button" class="btn rv-rank-go">Ask the bot</button>`}<div class="rv-rank-out" aria-live="polite"></div>`;
   const out = el.querySelector(".rv-rank-out");
   const select = el.querySelector("select");
   let ticket = 0;

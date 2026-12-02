@@ -94,7 +94,7 @@ const ferr = (err, at) => `<span class="ferr" role="alert">${err.at === at ? esc
 export function seatBanner({ code, here, name, lobby, pending }) {
   const what = !lobby ? "" : lobby.phase === "lobby" ? " · waiting to deal" : ` · hand ${lobby.handNumber}, in progress`;
   return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? "Your game is still going." : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. While you're away your turns pass.`}</span></span>` +
-    (here ? `<a class="btn" href="#lobby=${esc(code)}">Back to your table</a>` : btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })) + `</div>`;
+    (here ? `<a class="btn" href="#lobby=${esc(code)}">Back to your table</a>` : `<span class="actions">${btn("forfeit", "Forfeit", { cls: "ghost" })}${btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })}</span>`) + `</div>`;
 }
 
 // Home: hero on the left, one tabbed panel on the right. Every pane sits in the same grid cell, so the panel
@@ -157,7 +157,7 @@ export function homeHtml({ tab = "play", fresh = false, ...form }) {
 export function profileHtml(p, pid, codeErr = "") {
   const body = p === undefined ? `<p class="aside">Loading…</p>`
     : `<p class="pname">${esc(p.name ?? "") || "You"}</p>${statsHtml(p)}
-${p.recent.length ? `<h3 class="kick">Last ${p.recent.length} matches</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}`;
+${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}`;
   return `<div class="narrow"><section class="panel"><h2>Profile</h2>${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#leaderboard">Leaderboard</a></div></section>
 <section class="panel"><h2>Your player code</h2>
 <p class="aside">There are no accounts. This code is how the site knows you: it holds your name and rating. Save it somewhere private. If you clear your browser or switch devices, paste it below to get them back. Anyone with the code can play as you.</p>
@@ -209,15 +209,18 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
 
 export function lobbyHtml({ lobby, seat, agents, models = [], link, pending }) {
   const n = lobby.seats.length;
-  const isHost = lobby.host === seat;
+  const isHost = lobby.host === seat || !lobby.seats[lobby.host].connected; // the host away: anyone runs the lobby
   const offered = offeredBots(agents, models, lobby.numPlayers);
   const pods = lobby.seats.map((s, i) => {
     const me = i === seat;
-    const botLabel = s.kind === "bot" ? botLabel(models, s.name.split(" ")[0], "bot") : "";
-    const status = s.kind === "open" ? (isHost && offered.length === 0 ? "bots coming soon" : "open seat") : s.kind === "bot" ? botLabel : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
+    const botStatus = s.kind === "bot" ? botLabel(models, s.name.split(" ")[0], "bot") : "";
+    const status = s.kind === "open" ? (isHost && offered.length === 0 ? "bots coming soon" : "open seat") : s.kind === "bot" ? botStatus : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
     let control = "";
-    if (isHost && s.kind !== "human" && offered.length > 0) {
-      const opts = [`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`]
+    // A guest who dropped before the deal keeps the seat until they're back; the host may free it.
+    const ghost = s.kind === "human" && !s.connected && i !== lobby.host;
+    if (isHost && (ghost || (s.kind !== "human" && offered.length > 0))) { // a ghost can always be opened, bots or not
+      const opts = (ghost ? [`<option selected disabled>${esc(s.name)} · away</option>`] : [])
+        .concat(`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`)
         .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.name.split(" ")[0] === a ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`));
       control = `<select data-seat="${i}" aria-label="Seat ${i + 1}">${opts.join("")}</select>`;
     }

@@ -87,4 +87,9 @@
 .se-tablerow { margin-top: 14px; }
 .se-tablerow .field { flex: 0 1 12rem; }
 .problems { margin: 0 0 .5rem; padding-left: 1.1rem; font-size: .85rem; color: var(--error); }
-.se-actions { margin-top: 14px; }
+/* the bot picker and Ask the bot share a row; Play from here and Copy link split the last row evenly */
+.rv-agentpick:has(+ .rv-rank-go) { display: flex; } .rv-agentpick:has(+ .rv-rank-go) select { flex: 1; }
+.rv-rank-go { display: flex; justify-content: center; width: 100%; margin-top: 10px; }
+.rv-rank-out:not(:empty) { margin-top: 12px; }
+.se-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.se-actions .btn { padding: .6rem .5rem; font-size: .95rem; justify-content: center; }

@@ -36,7 +36,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   } else if (!historyReadable) {
     process.stdout.write(JSON.stringify({ id: request.id, error: "history entry without an action" }) + "\n");
   } else {
-    process.stdout.write(JSON.stringify({ id: request.id, index: request.actions.length - 1 }) + "\n");
+    // A rank request also gets a Q per row: the row number, so the last action ranks first.
+    const q = request.rank ? { q: request.actions.map((_, i) => i) } : {};
+    process.stdout.write(JSON.stringify({ id: request.id, index: request.actions.length - 1, ...q }) + "\n");
   }
   requests += 1;
   if (requests === dieAfter) {
