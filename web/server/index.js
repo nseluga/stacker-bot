@@ -38,11 +38,11 @@ const IDLE_LOBBY_MS = 30 * 60 * 1000;
 // Bots whose matches count, as agent → leaderboard name. One row per model: a retrained net (new agent) gets
 // its own row and name, "stackerbot v0.2" and so on. Practice positions never count.
 const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as the bot
-// Seconds a person gets per move (0 = no limit). Ranked matches always use RANKED_MOVE_SECS.
+// Seconds a person gets per move (0 = no limit).
 const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
-const RANKED_MOVE_SECS = 30;
 const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
-const MIN_RATED_TARGET = 6; // shorter matches are mostly luck
+// The one ranked setup; any other table is casual. The client's RANKED (render.js) must match.
+const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
 const GAMES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "games.jsonl") : null;
 
@@ -181,7 +181,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   // The move clock: a person to act gets moveSecs(l); when it runs out they pass (or play their lowest when leading),
   // the same move an away player gets. Re-armed whenever the move count changes.
-  const moveSecs = (l) => (rated(l) ? RANKED_MOVE_SECS : l.moveSecs);
+  const moveSecs = (l) => l.moveSecs;
   function armClock(l) {
     const g = l.game;
     const key = `${l.handNumber}:${g.history.length}`;
@@ -277,9 +277,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   }
 
 
-  // A match counts when it is a normal deal to at least 6 and every seat is a person (one seat per browser) or a ranked bot.
+  // A match counts when it is a normal deal in the ranked setup and every seat is a person (one seat per browser) or a ranked bot.
   function rated(l) {
-    if (l.scenario || l.target < MIN_RATED_TARGET) return false;
+    if (l.scenario || Object.entries(RANKED).some(([k, v]) => l[k] !== v)) return false;
     const ids = l.seats.filter((s) => s.kind === "human").map((s) => s.pid);
     return (
       ids.every(Boolean) && new Set(ids).size === ids.length &&

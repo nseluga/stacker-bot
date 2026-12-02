@@ -4,7 +4,7 @@ import { classify } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { clearSession, createNet, isLive, loadSession, saveSession, unlive } from "./net.js";
-import { HOWTO, MIN_RANKED_TARGET, TABS, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
+import { HOWTO, TABS, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -528,10 +528,23 @@ screen.addEventListener("click", (e) => {
   }
 });
 
-// The casual chip follows the play-to box as it is typed, without a re-render (which would drop focus).
-screen.addEventListener("input", (e) => {
-  if (e.target.id === "target") $("targetchip")?.toggleAttribute("hidden", Number(e.target.value) >= MIN_RANKED_TARGET);
-});
+// Moving the create form off the ranked setup (4 players, first to 6, 30s) pops a short notice, once per move off.
+let wasRanked = true;
+const rankNotice = (e) => {
+  if (!["target", "clock"].includes(e.target.id) && e.target.name !== "numPlayers") return;
+  const f = formValues();
+  const ranked = isRankedSetup({ numPlayers: f.numPlayers, target: f.target, moveSecs: f.clock });
+  if (wasRanked && !ranked) {
+    const n = $("notice");
+    n.textContent = "This setup won't count toward ranked. Ranked is 4 players, first to 6, 30 seconds a move.";
+    n.hidden = false;
+    clearTimeout(n.timer);
+    n.timer = setTimeout(() => (n.hidden = true), 5000);
+  }
+  wasRanked = ranked;
+};
+screen.addEventListener("input", rankNotice);
+screen.addEventListener("change", rankNotice); // the clock dropdown only sends change
 screen.addEventListener("change", (e) => {
   if (e.target.id === "pastpick" && e.target.value) return void net.send({ type: "game", id: e.target.value, pid });
   if (e.target.id === "pasthand") { S.pastHand = Number(e.target.value); return render(); }

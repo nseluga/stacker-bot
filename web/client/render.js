@@ -118,9 +118,8 @@ function panes({ name, code, target, numPlayers, clock = "30", pending, banner, 
   return {
     play: `${nameField("name", name, err)}
 <fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
-<div class="row"><label class="field"><span>Play to ${targetChip(target)}</span><input id="target" type="number" min="1" value="${esc(target)}"></label>
+<div class="row setrow"><label class="field"><span>Play to</span><input id="target" type="number" min="1" value="${esc(target)}"></label>
 <label class="field"><span>Time per move</span><select id="clock" class="clock">${[0, 10, 15, 20, 30, 45, 60].map((v) => `<option value="${v}"${String(v) === String(clock) ? " selected" : ""}>${v ? v + " seconds" : "No limit"}</option>`).join("")}</select></label></div>
-<p class="aside">Ranked matches always give 30 seconds a move.</p>
 <div class="row">${btn("create", "Start a table", { pending })}</div>${ferr(err, "create")}`,
     join: `${nameField("jname", name, err)}
 <div class="row"><label class="field"><span>Table code</span><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="PATIO7"${err.at === "code" ? ' aria-invalid="true"' : ""}></label>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`,
@@ -138,12 +137,13 @@ ${banner ? "" : `<a href="#scenario="><b>Practice</b><span>Set up any position a
 }
 // Whether a match will count, as a chip. Shown before it is too late to change: the target on the home form,
 // the bots in the lobby. The server's lobby.rated is the answer once every chair is filled.
-export const MIN_RANKED_TARGET = 6;
+// The one ranked setup; must match RANKED in server/index.js.
+export const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
+export const isRankedSetup = (s) => Object.entries(RANKED).every(([k, v]) => Number(s[k]) === v);
 const casual = (why) => `<span class="rankchip">Casual · ${why}</span>`;
 const clockChip = (lobby) => (lobby.moveSecs ? `${lobby.moveSecs}s a move${lobby.rated ? " · ranked" : ""}` : "no move clock");
-export const targetChip = (target) => `<span class="rankchip" id="targetchip"${Number(target) >= MIN_RANKED_TARGET ? " hidden" : ""}>Casual · under ${MIN_RANKED_TARGET} won't rank</span>`;
 function rankChip(lobby, full) {
-  if (lobby.target < MIN_RANKED_TARGET) return casual(`under ${MIN_RANKED_TARGET} won't rank`);
+  if (!isRankedSetup(lobby)) return casual("only 4 players, first to 6, 30s a move ranks");
   if (full && lobby.rated) return `<span class="rankchip ranked">Ranked match</span>`;
   if (lobby.seats.some((s) => s.kind === "bot")) return casual("only the hardest bot ranks");
   return "";
