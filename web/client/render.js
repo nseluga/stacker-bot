@@ -194,7 +194,7 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
   if (peek === null) status = `<p>There's no table with code <b>${esc(code)}</b>. It may have ended, or the code has a typo.</p>`;
   else if (peek) {
     const taken = peek.seats.filter((s) => s.kind !== "open");
-    const names = taken.map((s) => esc(s.kind === "bot" ? `${s.name.split(" ")[0]} (bot)` : s.name)).join(", ");
+    const names = taken.map((s) => esc(s.kind === "bot" ? `${s.name} (bot)` : s.name)).join(", ");
     const free = peek.seats.length - taken.length;
     open = peek.phase === "lobby" && free > 0;
     status = `<p class="aside">${peek.numPlayers} players · first to ${peek.target}</p><p>${names ? `At the table: ${names}.` : "Nobody is seated yet."} ` +
@@ -213,7 +213,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending }) {
   const offered = offeredBots(agents, models, lobby.numPlayers);
   const pods = lobby.seats.map((s, i) => {
     const me = i === seat;
-    const botStatus = s.kind === "bot" ? botLabel(models, s.name.split(" ")[0], "bot") : "";
+    const botStatus = s.kind === "bot" ? botLabel(models, s.agent, "bot") : "";
     const status = s.kind === "open" ? (isHost && offered.length === 0 ? "bots coming soon" : "open seat") : s.kind === "bot" ? botStatus : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
     let control = "";
     // A guest who dropped before the deal keeps the seat until they're back; the host may free it.
@@ -221,7 +221,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending }) {
     if (isHost && (ghost || (s.kind !== "human" && offered.length > 0))) { // a ghost can always be opened, bots or not
       const opts = (ghost ? [`<option selected disabled>${esc(s.name)} · away</option>`] : [])
         .concat(`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`)
-        .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.name.split(" ")[0] === a ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`));
+        .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.agent === a ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`));
       control = `<select data-seat="${i}" aria-label="Seat ${i + 1}">${opts.join("")}</select>`;
     }
     const cls = [s.kind === "bot" && "bot", s.kind === "open" && "open", me && "me"].filter(Boolean).join(" ");

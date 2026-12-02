@@ -33,6 +33,7 @@
 .rv-where b { font: 800 1.1rem var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--amber); }
 .rv-where span { font-size: .85rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-scrub { width: 100%; margin: .6rem 0 0; accent-color: var(--amber); min-height: 0; padding: 0; height: 24px; background: transparent; border: 0; }
+.rv-mine { display: flex; justify-content: center; align-items: center; gap: .4rem; margin: .3rem 0 0; font-size: .85rem; cursor: pointer; }
 .rv-hint { margin: .2rem 0 0; font-size: .75rem; color: var(--mute); text-align: center; }
 @media (max-width: 600px) { .rv-steps button span { display: none; } .rv-steps button { padding: 0 .6rem; } .rv-hint { display: none; } }
 

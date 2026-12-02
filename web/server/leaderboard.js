@@ -114,6 +114,7 @@ export function openLeaderboard(file, reserved = []) {
       write({ type: "match", t: Date.now(), ...match });
     },
     top,
+    matches: (id) => rows.get(id)?.matches ?? 0, // rated matches
     // One browser's stats. rating/best/rank are null until it finishes a rated match.
     profile(id) {
       const me = people.get(id) ?? { played: 0, won: 0, recent: [] };

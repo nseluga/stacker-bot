@@ -148,7 +148,7 @@ const STEP = (go, label, d, after = false) => {
   return `<button type="button" data-go="${go}" aria-label="${label}">${after ? "" : icon}<span>${label}</span>${after ? icon : ""}</button>`;
 };
 
-export async function mountReview(container, { record, names = [], agents = [], askRank, editorLink = true }) {
+export async function mountReview(container, { record, names = [], agents = [], askRank, editorLink = true, me = null }) {
   container._rvAbort?.abort();
   const abort = (container._rvAbort = new AbortController());
   const draw = await import("./cards-svg.js");
@@ -158,6 +158,11 @@ export async function mountReview(container, { record, names = [], agents = [], 
   const finalPoints = points(end);
   const last = positions.length - 1;
   let at = 0;
+  // The moves the stepper walks: every move, or only yours ("Only my moves"). k indexes it; at = view[k].
+  const all = positions.map((_, i) => i);
+  const minePos = all.filter((i) => positions[i].seat === me);
+  let view = all;
+  let k = 0;
 
   container.innerHTML =
     `<style>${draw.CARD_CSS}</style><div class="rv-root">` +
@@ -165,7 +170,7 @@ export async function mountReview(container, { record, names = [], agents = [], 
     `<div class="rv-where"><b class="rv-count"></b><span class="rv-said"></span></div>` +
     `${STEP("next", "Next", "M5 3l6 5-6 5z", true)}${STEP("last", "End", "M12 3v10M3 3l6 5-6 5z", true)}</div>` +
     `<input type="range" class="rv-scrub" min="1" max="${Math.max(1, positions.length)}" value="1" aria-label="Move"${positions.length ? "" : " disabled"}>` +
-    `<p class="rv-hint">← → keys step through the hand</p></div>` +
+    `<p class="rv-hint">← → keys step through the hand</p>${minePos.length ? `<label class="rv-mine"><input type="checkbox"> Only my moves</label>` : ""}</div>` +
     `<div class="rv-body"></div><div class="rv-net"></div></div>`;
   const body = container.querySelector(".rv-body");
   const countEl = container.querySelector(".rv-count");
@@ -182,10 +187,11 @@ export async function mountReview(container, { record, names = [], agents = [], 
   });
 
   function render() {
-    countEl.textContent = positions.length ? `Move ${at + 1} of ${positions.length}` : "No moves";
+    countEl.textContent = !positions.length ? "No moves" : view === all ? `Move ${at + 1} of ${positions.length}` : `Your move ${k + 1} of ${view.length} (move ${at + 1})`;
     saidEl.textContent = positions.length ? `${seatName(positions[at].seat)} ${say(positions[at].action)}` : "";
-    scrub.value = at + 1;
-    container.querySelectorAll("[data-go]").forEach((b) => (b.disabled = !positions.length || (["first", "back"].includes(b.dataset.go) ? at === 0 : at === last)));
+    scrub.max = Math.max(1, view.length);
+    scrub.value = k + 1;
+    container.querySelectorAll("[data-go]").forEach((b) => (b.disabled = !positions.length || (["first", "back"].includes(b.dataset.go) ? k === 0 : k === view.length - 1)));
     if (!positions.length) return void (body.innerHTML = "<p>This hand has no recorded moves.</p>");
     const p = positions[at];
     const seats = p.hands
@@ -224,11 +230,14 @@ export async function mountReview(container, { record, names = [], agents = [], 
     body.querySelectorAll(".rv-seats .card, .rv-table .card").forEach((c) => (c.style.viewTransitionName = `rv${c.dataset.card}`));
   }
 
+  // to: a place in view.
   function go(to) {
     if (!positions.length) return;
-    const next = Math.max(0, Math.min(last, to));
-    if (next === at) return;
-    at = next;
+    const next = Math.max(0, Math.min(view.length - 1, to));
+    if (view[next] === at && next === k) return;
+    k = next;
+    if (view[k] === at) return render();
+    at = view[k];
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (document.startViewTransition && !calm) document.startViewTransition(render).ready.catch(() => {}); else render();
     panel.refresh();
@@ -236,14 +245,20 @@ export async function mountReview(container, { record, names = [], agents = [], 
   scrub.addEventListener("input", () => go(Number(scrub.value) - 1));
   container.querySelector(".rv-controls").addEventListener("click", (e) => {
     const how = e.target.closest("[data-go]")?.dataset.go;
-    if (how) go(how === "first" ? 0 : how === "last" ? last : how === "back" ? at - 1 : at + 1);
+    if (how) go(how === "first" ? 0 : how === "last" ? view.length - 1 : how === "back" ? k - 1 : k + 1);
+  });
+  // Turning the filter on jumps to your next move from here (or your last one); off keeps the move you're on.
+  container.querySelector(".rv-mine input")?.addEventListener("change", (e) => {
+    view = e.target.checked ? minePos : all;
+    const from = view.findIndex((i) => i >= at);
+    go(from < 0 ? view.length - 1 : from);
   });
   document.addEventListener(
     "keydown",
     (e) => {
       if (/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-      if (e.key === "ArrowLeft") go(at - 1);
-      else if (e.key === "ArrowRight") go(at + 1);
+      if (e.key === "ArrowLeft") go(k - 1);
+      else if (e.key === "ArrowRight") go(k + 1);
     },
     { signal: abort.signal },
   );
