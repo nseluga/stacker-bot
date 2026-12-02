@@ -10,12 +10,28 @@ and output head are fixed, so each net takes the same branches on every decision
 
 The sample inputs only give shapes. One decision (batch 1) and the net's own history window are
 fixed in the graph; the number of legal moves K is left free, since it changes every turn.
+
+Run from web/net, naming the checkpoint; the file lands in runs/web/ at the repo root:
+    PYTHONPATH=../../src:../../scripts uv run python export_onnx.py <checkpoint .pt>
 """
+
+import argparse
+import json
+from pathlib import Path
 
 import torch
 from torch.export import Dim
 
+from evaluate_checkpoints import load_checkpoint_net
 from stacker.encode import ACTION_DIM, MOVE_DIM, STATE_DIM
+
+# The repo root is two folders above this file (web/net/), so the output lands in the same place
+# whichever folder the command runs from. runs/ is gitignored.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+OUTPUT_DIR = REPO_ROOT / "runs" / "web"
+# Every run folder keeps its config beside its checkpoints.
+CONFIG_NAME = "config.json"
+BYTES_PER_MB = 1e6
 
 # The sidecar scores one decision per call.
 EXPORT_BATCH = 1
@@ -71,3 +87,33 @@ def export_onnx(net, history_window, path):
             dynamic_shapes=DYNAMIC_SHAPES,
             external_data=False,
         )
+
+
+def main():
+    """
+    Exports one checkpoint to runs/web/<run folder>_<checkpoint name>.onnx, so the file's name
+    says which run and checkpoint it came from. Prints the output path and its size.
+    """
+    parser = argparse.ArgumentParser(description="Export a Q-net checkpoint to ONNX for the site.")
+    parser.add_argument("checkpoint", type=Path, help="a checkpoint .pt inside its run folder")
+    arguments = parser.parse_args()
+
+    # The run's config tells load_checkpoint_net how to rebuild the net (width, window, head).
+    checkpoint_path = arguments.checkpoint.resolve()
+    run_folder = checkpoint_path.parent
+    with open(run_folder / CONFIG_NAME) as config_file:
+        config = json.load(config_file)
+    net, history_window = load_checkpoint_net(checkpoint_path, config)
+
+    # Name the file after its run and checkpoint, then write it.
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    output_path = OUTPUT_DIR / f"{run_folder.name}_{checkpoint_path.stem}.onnx"
+    export_onnx(net, history_window, output_path)
+
+    size_mb = output_path.stat().st_size / BYTES_PER_MB
+    print(f"wrote: {output_path}")
+    print(f"size: {size_mb:.1f} MB")
+
+
+if __name__ == "__main__":
+    main()
