@@ -749,10 +749,10 @@ test("leaderboard: a deleted: id keeps the others' ratings but gets no row", () 
 
 // catches: clicking a leaderboard name leaking that player's id (their login), showing a bot's empty page, or
 // unknown names erroring instead of saying so.
-test("player: a leaderboard name opens that person's stats, never their id", async () => {
+test("player: a leaderboard name opens that person's (or bot's) stats, never their id", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "pl-")), "results.jsonl");
-  writeFileSync(file, JSON.stringify({ type: "match", t: 1, rated: true, numPlayers: 3, target: 6, scores: [6, 2, 1],
-    players: [{ id: "pid-secret-aaaa", name: "Ana", bot: false }, { id: "bot-x", name: "stackerbot v0.1", bot: true }, { id: "pid-secret-cccc", name: "Cy", bot: false }] }) + "\n");
+  writeFileSync(file, JSON.stringify({ type: "match", t: 1, rated: true, numPlayers: 4, target: 6, scores: [6, 2, 1, 0],
+    players: [{ id: "pid-secret-aaaa", name: "Ana", bot: false }, { id: "bot:x", name: "stackerbot v0.1", bot: true }, { id: "bot:x", name: "stackerbot v0.1", bot: true }, { id: "pid-secret-cccc", name: "Cy", bot: false }] }) + "\n");
   const server = await boot({ resultsFile: file });
   const c = await Client.make(server);
   const ask = async (name) => { c.send({ type: "player", name }); return c.waitFor((m) => m.type === "player" && m.ask === name); };
@@ -761,7 +761,11 @@ test("player: a leaderboard name opens that person's stats, never their id", asy
   assert.equal(ana.played, 1);
   assert.equal(ana.rank, 1);
   assert.ok(!JSON.stringify(c.msgs).includes("pid-secret"));
-  assert.equal((await ask("stackerbot v0.1")).missing, true);
+  // A bot in two seats: both seats count (like its leaderboard row), but the match is listed once, at its best seat.
+  const bot = await ask("stackerbot v0.1");
+  assert.equal(bot.bot, true);
+  assert.equal(bot.played, 2);
+  assert.deepEqual(bot.recent.map((r) => r.place), [2]);
   assert.equal((await ask("nobody")).missing, true);
   c.close();
 });

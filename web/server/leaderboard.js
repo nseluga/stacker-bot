@@ -46,7 +46,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   const ratings = new Map();
   const best = new Map();
   const rows = new Map(); // id → { name, bot, matches, wins }  (rated only)
-  const people = new Map(); // id → { played, won, recent }  (rated and casual, people only)
+  const people = new Map(); // id → { played, won, recent }  (rated and casual)
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
 
@@ -73,6 +73,9 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
     line = { ...line, players: line.players.map((p) => (botNames[p.id] ? { ...p, name: botNames[p.id] } : p)) };
     if (rated) rateMatch(ratings, line.players, line.scores);
     const top = Math.max(...line.scores);
+    // A bot in several seats lists the match once in its recent history, at its best seat.
+    const shown = new Map();
+    line.players.forEach((p, i) => shown.has(p.id) && line.scores[shown.get(p.id)] >= line.scores[i] || shown.set(p.id, i));
     line.players.forEach((p, i) => {
       const won = line.scores[i] === top;
       // Counted per seat: a bot in three seats played three matches and won at most one, so its win rate
@@ -84,10 +87,11 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
         rows.set(p.id, row);
         best.set(p.id, Math.max(best.get(p.id) ?? START, ratings.get(p.id)));
       }
-      if (p.bot) return;
       const me = people.get(p.id) ?? { played: 0, won: 0, recent: [] };
       me.played++;
       if (won) me.won++;
+      people.set(p.id, me);
+      if (shown.get(p.id) !== i) return;
       me.recent.unshift({
         t: line.t,
         rated,
@@ -98,7 +102,6 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
         change: rated ? Math.round(ratings.get(p.id) - before[i]) : null,
       });
       me.recent.length = Math.min(me.recent.length, RECENT);
-      people.set(p.id, me);
     });
   }
   function write(line) {
@@ -142,7 +145,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
     // Someone else's stats by leaderboard name, for clicking a row: same shape as profile(), id kept server-side.
     // ponytail: a renamed player's old row name can briefly match a newcomer's; the higher-rated row wins.
     player(name) {
-      const hit = [...rows].filter(([, r]) => !r.bot && r.name === name).sort(([a], [b]) => ratings.get(b) - ratings.get(a))[0];
+      const hit = [...rows].filter(([, r]) => r.name === name).sort(([a], [b]) => ratings.get(b) - ratings.get(a))[0];
       return hit ? this.profile(hit[0]) : null;
     },
     // One browser's stats. rating/best/rank are null until it finishes a rated match.
@@ -151,6 +154,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       const row = rows.get(id);
       return {
         name: nameOf.get(id) ?? rows.get(id)?.name ?? null,
+        bot: !!rows.get(id)?.bot,
         rating: row ? Math.round(ratings.get(id)) : null,
         best: row ? Math.round(best.get(id)) : null,
         rank: row ? top(id, Infinity).findIndex((r) => r.me) + 1 : null,

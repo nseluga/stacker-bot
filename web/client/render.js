@@ -108,7 +108,7 @@ const recentLi = (m) => `<li><b>${ordinal(m.place - 1)}</b><span class="of">of $
 const stat = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
 function statsHtml(p, you = true) {
   const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${picksHtml(p.picks, you)}`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${p.bot ? "" : picksHtml(p.picks, you)}`;
 }
 // Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
 function picksHtml(k, you = true) {
@@ -119,7 +119,7 @@ function panes({ name, code, target, numPlayers, clock = "30", pending, banner, 
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
   const top = (board ?? []).slice(0, 5);
   const mine = board?.find((r) => r.me);
-  const row = (r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td>${r.bot ? esc(r.name) : `<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>`}${r.bot ? ' <span class="tag">bot</span>' : ""}</td><td class="num">${r.rating}</td></tr>`;
+  const row = (r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ' <span class="tag">bot</span>' : ""}</td><td class="num">${r.rating}</td></tr>`;
   return {
     play: `${nameField("name", name, err)}
 <fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
@@ -168,7 +168,7 @@ export function profileHtml(p, pid, codeErr = "") {
   const you = pid !== null;
   const body = p === undefined ? `<p class="aside">Loading…</p>`
     : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
-    : `<p class="pname">${esc(p.name ?? "") || "You"}</p>${statsHtml(p, you)}
+    : `<p class="pname">${esc(p.name ?? "") || "You"}${p.bot ? ` <span class="tag">bot</span>` : ""}</p>${statsHtml(p, you)}
 ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}`;
   const nav = you
     ? `<a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#games">Past games</a><a class="btn ghost" href="#leaderboard">Leaderboard</a>`
@@ -385,7 +385,7 @@ export function boardHtml(rows) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
     : rows.length === 0 ? `<p>No ranked matches yet. Finish a match where every seat is a real person and it shows up here.</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
-        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td>${r.bot ? esc(r.name) : `<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>`}${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   return `<div class="narrow"><section class="panel"><h2>Leaderboard</h2>
 <p class="aside">Finished matches count when every seat is a real person or the strongest bot. Everyone starts at 1000; beating a higher-rated player moves you more. Tap a name to see their stats.</p>
