@@ -9,16 +9,27 @@ an old net numbers that mean something else, with no error anywhere. To catch th
 stores a fingerprint of encode.py inside the .onnx (encoder_fingerprint), and the sidecar refuses
 a net whose fingerprint differs from the encoder it would run with.
 
+stdout carries replies only, one line each, flushed at once so Node never waits on a buffer;
+every log line goes to stderr, which systemd keeps (journalctl). A request that fails gets an
+error reply and the process keeps running; a net that fails the fingerprint check stops it at
+startup.
+
 Needs only numpy and onnxruntime, no torch: the droplet has no torch.
+Run from web/net:
+    PYTHONPATH=../../src uv run --no-dev python net_bot.py <model .onnx>
 """
 
+import argparse
 import hashlib
+import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import onnxruntime
 
 import stacker.encode
+from adapter import adapt
 from stacker.encode import encode_decision
 
 # The name the encoder fingerprint is stored under in the .onnx file's metadata.
@@ -104,3 +115,53 @@ def choose_index(session, history_window, observation, actions):
     # q is [1, K]; argmax over the K actions of the one decision.
     q = session.run([Q_OUTPUT], feed)[0]
     return int(np.argmax(q[0]))
+
+
+def answer(line, session, history_window):
+    """
+    Answers one request line from Node. line: str, a JSON object {id, observation, actions} in
+    the form adapter.adapt reads.
+    Returns the reply as a JSON string: {"id": id, "index": i} with i the chosen row of actions,
+    or {"id": id, "error": "<type>: <message>"} if the request cannot be answered. A line that
+    is not JSON has no id to answer to, so its reply's id is null.
+    Never raises on a bad request: one bad line must not stop the sidecar.
+    """
+    # Parse first, apart from the rest, so a later failure can still reply under the right id.
+    try:
+        request = json.loads(line)
+    except json.JSONDecodeError as error:
+        print(f"net_bot error on an unreadable line: {error}", file=sys.stderr)
+        return json.dumps({"id": None, "error": f"{type(error).__name__}: {error}"})
+
+    request_id = request.get("id")
+    try:
+        observation, actions = adapt(request["observation"], request["actions"])
+        index = choose_index(session, history_window, observation, actions)
+    except Exception as error:
+        # Exception, not everything: Ctrl-C and normal shutdown still stop the process.
+        print(f"net_bot error on request {request_id}: {type(error).__name__}: {error}", file=sys.stderr)
+        return json.dumps({"id": request_id, "error": f"{type(error).__name__}: {error}"})
+    return json.dumps({"id": request_id, "index": index})
+
+
+def main():
+    """
+    Loads the net named on the command line, then answers request lines from stdin until stdin
+    closes (Node exited), one reply line per request.
+    """
+    parser = argparse.ArgumentParser(description="Answer the site's net moves over stdin/stdout.")
+    parser.add_argument("model", help="the .onnx file export_onnx.py wrote")
+    arguments = parser.parse_args()
+
+    # A refused net is not caught: the process exits with the reason, at startup, in the log.
+    session, history_window = load_net(arguments.model)
+    print(f"net_bot ready: {arguments.model}, window {history_window}", file=sys.stderr, flush=True)
+
+    for line in sys.stdin:
+        if line.strip() == "":
+            continue
+        print(answer(line, session, history_window), flush=True)
+
+
+if __name__ == "__main__":
+    main()
