@@ -394,8 +394,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
 body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), transparent 70%), radial-gradient(ellipse at 40% 45%, transparent 35%, rgba(0,0,0,.6) 100%),
     repeating-linear-gradient(90deg, transparent 0 178px, rgba(0,0,0,.5) 178px 181px, rgba(255,255,255,.04) 181px 182px), repeating-linear-gradient(0deg, transparent 0 178px, rgba(0,0,0,.5) 178px 181px, rgba(255,255,255,.04) 181px 182px),
     radial-gradient(circle at 30% 40%, rgba(255,255,255,.035) 0 20%, transparent 50%) 0 0/37px 37px, radial-gradient(circle at 70% 60%, rgba(0,0,0,.18) 0 25%, transparent 55%) 0 0/23px 23px,
-    linear-gradient(160deg, #2b2927, #201f1e); background-attachment: fixed; } /* the floor stays put when a page scrolls */
-.floor { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+    linear-gradient(160deg, #2b2927, #201f1e); position: relative; } /* anchors .floor, so the props scroll with the pavers */
+.floor { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .floor .cup { width: 96px; height: 96px; border-radius: 50%; background: radial-gradient(circle, #4e1010 0 46%, #8a201c 47% 70%, #b52d27 71% 84%, #e9e3da 85%); box-shadow: 0 10px 20px rgba(0,0,0,.6); }
 .floor .can { width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle at 50% 62%, #444 0 14%, transparent 15%), radial-gradient(circle, #b9bcc1 0 62%, #7b7f86 63% 75%, #d4d6da 76%); box-shadow: 0 6px 12px rgba(0,0,0,.55); }
 .floor .canside { width: 110px; height: 56px; border-radius: 10px; background: linear-gradient(90deg, #8b8f95 0 4%, transparent 4% 96%, #8b8f95 96%), linear-gradient(#d6d8dc, #8e9298 45%, #5d6066); box-shadow: 0 8px 14px rgba(0,0,0,.55); }
