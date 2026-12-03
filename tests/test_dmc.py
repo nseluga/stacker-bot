@@ -164,6 +164,9 @@ STREAM_GATE_HANDS = 2
 # Heuristic-chair gates: the seat the hand tests give the heuristic (any seat but 0 would do; 0
 # leads more often, so a seat that is not first is the stricter case).
 CHAIR_TEST_SEAT = 2
+# Best-response layout for the fixed-seats test: seat 0 learns, the other 3 are frozen.
+BR_LEARNING_SEAT = 0
+BR_FIXED_SEATS = (1, 2, 3)
 # Seat-draw test: 400 hand streams over 4 seats expect 100 each, standard deviation about 8.7.
 # The band is about 4.6 standard deviations wide each way, and the streams are fixed.
 CHAIR_DRAWS = 400
@@ -887,21 +890,22 @@ def test_actor_plays_the_hands_its_stream_names():
     assert not samples_equal(hands_by_actor[0][0], hands_by_actor[0][1])
 
 
-def chair_hand(monkeypatch):
+def chair_hand(monkeypatch, fixed_seats=(CHAIR_TEST_SEAT,)):
     """
-    Plays one dev-seed hand with a fresh seeded net in every seat but CHAIR_TEST_SEAT, which
-    heuristic_agent plays. A spy stands in for heuristic_agent and play_out is wrapped, so the
-    test sees what the heuristic was asked and what the hand scored.
-    Returns (samples, trace, chair_calls, hand_points):
-      chair_calls: list in call order of (seat the observation was for, action returned).
+    Plays one dev-seed hand with a fresh seeded net in every seat but fixed_seats, which
+    heuristic_agent plays. A spy wrapping heuristic_agent is passed as fixed_agent and play_out
+    is wrapped, so the test sees what the fixed agent was asked and what the hand scored.
+    fixed_seats: tuple of seats; the default is the heuristic chair's one seat.
+    Returns (samples, trace, fixed_calls, hand_points):
+      fixed_calls: list in call order of (seat the observation was for, action returned).
       hand_points: the final score per seat, as play_out gave it.
     """
-    chair_calls = []
+    fixed_calls = []
     played = []
 
     def spy_heuristic(observation, actions, rng):
         action = heuristic_agent(observation, actions, rng)
-        chair_calls.append((observation.seat, action))
+        fixed_calls.append((observation.seat, action))
         return action
 
     def recording_play_out(state, agents, rng):
@@ -909,20 +913,19 @@ def chair_hand(monkeypatch):
         played.append(hand_points)
         return trace, hand_points
 
-    # self_play_hand looks both names up in stacker.dmc when it runs, so these are what it uses.
-    monkeypatch.setattr("stacker.dmc.heuristic_agent", spy_heuristic)
+    # self_play_hand looks play_out up in stacker.dmc when it runs, so this is what it uses.
     monkeypatch.setattr("stacker.dmc.play_out", recording_play_out)
     rng = random.Random(DEV_SEED)
     state = new_hand(NUM_PLAYERS, rng)
     samples, trace = self_play_hand(
-        state, seeded_net(), EPSILON, rng, HISTORY_WINDOW, CHAIR_TEST_SEAT
+        state, seeded_net(), EPSILON, rng, HISTORY_WINDOW, fixed_seats, spy_heuristic
     )
-    return samples, trace, chair_calls, played[0]
+    return samples, trace, fixed_calls, played[0]
 
 
 def test_chair_seat_is_played_by_the_heuristic(monkeypatch):
     # catches: the net playing the chair seat, or the heuristic sat in the wrong seat.
-    samples, trace, chair_calls, hand_points = chair_hand(monkeypatch)
+    samples, trace, fixed_calls, hand_points = chair_hand(monkeypatch)
 
     # The chair seat's turns, in play order, as the trace records them.
     chair_turns = []
@@ -933,12 +936,12 @@ def test_chair_seat_is_played_by_the_heuristic(monkeypatch):
     # The heuristic was asked once per chair turn, only ever for the chair seat, and every move
     # it gave is the move the trace shows: so it, and nothing else, played that seat.
     assert len(chair_turns) > 0
-    assert chair_calls == chair_turns
+    assert fixed_calls == chair_turns
 
 
 def test_chair_decisions_are_not_samples(monkeypatch):
     # catches: the chair's decisions stored as samples, or a net seat's decisions dropped.
-    samples, trace, chair_calls, hand_points = chair_hand(monkeypatch)
+    samples, trace, fixed_calls, hand_points = chair_hand(monkeypatch)
 
     # The net's turns: the trace with the chair seat's turns skipped.
     net_turns = []
@@ -953,6 +956,32 @@ def test_chair_decisions_are_not_samples(monkeypatch):
         state_vector, history, history_mask, taken_action, hand_return = sample
         assert np.array_equal(taken_action[0], encode_action(action))
         assert hand_return == float(hand_points[seat])
+
+
+def test_three_fixed_seats_leave_one_learning_seat(monkeypatch):
+    # catches: only the first fixed seat honored, or the fixed agent sat in the wrong seats
+    # (Stage 2 best response: one learning seat against 3 frozen ones).
+    samples, trace, fixed_calls, hand_points = chair_hand(monkeypatch, BR_FIXED_SEATS)
+
+    # Split the trace into the learning seat's turns and the fixed seats' turns.
+    learning_turns = []
+    fixed_turns = []
+    for seat, action in trace:
+        if seat in BR_FIXED_SEATS:
+            fixed_turns.append((seat, action))
+        else:
+            learning_turns.append((seat, action))
+
+    # The fixed agent played every fixed turn and nothing else.
+    assert fixed_calls == fixed_turns
+    # Every sample is the learning seat's, one per turn, in order, scored with its final points.
+    assert len(learning_turns) > 0
+    assert len(samples) == len(learning_turns)
+    for (seat, action), sample in zip(learning_turns, samples):
+        assert seat == BR_LEARNING_SEAT
+        state_vector, history, history_mask, taken_action, hand_return = sample
+        assert np.array_equal(taken_action[0], encode_action(action))
+        assert hand_return == float(hand_points[BR_LEARNING_SEAT])
 
 
 def test_chair_seat_is_uniform():
@@ -988,7 +1017,7 @@ def test_actor_plays_the_chair_its_stream_names():
         state = new_hand(NUM_PLAYERS, hand_rng)
         chair_seat = draw_chair_seat(hand_rng, len(state.hands))
         expected_samples, _ = self_play_hand(
-            state, q_net, 0.0, hand_rng, HISTORY_WINDOW, chair_seat
+            state, q_net, 0.0, hand_rng, HISTORY_WINDOW, (chair_seat,), heuristic_agent
         )
         queued_samples = sample_queue.items[hand_index][3]
         assert samples_equal(queued_samples, expected_samples)

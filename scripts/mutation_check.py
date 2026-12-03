@@ -273,8 +273,8 @@ MUTATIONS = (
     (
         "actors encode at the fixed window, not the run's",
         DMC,
-        "hand_rng, history_window, chair_seat",
-        "hand_rng, HISTORY_WINDOW, chair_seat",
+        "hand_rng, history_window, fixed_seats, fixed_agent",
+        "hand_rng, HISTORY_WINDOW, fixed_seats, fixed_agent",
     ),
     (
         "optimizer name ignored",
@@ -283,9 +283,9 @@ MUTATIONS = (
         "    if True:\n",
     ),
     (
-        "net plays the chair seat",
+        "net plays the fixed seats",
         DMC,
-        "        if seat == chair_seat:\n",
+        "        if seat in fixed_seats:\n",
         "        if False:\n",
     ),
     (
