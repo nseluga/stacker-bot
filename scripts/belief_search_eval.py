@@ -149,6 +149,9 @@ def main():
     samples_list = []
     for part in args.samples.split(","):
         samples_list.append(int(part))
+    # A repeated k would merge two runs' chunks into one row and count every deal twice.
+    if len(set(samples_list)) != len(samples_list):
+        raise SystemExit(f"--samples repeats a k: {args.samples}")
 
     run_dir = slug_runs_dir(args.run_slug) / args.run
     checkpoint_path = run_dir / f"checkpoint_{args.checkpoint:06d}.pt"
@@ -179,6 +182,10 @@ def main():
         else:
             workers = os.cpu_count()
     workers = min(workers, len(tasks))
+
+    # The code state at launch, which is the code the workers run: a commit made during a long
+    # run must not be recorded, and a git failure must stop the run before it starts, not after.
+    commit, uncommitted_changes = git_state()
 
     # "spawn": each worker is a fresh Python process, so none inherits torch's threads or a CUDA
     # context. map returns results in task order, whichever task finishes first.
@@ -246,7 +253,6 @@ def main():
             print(f"k={samples_per_move}: mean {mean:+.4f}, 95% CI [{low:+.4f}, {high:+.4f}], "
                   f"{worker_seconds:.1f} worker-seconds for {len(differences)} deals")
 
-    commit, uncommitted_changes = git_state()
     summary = {
         "run": args.run,
         "run_slug": args.run_slug,

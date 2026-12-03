@@ -14,6 +14,7 @@ import torch
 from stacker.agents import greedy_agent
 import stacker.search
 from stacker.cards import Card, build_deck
+from stacker.dmc import EVAL_EPSILON
 from stacker.game import PASS, HandState, apply_action, legal_actions, new_hand, observe
 from stacker.moves import legal_plays
 from stacker.search import move_values, rebuild_state, sample_hidden_hands, search_agent
@@ -337,8 +338,9 @@ def test_move_that_ends_the_hand_scores_at_once():
 def test_rollouts_continue_the_real_history(monkeypatch):
     """
     Every rollout must start from the real public history with our move appended, since the net
-    reads the history.
-    catches: a rollout started with an empty or wrong history; our move left out of it.
+    reads the history; and every rollout seat must play the net's top move, never a random one.
+    catches: a rollout started with an empty or wrong history; our move left out of it; rollouts
+    run with the training epsilon (or any nonzero epsilon) instead of EVAL_EPSILON.
     """
     observation = position_after(POSITION_SEEDS[0], MOVES_BEFORE_POSITION)
     actions = legal_actions_for(observation)
@@ -348,6 +350,7 @@ def test_rollouts_continue_the_real_history(monkeypatch):
     real_advance_slots = stacker.search.advance_slots
 
     def recording_advance_slots(slots, net, epsilon, history_window, device):
+        assert epsilon == EVAL_EPSILON
         for slot in slots:
             if id(slot) not in first_traces:
                 first_traces[id(slot)] = list(slot.trace)
