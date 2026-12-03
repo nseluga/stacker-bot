@@ -92,7 +92,7 @@ const store = { get: () => { try { return localStorage.getItem("name") ?? ""; } 
 // Server errors are short and technical; say what happened and what to do next.
 const FRIENDLY = {
   "no such lobby": "There's no table with that code. Check it with whoever sent it, or start your own table.",
-  "the game has already started": "That table has already dealt, so it can't take new players. Start your own table instead.",
+  "the game has already started": "That table has already dealt, so you can't sit down. You can watch it instead.",
   "lobby is full": "That table is full. Ask the host to free a chair, or start your own table.",
   "unknown lobby or token": "That table has ended, so your seat is gone. Start or join a new one.",
   "already in a lobby": "This tab is already at a table. Leave it first.",
@@ -171,6 +171,7 @@ const net = createNet({
       S.error = friendly(m.message);
       S.errAt = m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
       if (S.lastAct === "join") peekAll();
+      if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
     } else if (m.type === "leaderboard") {
       S.board = m.rows;
     } else if (m.type === "player") {
@@ -358,6 +359,12 @@ function render() {
 }
 
 function draw() {
+  const f = document.activeElement?.dataset;
+  const key = f?.act ? `[data-act="${f.act}"]${f.seat ? `[data-seat="${f.seat}"]` : ""}` : null;
+  drawScreen();
+  if (key && document.activeElement === document.body) document.querySelector(key)?.focus();
+}
+function drawScreen() {
   bar();
   const r = route();
   const { askRank, askStrength } = net;
@@ -503,6 +510,7 @@ screen.addEventListener("click", (e) => {
     if (!name) { S.error = "Enter your name first. It's what the table sees."; S.errAt = "name"; return render(); }
     store.set(name);
     const code = act === "join" ? val("code").toUpperCase() : null;
+    S.joinCode = code;
     if (act === "join" && !code) { S.error = "Enter the table code from your invite link."; S.errAt = "code"; return render(); }
     const mine = tableCode();
     if (mine && code === mine) return rejoin();

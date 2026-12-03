@@ -240,8 +240,8 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
     : "";
   // Watching comes first once the chairs are gone (the prototype's layout); "Start your own" is the fallback.
   const watch = peek && !mine ? btn("spectate", "Watch the game", { cls: open ? "ghost" : "" }) : "";
-  const tail = mine || open || peek === undefined ? watch : `${watch} ${home}`;
-  return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
+  const tail = mine || open || peek === undefined ? watch : `<div class="actions start">${watch}${home}</div>`;
+  return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
 }
 
 export function lobbyHtml({ lobby, seat, agents, models = [], link, pending }) {
@@ -346,7 +346,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   // Big hands split into two overlapping rows on narrow screens (CSS keeps one row when there is room).
   const half = myHand.length >= 14 ? Math.ceil(myHand.length / 2) : myHand.length;
   const rows = [myHand.slice(0, half), myHand.slice(half)].filter((r) => r.length);
-  const hand = rows.map((r) => `<div class="handrow" style="--rk:${r.length}">${r.map(button).join("")}</div>`).join("");
+  const hand = watch && !myHand.length ? `<p class="aside">${esc(name(me))} ${me === you ? "are" : "is"} out this hand.</p>` : rows.map((r) => `<div class="handrow" style="--rk:${r.length}">${r.map(button).join("")}</div>`).join("");
 
   const out = st.finishOrder.includes(you);
   const note = ending !== null ? `${name(st.tableSeat)} ${st.tableSeat === you ? "go" : "goes"} out. That's the hand.`
@@ -358,13 +358,13 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
 
   const auto = `<label class="autopass"><input type="checkbox" id="autopass"${autoPass ? " checked" : ""}> Auto-pass when I can't beat it</label><label class="autopass"><input type="checkbox" id="sound"${sound ? " checked" : ""}> Sound on my turn</label>`;
   // Spectate: a pill per seat opens that hand. An out player can open it and step back to their seat.
-  const pills = lobby.seats.map((_, i) => `<button type="button" data-act="view" data-seat="${i}" aria-pressed="${i === me}">${esc(seatName(lobby, i))}<small>${st.finishOrder.includes(i) ? "out" : st.cardsLeft[i]}</small></button>`).join("");
-  const watchbar = watch ? `<div class="watchbar">${pills}${you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost" }) : ""}</div>` : "";
+  const pills = lobby.seats.map((_, i) => `<button type="button" data-act="view" data-seat="${i}" aria-pressed="${i === me}">${esc(name(i))}<small>${st.finishOrder.includes(i) ? "out" : st.cardsLeft[i]}</small></button>`).join("");
+  const watchbar = watch ? `<div class="watchbar">${pills}</div>` : "";
   const actions = watch ? "" : out && st.hands && ending === null ? `<div class="actions start">${btn("watchAll", "Watch everyone's cards")}</div>`
     : `<div class="actions">${btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${auto}</div>`;
-  return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], btn("leave", watch && you === null ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
+  return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
 <div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n)}
-<p class="note" role="status">${esc(note)}${watch ? ` <span class="spectag">spectating</span>` : ""}${st.clockMs != null && st.turn !== null && ending === null ? ` <b class="turnclock${mine ? " mine" : ""}" id="turnclock"></b>` : ""}</p>
+<p class="note" role="status">${esc(note)}${st.clockMs != null && st.turn !== null && ending === null ? ` <b class="turnclock${mine ? " mine" : ""}" id="turnclock"></b>` : ""}</p>
 ${watchbar}<div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};${el}">${hand}</div>
 ${actions}</div>
 <aside class="panel"><h3>Scores</h3>${scoresHtml(lobby, you)}
