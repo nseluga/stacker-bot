@@ -11,9 +11,16 @@ perfect-information Monte Carlo, used as rollout policy improvement (Tesauro & G
 Long et al. 2010 on when it works).
 """
 
+import torch
+
 from stacker.dmc import EVAL_EPSILON, HandSlot, advance_slots
+from stacker.encode import encode_decision
 from stacker.game import HandState, apply_action, points
 from stacker.heuristic import unseen_cards
+from stacker.net import collate_decisions
+
+# A turn with this many legal actions has nothing to choose, so it is not searched.
+FORCED_TURN_ACTIONS = 1
 
 
 def sample_hidden_hands(observation, rng):
@@ -139,3 +146,49 @@ def move_values(observation, actions, net, history_window, samples_per_move, rng
     for total in totals:
         values.append(total / samples_per_move)
     return values, rollout_decisions
+
+
+def search_agent(net, history_window, samples_per_move, device, search_log, observation, actions, rng):
+    """
+    Plays the legal action whose rollouts score best (move_values), and logs where the net itself
+    ranked that action.
+    net, history_window, samples_per_move, device: as move_values takes them.
+    search_log: a list the caller owns; each searched turn appends (q_rank, number of legal
+      actions, rollout decisions). q_rank is the chosen action's place in the net's own Q order,
+      1 = the net's top action, ties counted in the chosen action's favour.
+    The caller binds these five with functools.partial, since play_out calls an agent as
+    agent(observation, actions, rng). observation, actions, rng: as play_out passes them.
+    Returns one of actions. A forced turn returns its only action with no search and no log row.
+    Equal rollout means go to the lowest index, as choose_action breaks Q ties.
+    """
+    # A forced turn has nothing to choose, as in choose_action.
+    if len(actions) == FORCED_TURN_ACTIONS:
+        return actions[0]
+
+    values, rollout_decisions = move_values(
+        observation, actions, net, history_window, samples_per_move, rng, device
+    )
+
+    # The best mean; a strict > keeps the lowest index among equal means.
+    best_index = 0
+    for index in range(1, len(actions)):
+        if values[index] > values[best_index]:
+            best_index = index
+
+    # The net's own score for every legal action, from the same view the raw net would act on.
+    net_inputs = collate_decisions([encode_decision(observation, actions, history_window)])
+    on_device = []
+    for tensor in net_inputs:
+        on_device.append(tensor.to(device))
+    # no_grad: searching never trains, so torch keeps no record for gradients.
+    with torch.no_grad():
+        q_values = net(*on_device)[0]  # [K], one score per legal action
+
+    # Q-rank: 1 plus the number of actions the net scores strictly above the chosen one.
+    q_rank = 1
+    for index in range(len(actions)):
+        if q_values[index] > q_values[best_index]:
+            q_rank += 1
+
+    search_log.append((q_rank, len(actions), rollout_decisions))
+    return actions[best_index]

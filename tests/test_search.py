@@ -7,6 +7,7 @@ opponents hold different card counts. Dev seeds only: seeds 0-2 are kept for con
 
 import random
 from collections import Counter
+from functools import partial
 
 import torch
 
@@ -14,7 +15,7 @@ from stacker.agents import greedy_agent
 from stacker.cards import Card, build_deck
 from stacker.game import PASS, HandState, apply_action, legal_actions, new_hand, observe
 from stacker.moves import legal_plays
-from stacker.search import move_values, rebuild_state, sample_hidden_hands
+from stacker.search import move_values, rebuild_state, sample_hidden_hands, search_agent
 
 # 4 players, 1 deck: the format the dev net plays.
 NUM_PLAYERS = 4
@@ -46,6 +47,8 @@ DECISIONS_AFTER_TWO = 3
 DECISIONS_AFTER_QUEEN = 1
 # History length the stand-in net is encoded with (any value works: the stand-in ignores it).
 STUB_HISTORY_WINDOW = 8
+# The stand-in net ranks Q♠ first and 2♠ second, so search picking 2♠ overrides the net's choice.
+TWO_Q_RANK = 2
 
 
 def position_after(seed, moves):
@@ -178,14 +181,11 @@ def first_action_net(state, history, history_mask, actions, action_mask):
     return scores.expand(batch_size, num_actions)
 
 
-def test_move_values_endgame_known_answer():
+def endgame_position():
     """
-    Seat 1 is out. We, seat 0, lead holding Q♠ and 2♠; seats 2 and 3 hold one card each, K♣ and
-    A♦, either of which beats the Q. Every seat in the rollouts plays its first legal action.
-    2♠ is the top card: both opponents must pass, we lead the Q and go out second, 1 point.
-    Q♠ is beaten at once by seat 2, which goes out second: 0 points for us.
-    catches: scoring the wrong seat; dividing by the wrong count; values out of action order or
-    the wrong move applied; rollout decisions miscounted.
+    The Q + 2 endgame: seat 1 is out; we, seat 0, lead holding Q♠ and 2♠; seats 2 and 3 hold one
+    card each, K♣ and A♦, either of which beats the Q.
+    Returns (observation, actions, queen, two) for seat 0.
     """
     queen = Card(QUEEN, SPADES)
     two = Card(TWO, SPADES)
@@ -205,6 +205,19 @@ def test_move_values_endgame_known_answer():
     actions = legal_actions(state)
     # A leader cannot pass, so the only moves are the two singles.
     assert len(actions) == 2
+    return observation, actions, queen, two
+
+
+def test_move_values_endgame_known_answer():
+    """
+    Seat 1 is out. We, seat 0, lead holding Q♠ and 2♠; seats 2 and 3 hold one card each, K♣ and
+    A♦, either of which beats the Q. Every seat in the rollouts plays its first legal action.
+    2♠ is the top card: both opponents must pass, we lead the Q and go out second, 1 point.
+    Q♠ is beaten at once by seat 2, which goes out second: 0 points for us.
+    catches: scoring the wrong seat; dividing by the wrong count; values out of action order or
+    the wrong move applied; rollout decisions miscounted.
+    """
+    observation, actions, queen, two = endgame_position()
 
     values, rollout_decisions = move_values(
         observation,
@@ -226,3 +239,29 @@ def test_move_values_endgame_known_answer():
             raise AssertionError(f"unexpected move {actions[index]}")
     assert len(values) == len(actions)
     assert rollout_decisions == ENDGAME_SAMPLES * (DECISIONS_AFTER_TWO + DECISIONS_AFTER_QUEEN)
+
+
+def test_search_agent_overrides_the_net():
+    """
+    In the Q + 2 endgame the stand-in net prefers Q♠, but the rollouts score 2♠ higher, so search
+    must play 2♠ and log it as the net's second choice.
+    catches: picking by Q instead of by rollout means; a Q-rank off by one or reversed; the wrong
+    action returned for the chosen index; a log row missing a field. (Q-rank and the action count
+    are both 2 here, so swapping those two fields would pass.)
+    """
+    observation, actions, _queen, two = endgame_position()
+    search_log = []
+    agent = partial(
+        search_agent,
+        first_action_net,
+        STUB_HISTORY_WINDOW,
+        ENDGAME_SAMPLES,
+        torch.device("cpu"),
+        search_log,
+    )
+
+    action = agent(observation, actions, random.Random(SAMPLER_SEED))
+
+    assert action.cards == (two,)
+    expected_decisions = ENDGAME_SAMPLES * (DECISIONS_AFTER_TWO + DECISIONS_AFTER_QUEEN)
+    assert search_log == [(TWO_Q_RANK, len(actions), expected_decisions)]
