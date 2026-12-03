@@ -28,6 +28,7 @@ Seeds start at 10: seeds 0-2 are kept for confirm runs.
 """
 
 import argparse
+import functools
 import json
 import math
 import os
@@ -49,6 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import train_dmc  # noqa: E402
 
 from stacker.dmc import (
+    CONTROL_NET_CONFIG,
     EPSILON,
     FAST_ACTOR_HANDS,
     LEARNING_RATE,
@@ -62,6 +64,7 @@ from stacker.dmc import (
     actor_loop,
     advance_slots,
     build_optimizer,
+    checkpoint_agent,
     choose_action,
     choose_actions_batched,
     collate_samples,
@@ -167,6 +170,12 @@ CHAIR_TEST_SEAT = 2
 # Best-response layout for the fixed-seats test: seat 0 learns, the other 3 are frozen.
 BR_LEARNING_SEAT = 0
 BR_FIXED_SEATS = (1, 2, 3)
+# Best-response actor gate: the frozen net gets its own weights and a history window unlike the
+# learner's, so playing the learner's net or reading the frozen net at the learner's window
+# changes the hands. The learner explores, so both of its pick branches run.
+FROZEN_NET_SEED = 31
+FROZEN_WINDOW = 5
+BR_GATE_EPSILON = 0.3
 # Seat-draw test: 400 hand streams over 4 seats expect 100 each, standard deviation about 8.7.
 # The band is about 4.6 standard deviations wide each way, and the streams are fixed.
 CHAIR_DRAWS = 400
@@ -1018,6 +1027,62 @@ def test_actor_plays_the_chair_its_stream_names():
         chair_seat = draw_chair_seat(hand_rng, len(state.hands))
         expected_samples, _ = self_play_hand(
             state, q_net, 0.0, hand_rng, HISTORY_WINDOW, (chair_seat,), heuristic_agent
+        )
+        queued_samples = sample_queue.items[hand_index][3]
+        assert samples_equal(queued_samples, expected_samples)
+
+
+def test_actor_plays_the_frozen_seats_its_stream_names(tmp_path):
+    # catches: actor_loop ignoring fixed_policy; the learning seat drawn before the deal or from
+    # another rng; the learning seat counted among the fixed seats; the frozen net read at the
+    # learner's window or swapped for the learner's net; the frozen seats exploring.
+    torch.manual_seed(FROZEN_NET_SEED)
+    frozen_net = QNet()
+    checkpoint_path = tmp_path / "checkpoint_000000.pt"
+    torch.save(frozen_net.state_dict(), checkpoint_path)
+    frozen_config = {"history_window": FROZEN_WINDOW}
+    for key in ("width", "hidden_layers", "history_hidden"):
+        frozen_config[key] = CONTROL_NET_CONFIG[key]
+    with open(tmp_path / "config.json", "w") as config_file:
+        json.dump(frozen_config, config_file)
+
+    q_net = seeded_net()
+    threads_before = torch.get_num_threads()
+    sample_queue = StoppingQueue(STREAM_GATE_HANDS)
+    try:
+        with pytest.raises(QueueFull):
+            actor_loop(
+                0,
+                DEV_SEED,
+                q_net,
+                sample_queue,
+                BR_GATE_EPSILON,
+                HISTORY_WINDOW,
+                fixed_policy=str(checkpoint_path),
+            )
+    finally:
+        torch.set_num_threads(threads_before)
+
+    # Each queued hand is its stream's deal, the learning seat drawn just after it from the same
+    # rng, the other three seats played greedily by the saved net at its own window.
+    expected_agent = functools.partial(checkpoint_agent, frozen_net.eval(), FROZEN_WINDOW)
+    assert len(sample_queue.items) == STREAM_GATE_HANDS
+    for hand_index in range(STREAM_GATE_HANDS):
+        hand_rng = random.Random(hand_stream_name(DEV_SEED, 0, hand_index))
+        state = new_hand(NUM_PLAYERS, hand_rng)
+        learning_seat = draw_chair_seat(hand_rng, len(state.hands))
+        frozen_seats = []
+        for seat in range(NUM_PLAYERS):
+            if seat != learning_seat:
+                frozen_seats.append(seat)
+        expected_samples, _ = self_play_hand(
+            state,
+            q_net,
+            BR_GATE_EPSILON,
+            hand_rng,
+            HISTORY_WINDOW,
+            tuple(frozen_seats),
+            expected_agent,
         )
         queued_samples = sample_queue.items[hand_index][3]
         assert samples_equal(queued_samples, expected_samples)

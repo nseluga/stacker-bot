@@ -288,6 +288,19 @@ MUTATIONS = (
         "        if seat in fixed_seats:\n",
         "        if False:\n",
     ),
+    # M4 stage 2 piece (c): the best-response actor's frozen seats.
+    (
+        "frozen net read at the learner's window",
+        DMC,
+        "checkpoint_agent, frozen_net, frozen_window)",
+        "checkpoint_agent, frozen_net, HISTORY_WINDOW)",
+    ),
+    (
+        "learning seat also played by the frozen policy",
+        DMC,
+        "                if seat != learning_seat:\n                    frozen_seats.append(seat)",
+        "                frozen_seats.append(seat)",
+    ),
     (
         "chair seat draw never picks the last seat",
         DMC,

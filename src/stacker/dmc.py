@@ -26,6 +26,8 @@ pieces, in build order:
   samples is full and then updating. One seed replays it exactly.
 - The loop, many processes: actor_loop is what one actor process runs. It plays hands with a
   net it shares with the learner and sends each hand's samples to the learner through a queue.
+  For a best response (stage plan specialist, stage 2) it plays one learning seat per hand and
+  the other three with a frozen policy that fixed_policy_agent builds.
   train starts the actors, cuts batches from the queue, updates, and after every update copies
   the new weights into the shared net. It writes a log line per update and saves checkpoints.
 - The fast actor: fast_actor_loop is what one fast actor process runs. It keeps many hands in
@@ -37,6 +39,7 @@ pieces, in build order:
 """
 
 import copy
+import functools
 import json
 import random
 import time
@@ -44,6 +47,7 @@ from pathlib import Path
 
 import torch
 
+from stacker.agents import random_agent
 from stacker.encode import HISTORY_WINDOW, encode_decision
 from stacker.game import apply_action, legal_actions, new_hand, observe, play_out, points
 from stacker.heuristic import heuristic_agent
@@ -114,6 +118,11 @@ FAST_ACTOR_REFRESH_EVERY = 1
 # The updates a fast actor's own net "holds" before its first copy: one below any real count,
 # so the first refresh always makes a whole, version-checked copy (see fast_actor_loop).
 HELD_BEFORE_FIRST_COPY = -1
+
+# The frozen policies a best-response actor can play its three fixed seats with (stage plan
+# specialist, stage 2). Any other fixed_policy value is the path of a checkpoint to load.
+FIXED_POLICY_HEURISTIC = "heuristic"
+FIXED_POLICY_RANDOM = "random"
 
 # Moved from scripts/evaluate_checkpoints.py (stage plan specialist, stage 2 piece 1): BR actors
 # load frozen nets with load_checkpoint_net, and src code must not import from scripts.
@@ -805,14 +814,47 @@ def shared_net_device(net):
 
 def draw_chair_seat(hand_rng, num_seats):
     """
-    The heuristic chair's seat for one hand: uniform over the num_seats seats, drawn from the
-    hand's own rng so the hand replays from its stream name. Returns an int in range(num_seats).
+    One seat for one hand: the heuristic chair's, or a best response's learning seat. Uniform
+    over the num_seats seats, drawn from the hand's own rng so the hand replays from its stream
+    name. Returns an int in range(num_seats).
     """
     return hand_rng.randrange(num_seats)
 
 
+def fixed_policy_agent(fixed_policy):
+    """
+    The agent a best-response actor plays its fixed seats with (stage plan specialist, stage 2).
+    fixed_policy: FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM, or the path of a checkpoint_*.pt;
+      that run's config.json, in the same folder, names the net's sizes and history window.
+    Returns an agent(observation, actions, rng). A checkpoint becomes checkpoint_agent on the
+    loaded net: greedy (epsilon 0), in eval mode, no gradients, and reading history at the
+    frozen run's own window, which may differ from the best response's.
+    The net is a copy read from disk, not the shared net the learner writes into, so the policy
+    stays frozen for the whole run. A missing file raises (FileNotFoundError from open).
+    """
+    if fixed_policy == FIXED_POLICY_HEURISTIC:
+        return heuristic_agent
+    if fixed_policy == FIXED_POLICY_RANDOM:
+        return random_agent
+
+    checkpoint_path = Path(fixed_policy)
+    with open(checkpoint_path.parent / "config.json") as config_file:
+        frozen_config = json.load(config_file)
+    frozen_net, frozen_window = load_checkpoint_net(checkpoint_path, frozen_config)
+    # play_out calls an agent with (observation, actions, rng) only, so the net and its window
+    # are bound in here.
+    return functools.partial(checkpoint_agent, frozen_net, frozen_window)
+
+
 def actor_loop(
-    actor_id, seed, actor_net, sample_queue, epsilon, history_window, heuristic_chair=False
+    actor_id,
+    seed,
+    actor_net,
+    sample_queue,
+    epsilon,
+    history_window,
+    heuristic_chair=False,
+    fixed_policy=None,
 ):
     """
     Plays hands forever and queues their samples: the target function of one actor process
@@ -830,10 +872,23 @@ def actor_loop(
       at the learner already encoded at this window, so the learner needs no window of its own.
     heuristic_chair: True plays one random seat of every hand with heuristic_agent (set 8);
       that seat's decisions are not samples (see self_play_hand). False is the control.
+    fixed_policy: None is self-play. Otherwise a best response (stage plan specialist, stage 2):
+      each hand one learning seat, drawn after the deal, plays actor_net and gives the samples;
+      the other three play the frozen policy fixed_policy_agent builds from this value.
+    Raises ValueError for heuristic_chair together with fixed_policy: they are separate arms.
     """
+    if heuristic_chair and fixed_policy is not None:
+        raise ValueError("heuristic_chair and fixed_policy are separate arms: set one of them")
+
     # By default torch spreads one forward pass over every core. With one actor process per
     # core that would be many times more threads than cores, each waiting on the others.
     torch.set_num_threads(1)
+
+    # The frozen policy is built once per actor, before the first hand: a checkpoint read per
+    # hand would cost a disk read and a net build every hand.
+    frozen_agent = None
+    if fixed_policy is not None:
+        frozen_agent = fixed_policy_agent(fixed_policy)
 
     hands_played = 0
     while True:
@@ -848,6 +903,17 @@ def actor_loop(
         if heuristic_chair:
             fixed_seats = (draw_chair_seat(hand_rng, len(state.hands)),)
             fixed_agent = heuristic_agent
+        elif fixed_policy is not None:
+            # A best response: every seat but the learning one plays the frozen policy. The
+            # learning seat moves from hand to hand, so the best response learns all four
+            # seats' positions against it.
+            learning_seat = draw_chair_seat(hand_rng, len(state.hands))
+            frozen_seats = []
+            for seat in range(len(state.hands)):
+                if seat != learning_seat:
+                    frozen_seats.append(seat)
+            fixed_seats = tuple(frozen_seats)
+            fixed_agent = frozen_agent
 
         # The learner may be writing new weights while this hand is played, with no lock, as
         # in DouZero: a decision can be scored by a mix of the old and new weights, which
