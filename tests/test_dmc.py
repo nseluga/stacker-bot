@@ -179,6 +179,10 @@ BR_FIXED_SEATS = (1, 2, 3)
 # learner's, so playing the learner's net or reading the frozen net at the learner's window
 # changes the hands. The learner explores, so both of its pick branches run.
 FROZEN_NET_SEED = 31
+# Gate 6 (decision log 2026-12-02): hands the frozen net plays while the learner updates, and a
+# learning rate high enough that each update clearly moves the learner.
+FROZEN_GATE_HANDS = 100
+FROZEN_GATE_LEARNING_RATE = 1e-2
 FROZEN_WINDOW = 5
 BR_GATE_EPSILON = 0.3
 # Seat-draw test: 400 hand streams over 4 seats expect 100 each, standard deviation about 8.7.
@@ -1782,3 +1786,51 @@ def test_br_loss_scale_bound_holds_on_both_sides():
     assert br_loss_scale.loss_scale_passes(1.9)
     assert not br_loss_scale.loss_scale_passes(2.1)
     assert not br_loss_scale.loss_scale_passes(0.4)
+
+
+def test_frozen_net_stays_bit_identical_while_the_best_response_learns(tmp_path):
+    """
+    Gate 6 (stage plan specialist, stage 2; decision log 2026-12-02): the three frozen seats are a
+    fixed target, so FROZEN_GATE_HANDS hands of best-response play and updates leave their net,
+    and the θ₀ file, unchanged. Runs in one process, the agent built as an actor builds it.
+    catches: the frozen net sharing weight tensors with the learner, the optimizer stepping the
+    frozen weights, or anything writing to the θ₀ file.
+    """
+    checkpoint_path, _ = save_start_checkpoint(tmp_path, CONTROL_NET_CONFIG)
+    file_bytes_before = checkpoint_path.read_bytes()
+
+    # The opponents, as an actor builds them; checkpoint_agent's net is the partial's first
+    # bound argument.
+    frozen_agent = fixed_policy_agent(str(checkpoint_path))
+    frozen_net = frozen_agent.args[0]
+
+    # The learner starts from the same θ₀ with its own optimizer, as train does.
+    learner_net, learner_window = load_checkpoint_net(checkpoint_path, CONTROL_NET_CONFIG)
+    optimizer = build_optimizer(learner_net, learning_rate=FROZEN_GATE_LEARNING_RATE)
+
+    for hand_index in range(FROZEN_GATE_HANDS):
+        hand_rng = random.Random(hand_stream_name(DEV_SEED, 0, hand_index))
+        state = new_hand(NUM_PLAYERS, hand_rng)
+        # Every seat but the learning one is frozen, the seat drawn after the deal (actor_loop).
+        learning_seat = draw_chair_seat(hand_rng, NUM_PLAYERS)
+        frozen_seats = []
+        for seat in range(NUM_PLAYERS):
+            if seat != learning_seat:
+                frozen_seats.append(seat)
+        samples, _ = self_play_hand(
+            state,
+            learner_net,
+            BR_GATE_EPSILON,
+            hand_rng,
+            learner_window,
+            tuple(frozen_seats),
+            frozen_agent,
+        )
+        learner_step(learner_net, optimizer, samples)
+
+    # A fresh load is θ₀ as it was written, so the frozen net must still equal it bit for bit.
+    theta_zero, _ = load_checkpoint_net(checkpoint_path, CONTROL_NET_CONFIG)
+    assert same_weights(frozen_net, theta_zero)
+    assert checkpoint_path.read_bytes() == file_bytes_before
+    # Without this the test passes for a learner that never moved.
+    assert not same_weights(learner_net, theta_zero)
