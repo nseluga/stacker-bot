@@ -1,0 +1,73 @@
+{
+  "skip_updates": 5,
+  "runs": {
+    "probe_br_m3": {
+      "updates_logged": 28,
+      "median_samples_per_second": 798.1960663135275,
+      "median_wait_seconds": 3.888131506741047,
+      "median_learner_seconds": 0.12350956909358501
+    },
+    "probe_br_m3_shared": {
+      "updates_logged": 55,
+      "median_samples_per_second": 1542.8920142493494,
+      "median_wait_seconds": 1.994485274888575,
+      "median_learner_seconds": 0.08080536499619484
+    },
+    "confirm_private_a24_r1": {
+      "updates_logged": 29,
+      "median_samples_per_second": 836.2367632027892,
+      "median_wait_seconds": 3.7063671383075416,
+      "median_learner_seconds": 0.12388467229902744
+    },
+    "confirm_shared_a24_r1": {
+      "updates_logged": 56,
+      "median_samples_per_second": 1597.114267346017,
+      "median_wait_seconds": 1.924905895255506,
+      "median_learner_seconds": 0.08209513034671545
+    },
+    "confirm_private_a24_r2": {
+      "updates_logged": 29,
+      "median_samples_per_second": 833.325825270271,
+      "median_wait_seconds": 3.7191770910285413,
+      "median_learner_seconds": 0.11982228653505445
+    },
+    "confirm_shared_a24_r2": {
+      "updates_logged": 54,
+      "median_samples_per_second": 1535.4600479700318,
+      "median_wait_seconds": 2.01381688285619,
+      "median_learner_seconds": 0.07826272863894701
+    },
+    "confirm_private_a24_r3": {
+      "updates_logged": 29,
+      "median_samples_per_second": 835.2899621506185,
+      "median_wait_seconds": 3.7126411767676473,
+      "median_learner_seconds": 0.11767613748088479
+    },
+    "confirm_shared_a24_r3": {
+      "updates_logged": 55,
+      "median_samples_per_second": 1583.708812764159,
+      "median_wait_seconds": 1.9444988775067031,
+      "median_learner_seconds": 0.07850329065695405
+    },
+    "confirm_private_a6_pinned": {
+      "updates_logged": 14,
+      "median_samples_per_second": 404.833519177978,
+      "median_wait_seconds": 7.826011241413653,
+      "median_learner_seconds": 0.06710688583552837
+    },
+    "confirm_shared_a6_pinned": {
+      "updates_logged": 21,
+      "median_samples_per_second": 605.9214082510728,
+      "median_wait_seconds": 5.225100573617965,
+      "median_learner_seconds": 0.049543389584869146
+    },
+    "confirm_shared_a36": {
+      "updates_logged": 55,
+      "median_samples_per_second": 1567.9440491365133,
+      "median_wait_seconds": 1.9398975828662515,
+      "median_learner_seconds": 0.1010097791440785
+    }
+  },
+  "git_commit": "a3506fd98d98ebb7dd202aead52a557a84269862",
+  "uncommitted_changes": true
+}

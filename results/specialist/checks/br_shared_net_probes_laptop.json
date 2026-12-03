@@ -1,0 +1,31 @@
+{
+  "skip_updates": 5,
+  "runs": {
+    "confirm_private_laptop_a4_r1": {
+      "updates_logged": 6,
+      "median_samples_per_second": 215.8034465585289,
+      "median_wait_seconds": 12.795927207975183,
+      "median_learner_seconds": 2.0323809169931337
+    },
+    "confirm_shared_laptop_a4_r1": {
+      "updates_logged": 6,
+      "median_samples_per_second": 197.37175048714408,
+      "median_wait_seconds": 14.176526083028875,
+      "median_learner_seconds": 2.0365337500115857
+    },
+    "confirm_private_laptop_a4_r2": {
+      "updates_logged": 7,
+      "median_samples_per_second": 199.4847966140572,
+      "median_wait_seconds": 14.04623154149158,
+      "median_learner_seconds": 2.002512729523005
+    },
+    "confirm_shared_laptop_a4_r2": {
+      "updates_logged": 6,
+      "median_samples_per_second": 205.85674280346979,
+      "median_wait_seconds": 13.471703584014904,
+      "median_learner_seconds": 2.0730872079730034
+    }
+  },
+  "git_commit": "a3506fd98d98ebb7dd202aead52a557a84269862",
+  "uncommitted_changes": true
+}
