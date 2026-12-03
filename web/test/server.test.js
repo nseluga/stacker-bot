@@ -177,9 +177,12 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
   for (const [client, seat] of [[host, 0], [other, 1]]) {
     for (const m of client.msgs) {
       if (m.type === "handOver") continue;
-      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "scores", "seats", "target", "type"]);
+      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "scores", "seats", "target", "type", "watchers"]);
       if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["agent", "connected", "kind", "name"]);
       if (m.type !== "state") continue;
+      // Spectate: a seat already out sees every hand (tested below), so it is exempt here.
+      if (m.finishOrder.includes(seat)) { assert.equal(m.hands.length, 3); continue; }
+      assert.equal(m.hands, undefined);
       checked++;
       const allowed = new Set([...over.record.hands[seat], ...m.history.flatMap((h) => (h.action === PASS ? [] : h.action))]);
       for (const c of cardsIn({ ...m, type: undefined })) assert.ok(allowed.has(c), `seat ${seat} was sent card ${c} it may not see`);
@@ -190,6 +193,37 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
   assert.ok(checked > 10);
   host.close();
   other.close();
+});
+
+test("spectate: a watcher by code sees every hand and gets every update; it cannot move and never holds a seat", async () => {
+  const server = await boot({ random: seeded(7) });
+  const { host, code } = await makeLobby(server, { numPlayers: 3, target: 1, seats: ["greedy", "greedy"] });
+  const watcher = await Client.make(server);
+  watcher.send({ type: "spectate", code: code.toLowerCase() });
+  assert.equal((await watcher.type("watching")).code, code);
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.watchers === 1)).watchers, 1);
+  watcher.send({ type: "move", action: PASS });
+  assert.equal((await watcher.type("error")).message, "not in a lobby");
+  host.autoplay();
+  host.send({ type: "start" });
+  const first = await watcher.type("state");
+  assert.equal(first.seat, null);
+  assert.equal(first.hand, null);
+  assert.equal(first.openingCard, null);
+  const over = await watcher.type("handOver");
+  // The first state shows every dealt hand, the same as the record revealed at handOver.
+  assert.deepEqual(first.hands, over.record.hands);
+  watcher.send({ type: "leave" });
+  await host.waitFor((m) => m.type === "lobby" && m.watchers === 0);
+  // A table already dealt can't be joined but can be watched; an unknown code is an error.
+  const late = await Client.make(server);
+  late.send({ type: "spectate", code: "ZZZZ" });
+  assert.equal((await late.type("error")).message, "no such lobby");
+  late.send({ type: "spectate", code });
+  await late.type("handOver");
+  host.close();
+  late.close();
+  watcher.close();
 });
 
 test("rejoin: a dropped human reclaims the seat with its token and can move", async () => {

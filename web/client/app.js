@@ -18,6 +18,8 @@ const S = {
   seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
   peek: undefined, // public lobby for the join screen's code: undefined loading, null no such table
   revealAt: -1e9, final: null,
+  watch: null, // spectate: the code of the table this tab watches without a seat
+  view: null, // the seat whose hand is open when spectating; null = your own seat's view
 };
 const $ = (id) => document.getElementById(id);
 // This browser's leaderboard identity: random, kept in localStorage, never shown. Clearing site data starts a new player.
@@ -118,6 +120,7 @@ const net = createNet({
   onStatus(s) {
     S.status = s === "connected" ? "" : "Reconnecting…";
     if (s === "connected") peekAll();
+    if (s === "connected" && S.watch) net.send({ type: "spectate", code: S.watch }); // a new socket watches nothing yet
     render();
   },
   onMessage(m) {
@@ -130,6 +133,8 @@ const net = createNet({
       S.joined = { code: m.code, seat: m.seat }; S.rejoining = false; S.seated = null; S.error = "";
       saveSession({ code: m.code, token: m.token, name: loadSession()?.code === m.code ? loadSession().name : store.get() });
       if (location.hash !== `#lobby=${m.code}`) location.hash = `lobby=${m.code}`;
+    } else if (m.type === "watching") {
+      S.watch = m.code; S.error = "";
     } else if (m.type === "lobby") {
       S.lobby = m;
       if (m.phase === "hand" || m.phase === "lobby") { S.over = null; S.final = null; S.reviewing = false; }
@@ -137,16 +142,18 @@ const net = createNet({
       S.error = "";
     } else if (m.type === "state") {
       // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
-      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear();
+      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), S.watch || (S.view = null);
+      // A watcher opens on whoever is to act.
+      if (S.watch && S.view === null) S.view = m.turn ?? 0;
       // A chime when the turn comes to you (not on every re-send of the same turn).
-      if (m.turn === m.seat && (S.st?.turn !== m.seat || S.st.history.length !== m.history.length)) chime();
+      if (m.seat !== null && m.turn === m.seat && (S.st?.turn !== m.seat || S.st.history.length !== m.history.length)) chime();
       S.st = m; S.error = "";
       S.turnEnds = m.clockMs == null ? null : performance.now() + m.clockMs;
       // The pile is this trick's plays, oldest first; the server only sends the top one.
       const key = (c) => [...c].sort((a, b) => a - b).join(",");
       if (!m.table) S.pile = [];
       else if (key(S.pile.at(-1)?.cards ?? []) !== key(m.table.cards)) { S.pile = [...S.pile, { seat: m.tableSeat, cards: m.table.cards }].slice(-6); S.landAt = performance.now(); }
-      S.selected = new Set([...S.selected].filter((c) => m.hand.includes(c)));
+      S.selected = new Set([...S.selected].filter((c) => m.hand?.includes(c)));
       autoPass();
     } else if (m.type === "handOver") {
       S.over = m; S.selected.clear(); S.error = "";
@@ -226,6 +233,7 @@ function finalState(st, record) {
   return {
     ...st, turn: null, cardsLeft, finishOrder, history: record.history, passed: st.passed.map(() => false),
     hand: last.seat === st.seat ? st.hand.filter((c) => !last.action.includes(c)) : st.hand,
+    hands: st.hands?.map((h, i) => (i === last.seat ? h.filter((c) => !last.action.includes(c)) : h)),
     table: { cards: last.action, pattern: classify(last.action, st.numDecks, true) }, tableSeat: last.seat,
   };
 }
@@ -233,7 +241,7 @@ function finalState(st, record) {
 // Legal plays for the selection, from the engine (never re-implemented here).
 function legality() {
   const { st } = S;
-  if (!st || st.turn !== st.seat) return { canPlay: false, canPass: false, stuck: false };
+  if (!st || st.seat === null || st.turn !== st.seat) return { canPlay: false, canPass: false, stuck: false };
   const plays = legalPlays(st.hand, st.numDecks, st.table ? st.table.pattern : null, st.openingCard);
   const pick = [...S.selected].sort((a, b) => a - b).join(",");
   return { canPlay: plays.some((p) => [...p.cards].sort((a, b) => a - b).join(",") === pick), canPass: st.table !== null, stuck: st.table !== null && plays.length === 0 };
@@ -409,7 +417,10 @@ function draw() {
   }
   shown = null;
   const { lobby, st, over, joined } = S;
-  if (joined && lobby && r.lobbyCode === joined.code) {
+  // A watcher has no seat: it is drawn like a seat at the table, with seat null.
+  const at = joined ?? (S.watch ? { code: S.watch, seat: null } : null);
+  if (at && lobby && r.lobbyCode === at.code) {
+    const joined = at;
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
@@ -426,6 +437,7 @@ function draw() {
         pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
+        watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
       })));
     } else screen.innerHTML = "<p>Loading the table…</p>";
     return;
@@ -527,6 +539,14 @@ screen.addEventListener("click", (e) => {
   else if (act === "pass") send({ type: "move", action: "pass" });
   else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(HOWTO.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
   else if (act === "review") { S.reviewing = !S.reviewing; S.scrollReview = S.reviewing; render(); }
+  else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode });
+  else if (act === "view") { S.view = Number(e.target.closest("[data-seat]").dataset.seat); render(); }
+  else if (act === "watchAll") { S.view = S.view === null ? S.st?.turn ?? 0 : null; render(); }
+  else if (act === "leave" && S.watch) {
+    net.send({ type: "leave" });
+    Object.assign(S, { watch: null, view: null, lobby: null, st: null, over: null, final: null, reviewing: false });
+    location.hash = "";
+  }
   else if (act === "leave") {
     // Mid-match your seat is kept (rejoin from home); before the deal you just leave the table.
     const keep = S.lobby && S.lobby.phase !== "matchOver" && S.lobby.phase !== "lobby";
@@ -568,5 +588,8 @@ screen.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "pastcode") return void screen.querySelector("[data-act=pastCode]")?.click();
   if (e.key === "Enter" && e.target.matches("input#name, input#code")) (e.target.closest(".row") ?? screen).querySelector("[data-act=create],[data-act=join]")?.click();
 });
-window.addEventListener("hashchange", () => { S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); render(); });
+window.addEventListener("hashchange", () => {
+  // Navigating off a watched table stops watching it.
+  if (S.watch && route().lobbyCode !== S.watch) { net.send({ type: "leave" }); Object.assign(S, { watch: null, view: null, lobby: null, st: null, over: null, final: null }); }
+  S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); render(); });
 render();

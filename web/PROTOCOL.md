@@ -41,6 +41,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `strength` | `id, agent, numPlayers, hand:[ids]` | reply `strength`. A full hand for `numPlayers`, distinct ids, else `error`. Not tied to a lobby |
 | `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass |
 | `peek` | `code` | reply `peek`. Not tied to a lobby |
+| `spectate` | `code` | watch a table in any phase without a seat: reply `watching`, then `lobby`, and `state` mid-hand or the last `handOver` between hands. From then on the socket gets every `lobby`, `state` and `handOver`. Fails if the socket holds a seat. `leave` stops watching. Watchers never keep a table alive or count as connected |
 | `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
 
 ## Server → client
@@ -48,13 +49,14 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 |---|---|
 | `hello` | `agents:[names], models:[manifest]` — sent on connect |
 | `joined` | `code, token, seat` |
-| `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, target, host, seats:[{ kind:"open"|"human"|"bot", name, connected }], scores:[int], handNumber` — sent to all on any change |
-| `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking |
+| `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, target, host, seats:[{ kind:"open"|"human"|"bot", name, connected }], scores:[int], handNumber, watchers:int` — sent to all on any change; `watchers` counts spectating sockets |
+| `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking. A seat already in `finishOrder` also gets `hands:[[ids]]`, every seat's hand (spectate). A watcher gets `seat:null, hand:null, openingCard:null, hands` |
 | `handOver` | `record, points:[int], scores:[int], matchWinner: seat|null` — first message that reveals other hands |
 | `ranked` | `id, moves: [{ action(wire), value }] | null` — null when the agent has no `rank` or the scenario's table size isn't one the agent seats at |
 | `strength` | `id, points, score` — blind strength of a freshly dealt hand: `points` the agent's expected points for it, `score` 0–100, the share of random hands it beats (`web/strength/`). Both null when the agent has no `rank`, doesn't seat at that size, or has no ruler |
 | `peek` | `code, lobby` — the `lobby` message for that code, or null if there is no such table |
 | `forfeited` | `code` — reply to `forfeit` |
+| `watching` | `code` — reply to `spectate` |
 | `replaced` | `code`: another socket rejoined this seat; this one is no longer bound to it |
 | `rejoinFailed` | — this socket's seat was given up (forfeited from another tab); its session is gone |
 | `error` | `message` |
@@ -63,6 +65,9 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 - Authority: state lives on the server; clients never send state.
 - Hidden cards: before `handOver`, a message to a seat contains no card from another seat's
   hand or the aside pile unless that card has been played. No per-seat data in `lobby`.
+  The two exceptions are spectate: a seat that is already out this hand, and a watcher with no seat,
+  see every hand (`hands`). The aside pile stays hidden from both. Known gap: anyone with the code can
+  watch and relay hands to a player; block `spectate` on rated tables if that matters.
 - Agents: every `act` / `rank` call is awaited and never blocks other lobbies or sockets.
   A throwing or illegal-move agent falls back to the first legal action.
 - Match: scores add `points` per hand; match ends when any score ≥ target (highest score wins;

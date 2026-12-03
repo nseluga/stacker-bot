@@ -160,8 +160,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     seats: l.seats.map((s) => ({ kind: s.kind, name: s.name, agent: s.agent ?? null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
     scores: [...l.scores],
     handNumber: l.handNumber,
+    watchers: l.watchers.size,
   });
-  const broadcast = (l, msg) => l.seats.forEach((s) => s.kind === "human" && sendTo(s.ws, msg));
+  // Watchers (spectate) get everything seats get: lobby, state, handOver.
+  const broadcast = (l, msg) => {
+    l.seats.forEach((s) => s.kind === "human" && sendTo(s.ws, msg));
+    l.watchers.forEach((w) => sendTo(w, msg));
+  };
   const sendLobby = (l) => broadcast(l, lobbyMsg(l));
 
   const stateMsg = (l, seat) => {
@@ -169,15 +174,30 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const obs = clone(observe(g.state, g.history, seat));
     // The opening card sits in the leader's hand; only the seat that must play it is told.
     if (seat !== g.state.turn) obs.openingCard = null;
+    // Spectate: a seat already out this hand can no longer play, so it may see every hand.
+    if (g.state.finishOrder.includes(seat)) obs.hands = clone(g.state.hands);
     return { type: "state", ...obs, turn: g.state.turn, thinking: l.thinking, clockMs: l.turnEnds ? Math.max(0, l.turnEnds - Date.now()) : null };
   };
   const sendState = (l, seat) => {
     const s = l.seats[seat];
     if (s.kind === "human") sendTo(s.ws, stateMsg(l, seat));
   };
+  // A watcher holds no seat: every hand open, no `hand`, and seat null.
+  const watchMsg = (l) => ({ ...stateMsg(l, 0), seat: null, hand: null, openingCard: null, hands: clone(l.game.state.hands) });
   const sendStates = (l) => {
     armClock(l);
     l.seats.forEach((_, seat) => sendState(l, seat));
+    if (l.watchers.size) {
+      const msg = watchMsg(l);
+      l.watchers.forEach((w) => sendTo(w, msg));
+    }
+  };
+  const unwatch = (ws) => {
+    if (!ws.watching) return;
+    const l = ws.watching;
+    ws.watching = null;
+    l.watchers.delete(ws);
+    if (!l.dead) sendLobby(l);
   };
 
   // The move clock: a person to act gets moveSecs(l); when it runs out they pass (or play their lowest when leading),
@@ -416,6 +436,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       dead: false,
       game: null,
       lastOver: null,
+      watchers: new Set(), // spectating sockets; they never hold a seat and never keep a table alive
     };
     lobbies.set(code, l);
     return l;
@@ -504,6 +525,18 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       if (l.seats[seat].ws !== ws) return;
       if (l.phase !== "lobby") return away(l, seat);
       walkAway(l, seat);
+    },
+    // spectate: watch a table by code, in any phase, seeing every hand. No seat, no token, no moves.
+    spectate(ws, m) {
+      const l = lobbies.get(m.code);
+      if (!l || l.dead) return fail(ws, "no such lobby");
+      unwatch(ws);
+      ws.watching = l;
+      l.watchers.add(ws);
+      sendTo(ws, { type: "watching", code: l.code });
+      sendLobby(l);
+      if (l.phase === "hand") sendTo(ws, watchMsg(l));
+      else if (l.lastOver) sendTo(ws, l.lastOver);
     },
     // forfeit: give the seat up for good, from any socket holding its token. Mid-match the seat
     // plays on auto-pass and can no longer be rejoined; before the deal it opens.
@@ -611,6 +644,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     sendTo(ws, { type: "hello", agents: Object.keys(agents), models });
     ws.on("error", () => {});
     ws.on("close", () => {
+      unwatch(ws);
       const b = ws.binding;
       if (b && b.l.seats[b.seat].ws === ws) away(b.l, b.seat);
     });
@@ -653,8 +687,12 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (typeof m.code !== "string" || typeof m.token !== "string") return fail(ws, "code (and token) required");
           return handlers.forfeit(ws, { ...m, code: m.code.toUpperCase() });
         }
-        if (m.type === "create" || m.type === "join" || m.type === "rejoin") {
+        if (m.type === "leave" && ws.watching) return unwatch(ws);
+        if (m.type === "create" || m.type === "join" || m.type === "rejoin" || m.type === "spectate") {
           if (ws.binding) return fail(ws, "already in a lobby");
+          if (typeof m.code === "string" && m.type === "spectate") return handlers.spectate(ws, { code: m.code.toUpperCase() });
+          if (m.type === "spectate") return fail(ws, "code required");
+          unwatch(ws);
           if (m.type !== "create" && (typeof m.code !== "string" || (m.type === "rejoin" && typeof m.token !== "string")))
             return fail(ws, "code (and token) required");
           if (m.type !== "create") m.code = m.code.toUpperCase();
