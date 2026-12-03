@@ -45,8 +45,9 @@ import torch
 from helpers import parse_cards
 from test_net import DEV_SEED, real_decisions, seeded_net
 
-# scripts/ is not a package, so the folder goes on the import path for train_dmc.
+# scripts/ is not a package, so the folder goes on the import path for its scripts.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import br_loss_scale  # noqa: E402
 import train_dmc  # noqa: E402
 
 from stacker.dmc import (
@@ -1771,3 +1772,13 @@ def test_train_reuse_adds_pool_updates_and_counts_fresh_samples(tmp_path, monkey
         if id(sample) in first_fresh_ids:
             from_first_batch += 1
     assert from_first_batch > 0
+
+
+def test_br_loss_scale_bound_holds_on_both_sides():
+    """
+    Gate 3's rule (decision log 2026-12-02): the BR's first loss is within 2× of θ₀'s late loss.
+    catches: a one-sided check, which would pass a loss collapsed to near zero.
+    """
+    assert br_loss_scale.loss_scale_passes(1.9)
+    assert not br_loss_scale.loss_scale_passes(2.1)
+    assert not br_loss_scale.loss_scale_passes(0.4)

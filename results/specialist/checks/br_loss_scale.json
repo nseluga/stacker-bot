@@ -1,0 +1,18 @@
+{
+  "gate": "BR loss scale (stage plan specialist, stage 2, gate 3)",
+  "start_checkpoint": "/Users/nateseluga/stacker-bot/runs/specialist_explore/4p1d_dmc_teapot_a24_u37500_seed20_width1024-adam-lr3e-4/checkpoint_037500.pt",
+  "seed": 33,
+  "first_loss_samples": 2048,
+  "first_loss": 0.26520705223083496,
+  "late_loss_updates": 10,
+  "theta_zero_late_loss": 0.31301209330558777,
+  "ratio": 0.8472741402100344,
+  "bound": [
+    0.5,
+    2.0
+  ],
+  "passed": true,
+  "scratch_run": "/Users/nateseluga/stacker-bot/scratch/br_loss_scale_vpl0lcce",
+  "git_commit": "9038be6aa26b1707dd77897425459a9d55b503db",
+  "uncommitted_changes": true
+}
