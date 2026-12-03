@@ -42,7 +42,8 @@ Output, under runs/<slug>/<run-name>/ (gitignored):
     log.jsonl     one line per update: samples so far, loss, the variance of the batch's
                   returns, gradient norm, wait and learner seconds, samples/s
     checkpoint_<updates done>.pt   the learner's weights (a QNet state_dict, held on the CPU);
-                  checkpoint_000000.pt is the untrained net
+                  checkpoint_000000.pt is the net before any update: random weights,
+                  or the --start-from weights for a best response
 The default run name is <config>_dmc_<machine>_a<actors>_u<updates>_seed<seed>, with _shuffled
 at the end for the label-shuffle control, _fast for a fast-actor run, _br for a best response
 and _<arm> at the end of an arm. A name given with
@@ -204,7 +205,11 @@ def fast_actor_settings_use_cuda(fast_entries):
 
 def main():
     """Parses the command line, writes the run's config.json, trains, prints a summary line."""
-    parser = argparse.ArgumentParser(description="Deep Monte-Carlo self-play training on 4p1d.")
+    # allow_abbrev=False: argparse would otherwise take "--wid" as --width, and a shortened
+    # flag would get past the checks below that look for flags by their full name.
+    parser = argparse.ArgumentParser(
+        description="Deep Monte-Carlo self-play training on 4p1d.", allow_abbrev=False
+    )
     parser.add_argument("--seed", type=int, required=True, help=f"dev seed, ≥ {DEV_SEED_MIN}")
     parser.add_argument("--actors", type=int, required=True, help="actor processes")
     parser.add_argument("--updates", type=int, required=True, help="learner updates")

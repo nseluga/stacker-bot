@@ -1048,7 +1048,8 @@ def train(
     num_actors: how many actor processes to start.
     run_dir: path of the run's directory, created if missing. It gets log.jsonl, one line per
       update, and checkpoint_<updates done>.pt files, each a QNet state_dict held on the CPU,
-      so it loads on a machine with no GPU. checkpoint_000000.pt is the untrained net. A
+      so it loads on a machine with no GPU. checkpoint_000000.pt is the net before any
+      update: random weights, or θ₀ for a best response. A
       directory that already has a log.jsonl is an earlier run and is refused (FileExistsError).
     num_updates: how many learner_step calls to make.
     samples_per_update: batch size B of each update.
@@ -1092,6 +1093,7 @@ def train(
       checkpoint_*.pt whose weights (θ₀) both nets start from; its run's config.json, in the
       same folder, must name the same sizes, window and head as this run (ValueError if not).
       The optimizer is built after the load, so it starts fresh on the loaded weights.
+      Refused without fixed_policy: warm-started self-play is not a run this project makes.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1108,6 +1110,10 @@ def train(
         raise ValueError("heuristic_chair and fixed_policy are separate arms: set one of them")
     if fixed_policy is not None and start_checkpoint is None:
         raise ValueError("a best response starts from the policy it attacks: give start_checkpoint")
+    # Warm-started self-play has no use yet (decision 2026-12-02), so a start without a frozen
+    # policy is a forgotten fixed_policy, not a new kind of run.
+    if start_checkpoint is not None and fixed_policy is None:
+        raise ValueError("start_checkpoint is for a best response only: give fixed_policy")
     # Built once here only as a check: a frozen checkpoint that cannot be read fails now, not
     # inside every actor process after the run has started. Each actor builds its own copy.
     if fixed_policy is not None:
@@ -1171,7 +1177,7 @@ def train(
     if log_path.exists():
         raise FileExistsError(f"{log_path} exists: an earlier run is in this directory")
 
-    # The untrained net, saved before any update: the starting point every later checkpoint is
+    # The net before any update (random weights, or θ₀ for a best response): the starting point every later checkpoint is
     # compared with. Checkpoints are saved from the actors' copy because it is on the CPU: a
     # file saved from GPU weights asks for a GPU when it is loaded.
     torch.save(actor_net.state_dict(), run_dir / f"checkpoint_{0:06d}.pt")

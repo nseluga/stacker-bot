@@ -72,6 +72,7 @@ from stacker.dmc import (
     collate_samples,
     draw_chair_seat,
     fast_actor_loop,
+    fixed_policy_agent,
     hand_stream_name,
     learner_step,
     load_checkpoint_net,
@@ -83,6 +84,7 @@ from stacker.dmc import (
 )
 from stacker.encode import ACTION_DIM, HISTORY_WINDOW, MOVE_DIM, STATE_DIM, encode_action
 from stacker.game import HandState, new_hand, play_out
+from stacker.agents import random_agent
 from stacker.heuristic import heuristic_agent
 from stacker.net import HEAD_CLASSIFIER, QNet
 
@@ -1174,6 +1176,34 @@ def test_best_response_starts_from_theta_zero_and_hands_the_actors_its_policy(
     assert len(actor_arguments) == SMOKE_ACTORS
     for arguments in actor_arguments:
         assert arguments[7] == FIXED_POLICY_RANDOM
+
+
+def test_named_fixed_policies_are_the_agents_they_name():
+    # catches: a name dispatched to the wrong agent, so the random known-answer check or a
+    # heuristic best response trains against another opponent than its config.json records.
+    assert fixed_policy_agent(FIXED_POLICY_RANDOM) is random_agent
+    assert fixed_policy_agent(FIXED_POLICY_HEURISTIC) is heuristic_agent
+
+
+def test_best_response_refuses_to_start_from_random_weights(tmp_path):
+    # catches: a direct train() call running a best response from the seed's random weights,
+    # which would attack π₀ from scratch instead of from the policy being tested.
+    with pytest.raises(ValueError, match="start_checkpoint"):
+        train(DEV_SEED, SMOKE_ACTORS, tmp_path, SMOKE_UPDATES, fixed_policy=FIXED_POLICY_RANDOM)
+
+
+def test_start_checkpoint_without_a_frozen_policy_is_refused(tmp_path):
+    # catches: a forgotten fixed_policy turning a best response into self-play from θ₀, which
+    # would then be scored as if the other seats had been frozen.
+    checkpoint_path, _ = save_start_checkpoint(tmp_path, CONTROL_NET_CONFIG)
+    with pytest.raises(ValueError, match="fixed_policy"):
+        train(
+            DEV_SEED,
+            SMOKE_ACTORS,
+            tmp_path / "run",
+            SMOKE_UPDATES,
+            start_checkpoint=str(checkpoint_path),
+        )
 
 
 def test_best_response_refuses_a_start_net_read_at_another_window(tmp_path):

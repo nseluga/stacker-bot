@@ -8,11 +8,11 @@
     "tests/test_plot_arms.py",
     "tests/test_round_trip_probe.py"
   ],
-  "commit": "e35cb9a5fa0014132645a789e8faac2e8844cbfe",
+  "commit": "fbb547a5b1abbeeb763ffe0f1b28a44f2c7af125",
   "uncommitted_changes": true,
   "cuda": false,
   "first_red_only": true,
-  "resume_log": null,
+  "resume_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out",
   "rows": [
     {
       "mutation": "baseline (no bug)",
@@ -22,313 +22,379 @@
       "mutation": "return of the next seat",
       "failed_gates": [
         "test_scripted_hand_gives_each_decision_its_own_seats_score"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "stored action is row 0, not the one played",
       "failed_gates": [
         "test_lockstep_hands_equal_self_play_hand"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "forced turn calls the net",
       "failed_gates": [
         "test_forced_turn_skips_the_net"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "greedy pick takes the lowest Q",
       "failed_gates": [
         "test_epsilon_zero_picks_the_highest_q"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "returns shaped [B, 1]",
       "failed_gates": [
         "test_collate_samples_shapes"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "no gradient clip",
       "failed_gates": [
         "test_large_gradient_is_clipped_to_the_cap"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "old gradients not cleared",
       "failed_gates": [
         "test_old_gradients_are_cleared_before_an_update"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "one-process loop reuses its samples",
       "failed_gates": [
         "test_one_process_loop_trains_on_each_sample_once"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "actor loop reuses its samples",
       "failed_gates": [
         "test_fast_actor_run_learns_from_fresh_weights"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "weights never copied to the actors",
       "failed_gates": [
         "tests/test_dmc.py"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "every actor plays the same stream",
       "failed_gates": [
         "test_actor_plays_the_hands_its_stream_names"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "shuffle moves the actions with the returns",
       "failed_gates": [
         "test_shuffle_moves_only_the_returns"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "shuffle leaves the returns in order",
       "failed_gates": [
         "test_shuffle_moves_only_the_returns"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "shuffle draws returns with repeats",
       "failed_gates": [
         "test_shuffle_moves_only_the_returns"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "shuffle changes the batch it was handed",
       "failed_gates": [
         "test_shuffle_moves_only_the_returns"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "shuffle flag ignored",
       "failed_gates": [
         "test_shuffle_control_is_off_unless_asked_for"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "shuffle result thrown away",
       "failed_gates": [
         "test_shuffle_control_is_off_unless_asked_for"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "return variance divides by B - 1",
       "failed_gates": [
         "test_shuffle_control_is_off_unless_asked_for"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "samples_total counts updates",
       "failed_gates": [
         "test_two_actors_feed_the_learner"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "train starts from another seed",
       "failed_gates": [
         "test_two_actors_feed_the_learner"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "checkpoint 0 is not the starting net",
       "failed_gates": [
         "test_two_actors_feed_the_learner"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "evaluation makes random moves",
       "failed_gates": [
         "test_agent_plays_the_highest_scoring_action"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "checkpoint net left in training mode",
       "failed_gates": [
         "test_loaded_checkpoint_is_ready_to_play"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "bootstrap rng not named by the seed",
       "failed_gates": [
         "test_same_checkpoint_scores_the_same_twice"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "evaluation asks for the sealed deals",
       "failed_gates": [
         "test_same_checkpoint_scores_the_same_twice"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "eval script accepts a test seed",
       "failed_gates": [
         "test_script_refuses_a_test_seed"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "width argument ignored",
       "failed_gates": [
         "test_train_passes_the_arm_settings_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "depth argument ignored",
       "failed_gates": [
         "test_train_passes_the_arm_settings_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "summary size not passed to the MLP's input",
       "failed_gates": [
         "test_train_passes_the_arm_settings_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "actors encode at the fixed window, not the run's",
       "failed_gates": [
         "test_train_passes_the_arm_settings_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "optimizer name ignored",
       "failed_gates": [
         "test_optimizer_is_built_as_named"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
-      "mutation": "net plays the chair seat",
+      "mutation": "net plays the fixed seats",
       "failed_gates": [
         "test_chair_seat_is_played_by_the_heuristic"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
+    },
+    {
+      "mutation": "frozen net read at the learner's window",
+      "failed_gates": [
+        "test_actor_plays_the_frozen_seats_its_stream_names"
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
+    },
+    {
+      "mutation": "learning seat also played by the frozen policy",
+      "failed_gates": [
+        "test_actor_plays_the_frozen_seats_its_stream_names"
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "chair seat draw never picks the last seat",
       "failed_gates": [
         "test_chair_seat_is_uniform"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "actor ignores the heuristic chair",
       "failed_gates": [
         "test_actor_plays_the_chair_its_stream_names"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "train drops the heuristic chair before the actors",
       "failed_gates": [
         "test_train_passes_the_arm_settings_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "script drops the heuristic chair key",
       "failed_gates": [
         "test_train_script_passes_its_arm_flags_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "classifier Q weights neither as first",
       "failed_gates": [
         "test_classifier_q_from_hand_set_logits"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "HL-Gauss labels not renormalized",
       "failed_gates": [
         "test_untrained_classifier_loss_is_ln3"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "learner trains the classifier with MSE on Q",
       "failed_gates": [
         "test_untrained_classifier_loss_is_ln3"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "placement loss always reads action 0",
       "failed_gates": [
         "test_placement_loss_reads_only_the_taken_action"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "train builds the nets without the head",
       "failed_gates": [
         "test_train_passes_the_arm_settings_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "script drops the head key",
       "failed_gates": [
         "test_train_script_passes_its_arm_flags_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "eval builds every net as mse",
       "failed_gates": [
         "test_train_script_passes_its_arm_flags_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "placement loss trains on one-hot labels",
       "failed_gates": [
         "test_placement_loss_matches_a_hand_worked_value"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "script passes the chair to train as False",
       "failed_gates": [
         "test_train_script_hands_its_flags_to_train"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "reuse pool keeps only the latest batch",
       "failed_gates": [
         "test_train_reuse_adds_pool_updates_and_counts_fresh_samples"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "reuse pool never overwrites once full",
       "failed_gates": [
         "test_reuse_pool_keeps_the_newest_samples"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "samples_total counts reused samples",
       "failed_gates": [
         "test_train_reuse_adds_pool_updates_and_counts_fresh_samples"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "script passes reuse to train as 0",
       "failed_gates": [
         "test_train_script_hands_its_flags_to_train"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "learning rate ignored",
       "failed_gates": [
         "test_optimizer_is_built_as_named"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "arm's settings not checked against its base run",
       "failed_gates": [
         "test_arm_config_may_differ_from_its_base_only_where_named"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "checkpoint net built with the control sizes, not its run's",
       "failed_gates": [
         "test_train_script_passes_its_arm_flags_on"
-      ]
+      ],
+      "from_log": "/Users/nateseluga/stacker-bot/scratch/mutation_check_resume_4.out"
     },
     {
       "mutation": "field net built from the tested run's config",
