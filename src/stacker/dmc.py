@@ -296,30 +296,43 @@ def choose_actions_batched(q_net, decisions, epsilon, rngs, device):
     return choices
 
 
-def self_play_hand(state, q_net, epsilon, rng, history_window=HISTORY_WINDOW, chair_seat=None):
+def self_play_hand(
+    state, q_net, epsilon, rng, history_window=HISTORY_WINDOW, fixed_seats=(), fixed_agent=None
+):
     """
     Plays one dealt hand with q_net in every seat and returns a training sample per decision
-    (spec part 8, equations 8-9). With chair_seat set, that one seat is played by
-    heuristic_agent instead (the heuristic-chair arm) and its decisions are not samples.
+    (spec part 8, equations 8-9). Seats listed in fixed_seats are played by fixed_agent instead,
+    and their decisions are not samples. One fixed seat with heuristic_agent is the
+    heuristic-chair arm; three fixed seats with a frozen policy is best-response training
+    (Stage 2, model page module `fixed`).
     state: a HandState, already dealt (changed in place, as play_out does).
     q_net: a QNet. epsilon: exploration probability, passed to choose_action.
     rng: a random.Random; drives every random pick in the hand.
     history_window: int, moves of history each decision is encoded with (H below).
-    chair_seat: None (every seat is the net: the control), or an int seat in
-      range(len(state.hands)) played by heuristic_agent.
+    fixed_seats: tuple of int seats in range(len(state.hands)); empty means every seat is the
+      net (the control).
+    fixed_agent: an agent (observation, actions, rng) -> action that plays every fixed seat;
+      None exactly when fixed_seats is empty.
     Returns (samples, trace).
       samples: list in play order, one per net decision, forced turns included. Each is
         (state_vector [STATE_DIM], history [H, MOVE_DIM], history_mask [H],
         taken_action [1, ACTION_DIM], hand_return): the first three as encode_decision gives
         them, taken_action the one row of the action that was played, hand_return a float, the
         deciding seat's final score (2, 1 or 0).
-      trace: the list of (seat, action) from play_out. With no chair, samples[n] is the decision
-        behind trace[n]; with a chair, the samples follow the trace with the chair's turns skipped.
+      trace: the list of (seat, action) from play_out. With no fixed seats, samples[n] is the
+        decision behind trace[n]; otherwise the samples follow the trace with the fixed seats'
+        turns skipped.
     """
     # A seat outside the table would match no seat and silently give pure self-play.
-    if chair_seat is not None and chair_seat not in range(len(state.hands)):
-        last_seat = len(state.hands) - 1
-        raise ValueError(f"chair_seat must be None or a seat 0-{last_seat}, got {chair_seat}")
+    num_seats = len(state.hands)
+    for seat in fixed_seats:
+        if seat not in range(num_seats):
+            raise ValueError(f"fixed_seats must be seats 0-{num_seats - 1}, got {seat}")
+    # Fixed seats with no agent to play them, or an agent with no seat, is a wiring mistake.
+    if len(fixed_seats) > 0 and fixed_agent is None:
+        raise ValueError("fixed_seats needs a fixed_agent to play them")
+    if len(fixed_seats) == 0 and fixed_agent is not None:
+        raise ValueError("fixed_agent given but fixed_seats is empty")
 
     # Filled by the agent below while the hand is played. The return is not known yet, so each
     # record keeps the seat, to look its score up afterwards.
@@ -337,16 +350,16 @@ def self_play_hand(state, q_net, epsilon, rng, history_window=HISTORY_WINDOW, ch
         records.append((observation.seat, state_vector, history, history_mask, taken_action))
         return actions[index]
 
-    # Self-play: the same net, and so the same agent, sits in every seat but the chair.
-    # The chair's decisions are not recorded. A decision's target is its seat's final score,
-    # which here measures the heuristic playing on, not the net; learning from it would pull
-    # the net's Q toward the heuristic's values (off-policy Monte Carlo, Sutton & Barto 5.5).
-    # The heuristic draws from the same hand rng play_out hands every agent, so the hand
+    # The same net, and so the same agent, sits in every seat that is not fixed.
+    # Fixed seats' decisions are not recorded. A decision's target is its seat's final score,
+    # which there measures fixed_agent playing on, not the net; learning from it would pull
+    # the net's Q toward fixed_agent's values (off-policy Monte Carlo, Sutton & Barto 5.5).
+    # fixed_agent draws from the same hand rng play_out hands every agent, so the hand
     # still replays exactly from its stream name.
     agents = []
-    for seat in range(len(state.hands)):
-        if seat == chair_seat:
-            agents.append(heuristic_agent)
+    for seat in range(num_seats):
+        if seat in fixed_seats:
+            agents.append(fixed_agent)
         else:
             agents.append(recording_agent)
     trace, hand_points = play_out(state, agents, rng)
@@ -830,15 +843,17 @@ def actor_loop(
 
         # The seat is drawn after the deal, so the cards dealt are the control's; only the play
         # that follows differs.
-        chair_seat = None
+        fixed_seats = ()
+        fixed_agent = None
         if heuristic_chair:
-            chair_seat = draw_chair_seat(hand_rng, len(state.hands))
+            fixed_seats = (draw_chair_seat(hand_rng, len(state.hands)),)
+            fixed_agent = heuristic_agent
 
         # The learner may be writing new weights while this hand is played, with no lock, as
         # in DouZero: a decision can be scored by a mix of the old and new weights, which
         # differ by one small update.
         samples, _ = self_play_hand(
-            state, actor_net, epsilon, hand_rng, history_window, chair_seat
+            state, actor_net, epsilon, hand_rng, history_window, fixed_seats, fixed_agent
         )
 
         # put waits while the queue is full. That wait is the brake: actors cannot make
