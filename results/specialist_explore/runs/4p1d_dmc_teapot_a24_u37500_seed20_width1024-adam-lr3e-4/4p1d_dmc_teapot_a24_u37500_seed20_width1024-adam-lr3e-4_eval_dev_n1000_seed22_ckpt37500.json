@@ -1,7 +1,8 @@
 {
   "run": "4p1d_dmc_teapot_a24_u37500_seed20_width1024-adam-lr3e-4",
   "fields": [
-    "random"
+    "random",
+    "greedy"
   ],
   "deals": 1000,
   "seed": 22,
@@ -12,9 +13,9 @@
   "checkpoints": [
     37500
   ],
-  "workers": 1,
-  "total_seconds": 72.41,
-  "git_commit": "44d7506dbf2df9ab02ab714ac8360e3e3ecd71cd",
+  "workers": 2,
+  "total_seconds": 133.56,
+  "git_commit": "125e5a07211dc22ce21c36a9e91c9160970d4a55",
   "uncommitted_changes": false,
   "run_git_commit": "53d3ba8eeb69b8efdd956c1d4ee2757be445756f",
   "run_uncommitted_changes": false
