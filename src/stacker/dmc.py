@@ -174,13 +174,10 @@ def choose_action(q_net, decision, epsilon, rng):
     return int(q_values[0].argmax())
 
 
-def load_checkpoint_net(path, config):
+def net_config_of(config):
     """
-    Builds the net a checkpoint file holds, at the sizes its run used, ready to play.
-    path: a checkpoint_<updates done>.pt written by stacker.dmc.train (a QNet state_dict).
+    The net sizes and history window a run used: a dict with NET_CONFIG_KEYS.
     config: the run's config.json, loaded.
-    Returns (net, history_window): a QNet on the CPU, in eval mode, and the number of history
-      moves its decisions must be encoded with.
     A config with none of NET_CONFIG_KEYS is from before stage 5 and gets the control's values.
     Raises ValueError for a config with some of the keys but not all: a stage 5 config always
     has every one, so a gap is a broken record, never filled in.
@@ -190,11 +187,22 @@ def load_checkpoint_net(path, config):
         if key not in config:
             missing.append(key)
     if len(missing) == len(NET_CONFIG_KEYS):
-        net_config = CONTROL_NET_CONFIG
+        return CONTROL_NET_CONFIG
     elif missing:
         raise ValueError(f"run config lacks {missing}; it has the other stage 5 net keys")
     else:
-        net_config = config
+        return config
+
+
+def load_checkpoint_net(path, config):
+    """
+    Builds the net a checkpoint file holds, at the sizes its run used, ready to play.
+    path: a checkpoint_<updates done>.pt written by stacker.dmc.train (a QNet state_dict).
+    config: the run's config.json, loaded; net_config_of reads its sizes and window.
+    Returns (net, history_window): a QNet on the CPU, in eval mode, and the number of history
+      moves its decisions must be encoded with.
+    """
+    net_config = net_config_of(config)
 
     # A size that does not match the saved weights makes load_state_dict raise, so a wrong size
     # fails loudly. A wrong window would not (the LSTM reads any number of rows), which is why
@@ -1030,6 +1038,8 @@ def train(
     head=HEAD_MSE,
     reuse_updates=CONTROL_REUSE_UPDATES,
     reuse_pool_samples=REUSE_POOL_SAMPLES,
+    fixed_policy=None,
+    start_checkpoint=None,
 ):
     """
     Runs the training loop with actors in their own processes (spec parts 7-9 and 12).
@@ -1074,6 +1084,14 @@ def train(
     Each log line also has actor_lag_mean and actor_lag_max: over the hands this update took,
       how many updates older than the learner's the weights that finished each hand were. Both
       are None when fast_actor is False.
+    fixed_policy: None is self-play. Otherwise a best response (stage plan specialist, stage 2):
+      the actors play three seats of every hand with this frozen policy (see actor_loop). Only
+      the actor_loop path has frozen seats, so it is refused with fast_actor, and it is refused
+      with heuristic_chair, a separate arm. It needs start_checkpoint.
+    start_checkpoint: None starts from the seed's random weights. Otherwise the path of a
+      checkpoint_*.pt whose weights (θ₀) both nets start from; its run's config.json, in the
+      same folder, must name the same sizes, window and head as this run (ValueError if not).
+      The optimizer is built after the load, so it starts fresh on the loaded weights.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1082,6 +1100,18 @@ def train(
     # The fast actor has no chair path: running it would silently turn the arm into the control.
     if fast_actor and heuristic_chair:
         raise ValueError("heuristic_chair runs on actor_loop only; drop fast_actor")
+    # A best response on the fast actor would play all four seats with the learning net: a
+    # self-play run recorded as a best response.
+    if fixed_policy is not None and fast_actor:
+        raise ValueError("fixed_policy runs on actor_loop only; drop fast_actor")
+    if fixed_policy is not None and heuristic_chair:
+        raise ValueError("heuristic_chair and fixed_policy are separate arms: set one of them")
+    if fixed_policy is not None and start_checkpoint is None:
+        raise ValueError("a best response starts from the policy it attacks: give start_checkpoint")
+    # Built once here only as a check: a frozen checkpoint that cannot be read fails now, not
+    # inside every actor process after the run has started. Each actor builds its own copy.
+    if fixed_policy is not None:
+        fixed_policy_agent(fixed_policy)
 
     # QNet() draws its starting weights from torch's global random stream, so seeding that
     # stream first fixes them. The net is built on the CPU whatever the device: a GPU has its
@@ -1090,6 +1120,21 @@ def train(
     q_net = QNet(
         width=width, hidden_layers=hidden_layers, history_hidden=history_hidden, head=head
     )
+
+    # A best response starts from θ₀ instead (stage plan specialist, stage 2). Loaded into the
+    # learner's net before the actors' net copies it, so both start there. A size or head that
+    # does not match makes load_state_dict raise. A window that does not match would not: the
+    # LSTM reads any number of rows, and the net would read history it never trained on. So
+    # the window is checked by hand.
+    if start_checkpoint is not None:
+        with open(Path(start_checkpoint).parent / "config.json") as config_file:
+            start_config = json.load(config_file)
+        start_net, start_window = load_checkpoint_net(start_checkpoint, start_config)
+        if start_window != history_window:
+            raise ValueError(
+                f"start checkpoint reads {start_window} history moves; this run {history_window}"
+            )
+        q_net.load_state_dict(start_net.state_dict())
 
     # The actors' net: the same sizes and weights as the learner's, moved to memory that every
     # process can read. Actors get a handle to that memory, not a copy of the weights.
@@ -1163,6 +1208,7 @@ def train(
                     epsilon,
                     history_window,
                     heuristic_chair,
+                    fixed_policy,
                 ),
                 daemon=True,
             )

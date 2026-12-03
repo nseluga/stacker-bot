@@ -29,6 +29,12 @@ seat's decisions are not trained on; today's actor only, so it is refused with -
 An arm needs --base-run: before anything is made, its config is compared with the base run's
 config.json, and the run is refused if a setting differs that no flag on the command line
 named (check_against_base).
+A best response (stage plan specialist, stage 2): a net trained in one seat of every hand
+against three seats of a frozen policy, starting from a checkpoint's weights. --best-response-of
+names the frozen policy (heuristic, random, or a checkpoint path); --start-from names the
+checkpoint the net starts from. The net's sizes, window and head come from that checkpoint's
+config.json, so the net flags are refused with it; today's actor only, so --fast-actor is too:
+    ... --best-response-of <ckpt> --start-from <ckpt> --optimizer adam --lr 3e-4 --epsilon 0.01
 A run for another milestone names its slug (default specialist_explore, M3); an M4 run:
     ... --slug specialist
 Output, under runs/<slug>/<run-name>/ (gitignored):
@@ -38,8 +44,8 @@ Output, under runs/<slug>/<run-name>/ (gitignored):
     checkpoint_<updates done>.pt   the learner's weights (a QNet state_dict, held on the CPU);
                   checkpoint_000000.pt is the untrained net
 The default run name is <config>_dmc_<machine>_a<actors>_u<updates>_seed<seed>, with _shuffled
-at the end for the label-shuffle control, _fast for a fast-actor run and _<arm> at the end of an
-arm. A name given with
+at the end for the label-shuffle control, _fast for a fast-actor run, _br for a best response
+and _<arm> at the end of an arm. A name given with
 --run-name is used as it is.
 """
 
@@ -50,6 +56,7 @@ import platform
 import re
 import socket
 import sys
+from pathlib import Path
 
 import torch
 from evaluate_agents import DEV_SEED_MIN, REPO_ROOT, git_state
@@ -62,6 +69,8 @@ from stacker.dmc import (
     CONTROL_REUSE_UPDATES,
     EPSILON,
     FAST_ACTOR_HANDS,
+    FIXED_POLICY_HEURISTIC,
+    FIXED_POLICY_RANDOM,
     LEARNING_RATE,
     MAX_GRAD_NORM,
     NUM_PLAYERS,
@@ -71,6 +80,7 @@ from stacker.dmc import (
     RMSPROP_MOMENTUM,
     REUSE_POOL_SAMPLES,
     SAMPLES_PER_UPDATE,
+    net_config_of,
     train,
 )
 from stacker.encode import HISTORY_WINDOW
@@ -113,6 +123,11 @@ DEFAULT_ACTOR_DEVICES = "cpu"
 # The config.json keys a fast-actor run adds. Writing --fast-actor names all three for the base
 # run check, so the defaults of the other two are not refused as unnamed differences.
 FAST_ACTOR_KEYS = ("fast_actor", "actor_hands", "actor_devices")
+# The flags that set the net's shape. A best response takes its shape from --start-from's run,
+# so naming one of these with it is refused: the run would mix two shapes.
+NET_SHAPE_FLAGS = ("--width", "--layers", "--history-hidden", "--history-window", "--head")
+# The frozen policies --best-response-of takes by name; any other value is a checkpoint path.
+NAMED_FIXED_POLICIES = (FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM)
 
 # The flags whose config.json key is not the flag's own name; every other flag's key is its
 # argparse name (--samples-per-update -> samples_per_update).
@@ -255,6 +270,13 @@ def main():
         type=int,
         help=f"samples the reuse pool holds (default {REUSE_POOL_SAMPLES})",
     )
+    parser.add_argument(
+        "--best-response-of",
+        help="frozen policy of the other three seats: heuristic, random or a checkpoint path",
+    )
+    parser.add_argument(
+        "--start-from", help="checkpoint a best response starts from; sets the net's shape"
+    )
     parser.add_argument("--arm", help="arm tag, added to the run name: a-z, 0-9 and -")
     parser.add_argument(
         "--base-run", help="the run this arm is compared with, a name under runs/<slug>/"
@@ -289,6 +311,31 @@ def main():
         raise SystemExit("--reuse-pool-samples needs --reuse-updates")
     if args.heuristic_chair and args.fast_actor:
         raise SystemExit("--heuristic-chair runs on today's actor only; drop --fast-actor")
+    # A best response: both flags or neither, never with the fast actor or the chair, and
+    # its net's shape read from the start checkpoint's run (stage plan specialist, stage 2).
+    if (args.best_response_of is None) != (args.start_from is None):
+        raise SystemExit("--best-response-of and --start-from go together")
+    if args.best_response_of is not None:
+        if args.fast_actor:
+            raise SystemExit("--best-response-of runs on today's actor only; drop --fast-actor")
+        if args.heuristic_chair:
+            raise SystemExit("--best-response-of and --heuristic-chair are separate arms")
+        for word in sys.argv[1:]:
+            for flag in NET_SHAPE_FLAGS:
+                if word == flag or word.startswith(flag + "="):
+                    raise SystemExit(f"{flag}: a best response takes its shape from --start-from")
+        start_config_path = Path(args.start_from).parent / "config.json"
+        if not start_config_path.exists():
+            raise SystemExit(f"--start-from {args.start_from}: no {start_config_path}")
+        with open(start_config_path) as file:
+            start_config = json.load(file)
+        start_net_config = net_config_of(start_config)
+        args.width = start_net_config["width"]
+        args.layers = start_net_config["hidden_layers"]
+        args.history_hidden = start_net_config["history_hidden"]
+        args.history_window = start_net_config["history_window"]
+        # A config without the key is an mse run.
+        args.head = start_config.get("head", HEAD_MSE)
     if fast_actor_settings_use_cuda(fast_entries) and not torch.cuda.is_available():
         raise SystemExit(
             "--actor-devices names a GPU: torch finds no CUDA GPU on this machine"
@@ -313,6 +360,8 @@ def main():
             run_name += "_shuffled"
         if args.fast_actor:
             run_name += "_fast"
+        if args.best_response_of is not None:
+            run_name += "_br"
         if args.arm is not None:
             run_name += f"_{args.arm}"
 
@@ -378,6 +427,14 @@ def main():
     # Writing --heuristic-chair names it for check_against_base below.
     if args.heuristic_chair:
         config["heuristic_chair"] = True
+    # Only a best response has these keys. Paths are recorded whole, so the record names the
+    # files used wherever the run was started from.
+    if args.best_response_of is not None:
+        config["start_from"] = str(Path(args.start_from).resolve())
+        if args.best_response_of in NAMED_FIXED_POLICIES:
+            config["best_response_of"] = args.best_response_of
+        else:
+            config["best_response_of"] = str(Path(args.best_response_of).resolve())
     # Only a classifier run has this key, so a control config stays as it was before the head
     # existed and still matches the base runs made then.
     if args.head == HEAD_CLASSIFIER:
@@ -448,6 +505,9 @@ def main():
         # Only a reuse run's config has the keys; without them train makes no extra updates.
         reuse_updates=config.get("reuse_updates", CONTROL_REUSE_UPDATES),
         reuse_pool_samples=config.get("reuse_pool_samples", REUSE_POOL_SAMPLES),
+        # Only a best response's config has the keys; without them the run is self-play.
+        fixed_policy=config.get("best_response_of"),
+        start_checkpoint=config.get("start_from"),
     )
 
     # Summary from the log train wrote. The first update's time includes starting the actor

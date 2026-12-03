@@ -301,6 +301,31 @@ MUTATIONS = (
         "                if seat != learning_seat:\n                    frozen_seats.append(seat)",
         "                frozen_seats.append(seat)",
     ),
+    # M4 stage 2 piece (d): a best response's start weights and frozen policy reach the run.
+    (
+        "best response starts from the seed's weights, not theta0",
+        DMC,
+        "        q_net.load_state_dict(start_net.state_dict())\n",
+        "        pass\n",
+    ),
+    (
+        "start net's history window not checked",
+        DMC,
+        "        if start_window != history_window:\n",
+        "        if False:\n",
+    ),
+    (
+        "train drops the frozen policy before the actors",
+        DMC,
+        "                    heuristic_chair,\n                    fixed_policy,\n",
+        "                    heuristic_chair,\n                    None,\n",
+    ),
+    (
+        "script keeps its own width for a best response",
+        TRAIN_SCRIPT,
+        '        args.width = start_net_config["width"]\n',
+        "",
+    ),
     (
         "chair seat draw never picks the last seat",
         DMC,
@@ -363,7 +388,8 @@ MUTATIONS = (
     ),
     (
         "eval builds every net as mse",
-        EVAL_SCRIPT,
+        # load_checkpoint_net moved into stacker.dmc (stage plan specialist, stage 2 piece 1).
+        DMC,
         '        head=config.get("head", HEAD_MSE),\n',
         "        head=HEAD_MSE,\n",
     ),
@@ -418,7 +444,8 @@ MUTATIONS = (
     ),
     (
         "checkpoint net built with the control sizes, not its run's",
-        EVAL_SCRIPT,
+        # load_checkpoint_net moved into stacker.dmc (stage plan specialist, stage 2 piece 1).
+        DMC,
         '    net = QNet(\n        width=net_config["width"],\n'
         '        hidden_layers=net_config["hidden_layers"],\n'
         '        history_hidden=net_config["history_hidden"],\n',

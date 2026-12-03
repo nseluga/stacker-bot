@@ -53,6 +53,8 @@ from stacker.dmc import (
     CONTROL_NET_CONFIG,
     EPSILON,
     FAST_ACTOR_HANDS,
+    FIXED_POLICY_HEURISTIC,
+    FIXED_POLICY_RANDOM,
     LEARNING_RATE,
     MAX_GRAD_NORM,
     NUM_PLAYERS,
@@ -1088,6 +1090,109 @@ def test_actor_plays_the_frozen_seats_its_stream_names(tmp_path):
         assert samples_equal(queued_samples, expected_samples)
 
 
+def save_start_checkpoint(folder, net_config):
+    """
+    Saves a θ₀ the way train does: a checkpoint file with its run's config.json beside it.
+    folder: a pathlib.Path; net_config: the config.json dict.
+    Returns (path of the checkpoint, the saved net). The net is seeded off DEV_SEED, so a run
+    that ignores the file starts from other weights.
+    """
+    torch.manual_seed(FROZEN_NET_SEED)
+    start_net = QNet(
+        width=net_config["width"],
+        hidden_layers=net_config["hidden_layers"],
+        history_hidden=net_config["history_hidden"],
+    )
+    checkpoint_path = folder / "checkpoint_000000.pt"
+    torch.save(start_net.state_dict(), checkpoint_path)
+    with open(folder / "config.json", "w") as config_file:
+        json.dump(net_config, config_file)
+    return checkpoint_path, start_net
+
+
+def same_weights(net, other_net):
+    """True when two nets hold bit-identical weights under the same names."""
+    state = net.state_dict()
+    other_state = other_net.state_dict()
+    if state.keys() != other_state.keys():
+        return False
+    for name in state:
+        if not torch.equal(state[name].cpu(), other_state[name].cpu()):
+            return False
+    return True
+
+
+def test_best_response_starts_from_theta_zero_and_hands_the_actors_its_policy(
+    tmp_path, monkeypatch
+):
+    # catches: start_checkpoint read but not loaded, or loaded after the actors' net copied the
+    #   seed's weights (the actors would play θ₀'s neighbour, not θ₀); checkpoint_000000 saved
+    #   from the seed's net.
+    # catches: fixed_policy accepted by train but never passed to the actors, so the run is
+    #   self-play recorded as a best response.
+    # Learning rate 0 makes every update a no-op, so all three nets must still equal θ₀.
+    actor_arguments = []
+    real_context = torch.multiprocessing.get_context("spawn")
+
+    class RecordingContext:
+        Queue = real_context.Queue
+
+        def Process(self, target, args, daemon):
+            actor_arguments.append(args)
+            return real_context.Process(target=target, args=args, daemon=daemon)
+
+    def recording_get_context(method):
+        return RecordingContext()
+
+    start_folder = tmp_path / "start"
+    start_folder.mkdir()
+    checkpoint_path, start_net = save_start_checkpoint(start_folder, CONTROL_NET_CONFIG)
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    monkeypatch.setattr(torch.multiprocessing, "get_context", recording_get_context)
+    q_net, actor_net = train(
+        DEV_SEED,
+        SMOKE_ACTORS,
+        run_dir,
+        SMOKE_UPDATES,
+        samples_per_update=SMOKE_SAMPLES_PER_UPDATE,
+        checkpoint_every=SMOKE_UPDATES,
+        learning_rate=0.0,
+        optimizer="adam",
+        fixed_policy=FIXED_POLICY_RANDOM,
+        start_checkpoint=str(checkpoint_path),
+    )
+
+    untrained = QNet()
+    untrained.load_state_dict(
+        torch.load(run_dir / "checkpoint_000000.pt", map_location="cpu", weights_only=True)
+    )
+    assert same_weights(q_net, start_net)
+    assert same_weights(actor_net, start_net)
+    assert same_weights(untrained, start_net)
+    # actor_loop's eighth argument is the frozen policy.
+    assert len(actor_arguments) == SMOKE_ACTORS
+    for arguments in actor_arguments:
+        assert arguments[7] == FIXED_POLICY_RANDOM
+
+
+def test_best_response_refuses_a_start_net_read_at_another_window(tmp_path):
+    # catches: a θ₀ trained on FROZEN_WINDOW moves loaded into a run at HISTORY_WINDOW. The
+    # weights load without error (the LSTM takes any number of rows), so only the check stops it.
+    start_config = dict(CONTROL_NET_CONFIG)
+    start_config["history_window"] = FROZEN_WINDOW
+    checkpoint_path, _ = save_start_checkpoint(tmp_path, start_config)
+    with pytest.raises(ValueError, match="history moves"):
+        train(
+            DEV_SEED,
+            SMOKE_ACTORS,
+            tmp_path / "run",
+            SMOKE_UPDATES,
+            fixed_policy=FIXED_POLICY_RANDOM,
+            start_checkpoint=str(checkpoint_path),
+        )
+
+
 def parameter_count(net):
     """The number of weights in a net: an int."""
     total = 0
@@ -1532,6 +1637,47 @@ def test_train_script_hands_its_flags_to_train(monkeypatch, tmp_path):
     assert received["head"] == HEAD_CLASSIFIER
     assert received["reuse_updates"] == 1
     assert received["reuse_pool_samples"] == SCRIPT_REUSE_POOL_SAMPLES
+
+
+def test_train_script_takes_a_best_response_shape_from_its_start(monkeypatch, tmp_path):
+    # catches: the script handing train() its own default sizes, window or head instead of the
+    # start run's (train would then refuse, or load into the wrong shape); --best-response-of
+    # or --start-from written into config.json but not handed to train().
+    received = {}
+
+    def recording_train(*args, **kwargs):
+        received.update(kwargs)
+        raise TrainReached
+
+    start_folder = tmp_path / "start"
+    start_folder.mkdir()
+    start_config = {
+        "width": ARM_WIDTH,
+        "hidden_layers": ARM_HIDDEN_LAYERS,
+        "history_hidden": ARM_HISTORY_HIDDEN,
+        "history_window": ARM_HISTORY_WINDOW,
+        "head": HEAD_CLASSIFIER,
+    }
+    checkpoint_path = start_folder / "checkpoint_000000.pt"
+    with open(start_folder / "config.json", "w") as config_file:
+        json.dump(start_config, config_file)
+
+    monkeypatch.setattr(train_dmc, "RUNS_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(train_dmc, "train", recording_train)
+    monkeypatch.setattr(sys, "argv", [
+        "train_dmc.py", "--seed", str(DEV_SEED), "--actors", "1", "--updates", "1",
+        "--best-response-of", FIXED_POLICY_HEURISTIC, "--start-from", str(checkpoint_path),
+    ])
+    with pytest.raises(TrainReached):
+        train_dmc.main()
+
+    assert received["fixed_policy"] == FIXED_POLICY_HEURISTIC
+    assert received["start_checkpoint"] == str(checkpoint_path.resolve())
+    assert received["width"] == ARM_WIDTH
+    assert received["hidden_layers"] == ARM_HIDDEN_LAYERS
+    assert received["history_hidden"] == ARM_HISTORY_HIDDEN
+    assert received["history_window"] == ARM_HISTORY_WINDOW
+    assert received["head"] == HEAD_CLASSIFIER
 
 
 def test_reuse_pool_keeps_the_newest_samples():
