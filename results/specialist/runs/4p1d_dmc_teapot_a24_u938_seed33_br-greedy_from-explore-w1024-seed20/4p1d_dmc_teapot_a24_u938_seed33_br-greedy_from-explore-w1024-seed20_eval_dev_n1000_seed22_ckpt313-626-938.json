@@ -1,0 +1,23 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u938_seed33_br-greedy_from-explore-w1024-seed20",
+  "fields": [
+    "greedy"
+  ],
+  "deals": 1000,
+  "seed": 22,
+  "source": "dev",
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    313,
+    626,
+    938
+  ],
+  "workers": 3,
+  "total_seconds": 163.46,
+  "git_commit": "125e5a07211dc22ce21c36a9e91c9160970d4a55",
+  "uncommitted_changes": false,
+  "run_git_commit": "125e5a07211dc22ce21c36a9e91c9160970d4a55",
+  "run_uncommitted_changes": false
+}

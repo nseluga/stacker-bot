@@ -1,0 +1,40 @@
+{
+  "check": "BR known answer vs greedy (stage plan specialist, stage 2)",
+  "field": "greedy",
+  "base_net_edge": 0.8995,
+  "deals": 1000,
+  "checkpoints": {
+    "313": {
+      "best_response_edge": 1.03025,
+      "gap_mean": 0.13075,
+      "gap_ci": [
+        0.1125,
+        0.1495
+      ]
+    },
+    "626": {
+      "best_response_edge": 1.052,
+      "gap_mean": 0.1525,
+      "gap_ci": [
+        0.13375,
+        0.1715
+      ]
+    },
+    "938": {
+      "best_response_edge": 1.0505,
+      "gap_mean": 0.151,
+      "gap_ci": [
+        0.13274999999999998,
+        0.16925
+      ]
+    }
+  },
+  "final_checkpoint": 938,
+  "passed": true,
+  "inputs": [
+    "/Users/nateseluga/stacker-bot/results/specialist_explore/runs/4p1d_dmc_teapot_a24_u37500_seed20_width1024-adam-lr3e-4/4p1d_dmc_teapot_a24_u37500_seed20_width1024-adam-lr3e-4_eval_dev_n1000_seed22_ckpt37500_deals.csv",
+    "/Users/nateseluga/stacker-bot/results/specialist/runs/4p1d_dmc_teapot_a24_u938_seed33_br-greedy_from-explore-w1024-seed20/4p1d_dmc_teapot_a24_u938_seed33_br-greedy_from-explore-w1024-seed20_eval_dev_n1000_seed22_ckpt313-626-938_deals.csv"
+  ],
+  "git_commit": "e63f943bfee659ac9bda074f5696d0975a35e3dd",
+  "uncommitted_changes": false
+}
