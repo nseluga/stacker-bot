@@ -8,10 +8,13 @@ opponents hold different card counts. Dev seeds only: seeds 0-2 are kept for con
 import random
 from collections import Counter
 
+import torch
+
 from stacker.agents import greedy_agent
-from stacker.cards import build_deck
-from stacker.game import PASS, apply_action, legal_actions, new_hand, observe
-from stacker.search import rebuild_state, sample_hidden_hands
+from stacker.cards import Card, build_deck
+from stacker.game import PASS, HandState, apply_action, legal_actions, new_hand, observe
+from stacker.moves import legal_plays
+from stacker.search import move_values, rebuild_state, sample_hidden_hands
 
 # 4 players, 1 deck: the format the dev net plays.
 NUM_PLAYERS = 4
@@ -27,6 +30,22 @@ UNIFORM_SAMPLES = 20000
 UNIFORM_TOLERANCE = 0.015
 # Fixed seed for the sampler's rng, so both tests are deterministic.
 SAMPLER_SEED = 13
+
+# Endgame known answer: card ranks and suits (cards.RANK_NAMES, cards.SUIT_SYMBOLS indexes).
+QUEEN = 9
+KING = 10
+ACE = 11
+TWO = 12
+SPADES = 0
+CLUBS = 1
+DIAMONDS = 2
+# Guessed deals per move in the endgame test.
+ENDGAME_SAMPLES = 4
+# Rollout decisions per guess: after 2♠ two forced passes and our forced Q; after Q♠ one play.
+DECISIONS_AFTER_TWO = 3
+DECISIONS_AFTER_QUEEN = 1
+# History length the stand-in net is encoded with (any value works: the stand-in ignores it).
+STUB_HISTORY_WINDOW = 8
 
 
 def position_after(seed, moves):
@@ -145,3 +164,65 @@ def test_rebuilt_state_matches_the_observation():
             action = greedy_agent(observation, legal_actions(state), rng)
             history.append((state.turn, action))
             apply_action(state, action)
+
+
+def first_action_net(state, history, history_mask, actions, action_mask):
+    """
+    A stand-in net: scores action 0 highest, then 1, and so on, so every seat plays its first
+    legal action, and a play before a pass (legal_actions puts PASS last).
+    Inputs as QNet.forward takes them; actions [B, K, ACTION_DIM]. Returns scores [B, K].
+    """
+    batch_size = actions.shape[0]
+    num_actions = actions.shape[1]
+    scores = -torch.arange(num_actions, dtype=torch.float32)
+    return scores.expand(batch_size, num_actions)
+
+
+def test_move_values_endgame_known_answer():
+    """
+    Seat 1 is out. We, seat 0, lead holding Q♠ and 2♠; seats 2 and 3 hold one card each, K♣ and
+    A♦, either of which beats the Q. Every seat in the rollouts plays its first legal action.
+    2♠ is the top card: both opponents must pass, we lead the Q and go out second, 1 point.
+    Q♠ is beaten at once by seat 2, which goes out second: 0 points for us.
+    catches: scoring the wrong seat; dividing by the wrong count; values out of action order or
+    the wrong move applied; rollout decisions miscounted.
+    """
+    queen = Card(QUEEN, SPADES)
+    two = Card(TWO, SPADES)
+    king = Card(KING, CLUBS)
+    ace = Card(ACE, DIAMONDS)
+    held = (queen, two, king, ace)
+
+    # The true deal, with seat 1 already out; we lead a fresh round.
+    state = HandState([[queen, two], [], [king], [ace]], 1, 0, None, [])
+    state.finish_order = [1]
+    # Every other card was played as a single by seat 1, so only K♣ and A♦ are unseen.
+    history = []
+    for card in build_deck(1):
+        if card not in held:
+            history.append((1, legal_plays([card], 1, None, None)[0]))
+    observation = observe(state, history)
+    actions = legal_actions(state)
+    # A leader cannot pass, so the only moves are the two singles.
+    assert len(actions) == 2
+
+    values, rollout_decisions = move_values(
+        observation,
+        actions,
+        first_action_net,
+        STUB_HISTORY_WINDOW,
+        ENDGAME_SAMPLES,
+        random.Random(SAMPLER_SEED),
+        torch.device("cpu"),
+    )
+
+    # Look each move up by its card, so the check does not depend on the order of actions.
+    for index in range(len(actions)):
+        if actions[index].cards == (two,):
+            assert values[index] == 1
+        elif actions[index].cards == (queen,):
+            assert values[index] == 0
+        else:
+            raise AssertionError(f"unexpected move {actions[index]}")
+    assert len(values) == len(actions)
+    assert rollout_decisions == ENDGAME_SAMPLES * (DECISIONS_AFTER_TWO + DECISIONS_AFTER_QUEEN)

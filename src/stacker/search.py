@@ -11,7 +11,8 @@ perfect-information Monte Carlo, used as rollout policy improvement (Tesauro & G
 Long et al. 2010 on when it works).
 """
 
-from stacker.game import HandState
+from stacker.dmc import EVAL_EPSILON, HandSlot, advance_slots
+from stacker.game import HandState, apply_action, points
 from stacker.heuristic import unseen_cards
 
 
@@ -72,3 +73,69 @@ def rebuild_state(observation, hands, aside):
     state.passed = list(observation.passed)
     state.finish_order = list(observation.finish_order)
     return state
+
+
+def move_values(observation, actions, net, history_window, samples_per_move, rng, device):
+    """
+    Scores every legal move by rollouts: the mean points this seat ends the hand with when it plays
+    the move and every seat then plays on with the net, over samples_per_move guessed deals.
+    observation: the game.Observation of the seat to act. actions: legal_actions for it, in order.
+    net, history_window: as dmc.load_checkpoint_net returns them, with net already on device.
+    samples_per_move: k, the guessed deals each move is tried on.
+    rng: a random.Random; it deals the guesses and draws the rollouts' picks.
+    device: a torch.device, where net is.
+    Returns (values, rollout_decisions): values[i] is the mean points of actions[i], between 0 and
+      2; rollout_decisions counts the decisions made inside the rollouts, forced turns included.
+    Every move is tried on the same k guesses, so two moves differ only by the move, not by which
+    deals each happened to draw (common random numbers; PIMC solves each sampled world for every
+    move, Long et al. 2010).
+    ponytail: one batch holds k x len(actions) rollouts; chunk it if 64x runs out of memory.
+    """
+    # Guess the hidden hands once; every move is rolled out on these same k deals.
+    guesses = []
+    for _ in range(samples_per_move):
+        guesses.append(sample_hidden_hands(observation, rng))
+
+    # One rollout per (move, guess): rebuild the deal, play the move, and hand it to the actors.
+    # totals[i] sums the points actions[i] earns for our seat over its k rollouts.
+    totals = []
+    slots = []
+    # slot_moves[n] is the index of the move slot n rolls out; a slot's hand_index is its n.
+    slot_moves = []
+    for move_index in range(len(actions)):
+        totals.append(0)
+        for hands, aside in guesses:
+            state = rebuild_state(observation, hands, aside)
+            apply_action(state, actions[move_index])
+
+            # A move that ends the hand (the second seat going out) has nothing left to roll out.
+            if state.turn is None:
+                totals[move_index] += points(state)[observation.seat]
+            else:
+                slot = HandSlot(len(slots), rng, state)
+                # The rollout's history continues the real one, with our move appended.
+                slot.trace = list(observation.history)
+                slot.trace.append((observation.seat, actions[move_index]))
+                slots.append(slot)
+                slot_moves.append(move_index)
+
+    # Play every rollout to the end, one decision per pass. Each pass scores all the rollouts'
+    # decisions in one batched net call, and each seat picks from its own observation only.
+    # ponytail: advance_slots also builds training records search never reads; drop them if the
+    # teapot probe shows they cost real time.
+    rollouts_left = len(slots)
+    while rollouts_left > 0:
+        finished = advance_slots(slots, net, EVAL_EPSILON, history_window, device)
+        for slot, _samples in finished:
+            totals[slot_moves[slot.hand_index]] += points(slot.state)[observation.seat]
+        rollouts_left -= len(finished)
+
+    # Each slot kept one record per decision made in it: the rollouts' cost.
+    rollout_decisions = 0
+    for slot in slots:
+        rollout_decisions += len(slot.records)
+
+    values = []
+    for total in totals:
+        values.append(total / samples_per_move)
+    return values, rollout_decisions
