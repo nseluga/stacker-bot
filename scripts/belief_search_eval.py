@@ -55,6 +55,9 @@ DEFAULT_RUN_SLUG = "specialist"
 # Deals per worker task: small enough that the workers finish close together.
 DEALS_PER_CHUNK = 10
 DEVICES = ("cpu", "cuda")
+# Default workers on cuda: each worker opens its own CUDA context and copy of the net, so one per
+# core could run the GPU out of memory. The teapot probe sets the real number with --workers.
+CUDA_DEFAULT_WORKERS = 4
 
 
 def play_deal_chunk_with_search_seat(task):
@@ -135,7 +138,7 @@ def main():
     parser.add_argument("--samples", default="1,4", help="k list, guessed deals per move; default 1,4")
     parser.add_argument("--deals", type=int, default=1000, help="dev deals per k")
     parser.add_argument("--seed", type=int, default=22, help=f"dev seed, ≥ {DEV_SEED_MIN}")
-    parser.add_argument("--workers", type=int, help="processes; default the usable cores")
+    parser.add_argument("--workers", type=int, help=f"processes; default the usable cores, {CUDA_DEFAULT_WORKERS} on cuda")
     parser.add_argument("--device", choices=DEVICES, default="cpu", help="where search's net runs")
     args = parser.parse_args()
 
@@ -168,6 +171,8 @@ def main():
     # sched_getaffinity (Linux only) counts the cores this process may use, which on a shared
     # machine can be fewer than the machine has.
     workers = args.workers
+    if workers is None and args.device == "cuda":
+        workers = CUDA_DEFAULT_WORKERS
     if workers is None:
         if hasattr(os, "sched_getaffinity"):
             workers = len(os.sched_getaffinity(0))

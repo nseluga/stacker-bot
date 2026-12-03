@@ -12,6 +12,7 @@ from functools import partial
 import torch
 
 from stacker.agents import greedy_agent
+import stacker.search
 from stacker.cards import Card, build_deck
 from stacker.game import PASS, HandState, apply_action, legal_actions, new_hand, observe
 from stacker.moves import legal_plays
@@ -49,6 +50,9 @@ DECISIONS_AFTER_QUEEN = 1
 STUB_HISTORY_WINDOW = 8
 # The stand-in net ranks Q♠ first and 2♠ second, so search picking 2♠ overrides the net's choice.
 TWO_Q_RANK = 2
+HEARTS = 3
+# Guessed deals per move in the rollout-spy tests: two, so a lost share between moves shows.
+SPY_SAMPLES = 2
 
 
 def position_after(seed, moves):
@@ -75,6 +79,15 @@ def played_cards(observation):
             for card in action.cards:
                 cards.append(card)
     return cards
+
+
+def legal_actions_for(observation):
+    """
+    The legal actions of the seat to act, rebuilt from its observation (any guess gives the same
+    actions, since they depend only on our hand and the table).
+    """
+    hands, aside = sample_hidden_hands(observation, random.Random(SAMPLER_SEED))
+    return legal_actions(rebuild_state(observation, hands, aside))
 
 
 def test_sample_conserves_the_deck():
@@ -208,6 +221,35 @@ def endgame_position():
     return observation, actions, queen, two
 
 
+def pair_endgame_position():
+    """
+    Seat 1 is out; we, seat 0, lead holding Q♠ and Q♥; seats 2 and 3 hold K♣ and A♦.
+    Playing the pair takes our last cards, so we go out second and the hand ends on our move.
+    Returns (observation, actions, pair): pair is the action that plays both queens.
+    """
+    queen_of_spades = Card(QUEEN, SPADES)
+    queen_of_hearts = Card(QUEEN, HEARTS)
+    king = Card(KING, CLUBS)
+    ace = Card(ACE, DIAMONDS)
+    held = (queen_of_spades, queen_of_hearts, king, ace)
+
+    state = HandState([[queen_of_spades, queen_of_hearts], [], [king], [ace]], 1, 0, None, [])
+    state.finish_order = [1]
+    history = []
+    for card in build_deck(1):
+        if card not in held:
+            history.append((1, legal_plays([card], 1, None, None)[0]))
+    observation = observe(state, history)
+    actions = legal_actions(state)
+
+    pair = None
+    for action in actions:
+        if len(action.cards) == 2:
+            pair = action
+    assert pair is not None
+    return observation, actions, pair
+
+
 def test_move_values_endgame_known_answer():
     """
     Seat 1 is out. We, seat 0, lead holding Q♠ and 2♠; seats 2 and 3 hold one card each, K♣ and
@@ -265,3 +307,106 @@ def test_search_agent_overrides_the_net():
     assert action.cards == (two,)
     expected_decisions = ENDGAME_SAMPLES * (DECISIONS_AFTER_TWO + DECISIONS_AFTER_QUEEN)
     assert search_log == [(TWO_Q_RANK, len(actions), expected_decisions)]
+
+
+def test_move_that_ends_the_hand_scores_at_once():
+    """
+    Playing the Q pair ends the hand with us second out: 1 point, no rollout needed. Either
+    single leaves a Q that K♣ or A♦ beats, so the stand-in net's seats go out first: 0 points.
+    catches: the branch for a move that ends the hand adding the wrong points (or none).
+    """
+    observation, actions, pair = pair_endgame_position()
+
+    values, _rollout_decisions = move_values(
+        observation,
+        actions,
+        first_action_net,
+        STUB_HISTORY_WINDOW,
+        ENDGAME_SAMPLES,
+        random.Random(SAMPLER_SEED),
+        torch.device("cpu"),
+    )
+
+    for index in range(len(actions)):
+        if actions[index] == pair:
+            assert values[index] == 1
+        else:
+            assert values[index] == 0
+
+
+def test_rollouts_continue_the_real_history(monkeypatch):
+    """
+    Every rollout must start from the real public history with our move appended, since the net
+    reads the history.
+    catches: a rollout started with an empty or wrong history; our move left out of it.
+    """
+    observation = position_after(POSITION_SEEDS[0], MOVES_BEFORE_POSITION)
+    actions = legal_actions_for(observation)
+
+    # Record each slot's history the first time advance_slots sees it, before any rollout move.
+    first_traces = {}
+    real_advance_slots = stacker.search.advance_slots
+
+    def recording_advance_slots(slots, net, epsilon, history_window, device):
+        for slot in slots:
+            if id(slot) not in first_traces:
+                first_traces[id(slot)] = list(slot.trace)
+        return real_advance_slots(slots, net, epsilon, history_window, device)
+
+    monkeypatch.setattr(stacker.search, "advance_slots", recording_advance_slots)
+    move_values(
+        observation,
+        actions,
+        first_action_net,
+        STUB_HISTORY_WINDOW,
+        SPY_SAMPLES,
+        random.Random(SAMPLER_SEED),
+        torch.device("cpu"),
+    )
+
+    # Each move's rollouts start with the real history, then that move by our seat.
+    expected_starts = []
+    for action in actions:
+        expected = list(observation.history)
+        expected.append((observation.seat, action))
+        expected_starts.append(expected)
+    assert len(first_traces) > 0
+    for trace in first_traces.values():
+        assert trace in expected_starts
+
+
+def test_every_move_is_tried_on_the_same_guesses(monkeypatch):
+    """
+    All moves must be rolled out on the same k guessed deals (common random numbers), so two
+    moves differ by the move, not by the deals each drew.
+    catches: guesses drawn afresh for each move.
+    """
+    observation = position_after(POSITION_SEEDS[0], MOVES_BEFORE_POSITION)
+    actions = legal_actions_for(observation)
+    assert len(actions) > 1
+
+    # Record the guess behind every rebuilt deal, in call order: move by move, k per move.
+    rebuilt_guesses = []
+    real_rebuild_state = stacker.search.rebuild_state
+
+    def recording_rebuild_state(observation, hands, aside):
+        rebuilt_guesses.append((hands, aside))
+        return real_rebuild_state(observation, hands, aside)
+
+    monkeypatch.setattr(stacker.search, "rebuild_state", recording_rebuild_state)
+    move_values(
+        observation,
+        actions,
+        first_action_net,
+        STUB_HISTORY_WINDOW,
+        SPY_SAMPLES,
+        random.Random(SAMPLER_SEED),
+        torch.device("cpu"),
+    )
+
+    assert len(rebuilt_guesses) == len(actions) * SPY_SAMPLES
+    first_move_guesses = rebuilt_guesses[0:SPY_SAMPLES]
+    for move_index in range(len(actions)):
+        start = move_index * SPY_SAMPLES
+        assert rebuilt_guesses[start : start + SPY_SAMPLES] == first_move_guesses
+
