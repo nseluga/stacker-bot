@@ -11,7 +11,7 @@ from collections import Counter
 from stacker.agents import greedy_agent
 from stacker.cards import build_deck
 from stacker.game import PASS, apply_action, legal_actions, new_hand, observe
-from stacker.search import sample_hidden_hands
+from stacker.search import rebuild_state, sample_hidden_hands
 
 # 4 players, 1 deck: the format the dev net plays.
 NUM_PLAYERS = 4
@@ -118,3 +118,30 @@ def test_sample_deals_uniformly():
             expected_share = observation.cards_left[seat] / unseen_count
             observed_share = landed[(card, seat)] / UNIFORM_SAMPLES
             assert abs(observed_share - expected_share) < UNIFORM_TOLERANCE
+
+
+def test_rebuilt_state_matches_the_observation():
+    """
+    At every decision of whole greedy hands, a state rebuilt from a guess must look exactly like
+    the real one from the seat to act, and hold the guessed hands at the right seats.
+    catches: a lost or reset table, table_seat, passed, finish_order or opening_card; the wrong
+    seat to act; guessed hands put at the wrong seats; a dropped aside.
+    """
+    sampler_rng = random.Random(SAMPLER_SEED)
+    for seed in POSITION_SEEDS:
+        rng = random.Random(seed)
+        state = new_hand(NUM_PLAYERS, rng)
+        history = []
+        # Play the whole hand, so the check covers the opening play, passes, a table in play and
+        # a seat already out.
+        while state.turn is not None:
+            observation = observe(state, history)
+            hands, aside = sample_hidden_hands(observation, sampler_rng)
+            rebuilt = rebuild_state(observation, hands, aside)
+            assert observe(rebuilt, history) == observation
+            assert rebuilt.hands == hands
+            assert rebuilt.aside == aside
+
+            action = greedy_agent(observation, legal_actions(state), rng)
+            history.append((state.turn, action))
+            apply_action(state, action)
