@@ -47,7 +47,7 @@ from pathlib import Path
 
 import torch
 
-from stacker.agents import random_agent
+from stacker.agents import greedy_agent, random_agent
 from stacker.encode import HISTORY_WINDOW, encode_decision
 from stacker.game import apply_action, legal_actions, new_hand, observe, play_out, points
 from stacker.heuristic import heuristic_agent
@@ -123,6 +123,9 @@ HELD_BEFORE_FIRST_COPY = -1
 # specialist, stage 2). Any other fixed_policy value is the path of a checkpoint to load.
 FIXED_POLICY_HEURISTIC = "heuristic"
 FIXED_POLICY_RANDOM = "random"
+# greedy is the known-answer opponent: deterministic habits a best response can punish (stage
+# plan specialist, stage 2, amended 2026-12-02).
+FIXED_POLICY_GREEDY = "greedy"
 
 # Moved from scripts/evaluate_checkpoints.py (stage plan specialist, stage 2 piece 1): BR actors
 # load frozen nets with load_checkpoint_net, and src code must not import from scripts.
@@ -832,7 +835,8 @@ def draw_chair_seat(hand_rng, num_seats):
 def fixed_policy_agent(fixed_policy):
     """
     The agent a best-response actor plays its fixed seats with (stage plan specialist, stage 2).
-    fixed_policy: FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM, or the path of a checkpoint_*.pt;
+    fixed_policy: FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM, FIXED_POLICY_GREEDY, or the path
+      of a checkpoint_*.pt;
       that run's config.json, in the same folder, names the net's sizes and history window.
     Returns an agent(observation, actions, rng). A checkpoint becomes checkpoint_agent on the
     loaded net: greedy (epsilon 0), in eval mode, no gradients, and reading history at the
@@ -844,6 +848,8 @@ def fixed_policy_agent(fixed_policy):
         return heuristic_agent
     if fixed_policy == FIXED_POLICY_RANDOM:
         return random_agent
+    if fixed_policy == FIXED_POLICY_GREEDY:
+        return greedy_agent
 
     checkpoint_path = Path(fixed_policy)
     with open(checkpoint_path.parent / "config.json") as config_file:

@@ -31,7 +31,7 @@ config.json, and the run is refused if a setting differs that no flag on the com
 named (check_against_base).
 A best response (stage plan specialist, stage 2): a net trained in one seat of every hand
 against three seats of a frozen policy, starting from a checkpoint's weights. --best-response-of
-names the frozen policy (heuristic, random, or a checkpoint path); --start-from names the
+names the frozen policy (heuristic, random, greedy, or a checkpoint path); --start-from names the
 checkpoint the net starts from. The net's sizes, window and head come from that checkpoint's
 config.json, so the net flags are refused with it; today's actor only, so --fast-actor is too:
     ... --best-response-of <ckpt> --start-from <ckpt> --optimizer adam --lr 3e-4 --epsilon 0.01
@@ -71,6 +71,7 @@ from stacker.dmc import (
     EPSILON,
     FAST_ACTOR_HANDS,
     FIXED_POLICY_HEURISTIC,
+    FIXED_POLICY_GREEDY,
     FIXED_POLICY_RANDOM,
     LEARNING_RATE,
     MAX_GRAD_NORM,
@@ -128,7 +129,7 @@ FAST_ACTOR_KEYS = ("fast_actor", "actor_hands", "actor_devices")
 # so naming one of these with it is refused: the run would mix two shapes.
 NET_SHAPE_FLAGS = ("--width", "--layers", "--history-hidden", "--history-window", "--head")
 # The frozen policies --best-response-of takes by name; any other value is a checkpoint path.
-NAMED_FIXED_POLICIES = (FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM)
+NAMED_FIXED_POLICIES = (FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM, FIXED_POLICY_GREEDY)
 
 # The flags whose config.json key is not the flag's own name; every other flag's key is its
 # argparse name (--samples-per-update -> samples_per_update).
@@ -277,7 +278,8 @@ def main():
     )
     parser.add_argument(
         "--best-response-of",
-        help="frozen policy of the other three seats: heuristic, random or a checkpoint path",
+        help="frozen policy of the other three seats: heuristic, random, greedy or a checkpoint"
+        " path",
     )
     parser.add_argument(
         "--start-from", help="checkpoint a best response starts from; sets the net's shape"

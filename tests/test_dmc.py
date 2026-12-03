@@ -55,6 +55,7 @@ from stacker.dmc import (
     EPSILON,
     FAST_ACTOR_HANDS,
     FIXED_POLICY_HEURISTIC,
+    FIXED_POLICY_GREEDY,
     FIXED_POLICY_RANDOM,
     LEARNING_RATE,
     MAX_GRAD_NORM,
@@ -85,7 +86,7 @@ from stacker.dmc import (
 )
 from stacker.encode import ACTION_DIM, HISTORY_WINDOW, MOVE_DIM, STATE_DIM, encode_action
 from stacker.game import HandState, new_hand, play_out
-from stacker.agents import random_agent
+from stacker.agents import greedy_agent, random_agent
 from stacker.heuristic import heuristic_agent
 from stacker.net import HEAD_CLASSIFIER, QNet
 
@@ -1184,9 +1185,10 @@ def test_best_response_starts_from_theta_zero_and_hands_the_actors_its_policy(
 
 
 def test_named_fixed_policies_are_the_agents_they_name():
-    # catches: a name dispatched to the wrong agent, so the random known-answer check or a
+    # catches: a name dispatched to the wrong agent, so the greedy known-answer check or a
     # heuristic best response trains against another opponent than its config.json records.
     assert fixed_policy_agent(FIXED_POLICY_RANDOM) is random_agent
+    assert fixed_policy_agent(FIXED_POLICY_GREEDY) is greedy_agent
     assert fixed_policy_agent(FIXED_POLICY_HEURISTIC) is heuristic_agent
 
 
