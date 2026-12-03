@@ -310,6 +310,44 @@ def test_search_agent_overrides_the_net():
     assert search_log == [(TWO_Q_RANK, len(actions), expected_decisions)]
 
 
+def last_action_net(state, history, history_mask, actions, action_mask):
+    """
+    A stand-in net that scores the last legal action highest, then the one before it, and so on,
+    so the net's top move is never index 0. Inputs and output as first_action_net.
+    """
+    batch_size = actions.shape[0]
+    num_actions = actions.shape[1]
+    scores = torch.arange(num_actions, dtype=torch.float32)
+    return scores.expand(batch_size, num_actions)
+
+
+def test_rollout_tie_goes_to_the_net_move(monkeypatch):
+    """
+    Every move's rollouts score the same, so search must keep the net's own top move, here the
+    last action, and log it as Q-rank 1.
+    catches: a rollout tie that goes to index 0 instead of to the net's move.
+    """
+    observation, actions, _queen, _two = endgame_position()
+
+    # Fix the rollout means so every move ties at 0 points.
+    def tied_move_values(observation, actions, net, history_window, samples_per_move, rng, device):
+        values = []
+        for _ in actions:
+            values.append(0.0)
+        return values, 0
+
+    monkeypatch.setattr(stacker.search, "move_values", tied_move_values)
+    search_log = []
+    agent = partial(
+        search_agent, last_action_net, STUB_HISTORY_WINDOW, ENDGAME_SAMPLES, torch.device("cpu"), search_log
+    )
+
+    action = agent(observation, actions, random.Random(SAMPLER_SEED))
+
+    assert action == actions[-1]
+    assert search_log[0][0] == 1
+
+
 def test_move_that_ends_the_hand_scores_at_once():
     """
     Playing the Q pair ends the hand with us second out: 1 point, no rollout needed. Either

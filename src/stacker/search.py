@@ -159,7 +159,9 @@ def search_agent(net, history_window, samples_per_move, device, search_log, obse
     The caller binds these five with functools.partial, since play_out calls an agent as
     agent(observation, actions, rng). observation, actions, rng: as play_out passes them.
     Returns one of actions. A forced turn returns its only action with no search and no log row.
-    Equal rollout means go to the lowest index, as choose_action breaks Q ties.
+    Equal rollout means go to the action the net scores higher, so search keeps the net's own move
+    unless another move scores strictly better (rollout policy improvement, Tesauro & Galperin
+    1996). Equal means and equal Q go to the lowest index, as choose_action breaks Q ties.
     """
     # A forced turn has nothing to choose, as in choose_action.
     if len(actions) == FORCED_TURN_ACTIONS:
@@ -169,13 +171,8 @@ def search_agent(net, history_window, samples_per_move, device, search_log, obse
         observation, actions, net, history_window, samples_per_move, rng, device
     )
 
-    # The best mean; a strict > keeps the lowest index among equal means.
-    best_index = 0
-    for index in range(1, len(actions)):
-        if values[index] > values[best_index]:
-            best_index = index
-
     # The net's own score for every legal action, from the same view the raw net would act on.
+    # It breaks rollout ties below and gives the Q-rank for the log.
     net_inputs = collate_decisions([encode_decision(observation, actions, history_window)])
     on_device = []
     for tensor in net_inputs:
@@ -183,6 +180,17 @@ def search_agent(net, history_window, samples_per_move, device, search_log, obse
     # no_grad: searching never trains, so torch keeps no record for gradients.
     with torch.no_grad():
         q_values = net(*on_device)[0]  # [K], one score per legal action
+
+    # The best rollout mean wins. Rollout points are 0, 1 or 2, so with few samples many moves tie
+    # (often all at 0); a tie goes to the higher net Q, and a strict > on both keeps the lowest
+    # index when Q ties too. Means are a whole-number total over k, so == compares them exactly.
+    best_index = 0
+    for index in range(1, len(actions)):
+        if values[index] > values[best_index]:
+            best_index = index
+        elif values[index] == values[best_index]:
+            if q_values[index] > q_values[best_index]:
+                best_index = index
 
     # Q-rank: 1 plus the number of actions the net scores strictly above the chosen one.
     q_rank = 1
