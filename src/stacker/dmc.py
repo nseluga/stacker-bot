@@ -843,6 +843,8 @@ def fixed_policy_agent(fixed_policy):
     frozen run's own window, which may differ from the best response's.
     The net is a copy read from disk, not the shared net the learner writes into, so the policy
     stays frozen for the whole run. A missing file raises (FileNotFoundError from open).
+    The net's weights are moved to shared memory, so train builds this agent once and every actor
+    process reads the one copy (see the share_memory comment below).
     """
     if fixed_policy == FIXED_POLICY_HEURISTIC:
         return heuristic_agent
@@ -855,6 +857,11 @@ def fixed_policy_agent(fixed_policy):
     with open(checkpoint_path.parent / "config.json") as config_file:
         frozen_config = json.load(config_file)
     frozen_net, frozen_window = load_checkpoint_net(checkpoint_path, frozen_config)
+    # One copy for all actors, not one each: teapot's cores share an L3 cache in groups of six,
+    # and six private copies of a W1024 net (26.5 MB each) do not fit beside each other, which
+    # halved the actor rate in the 2026-11-12 finding. Nothing trains this net, so sharing it
+    # never lets the learner's updates reach the frozen seats.
+    frozen_net.share_memory()
     # play_out calls an agent with (observation, actions, rng) only, so the net and its window
     # are bound in here.
     return functools.partial(checkpoint_agent, frozen_net, frozen_window)
@@ -868,7 +875,7 @@ def actor_loop(
     epsilon,
     history_window,
     heuristic_chair=False,
-    fixed_policy=None,
+    frozen_agent=None,
 ):
     """
     Plays hands forever and queues their samples: the target function of one actor process
@@ -886,23 +893,17 @@ def actor_loop(
       at the learner already encoded at this window, so the learner needs no window of its own.
     heuristic_chair: True plays one random seat of every hand with heuristic_agent (set 8);
       that seat's decisions are not samples (see self_play_hand). False is the control.
-    fixed_policy: None is self-play. Otherwise a best response (stage plan specialist, stage 2):
+    frozen_agent: None is self-play. Otherwise a best response (stage plan specialist, stage 2):
       each hand one learning seat, drawn after the deal, plays actor_net and gives the samples;
-      the other three play the frozen policy fixed_policy_agent builds from this value.
-    Raises ValueError for heuristic_chair together with fixed_policy: they are separate arms.
+      the other three play frozen_agent, as fixed_policy_agent built it once in train.
+    Raises ValueError for heuristic_chair together with frozen_agent: they are separate arms.
     """
-    if heuristic_chair and fixed_policy is not None:
-        raise ValueError("heuristic_chair and fixed_policy are separate arms: set one of them")
+    if heuristic_chair and frozen_agent is not None:
+        raise ValueError("heuristic_chair and frozen_agent are separate arms: set one of them")
 
     # By default torch spreads one forward pass over every core. With one actor process per
     # core that would be many times more threads than cores, each waiting on the others.
     torch.set_num_threads(1)
-
-    # The frozen policy is built once per actor, before the first hand: a checkpoint read per
-    # hand would cost a disk read and a net build every hand.
-    frozen_agent = None
-    if fixed_policy is not None:
-        frozen_agent = fixed_policy_agent(fixed_policy)
 
     hands_played = 0
     while True:
@@ -917,7 +918,7 @@ def actor_loop(
         if heuristic_chair:
             fixed_seats = (draw_chair_seat(hand_rng, len(state.hands)),)
             fixed_agent = heuristic_agent
-        elif fixed_policy is not None:
+        elif frozen_agent is not None:
             # A best response: every seat but the learning one plays the frozen policy. The
             # learning seat moves from hand to hand, so the best response learns all four
             # seats' positions against it.
@@ -1120,10 +1121,11 @@ def train(
     # policy is a forgotten fixed_policy, not a new kind of run.
     if start_checkpoint is not None and fixed_policy is None:
         raise ValueError("start_checkpoint is for a best response only: give fixed_policy")
-    # Built once here only as a check: a frozen checkpoint that cannot be read fails now, not
-    # inside every actor process after the run has started. Each actor builds its own copy.
+    # Built once here, before any actor starts: a frozen checkpoint that cannot be read fails
+    # now, and every actor plays the same shared-memory net (fixed_policy_agent).
+    frozen_agent = None
     if fixed_policy is not None:
-        fixed_policy_agent(fixed_policy)
+        frozen_agent = fixed_policy_agent(fixed_policy)
 
     # QNet() draws its starting weights from torch's global random stream, so seeding that
     # stream first fixes them. The net is built on the CPU whatever the device: a GPU has its
@@ -1220,7 +1222,7 @@ def train(
                     epsilon,
                     history_window,
                     heuristic_chair,
-                    fixed_policy,
+                    frozen_agent,
                 ),
                 daemon=True,
             )

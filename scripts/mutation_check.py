@@ -317,7 +317,7 @@ MUTATIONS = (
     (
         "train drops the frozen policy before the actors",
         DMC,
-        "                    heuristic_chair,\n                    fixed_policy,\n",
+        "                    heuristic_chair,\n                    frozen_agent,\n",
         "                    heuristic_chair,\n                    None,\n",
     ),
     (

@@ -1068,7 +1068,7 @@ def test_actor_plays_the_frozen_seats_its_stream_names(tmp_path):
                 sample_queue,
                 BR_GATE_EPSILON,
                 HISTORY_WINDOW,
-                fixed_policy=str(checkpoint_path),
+                frozen_agent=fixed_policy_agent(str(checkpoint_path)),
             )
     finally:
         torch.set_num_threads(threads_before)
@@ -1178,10 +1178,10 @@ def test_best_response_starts_from_theta_zero_and_hands_the_actors_its_policy(
     assert same_weights(q_net, start_net)
     assert same_weights(actor_net, start_net)
     assert same_weights(untrained, start_net)
-    # actor_loop's eighth argument is the frozen policy.
+    # actor_loop's eighth argument is the frozen agent, built once in train.
     assert len(actor_arguments) == SMOKE_ACTORS
     for arguments in actor_arguments:
-        assert arguments[7] == FIXED_POLICY_RANDOM
+        assert arguments[7] is random_agent
 
 
 def test_named_fixed_policies_are_the_agents_they_name():
@@ -1805,6 +1805,10 @@ def test_frozen_net_stays_bit_identical_while_the_best_response_learns(tmp_path)
     # bound argument.
     frozen_agent = fixed_policy_agent(str(checkpoint_path))
     frozen_net = frozen_agent.args[0]
+    # catches: the frozen net left in private memory, so each actor process gets its own copy
+    # and the copies crowd each other out of the shared L3 cache (2026-11-12 finding).
+    for parameter in frozen_net.parameters():
+        assert parameter.is_shared()
 
     # The learner starts from the same θ₀ with its own optimizer, as train does.
     learner_net, learner_window = load_checkpoint_net(checkpoint_path, CONTROL_NET_CONFIG)
