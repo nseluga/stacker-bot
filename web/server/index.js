@@ -142,6 +142,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const playing = () => [...lobbies.values()].filter(midMatch).length;
   // Nobody connected: the match freezes (no bot moves, no clock, no deals) so it can never finish or move a rating.
   const present = (l) => l.seats.some((s) => s.ws);
+  // Next hand: deals once 3/4 of the people connected (rounded up) have said ready. Bots and absent seats don't count.
+  const readyCount = (l) => [...l.ready].filter((i) => l.seats[i].ws).length;
+  const readyNeeded = (l) => Math.max(1, Math.ceil(0.75 * l.seats.filter((s) => s.kind === "human" && s.ws).length));
+  const dealIfReady = (l) => l.phase === "handOver" && present(l) && readyCount(l) >= readyNeeded(l) && (startHand(l, null), true);
   const closeLobby = (l) => ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code));
   const http = createServer((req, res) =>
     req.url === "/status"
@@ -171,6 +175,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     scores: [...l.scores],
     handNumber: l.handNumber,
     watchers: l.watchers.size,
+    ready: [...l.ready].filter((i) => l.seats[i].ws),
+    readyNeeded: readyNeeded(l),
   });
   // Watchers (spectate) get everything seats get: lobby, state, handOver.
   const broadcast = (l, msg) => {
@@ -259,6 +265,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const state = scenario ? scenarioState(scenario) : newHand(l.numPlayers, random, l.numDecks);
     l.handNumber++;
     l.phase = "hand";
+    l.ready.clear();
     l.thinking = null;
     l.lastOver = null;
     l.game = {
@@ -411,7 +418,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   function away(l, seat, free = false) {
     if (free) Object.assign(l.seats[seat], { kind: "open", name: "", token: null, agent: null });
     l.seats[seat].ws = null;
-    sendLobby(l);
+    // Fewer people here: the ones still waiting may now be enough.
+    if (!dealIfReady(l)) sendLobby(l);
     if (l.phase === "hand") drive(l).catch(log);
     if (!present(l)) {
       // ponytail: a frozen match closes after abandonMs, other tables after 30 min; persist if restarts matter
@@ -475,6 +483,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       dead: false,
       game: null,
       lastOver: null,
+      ready: new Set(), // seats that said ready for the next hand
       watchers: new Set(), // spectating sockets; they never hold a seat and never keep a table alive
     };
     lobbies.set(code, l);
@@ -573,10 +582,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       startHand(l, l.scenario);
     },
     nextHand(ws, m, { l, seat }) {
-      // If the host is away, anyone still at the table can deal on.
-      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
       if (l.phase !== "handOver") return fail(ws, "no next hand to start");
-      startHand(l, null);
+      l.ready.add(seat);
+      if (!dealIfReady(l)) sendLobby(l);
     },
     leave(ws, m, { l, seat }) {
       ws.binding = null;

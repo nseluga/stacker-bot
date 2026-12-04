@@ -13,8 +13,9 @@ const HOLD_MS = 1600; // the last play of a hand stays on the table this long be
 const LAND_MS = 700; // a play slides from its seat onto the pile
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
-  agents: [], models: [], joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
-  autoPass: pref.get("autopass") !== "0", sound: pref.get("sound") !== "0", combos: { 1: "runs", runs: "runs", sets: "sets" }[pref.get("combos")] ?? false, autoKey: null, howto: 0,
+  agents: [], models: [], handScores: new Map(), // your dealt hands' strength this match: hand key → score 0-100
+  joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
+  autoPass: pref.get("autopass") !== "0", sound: pref.get("sound") !== "0", combos: new Map([["1", "runs"], ["runs", "runs"], ["sets", "sets"]]).get(pref.get("combos")) ?? false, autoKey: null, howto: 0,
   error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
   seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
   peek: undefined, // public lobby for the join screen's code: undefined loading, null no such table
@@ -120,6 +121,19 @@ const friendly = (msg) =>
 const oneTable = (code) => `You still have a seat at table ${code}. One table at a time: rejoin it above, or finish that game first.`;
 const tableCode = () => S.joined?.code ?? S.seated?.code;
 
+// Your dealt hand's blind strength (server-cached), kept for the match-over average. Set-up positions and watchers: none.
+function scoreMyHand(record) {
+  const seat = S.joined?.seat, hand = seat == null ? null : record.hands[seat];
+  const agent = S.agents.find((a) => typeof a === "string");
+  const start = record.start ?? {};
+  const fresh = start.table == null && !(start.finishOrder ?? []).length && record.hands.every((h) => h.length === CONFIGS[record.numPlayers].handSize);
+  if (!hand || !agent || !fresh) return;
+  const key = [...hand].sort((a, b) => a - b).join(",");
+  if (S.handScores.has(key)) return;
+  S.handScores.set(key, null);
+  net.askStrength(record.numPlayers, hand, agent).then((r) => { S.handScores.set(key, r?.score ?? null); render(); }, () => {});
+}
+
 const net = createNet({
   onStatus(s) {
     S.status = s === "connected" ? "" : "Reconnecting…";
@@ -135,6 +149,7 @@ const net = createNet({
       S.agents = m.agents;
       S.models = m.models ?? [];
     } else if (m.type === "joined") {
+      if (S.joined?.code !== m.code) S.handScores.clear();
       S.joined = { code: m.code, seat: m.seat }; S.rejoining = false; S.seated = null; S.error = "";
       saveSession({ code: m.code, token: m.token, name: loadSession()?.code === m.code ? loadSession().name : store.get() });
       if (location.hash !== `#lobby=${m.code}`) location.hash = `lobby=${m.code}`;
@@ -143,7 +158,7 @@ const net = createNet({
     } else if (m.type === "lobby") {
       S.lobby = m;
       if (m.phase === "hand" || m.phase === "lobby") { S.over = null; S.final = null; S.reviewing = false; }
-      if (m.phase === "lobby") S.st = null;
+      if (m.phase === "lobby") (S.st = null), S.handScores.clear();
       S.error = "";
     } else if (m.type === "state") {
       // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
@@ -162,6 +177,7 @@ const net = createNet({
       autoPass();
     } else if (m.type === "handOver") {
       S.over = m; S.selected.clear(); S.error = "";
+      scoreMyHand(m.record);
       S.revealAt = performance.now();
       S.final = S.st ? finalState(S.st, m.record) : null;
       if (S.final) { S.landAt = S.revealAt; setTimeout(render, HOLD_MS + 20); }
@@ -446,7 +462,7 @@ function drawScreen() {
     if (phase === "lobby") {
       screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
-      screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
+      screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
         () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" })));
     } else if (st) {

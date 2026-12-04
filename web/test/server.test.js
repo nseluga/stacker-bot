@@ -160,7 +160,7 @@ test("illegal and out-of-turn moves get an error and change nothing", async () =
   // A move that IS legal for the seat to act, sent by the other seat: only the turn check stops it.
   assert.match((await errorAfter(other, { type: "move", action: [card(1, 0)] })).message, /not your turn/);
   // Host-only actions from a non-host, and a second start, are refused.
-  assert.match((await errorAfter(other, { type: "nextHand" })).message, /host/);
+  assert.match((await errorAfter(other, { type: "nextHand" })).message, /no next hand/);
   assert.match((await errorAfter(other, { type: "setSeat", seat: 2, agent: null })).message, /host/);
   await errorAfter(host, { type: "start" });
   assert.equal(host.msgs.filter((m) => m.type === "state").length, 1, "no state change after bad moves");
@@ -199,7 +199,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
   for (const [client, seat] of [[host, 0], [other, 1]]) {
     for (const m of client.msgs) {
       if (m.type === "handOver") continue;
-      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["botWait", "code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "scores", "seats", "target", "type", "watchers"]);
+      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["botWait", "code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "ready", "readyNeeded", "scores", "seats", "target", "type", "watchers"]);
       if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["agent", "connected", "kind", "name"]);
       if (m.type !== "state") continue;
       // Spectate: a seat already out sees every hand (tested below), so it is exempt here.
@@ -362,6 +362,47 @@ test("nextHand: anyone at the table can deal on when the host is away", async ()
   assert.equal((await guest.waitFor((m) => m.type === "lobby", { from })).handNumber, 2);
   assert.deepEqual(guest.msgs.filter((m) => m.type === "error"), []);
   guest.close();
+});
+
+// catches: one click dealing for everyone, a ready vote that never counts, a table stuck waiting on people who left.
+test("nextHand: deals once 3/4 of the connected people are ready; leaving lowers the bar", async () => {
+  const server = await boot();
+  const { host, code } = await makeLobby(server, { numPlayers: 4, target: 50, seats: [] });
+  const guests = [];
+  for (const name of ["b", "c", "d"]) {
+    const g = await Client.make(server);
+    g.send({ type: "join", code, name });
+    await g.type("joined");
+    guests.push(g);
+  }
+  const all = [host, ...guests];
+  all.forEach((c) => c.autoplay());
+  host.send({ type: "start" });
+  await Promise.all(all.map((c) => c.type("handOver")));
+  const lobbyAfter = (c, from) => c.waitFor((m) => m.type === "lobby", { from });
+  let from = host.msgs.length;
+  host.send({ type: "nextHand" });
+  let l = await lobbyAfter(host, from);
+  assert.deepEqual([l.ready, l.readyNeeded, l.handNumber], [[0], 3, 1], "1 of 4: no deal");
+  from = host.msgs.length;
+  guests[0].send({ type: "nextHand" });
+  l = await lobbyAfter(host, from);
+  assert.deepEqual([l.ready.length, l.handNumber], [2, 1], "2 of 4: no deal");
+  from = host.msgs.length;
+  guests[1].send({ type: "nextHand" });
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.handNumber === 2, { from })).ready.length, 0, "3 of 4 deals; ready resets");
+
+  // Hand 2: two say ready, the other two leave; 2 of 2 connected is enough.
+  await Promise.all(all.map((c) => c.waitFor((m) => m.type === "handOver" && m !== c.msgs.find((x) => x.type === "handOver"))));
+  host.send({ type: "nextHand" });
+  guests[0].send({ type: "nextHand" });
+  await host.waitFor((m) => m.type === "lobby" && m.ready.length === 2);
+  from = host.msgs.length;
+  guests[1].close();
+  guests[2].close();
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.handNumber === 3, { from })).handNumber, 3);
+  assert.deepEqual(all.flatMap((c) => c.msgs.filter((m) => m.type === "error")), []);
+  [host, guests[0]].forEach((c) => c.close());
 });
 
 // catches: a lobby whose host's tab died stuck for good (Deal and the seat pickers were host-only).
