@@ -4,6 +4,7 @@
 //   { type: "match", t, rated, numPlayers, target, players: [{ id, name, bot }], scores }
 //   { type: "code",  code, id }                     a browser id takes a personal table code (and frees its old one)
 //   { type: "pick",  id, agent, best }              one of a person's moves, scored by agent: was it the top move?
+//   { type: "friend", id, other, on }               id adds (on) or drops (!on) other; friends = both directions on
 // Every finished normal match is kept for profiles; only rated ones (rated missing = rated) move ratings.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -49,6 +50,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
+  const follows = new Map(); // id → Set of ids it added as a friend (one direction; mutual = friends)
+  const followsOf = (id) => follows.get(id) ?? new Set();
 
   // A table name stands in for an unclaimed id, unless someone else holds it on the leaderboard.
   const shown = (id, tableName) => nameOf.get(id) ?? (!id.startsWith("bot:") && (owner.get(key(tableName)) ?? id) !== id ? "Player" : tableName);
@@ -67,6 +70,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       codeOwner.delete(codeOf.get(line.id));
       codeOwner.set(line.code, line.id);
       codeOf.set(line.id, line.code);
+      return;
+    }
+    if (line.type === "friend") {
+      const set = followsOf(line.id);
+      if (line.on) set.add(line.other);
+      else set.delete(line.other);
+      follows.set(line.id, set);
       return;
     }
     if (line.type === "pick") {
@@ -166,6 +176,31 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       write({ type: "pick", id, agent, best });
     },
     top,
+    // Friends, by leaderboard name: you need a name of your own, and so does the other side (it is how you find them).
+    // Adding is one direction (a request until they add you back). Dropping removes both directions, so it serves
+    // as Remove, Ignore and Cancel alike, and an ex-friend never reappears as a request. Returns an error or null.
+    follow(id, name, on) {
+      if (!nameOf.has(id)) return "set your name first";
+      const other = owner.get(key(name));
+      if (on && (!other || other.startsWith("bot:"))) return "no player has that name";
+      if (other === id) return "that's you";
+      if (!other) return null;
+      if (on && !followsOf(id).has(other)) write({ type: "friend", id, other, on: true });
+      if (!on && followsOf(id).has(other)) write({ type: "friend", id, other, on: false });
+      if (!on && followsOf(other).has(id)) write({ type: "friend", id: other, other: id, on: false });
+      return null;
+    },
+    isFriend: (id, other) => followsOf(id).has(other) && followsOf(other).has(id),
+    // friends: mutual (ids stay server-side; the caller adds status and strips them). incoming: they added you.
+    // sent: you added them, not yet back.
+    friendsOf(id) {
+      const mine = followsOf(id);
+      const friends = [], incoming = [], sent = [];
+      for (const o of mine) (followsOf(o).has(id) ? friends : sent).push({ id: o, name: nameOf.get(o) ?? "Player" });
+      for (const [o, set] of follows) if (set.has(id) && !mine.has(o) && nameOf.has(o)) incoming.push(nameOf.get(o));
+      const byName = (a, b) => a.name.localeCompare(b.name);
+      return { friends: friends.sort(byName), incoming: incoming.sort(), sent: sent.sort(byName).map((f) => f.name) };
+    },
     // Someone else's stats by leaderboard name, for clicking a row: same shape as profile(), id kept server-side.
     // ponytail: a renamed player's old row name can briefly match a newcomer's; the higher-rated row wins.
     player(name) {

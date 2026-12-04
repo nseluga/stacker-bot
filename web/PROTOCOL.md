@@ -42,6 +42,10 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass |
 | `peek` | `code` | reply `peek`. Not tied to a lobby |
 | `spectate` | `code` | watch a table in any phase without a seat: reply `watching`, then `lobby`, and `state` mid-hand or the last `handOver` between hands. From then on the socket gets every `lobby`, `state` and `handOver`. Fails if the socket holds a seat. `leave` stops watching. Watchers never keep a table alive or count as connected |
+| `friends` | `pid` | reply `friends`. Says who this socket is: from then on it gets `friends` whenever its list changes, and its friends see it online. Not tied to a lobby |
+| `addFriend` | `pid, name` | add by leaderboard name (both sides need one). One way is a request; both ways is friends. Reply `friends` |
+| `dropFriend` | `pid, name` | removes the link in both directions (Remove, Ignore and Cancel). Reply `friends` |
+| `invite` | `pid, name` | from your seat at a table in its lobby, to a friend who is online: they get `invited`, you get `inviteSent` |
 | `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
 
 ## Connecting
@@ -65,6 +69,9 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
 | `watching` | `code` — reply to `spectate` |
 | `replaced` | `code`: another socket rejoined this seat; this one is no longer bound to it |
 | `rejoinFailed` | — this socket's seat was given up (forfeited from another tab); its session is gone |
+| `friends` | `name` (yours, or null: set one to use friends), `friends:[{ name, status:"offline"|"online"|"table", code?, phase?, open? }]` (mutual only; `code/phase/open` when at a table, `open` = open seats in its lobby), `incoming:[name]`, `sent:[name]`. Never carries a pid. Pushed (debounced 1 s) when it changes |
+| `invited` | `from, code` — a friend invites you to their table |
+| `inviteSent` | `name` |
 | `error` | `message` |
 
 ## Rules for the server

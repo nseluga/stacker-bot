@@ -101,8 +101,44 @@ export function seatBanner({ code, here, name, lobby, pending }) {
 
 // Home: hero on the left, one tabbed panel on the right. Every pane sits in the same grid cell, so the panel
 // is as tall as its tallest pane and switching tabs never moves the page.
-export const TABS = ["play", "join", "ranks", "profile", "learn"];
-const TAB_LABEL = { play: "Play", join: "Join", ranks: "Ranks", profile: "Profile", learn: "Learn" };
+export const TABS = ["play", "join", "friends", "ranks", "profile", "learn"];
+const TAB_LABEL = { play: "Play", join: "Join", friends: "Friends", ranks: "Ranks", profile: "Profile", learn: "Learn" };
+
+// ---------- friends ----------
+// A friend's status line, and the button it offers: Join a table still filling, Watch one under way.
+const isOn = (f) => f.status !== "offline";
+export const onlineCount = (friends) => friends?.friends.filter(isOn).length ?? 0;
+function friendStatus(f) {
+  if (f.status === "offline") return ["offline", ""];
+  if (f.status === "online") return ["online", ""];
+  if (f.phase === "lobby") return [`at table ${f.code} · ${f.open ? `${f.open} open seat${f.open > 1 ? "s" : ""}` : "full"}`, f.open ? `<a class="btn" href="#lobby=${esc(f.code)}">Join</a>` : ""];
+  return [`playing at ${f.code}`, `<a class="btn ghost" href="#lobby=${esc(f.code)}">Watch</a>`];
+}
+const nameBtn = (act, name, label, cls = "ghost") => `<button type="button" data-act="${act}" data-name="${esc(name)}" class="btn ${cls}">${esc(label)}</button>`;
+function friendsPane(fr, err) {
+  if (fr === undefined) return `<p class="aside">Loading…</p>`;
+  if (!fr.name) return `<p>Friends find you by your leaderboard name, so pick one first.</p><div class="actions start"><a class="btn" href="#profile">Pick a name</a></div>`;
+  const li = (name, status, on, buttons) => `<li><span class="dot${on ? " on" : ""}" aria-hidden="true"></span><span class="fn"><b>${esc(name)}</b><span class="aside">${esc(status)}</span></span><span class="fb">${buttons}</span></li>`;
+  const friends = [...fr.friends].sort((a, b) => isOn(b) - isOn(a)).map((f) => {
+    const [status, go] = friendStatus(f);
+    return li(f.name, status, isOn(f), go + nameBtn("dropFriend", f.name, "Remove"));
+  }).join("");
+  return `<div class="linkrow"><input id="fname" class="link" maxlength="24" autocomplete="off" placeholder="Their leaderboard name" aria-label="Add a friend by leaderboard name"${err.at === "friend" ? ' aria-invalid="true"' : ""}>${btn("addFriend", "Add")}</div>${ferr(err, "friend")}
+<p class="aside">You show up to them as <b>${esc(fr.name)}</b>. Friends see when you're on and which table you're at.</p>
+${fr.incoming.length ? `<h3 class="kick">Wants to be friends</h3><ul class="flist">${fr.incoming.map((n) => li(n, "added you", false, nameBtn("addFriend", n, "Accept", "") + nameBtn("dropFriend", n, "Ignore"))).join("")}</ul>` : ""}
+${fr.friends.length ? `<h3 class="kick">Friends · ${onlineCount(fr)} on</h3><ul class="flist">${friends}</ul>` : `<p class="empty">No friends yet. Add someone by their leaderboard name.</p>`}
+${fr.sent.length ? `<h3 class="kick">Waiting on them</h3><ul class="flist">${fr.sent.map((n) => li(n, "request sent", false, nameBtn("dropFriend", n, "Cancel"))).join("")}</ul>` : ""}`;
+}
+// Invites from friends: one bar each, above the page.
+export const invitesHtml = (invites) => invites.map((v) => `<div class="invite" role="status"><span><b>${esc(v.from)}</b> invited you to table <b>${esc(v.code)}</b></span>` +
+  `<span class="actions"><a class="btn" href="#lobby=${esc(v.code)}" data-act="takeInvite" data-code="${esc(v.code)}">Join</a><button type="button" class="btn ghost" data-act="dismissInvite" data-code="${esc(v.code)}">Dismiss</button></span></div>`).join("");
+// Lobby: friends who are on and not at this table, each with Invite.
+function inviteBlock(friends, lobby, invited) {
+  const here = new Set(lobby.seats.map((s) => s.name));
+  const list = (friends?.friends ?? []).filter((f) => isOn(f) && f.code !== lobby.code && !here.has(f.name));
+  if (!list.length) return friends?.name ? `<p class="aside">No friends online to invite right now.</p>` : "";
+  return `<h3 class="kick">Invite friends</h3><ul class="flist">${list.map((f) => `<li><span class="dot on" aria-hidden="true"></span><span class="fn"><b>${esc(f.name)}</b><span class="aside">${esc(friendStatus(f)[0])}</span></span><span class="fb">${invited.has(f.name) ? `<span class="aside">Invited</span>` : nameBtn("invite", f.name, "Invite")}</span></li>`).join("")}</ul>`;
+}
 const nameField = (id, name, err) =>
   `<label class="field"><span>Your name</span><input id="${id}" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>`;
 const signed = (n) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "±0");
@@ -122,7 +158,7 @@ function picksHtml(k, you = true) {
   if (!k?.moves) return `<p class="aside">Bot's top move: no choices scored yet. ${you ? "Your" : "Their"} moves at tables the bot knows get compared with its pick.</p>`;
   return `<p class="aside">${you ? "You" : "They"} played the bot's top move <b>${Math.round((100 * k.best) / k.moves)}%</b> of the time (${k.best} of ${k.moves} choices).</p>`;
 }
-function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait = "3-5", pending, banner, err, board, profile }) {
+function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait = "3-5", pending, banner, err, board, profile, friends }) {
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
   const decks = [1, 2].map((d) => `<label><input type="radio" name="numDecks" value="${d}"${d === numDecks ? " checked" : ""}><span>${d} deck${d > 1 ? "s" : ""}</span></label>`).join("");
   const top = (board ?? []).slice(0, 5);
@@ -138,6 +174,7 @@ function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait
 <div class="row">${btn("create", "Start a table", { pending })}</div>${ferr(err, "create")}`,
     join: `${nameField("jname", name, err)}
 <div class="row"><label class="field"><span>Table code</span><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="PATIO7"${err.at === "code" ? ' aria-invalid="true"' : ""}></label>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`,
+    friends: friendsPane(friends, err),
     ranks: board === undefined ? `<p class="aside">Loading…</p>`
       : `${top.length ? `<table class="standings board mini"><tbody>${top.map(row).join("")}${mine && !top.includes(mine) ? `<tr class="me gap"><td class="num">${board.indexOf(mine) + 1}</td><td>${esc(mine.name)}</td><td class="num">${mine.rating}</td></tr>` : ""}</tbody></table>`
         : `<p class="empty">No ranked matches yet.</p>`}
@@ -165,7 +202,9 @@ function rankChip(lobby, full) {
 }
 export function homeHtml({ tab = "play", fresh = false, ...form }) {
   const p = panes(form);
-  const tabs = TABS.map((t) => `<button type="button" role="tab" id="tab-${t}" aria-controls="pane-${t}" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}" data-act="tab" data-tab="${t}">${TAB_LABEL[t]}</button>`).join("");
+  const on = onlineCount(form.friends);
+  const badge = (t) => (t === "friends" && on ? ` <span class="badge" aria-label="${on} online">${on}</span>` : "");
+  const tabs = TABS.map((t) => `<button type="button" role="tab" id="tab-${t}" aria-controls="pane-${t}" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}" data-act="tab" data-tab="${t}">${TAB_LABEL[t]}${badge(t)}</button>`).join("");
   const body = TABS.map((t) => `<div class="pane${t === tab && fresh ? " enter" : ""}" role="tabpanel" id="pane-${t}" aria-labelledby="tab-${t}"${t === tab ? "" : " inert"}>${p[t]}</div>`).join("");
   return `<div class="home">
 <div class="hero"><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml()}</div>
@@ -273,7 +312,7 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
   return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
 }
 
-export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent }) {
+export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set() }) {
   const n = lobby.seats.length;
   const isHost = lobby.host === seat || (seat !== null && !lobby.seats[lobby.host].connected); // the host away: anyone runs the lobby
   const offered = offeredBots(agents, models, lobby.numPlayers);
@@ -303,7 +342,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
 ${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs", { cls: "ghost" })}</div>` : ""}
 <div class="actions start">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${btn("leave", "Leave", { cls: "ghost" })}</div>
 ${isHost && !full ? `<p class="aside">Fill every chair to deal.</p>` : ""}
-${rankChip(lobby, full)}</section>
+${rankChip(lobby, full)}${seat !== null && !full ? inviteBlock(friends, lobby, invited) : ""}</section>
 <div>${ring(center + pods, null, n)}</div></div>`;
 }
 
