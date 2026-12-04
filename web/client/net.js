@@ -51,11 +51,11 @@ export function createNet({ onMessage, onStatus }) {
   }
 
   // Resolves with the moves, or null when the agent cannot rank or the connection drops.
-  const askRank = (scenario, agent) =>
+  const askRank = (scenario, agent, history = []) =>
     new Promise((resolve) => {
       const id = nextId++;
       ranks.set(id, resolve);
-      if (!send({ type: "rank", id, scenario, agent })) { ranks.delete(id); resolve(null); }
+      if (!send({ type: "rank", id, scenario, agent, history })) { ranks.delete(id); resolve(null); }
     });
 
   // Resolves with { points, score } for a freshly dealt hand, or null (no ruler, wrong size, dropped).

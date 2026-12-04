@@ -397,11 +397,13 @@ export function handOverHtml({ lobby, over, seat, reviewing, pending, el = 1e5 }
 // Leaderboard: rows from the server, already sorted by rating. undefined = still loading.
 export function boardHtml(rows) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
-    : rows.length === 0 ? `<p>No ranked matches yet. Finish a match where every seat is a real person and it shows up here.</p>`
+    : rows.length === 0 ? `<p>No ranked matches yet. Finish a match and it shows up here.</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
         .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   return `<div class="narrow"><section class="panel"><h2>Leaderboard</h2>
-<p class="aside">Finished matches count when every seat is a real person or the strongest bot. Everyone starts at 1000; beating a higher-rated player moves you more. Tap a name to see their stats.</p>
-${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section></div>`;
+<p class="aside">Tap a name to see their stats.</p>
+${body}<h3>How ratings work</h3>
+<p class="aside">Ranked matches are 4 players, first to 6 points, 30 seconds a move, with every seat a real person or the strongest bot. Everyone starts at 1000. Only your final place counts. Against equal opponents, 1st gains about 8, 2nd gains 1, 3rd loses 4 and 4th loses 5. Doing well against higher-rated players earns more, and doing badly against lower-rated players costs more. If you disconnect, the match goes on and you auto-pass until you rejoin, which you can do at any time. A match stops counting only if everyone leaves a table of bots during the first hand, or everyone leaves a table of people for 10 minutes.</p>
+<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section></div>`;
 }

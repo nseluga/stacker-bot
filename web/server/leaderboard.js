@@ -8,29 +8,26 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const START = 1000;
-const K = 32;
+const K = 16;
 const RECENT = 10;
 const key = (name) => name.trim().toLowerCase();
 
-// Elo by place in final score. Place p earns a result S: 2nd earns 1/2 (even), 3rd..last fall evenly to 0 for last,
-// and 1st takes the rest, so results sum to n/2 like expectations do and the match is zero-sum. At equal ratings
-// 1st gains, 2nd stays, the rest lose (4 players: +16, 0, -5, -11). Tied scores share their places' results.
-// K = 64/(n-1): a 3-player table moves ratings as a heads-up match would, and a big table no more.
-export const placeResults = (n) => {
-  const rest = Array.from({ length: n - 2 }, (_, q) => (0.5 * (n - 3 - q)) / Math.max(1, n - 2)); // places 3..n
-  return [n / 2 - 0.5 - rest.reduce((a, b) => a + b, 0), 0.5, ...rest];
-};
+// Elo by place in final score. Place p earns a result S; change = K × (S − expected), where expected is the mean
+// pairwise Elo chance vs each opponent. 4 players (the only rated setup) use S = 1, 0.5625, 0.25, 0.1875: they sum
+// to n/2 like expectations do, so the match is zero-sum, and at equal ratings give +8, +1, −4, −5. Other sizes use
+// an even spread from 1 to 0. Tied scores share their places' results.
+export const placeResults = (n) =>
+  n === 4 ? [1, 0.5625, 0.25, 0.1875] : Array.from({ length: n }, (_, p) => (n - 1 - p) / (n - 1));
 export function rateMatch(ratings, players, scores) {
   const n = players.length;
   const r = players.map((p) => ratings.get(p.id) ?? START);
-  const k = (2 * K) / (n - 1);
   const S = placeResults(n);
   const order = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
   const delta = r.map((ri, i) => {
     const places = order.flatMap((j, p) => (scores[j] === scores[i] ? [p] : []));
     const got = places.reduce((a, p) => a + S[p], 0) / places.length;
     const expect = r.reduce((a, rj, j) => (j === i ? a : a + 1 / (1 + 10 ** ((rj - ri) / 400))), 0) / (n - 1);
-    return k * (got - expect);
+    return K * (got - expect);
   });
   // Sum per id: a bot in two seats gets both seats' changes (its games against itself cancel out).
   const start = new Map(players.map((p, i) => [p.id, r[i]]));

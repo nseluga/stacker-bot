@@ -10,7 +10,7 @@ import { startServer } from "../server/index.js";
 import { netAgentsFromManifest, startNetBot } from "../server/netBot.js";
 import { openLeaderboard, rateMatch } from "../server/leaderboard.js";
 import { unsafeName } from "../server/names.js";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -498,6 +498,30 @@ test("slow agent: other lobbies keep moving, thinking is broadcast, rank works",
   [a.host, b.host, ranker].forEach((c) => c.close());
 });
 
+// Review asks the bot about a mid-hand position: the moves before it must reach the agent (a net reads
+// which cards are gone from them), and a malformed history is refused, not handed to the sidecar.
+test("rank passes the review's history to the agent and refuses a malformed one", async () => {
+  let seen = null;
+  const spy = { name: "spy", act: async (obs, actions) => actions[0], rank: async (obs, actions) => ((seen = obs.history), actions.map((action) => ({ action, value: 0 }))) };
+  const server = await boot({ agents: { ...AGENTS, spy } });
+  const ranker = await Client.make(server);
+  const history = [{ seat: 2, action: [card(0, 0)] }, { seat: 0, action: "pass" }];
+  ranker.send({ type: "rank", id: "h1", scenario: scenario3(), agent: "spy", history });
+  await ranker.waitFor((m) => m.type === "ranked" && m.id === "h1");
+  assert.deepEqual(seen, history);
+  ranker.send({ type: "rank", id: "h2", scenario: scenario3(), agent: "spy" });
+  await ranker.waitFor((m) => m.type === "ranked" && m.id === "h2");
+  assert.deepEqual(seen, [], "no history still works (the scenario editor sends none)");
+  for (const bad of [{ seat: 9, action: "pass" }, { seat: 0, action: "fold" }, { seat: 0, action: [] }, null]) {
+    seen = "untouched";
+    const from = ranker.msgs.length;
+    ranker.send({ type: "rank", id: "bad", scenario: scenario3(), agent: "spy", history: [bad] });
+    await ranker.waitFor((m) => m.type === "error", { from });
+    assert.equal(seen, "untouched", `agent was asked with ${JSON.stringify(bad)}`);
+  }
+  ranker.close();
+});
+
 test("scenario start: first state matches it; an invalid scenario is an error with no lobby", async () => {
   const server = await boot();
   const scenario = {
@@ -572,23 +596,54 @@ function seeded(seed) {
   return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
 }
 
-test("leaderboard: Elo by place is zero-sum; at even ratings 1st gains, 2nd stays, the rest lose", () => {
+test("leaderboard: Elo by place is zero-sum; at even ratings 4 players move +8, +1, -4, -5", () => {
   const r = new Map();
   rateMatch(r, [{ id: "a" }, { id: "b" }, { id: "c" }], [2, 1, 0]);
-  assert.deepEqual([r.get("a"), r.get("b"), r.get("c")], [1016, 1000, 984]);
+  assert.deepEqual([r.get("a"), r.get("b"), r.get("c")], [1008, 1000, 992]);
   rateMatch(r, [{ id: "a" }, { id: "c" }], [3, 3]);
-  assert.ok(r.get("a") < 1016 && r.get("c") > 984, "a draw moves the favourite down and the underdog up");
+  assert.ok(r.get("a") < 1008 && r.get("c") > 992, "a draw moves the favourite down and the underdog up");
   const four = new Map();
   rateMatch(four, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 4, 2, 0]);
   const d = ["w", "x", "y", "z"].map((id) => four.get(id) - 1000);
-  assert.ok(d[0] > 0 && Math.abs(d[1]) < 1e-9 && d[2] < 0 && d[3] < d[2], `4 players: ${d}`);
+  assert.deepEqual(d, [8, 1, -4, -5], "4 players at even ratings");
+  const under = new Map([["w", 1000], ["x", 1200], ["y", 1200], ["z", 1200]]);
+  rateMatch(under, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 4, 2, 0]);
+  assert.equal(Math.round(under.get("w") - 1000), 12, "an underdog's win pays more");
   assert.ok(Math.abs(d.reduce((a, b) => a + b)) < 1e-9, "zero-sum");
   const tie = new Map();
   rateMatch(tie, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 2, 2, 0]);
   assert.ok(Math.abs(tie.get("x") - tie.get("y")) < 1e-9, "tied scores share their places");
   const twice = new Map();
   rateMatch(twice, [{ id: "p" }, { id: "bot" }, { id: "bot" }], [2, 1, 0]);
-  assert.deepEqual([twice.get("p"), twice.get("bot")], [1016, 984], "a bot in two seats keeps both seats' changes");
+  assert.deepEqual([twice.get("p"), twice.get("bot")], [1008, 992], "a bot in two seats keeps both seats' changes");
+});
+
+// One person vs three ranked bots who closes the tab: the bots deal the match out. Gone during hand 1 = void;
+// gone after it = rated by final score.
+async function leaveBotTable(afterFirstHand) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "lb-")), "results.jsonl");
+  const server = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot v0.1" } });
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "Leaver", pid: "pid-leaver", numPlayers: 4, target: 6, moveSecs: 30 });
+  await host.type("joined");
+  for (const seat of [1, 2, 3]) host.send({ type: "setSeat", seat, agent: "greedy" });
+  await host.waitFor((m) => m.type === "lobby" && m.rated && m.seats[3].kind === "bot");
+  if (afterFirstHand) host.autoplay();
+  host.send({ type: "start" });
+  if (afterFirstHand) assert.equal((await host.waitFor((m) => m.type === "handOver", { ms: 60000 })).matchWinner, null);
+  else await host.type("state");
+  host.ws.close();
+  for (let i = 0; i < 600 && !(existsSync(file) && readFileSync(file, "utf8").includes('"type":"match"')); i++)
+    await new Promise((r) => setTimeout(r, 100));
+  return JSON.parse(readFileSync(file, "utf8").split("\n").find((s) => s.includes('"type":"match"')));
+}
+
+test("leaderboard: leaving a bot table during hand 1 voids the match", async () => {
+  assert.equal((await leaveBotTable(false)).rated, false);
+});
+
+test("leaderboard: leaving a bot table after hand 1 still rates the match", async () => {
+  assert.equal((await leaveBotTable(true)).rated, true);
 });
 
 test("leaderboard: a finished match with a ranked bot is recorded, names are unique, the file replays", async () => {

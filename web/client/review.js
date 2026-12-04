@@ -45,6 +45,8 @@ function walk(record) {
       passed: [...state.passed],
       finishOrder: [...state.finishOrder],
       openingCard: state.openingCard,
+      // The moves before this one: the net reads them (cards gone, who played what).
+      history: record.history.slice(0, positions.length),
       legal: wire,
       action: wire[index],
     });
@@ -75,10 +77,11 @@ const signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixe
 
 // The "what the bot would play" panel shared with the scenario editor. draw = cards-svg module.
 // getScenario() returns the scenario to rank, or null when there is none to rank right now.
+// getHistory() (optional) returns the moves played before the position, as the record keeps them.
 // getTaken() (optional) returns { action, who } for the move actually made, to compare against.
 // Values are the bot's expected points for the hand after each move (manifest score_meaning).
 // Returns { refresh() }: asks again for the current scenario (stale answers are dropped).
-export function mountRankPanel(el, { agents = [], askRank, getScenario, getTaken, draw, auto }) {
+export function mountRankPanel(el, { agents = [], askRank, getScenario, getHistory, getTaken, draw, auto }) {
   const list = agents.filter((a) => typeof a === "string");
   el.innerHTML =
     `<h3>What the bot would play</h3><label class="rv-agentpick">Bot <select class="rv-agent">${list.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label>` +
@@ -95,7 +98,7 @@ export function mountRankPanel(el, { agents = [], askRank, getScenario, getTaken
     show(`<p class="rv-none">Thinking it over…</p>`);
     let ranked = null;
     try {
-      ranked = await askRank(scenario, select.value);
+      ranked = await askRank(scenario, select.value, getHistory?.() ?? []);
     } catch {
       ranked = null;
     }
@@ -206,6 +209,7 @@ export async function mountReview(container, { record, names = [], agents = [], 
     draw,
     auto: true,
     getScenario: () => (positions.length ? positionScenario(positions[at], n) : null),
+    getHistory: () => (positions.length ? positions[at].history : []),
     getTaken: () => (positions.length ? { action: positions[at].action, who: seatName(positions[at].seat) } : null),
   });
 
