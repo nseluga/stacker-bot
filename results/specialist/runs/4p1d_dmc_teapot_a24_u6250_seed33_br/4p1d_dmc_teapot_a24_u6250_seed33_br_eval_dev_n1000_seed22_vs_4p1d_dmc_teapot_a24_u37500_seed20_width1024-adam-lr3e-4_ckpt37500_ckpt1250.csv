@@ -1,0 +1,2 @@
+checkpoint,samples,field,mean,ci_low,ci_high,standard_deviation,seconds
+1250,4000000,net,0.0085,-0.008,0.0245,0.26645590394800556,1196.41

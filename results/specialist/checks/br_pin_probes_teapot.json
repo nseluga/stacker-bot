@@ -1,0 +1,31 @@
+{
+  "skip_updates": 5,
+  "runs": {
+    "pin_physical_a24_r1": {
+      "updates_logged": 52,
+      "median_samples_per_second": 1457.6888206964384,
+      "median_wait_seconds": 2.1191001534461975,
+      "median_learner_seconds": 0.077907619997859
+    },
+    "pin_none_a24_r1": {
+      "updates_logged": 49,
+      "median_samples_per_second": 1382.695536948016,
+      "median_wait_seconds": 2.238074280321598,
+      "median_learner_seconds": 0.08082448365166783
+    },
+    "pin_physical_a24_r2": {
+      "updates_logged": 53,
+      "median_samples_per_second": 1489.0372134012405,
+      "median_wait_seconds": 2.0726238107308745,
+      "median_learner_seconds": 0.06783862691372633
+    },
+    "pin_none_a24_r2": {
+      "updates_logged": 50,
+      "median_samples_per_second": 1418.8039342540146,
+      "median_wait_seconds": 2.1700855176895857,
+      "median_learner_seconds": 0.08456812333315611
+    }
+  },
+  "git_commit": "4df93471cc9a188533beabc71d7bc269d3901b69",
+  "uncommitted_changes": false
+}
