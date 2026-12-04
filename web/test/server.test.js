@@ -1097,6 +1097,43 @@ test("profile: personal table codes are stable, customizable and unique; renames
   assert.equal(replayed.setCode("pid-bo-code", "PATIO7"), false, "still unique after replay");
 });
 
+test("personal code: a new table closes your own stale one at that code, never one where someone else is connected", async () => {
+  const server = await boot();
+  const hostAt = async (pid, name) => {
+    const c = await Client.make(server);
+    c.send({ type: "create", name, pid, numPlayers: 4, target: 6 });
+    return { c, code: (await c.type("joined")).code };
+  };
+  // Left mid-match vs bots: the table lingers, but the next create takes its code back.
+  const a = await hostAt("pid-reclaim-a", "Ana");
+  ["greedy", "greedy", "greedy"].forEach((agent, i) => a.c.send({ type: "setSeat", seat: i + 1, agent }));
+  a.c.send({ type: "start" });
+  await a.c.type("state");
+  a.c.send({ type: "leave" });
+  await new Promise((r) => setTimeout(r, 50));
+  const a2 = await hostAt("pid-reclaim-a", "Ana");
+  assert.equal(a2.code, a.code, "left mid-match: same code again");
+
+  // Still seated in another tab: that tab is sent home, the new table gets the code.
+  const a3 = await hostAt("pid-reclaim-a", "Ana");
+  assert.equal(a3.code, a.code, "own other tab: same code again");
+  assert.equal((await a2.c.type("replaced")).code, a.code);
+
+  // Someone else is still connected at your old table: it stays, you get a random code.
+  const b = await hostAt("pid-reclaim-b", "Bea");
+  const guest = await Client.make(server);
+  guest.send({ type: "join", code: b.code, name: "Gus", pid: "pid-reclaim-g" });
+  await guest.type("joined");
+  b.c.send({ type: "leave" });
+  await new Promise((r) => setTimeout(r, 50));
+  const b2 = await hostAt("pid-reclaim-b", "Bea");
+  assert.notEqual(b2.code, b.code, "guest still there: random code");
+  const peek = await Client.make(server);
+  peek.send({ type: "peek", code: b.code });
+  assert.ok((await peek.type("peek")).lobby, "the guest's table is still open");
+  [a.c, a2.c, a3.c, b.c, b2.c, guest, peek].forEach((c) => c.close());
+});
+
 test("bot thinking time: defaults to 3-5s, is picked per table, and unknown values are refused", async () => {
   const server = await boot();
   const c = await Client.make(server);

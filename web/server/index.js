@@ -512,6 +512,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       // Hosts always open at their personal code; the first table they host picks one for them.
       let mine = m.pid ? board.codeOf(m.pid) : null;
       if (m.pid && !mine) board.setCode(m.pid, (mine = freeCode()));
+      // Your own stale table at your code (nobody else connected) closes so the new one gets the code.
+      const old = mine && lobbies.get(mine);
+      if (old && old.seats.every((s) => !s.ws || s.pid === m.pid)) {
+        old.seats.forEach((s) => s.ws && ((s.ws.binding = null), sendTo(s.ws, { type: "replaced", code: old.code })));
+        old.watchers.forEach((w) => (w.watching = null));
+        closeLobby(old);
+      }
       const l = newLobby(numPlayers, target, moveSecs, numDecks, mine, botWait);
       l.scenario = scenario ?? null;
       takeHuman(l.seats[0], m.name, m.pid);
