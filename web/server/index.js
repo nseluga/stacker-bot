@@ -33,7 +33,8 @@ const TYPES = {
   ".txt": "text/plain; charset=utf-8",
 };
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-const IDLE_LOBBY_MS = 30 * 60 * 1000;
+const IDLE_LOBBY_MS = 30 * 60 * 1000; // a table with bots, so an auto-dealt match can finish and be rated
+const IDLE_HUMANS_MS = 10 * 60 * 1000; // an all-human table with everyone gone: dies, its match void
 // Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
 // and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
 // Bots whose matches count, as agent → leaderboard name. One row per model: a retrained net (new agent) gets
@@ -289,6 +290,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const matchWinner = top >= l.target && leaders.length === 1 ? leaders[0] : null;
     l.phase = matchWinner === null ? "handOver" : "matchOver";
     l.lastOver = { type: "handOver", record: clone(g.record), points: pts, scores: [...l.scores], matchWinner };
+    // Every human gone from a bot table before the first hand ends: the match plays out but is void.
+    if (l.handNumber === 1 && l.seats.some((s) => s.kind === "bot") && !l.seats.some((s) => s.kind === "human" && s.ws))
+      l.voidEarly = true;
     // Kept for review after the match ("Past games"), for any table with a person at it.
     if (l.seats.some((s) => s.kind === "human" && s.pid))
       games.record({
@@ -299,7 +303,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     // Every finished normal match goes in the file for profiles; only rated ones move ratings.
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid))
       board.record({
-        rated: rated(l) && !l.autoDealt,
+        rated: rated(l) && !l.voidEarly,
         numPlayers: l.numPlayers,
         target: l.target,
         players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
@@ -311,12 +315,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   }
 
   // Nobody is connected between hands at a table with bots: the bots deal on by themselves (away people
-  // keep auto-passing). An all-human table waits instead. A match dealt this way is never rated.
+  // keep auto-passing). An all-human table waits instead. A match dealt this way is rated by final score,
+  // unless every human was gone before hand 1 ended (voidEarly).
   // ponytail: a ghost table runs until its target or the 30-min idle timer; add a hand cap if CPU matters
   function autoDeal(l) {
     const alone = () => !closed && !l.dead && l.phase === "handOver" && !l.seats.some((s) => s.ws) && l.seats.some((s) => s.kind === "bot");
     if (!alone()) return;
-    setTimeout(() => alone() && ((l.autoDealt = true), startHand(l, null)), 3 * botDelayMs).unref();
+    setTimeout(() => alone() && startHand(l, null), 3 * botDelayMs).unref();
   }
 
 
@@ -383,9 +388,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (l.phase === "hand") drive(l).catch(log);
     autoDeal(l);
     if (!l.seats.some((s) => s.ws)) {
-      // ponytail: idle lobbies are dropped after 30 min with nobody connected; persist if restarts matter
+      // ponytail: idle lobbies are dropped with nobody connected (10 min all-human, 30 with bots); persist if restarts matter
       clearTimeout(l.idleTimer); // away() can run again with nobody connected (forfeit); one timer only
-      l.idleTimer = setTimeout(() => ((l.dead = true), lobbies.delete(l.code)), IDLE_LOBBY_MS);
+      l.idleTimer = setTimeout(() => ((l.dead = true), lobbies.delete(l.code)), l.seats.some((s) => s.kind === "bot") ? IDLE_LOBBY_MS : IDLE_HUMANS_MS);
       l.idleTimer.unref();
     }
   }
@@ -563,7 +568,18 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     },
   };
 
-  // rank is not tied to a lobby: score the legal moves of a scenario with one agent.
+  // Moves played before a reviewed position, as a game record keeps them: { seat, action } with action
+  // "pass" or card ids. Only the shape is checked; a history that does not lead to the scenario only
+  // skews that asker's own numbers.
+  // ponytail: shape check only; replay it against the scenario if rank ever feeds anything shared.
+  const MAX_HISTORY = 500;
+  const isHistory = (h, n) =>
+    Array.isArray(h) && h.length <= MAX_HISTORY &&
+    h.every((e) => e && Number.isInteger(e.seat) && e.seat >= 0 && e.seat < n &&
+      (e.action === PASS || (Array.isArray(e.action) && e.action.length > 0 && e.action.every(Number.isInteger))));
+
+  // rank is not tied to a lobby: score the legal moves of a scenario with one agent. history (optional)
+  // is the moves before it, which a net needs to know which cards are gone; without it a net guesses.
   async function rank(ws, m) {
     if (typeof m.agent !== "string" || !Object.hasOwn(agents, m.agent)) return fail(ws, "unknown agent");
     let state;
@@ -573,13 +589,15 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     } catch {
       return fail(ws, "bad scenario");
     }
+    const history = m.history ?? [];
+    if (!isHistory(history, state.hands.length)) return fail(ws, "bad history");
     const agent = agents[m.agent];
     // A net scores only the table sizes it was trained on; elsewhere its numbers would mean nothing.
     if (typeof agent.rank !== "function" || !seatsAt(m.agent, state.hands.length)) return sendTo(ws, { type: "ranked", id: m.id, moves: null });
     const actions = legalActions(state);
     let moves;
     try {
-      moves = await withTimeout(agent.rank(clone(observe(state, [], state.turn)), clone(actions)));
+      moves = await withTimeout(agent.rank(clone(observe(state, history, state.turn)), clone(actions)));
     } catch (error) {
       console.error(`rank ${m.agent}: ${error.message}`);
       return sendTo(ws, { type: "ranked", id: m.id, moves: null });
