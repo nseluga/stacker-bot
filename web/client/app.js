@@ -4,7 +4,7 @@ import { legalPlays } from "/engine/moves.js";
 import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
-import { clearSession, createNet, isLive, loadSession, saveSession, unlive } from "./net.js";
+import { clearSession, createNet, inApp, isLive, loadSession, saveSession, serverOrigin, unlive } from "./net.js";
 import { GUIDES, TABS, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
@@ -198,6 +198,10 @@ const net = createNet({
       // Going home clears errors on hashchange, so say why after it.
       // Only the table page leaves; elsewhere (practice, home) you keep your place and the banner refreshes.
       if (route().lobbyCode) { window.addEventListener("hashchange", why, { once: true }); location.hash = ""; } else { peekAll(); why(); }
+    } else if (m.type === "outdated") {
+      S.status = "Update needed";
+      S.error = inApp() ? "This version of Stacker is too old to play. Update it from the App Store." : "This page is out of date. Reload it to keep playing.";
+      S.errAt = null;
     } else if (m.type === "rejoinFailed") {
       Object.assign(S, { rejoining: false, joined: null, lobby: null, st: null, seated: null, error: friendly("unknown lobby or token"), errAt: null });
     }
@@ -444,7 +448,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent });
+      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",

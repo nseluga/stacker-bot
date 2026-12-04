@@ -709,9 +709,15 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     sendTo(ws, { type: "strength", id: m.id, points, score: percentile(points, ruler.values) });
   }
 
+  // The oldest client (client/net.js CLIENT_VERSION) still let in. The iOS app carries its own copy of the client,
+  // so raise this only after the newer app is live in the App Store (README, "Releasing the app").
+  const MIN_CLIENT_VERSION = 1;
   const needsName = new Set(["create", "join", "rename"]);
   const CODE_RE = /^[A-Z0-9]{3,8}$/;
-  wss.on("connection", (ws) => {
+  wss.on("connection", (ws, req) => {
+    // /ws?v=N. No v is a client from before versions existed, which is version 1.
+    const v = Number(new URL(req.url, "http://x").searchParams.get("v") ?? 1);
+    if (!(v >= MIN_CLIENT_VERSION)) { sendTo(ws, { type: "outdated", min: MIN_CLIENT_VERSION }); return ws.close(); }
     ws.binding = null;
     sendTo(ws, { type: "hello", agents: Object.keys(agents), models });
     ws.on("error", () => {});

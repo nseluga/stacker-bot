@@ -148,3 +148,42 @@
 .rv-actor:not(:empty) + .rv-net:not(:empty) { margin-top: 0; border-radius: 0 0 6px 6px; }
 .rv-on { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .3rem; font-size: .85rem; color: var(--mute); }
 .rv-net .rv-ranked { max-height: min(16rem, 40svh); }
+/* Phone notch and home bar (the iOS app draws edge to edge). env() is 0 everywhere else. */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+#error, #notice { bottom: calc(20px + env(safe-area-inset-bottom)); }
+
+/* ---- denser layout: more per screen, less scrolling ---- */
+/* Phone home: the demo table sits beside the title instead of on its own row above the form. */
+@media (max-width: 860px) {
+  .home { margin-top: -36px; } /* the header is empty here (brand hidden), so the title moves up into it */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .hero .kick { grid-column: 1; align-self: end; } .hero h1 { grid-column: 1; align-self: start; font-size: clamp(3rem, 14vw, 6rem); }
+  .home .demo { grid-column: 2; grid-row: 1 / 3; width: min(34vw, 190px); margin: 0; }
+  .home .panel.tabbed { margin-top: 10px; padding-bottom: 40px; }
+  .home .panel.tabbed::before { -webkit-mask: linear-gradient(#000 calc(100% - 40px), transparent); mask: linear-gradient(#000 calc(100% - 40px), transparent); }
+  .home .tabs { margin-bottom: 14px; } .home .tabs button { min-height: 48px; }
+  .home .pane > .field, .home .setrow { margin-bottom: 14px; }
+}
+/* Phone lobby: the ring shrinks with the screen height so the share panel and every seat fit together. */
+@media (max-width: 900px) { .lobbygrid { gap: 10px; padding: 4px 0; }
+  .lobbygrid .ring { width: min(100%, 560px, max(240px, calc(100svh - 560px))); margin-top: 40px; } }
+/* Phone table: both toggles on one line, scores side by side instead of one per row. */
+@media (max-width: 960px) { .tablegrid { gap: 12px; }
+  .tablegrid aside .scores { grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: .45rem 1rem; } }
+@media (max-width: 600px) { .autopass { min-height: 36px; margin-left: 0; font-size: .7rem; letter-spacing: .04em; gap: .35rem; } }
+/* Review: a hand is one overlapping row (the rank and suit sit in the corner that stays visible). */
+.rv-seats .rv-hand, .rv-actor .rv-hand { gap: .2rem 0; padding-left: .8rem; }
+.rv-seats .rv-hand .card, .rv-actor .rv-hand .card { margin-left: -.8rem; }
+@media (max-width: 600px) { .rv-seats .rv-hand, .rv-actor .rv-hand { padding-left: 1rem; } .rv-seats .rv-hand .card, .rv-actor .rv-hand .card { margin-left: -1rem; } } /* 17 cards on one phone row */
+.overgrid { gap: 12px; padding: 8px 0; } .rv-root { margin-top: 0; } .rv-controls { margin-bottom: .6rem; } .rv-body, .rv-actor:not(:empty) { margin-top: .6rem; }
+/* Laptop review: results on the left, the stepper on the right, instead of one narrow column. */
+@media (min-width: 1100px) { .overgrid:has(> #review .rv-root) { max-width: 84rem; grid-template-columns: 24rem minmax(0, 1fr); align-items: start; }
+  .rv-controls { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; align-items: center; } .rv-steps, .rv-scrub { grid-column: 1 / -1; } .rv-hint, .rv-mine { margin-top: .2rem; } }
+/* Scenario editor. Laptop: the seat list moves into a second column beside the card picker. Phone: 8 cards a row. */
+@media (min-width: 1100px) { body:has(.scengrid) #screen { max-width: min(100vw, 90rem); }
+  .se-form { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; column-gap: 24px; align-content: start; }
+  .se-form > * { grid-column: 1; } .se-form > h3 { grid-column: 2; grid-row: 1 / 3; margin: 0 0 .4rem; align-self: end; }
+  .se-form > .se-seatrows { grid-column: 2; grid-row: 3 / 7; align-self: start; } .se-form > .se-tablerow { grid-column: 2; grid-row: 7; align-self: start; } }
+@media (max-width: 600px) { .picker { grid-template-columns: repeat(8, 1fr); } .se-help { margin-bottom: 8px; } .zonecards { min-height: 60px; margin-bottom: 10px; }
+  .se-seatrow { min-height: 40px; gap: .5rem; } .se-seatrow b { min-width: 4.5rem; } .se-count { min-width: 0; }
+  .se-top .field { flex: 1 1 5rem; } .se-tablerow .btn { flex: 1; padding-inline: .4rem; white-space: nowrap; } }

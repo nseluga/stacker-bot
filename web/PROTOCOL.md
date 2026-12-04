@@ -44,10 +44,16 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `spectate` | `code` | watch a table in any phase without a seat: reply `watching`, then `lobby`, and `state` mid-hand or the last `handOver` between hands. From then on the socket gets every `lobby`, `state` and `handOver`. Fails if the socket holds a seat. `leave` stops watching. Watchers never keep a table alive or count as connected |
 | `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
 
+## Connecting
+The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` counts as 1. The iOS app (`web/app/`) ships its own copy of
+`client/` and `engine/`, so phones lag the site: a change an older client cannot handle needs a `CLIENT_VERSION` bump and the release order in
+`README.md` ("Releasing the app").
+
 ## Server → client
 | type | fields |
 |---|---|
 | `hello` | `agents:[names], models:[manifest]` — sent on connect |
+| `outdated` | `min:int` — sent instead of `hello`, then the socket closes: the client's version is below the server's `MIN_CLIENT_VERSION` |
 | `joined` | `code, token, seat` |
 | `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, target, host, seats:[{ kind:"open"|"human"|"bot", name, connected }], scores:[int], handNumber, watchers:int` — sent to all on any change; `watchers` counts spectating sockets |
 | `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking. A seat already in `finishOrder` also gets `hands:[[ids]]`, every seat's hand (spectate). A watcher gets `seat:null, hand:null, openingCard:null, hands` |

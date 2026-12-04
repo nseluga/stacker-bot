@@ -5,6 +5,7 @@
 
 import { CONFIGS, buildDeck, cardText, deal } from "../engine/cards.js";
 import { encodeScenario, validateScenario } from "../engine/scenario.js";
+import { serverOrigin } from "./net.js";
 import { mountRankPanel, mountStrength } from "./review.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -252,7 +253,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
   });
   playBtn.addEventListener("click", () => onPlay?.(out()));
   copyBtn.addEventListener("click", () => {
-    const url = `${location.origin}/#scenario=${encodeScenario(out())}`;
+    const url = `${serverOrigin()}/#scenario=${encodeScenario(out())}`;
     (navigator.clipboard?.writeText(url) ?? Promise.reject())
       .then(() => {
         copyBtn.textContent = "Copied";
