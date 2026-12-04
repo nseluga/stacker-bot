@@ -129,7 +129,7 @@ WebSocket. No question should be asked at upload.
 1. Merge PR #2 to main and deploy, so stackerbot.org serves `privacy.html`, `support.html` and the version check.
    For real notifications, create an APNs key (.p8) at developer.apple.com, Keys, and set `APNS_KEY_FILE`,
    `APNS_KEY_ID` and `APNS_TEAM_ID` on the droplet. Without them the app still works; pushes are just not sent.
-2. Make sure the address `support@stackerbot.org` receives mail, or change it in `web/client/privacy.html` and
+2. Make sure the address `nseluga@g.hmc.edu` receives mail, or change it in `web/client/privacy.html` and
    `web/client/support.html` and deploy again.
 3. Upload the build (`sh web/app/archive.sh`, then Xcode Organizer or Transporter), attach it to version 1.0.
 4. Paste the fields above, upload the screenshots, answer App Privacy and the age rating, then Submit.
