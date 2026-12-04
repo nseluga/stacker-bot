@@ -863,6 +863,22 @@ test("leaderboard: a deleted: id keeps the others' ratings but gets no row", () 
   assert.deepEqual(ratings(gone), { A: ratings(kept).A, C: ratings(kept).C });
 });
 
+// catches: a bot's several seats in one match counting as one match, or the chance baseline ignoring table size.
+test("profile: a bot's stats count per seat, its matches once, with the even-player win rate", () => {
+  const board = openLeaderboard(null);
+  const bot = { id: "bot:x", name: "Bot", bot: true };
+  const ana = { id: "ana", name: "Ana", bot: false };
+  // 4 seats, the bot in 3; then 3 seats, the bot in 1.
+  board.record({ rated: true, numPlayers: 4, target: 6, players: [ana, bot, bot, bot], scores: [2, 6, 1, 0] });
+  board.record({ rated: true, numPlayers: 3, target: 6, players: [ana, bot, { id: "cy", name: "Cy", bot: false }], scores: [6, 3, 1] });
+  const p = board.profile("bot:x");
+  assert.deepEqual([p.played, p.won, p.matches], [4, 1, 2]);
+  // three seats at 1/4 and one at 1/3, averaged over four seats
+  assert.ok(Math.abs(p.chance - (3 / 4 + 1 / 3) / 4) < 1e-9);
+  const a = board.profile("ana");
+  assert.deepEqual([a.played, a.won, a.matches], [2, 1, 2]);
+});
+
 // catches: clicking a leaderboard name leaking that player's id (their login), showing a bot's empty page, or
 // unknown names erroring instead of saying so.
 test("player: a leaderboard name opens that person's (or bot's) stats, never their id", async () => {

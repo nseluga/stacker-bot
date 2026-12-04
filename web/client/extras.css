@@ -148,3 +148,32 @@
 .rv-actor:not(:empty) + .rv-net:not(:empty) { margin-top: 0; border-radius: 0 0 6px 6px; }
 .rv-on { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .3rem; font-size: .85rem; color: var(--mute); }
 .rv-net .rv-ranked { max-height: min(16rem, 40svh); }
+
+/* Review layout. Review surfaces are near-opaque so the table props behind never show through the cards.
+   Wide screens: two columns. Left: the position (strengths, every seat, the table). Right, pinned: the
+   controls, the seat to act and the bot's ranked moves, filling the screen height. Narrow: one column. */
+.rv-root { --panel: rgba(18, 18, 24, .96); }
+.rv-opts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .3rem 1.2rem; margin-top: .3rem; }
+.rv-opts .rv-mine, .rv-opts .rv-hint { margin: 0; }
+/* narrow: the two wrappers dissolve and the pieces stack controls, position, bot's view */
+.rv-root { display: flex; flex-direction: column; }
+.rv-side, .rv-main { display: contents; }
+.rv-controls { order: 0; } .rv-main > * { order: 1; } .rv-actor { order: 2; } .rv-net { order: 3; }
+@media (min-width: 1100px) {
+  .wrap:has(.rv-root) { max-width: none; }
+  .overgrid:has(.rv-root) { max-width: min(110rem, calc(100vw - 48px)); }
+  .overgrid:has(.rv-root) > .panel:not(:has(.rv-root)), .panel:has(.rv-root) > :not(#review) { width: 100%; max-width: 46rem; justify-self: center; margin-inline: auto; box-sizing: border-box; }
+  .rv-root { display: grid; grid-template-columns: minmax(0, 1fr) minmax(26rem, 36rem); column-gap: 20px; align-items: start; }
+  .rv-main { display: block; grid-column: 1; grid-row: 1; }
+  .rv-main .rv-body { margin-top: 0; }
+  .rv-main .rv-strengths { margin-top: 0; border-radius: 6px; }
+  .rv-main .rv-strengths caption { padding: 0 0 .3rem; }
+  .rv-main .rv-strengths th, .rv-main .rv-strengths td { padding-inline: 14px; }
+  /* room to spare: the seats' cards draw larger */
+  .rv-main .rv-hand { --cws: 2.4rem; }
+  /* the right column pins as one block and scrolls inside itself if it outgrows the screen */
+  .rv-side { display: flex; flex-direction: column; grid-column: 2; grid-row: 1; position: sticky; top: 8px; max-height: calc(100svh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+  .rv-side .rv-controls { position: static; margin-bottom: 0; }
+  .rv-side .rv-actor:not(:empty) { margin-top: 12px; }
+  .rv-side .rv-net .rv-ranked { max-height: none; overflow: visible; }
+}

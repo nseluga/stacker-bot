@@ -110,7 +110,11 @@ const recentLi = (m) => `<li><b>${ordinal(m.place - 1)}</b><span class="of">of $
 const stat = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
 function statsHtml(p, you = true) {
   const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${p.bot ? "" : picksHtml(p.picks, you)}`;
+  // A bot fills several seats of one match; its wins and win rate are per seat so they compare with a person's.
+  const seats = p.bot && p.matches != null && p.played !== p.matches;
+  const chance = p.chance == null ? "" : `${Math.round(100 * p.chance)}%`;
+  const note = !p.played ? "" : `<p class="aside">${seats ? `Counted per seat: ${p.played} seats over ${p.matches} matches. A match where it held 3 seats counts as 3 tries and at most 1 win. ` : ""}Wins are matches finished in first place. Even players at the same tables would win about ${chance}.</p>`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
 }
 // Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
 function picksHtml(k, you = true) {

@@ -46,7 +46,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   const ratings = new Map();
   const best = new Map();
   const rows = new Map(); // id → { name, bot, matches, wins }  (rated only)
-  const people = new Map(); // id → { played, won, recent }  (rated and casual)
+  const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
 
@@ -96,11 +96,14 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
         rows.set(p.id, row);
         best.set(p.id, Math.max(best.get(p.id) ?? START, ratings.get(p.id)));
       }
-      const me = people.get(p.id) ?? { played: 0, won: 0, recent: [] };
+      const me = people.get(p.id) ?? { played: 0, won: 0, chance: 0, matches: 0, recent: [] };
       me.played++;
       if (won) me.won++;
+      // A seat's chance of winning if everyone were equal: summed so the profile can show the baseline win rate.
+      me.chance += 1 / line.players.length;
       people.set(p.id, me);
       if (shown.get(p.id) !== i) return;
+      me.matches++;
       me.recent.unshift({
         t: line.t,
         rated,
@@ -171,7 +174,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
     },
     // One browser's stats. rating/best/rank are null until it finishes a rated match.
     profile(id) {
-      const me = people.get(id) ?? { played: 0, won: 0, recent: [] };
+      const me = people.get(id) ?? { played: 0, won: 0, chance: 0, matches: 0, recent: [] };
       const row = rows.get(id);
       return {
         name: nameOf.get(id) ?? (rows.has(id) && (owner.get(key(rows.get(id).name)) ?? id) === id ? rows.get(id).name : null),
@@ -182,8 +185,10 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
         rank: row ? top(id, Infinity).findIndex((r) => r.me) + 1 : null,
         ranked: rows.size,
         rated: row ? { matches: row.matches, wins: row.wins } : { matches: 0, wins: 0 },
-        played: me.played,
+        played: me.played, // seats played: a bot in three seats of one match counts three
         won: me.won,
+        matches: me.matches, // matches, each counted once
+        chance: me.played ? me.chance / me.played : null, // win rate an equal player would have in these seats
         recent: me.recent,
         picks: picks.get(id) ?? { moves: 0, best: 0 },
       };
