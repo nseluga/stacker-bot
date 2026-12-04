@@ -2,8 +2,10 @@
 Trains the M3 control Q-net by Deep Monte-Carlo self-play on 4p1d (architecture plan §6; stage
 plan specialist_explore, stage 3 piece 10).
 
-Starts stacker.dmc.train with --actors actor processes for --updates updates. Exploration only
-(rule 2): dev seeds ≥ 10.
+Starts stacker.dmc.train with --actors actor processes for --updates updates. Exploration runs use
+dev seeds ≥ 10 (rule 2). The pre-registered M4 confirm (decision log 2026-12-03) is the one run on
+test seeds 0-2: --confirm, slug specialist, from a commit with no uncommitted code changes:
+    ... --seed 0 --confirm --slug specialist --width 1024 --lr 3e-4 --optimizer adam ...
 
 Run from the repo root, e.g. 8 actors, 1,000 updates:
     PYTHONPATH=src .venv/bin/python scripts/train_dmc.py --seed 10 --actors 8 --updates 1000
@@ -60,7 +62,7 @@ import sys
 from pathlib import Path
 
 import torch
-from evaluate_agents import DEV_SEED_MIN, REPO_ROOT, git_state
+from evaluate_agents import DEV_SEED_MIN, REPO_ROOT, TEST_SEEDS, git_state
 
 from stacker.dmc import (
     ADAM_BETAS,
@@ -101,6 +103,8 @@ RUNS_ROOT = REPO_ROOT / "runs"
 # refuses any other name, so a typo stops the run instead of starting a stray folder.
 RUN_SLUGS = ("specialist_explore", "specialist")
 DEFAULT_SLUG = "specialist_explore"
+# The one slug a confirm run may use: M4, the pre-registered specialist.
+CONFIRM_SLUG = "specialist"
 # M3's runs: plot_arms and the mixed tables' listed nets are M3 runs and are read from here.
 RUNS_DIR = RUNS_ROOT / DEFAULT_SLUG
 # An arm tag goes into a directory name: lowercase letters, digits and dashes only.
@@ -211,7 +215,12 @@ def main():
     parser = argparse.ArgumentParser(
         description="Deep Monte-Carlo self-play training on 4p1d.", allow_abbrev=False
     )
-    parser.add_argument("--seed", type=int, required=True, help=f"dev seed, ≥ {DEV_SEED_MIN}")
+    parser.add_argument(
+        "--seed", type=int, required=True, help=f"dev: ≥ {DEV_SEED_MIN}; confirm: {TEST_SEEDS}"
+    )
+    parser.add_argument(
+        "--confirm", action="store_true", help="the pre-registered confirm run on a test seed"
+    )
     parser.add_argument("--actors", type=int, required=True, help="actor processes")
     parser.add_argument("--updates", type=int, required=True, help="learner updates")
     parser.add_argument("--samples-per-update", type=int, default=SAMPLES_PER_UPDATE)
@@ -296,11 +305,22 @@ def main():
     )
     args = parser.parse_args()
 
-    # Rule 2: seeds 0-2 are test seeds, used only in confirm runs; M3 is exploration.
-    if args.seed < DEV_SEED_MIN:
-        raise SystemExit(
-            f"dev runs use seeds ≥ {DEV_SEED_MIN}; 0–2 are test seeds, got {args.seed}"
-        )
+    # Rule 2: seeds 0-2 are test seeds, used only in the pre-registered confirm. A confirm run
+    # must name one, sit under the M4 slug, and start from committed code, so the commit recorded
+    # in config.json is exactly the code that trained it. Every other run is exploration.
+    if args.confirm:
+        if args.seed not in TEST_SEEDS:
+            raise SystemExit(f"a confirm run uses a test seed {TEST_SEEDS}, got {args.seed}")
+        if args.slug != CONFIRM_SLUG:
+            raise SystemExit(f"a confirm run belongs to --slug {CONFIRM_SLUG}, got {args.slug}")
+        commit, uncommitted_changes = git_state()
+        if uncommitted_changes:
+            raise SystemExit(f"a confirm run needs committed code; {commit[:8]} has changes")
+    else:
+        if args.seed < DEV_SEED_MIN:
+            raise SystemExit(
+                f"dev runs use seeds ≥ {DEV_SEED_MIN}; 0–2 are test seeds, got {args.seed}"
+            )
 
     # The tag becomes part of a directory name, so anything but plain characters is refused.
     if args.arm is not None and re.fullmatch(ARM_TAG_PATTERN, args.arm) is None:
@@ -434,6 +454,10 @@ def main():
     # Writing --heuristic-chair names it for check_against_base below.
     if args.heuristic_chair:
         config["heuristic_chair"] = True
+    # Only the pre-registered confirm on a test seed has this key, so dev configs still match
+    # the base runs made before it existed.
+    if args.confirm:
+        config["confirm"] = True
     # Only a best response has these keys. Paths are recorded whole, so the record names the
     # files used wherever the run was started from.
     if args.best_response_of is not None:

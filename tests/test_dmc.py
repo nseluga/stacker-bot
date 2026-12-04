@@ -1438,6 +1438,33 @@ def test_train_script_refuses_a_test_seed():
     assert not (REPO_ROOT / "runs" / "specialist_explore" / REFUSED_RUN_NAME).exists()
 
 
+def test_confirm_run_refuses_a_dev_seed(monkeypatch):
+    # catches: the confirm path's test-seed check inverted or missing, so --confirm could
+    # label an exploration seed as a confirm run.
+    monkeypatch.setattr(
+        sys, "argv",
+        ["train_dmc.py", "--confirm", "--slug", "specialist", "--seed", str(DEV_SEED),
+         "--actors", "1", "--updates", "1"],
+    )
+    with pytest.raises(SystemExit, match="test seed"):
+        train_dmc.main()
+
+
+def test_confirm_run_refuses_uncommitted_code(monkeypatch):
+    # catches: the clean-commit check skipped, so a confirm could train on code no commit holds.
+    def dirty_git_state():
+        return "0123456789abcdef", True
+
+    monkeypatch.setattr(train_dmc, "git_state", dirty_git_state)
+    monkeypatch.setattr(
+        sys, "argv",
+        ["train_dmc.py", "--confirm", "--slug", "specialist", "--seed", "0",
+         "--actors", "1", "--updates", "1"],
+    )
+    with pytest.raises(SystemExit, match="committed code"):
+        train_dmc.main()
+
+
 def test_train_script_passes_its_arm_flags_on():
     # A tiny real run through the script with every arm flag off the control, against a tiny
     # control run as its base. The arm's run name is left to the script, so the tag's place in
