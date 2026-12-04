@@ -37,7 +37,7 @@ PLAY TOGETHER
 • Tables for 3 to 8 players, with one or two decks
 • Play to the score you choose, with a move clock that keeps the game moving
 • Add friends by their leaderboard name, see who is online, and invite them to your table
-• Optional notifications when a friend invites you or sends a request
+• Optional notifications when a friend invites you to a table or comes online
 • Watch a table as a spectator
 • Drop out by accident? Open the app and take your seat back, even from another device
 
@@ -79,7 +79,7 @@ How to test:
 4. Friends: on Profile, open Full profile and save a leaderboard name. On the Friends tab, add another player by their
    leaderboard name. Friends can invite each other to a table.
 5. Notifications: the app asks for permission the first time the player has a friend, never at launch. They are
-   only sent for a friend request or a table invite, and the app works fully if the answer is Don't Allow.
+   only sent for a table invite from a friend, or when a friend comes online after a while away, and the app works fully if the answer is Don't Allow.
 
 User-generated content: the only content players create is a short display name. Names pass a filter for abusive words
 on our server before they are accepted. Players can ignore a friend request or remove a friend, which cuts the link

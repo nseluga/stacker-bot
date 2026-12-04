@@ -172,7 +172,7 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 }
 /* Phone lobby: the ring shrinks with the screen height so the share panel and every seat fit together. */
 @media (max-width: 900px) { .lobbygrid { gap: 10px; padding: 4px 0; }
-  .lobbygrid .ring { width: min(100%, 560px, max(240px, calc(100svh - 560px))); margin-top: 40px; } }
+  .lobbygrid .ring { width: min(100%, 560px, max(240px, calc(100svh - 570px))); margin-top: 40px; } }
 /* Phone table: both toggles on one line, scores side by side instead of one per row. */
 @media (max-width: 960px) { .tablegrid { gap: 12px; }
   .tablegrid aside .scores { grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: .45rem 1rem; } }
