@@ -113,7 +113,8 @@ function statsHtml(p, you = true) {
   // A bot fills several seats of one match; its wins and win rate are per seat so they compare with a person's.
   const seats = p.bot && p.matches != null && p.played !== p.matches;
   const chance = p.chance == null ? "" : `${Math.round(100 * p.chance)}%`;
-  const note = !p.played ? "" : `<p class="aside">${seats ? `Counted per seat: ${p.played} seats over ${p.matches} matches. A match where it held 3 seats counts as 3 tries and at most 1 win. ` : ""}Wins are matches finished in first place. Even players at the same tables would win about ${chance}.</p>`;
+  const even = chance ? ` Even players at the same tables would win about ${chance}.` : "";
+  const note = !p.played ? "" : `<p class="aside">${seats ? `Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win. ` : ""}Wins are matches finished in first place.${even}</p>`;
   return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
 }
 // Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).

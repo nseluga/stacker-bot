@@ -152,7 +152,7 @@
 /* Review layout. Review surfaces are near-opaque so the table props behind never show through the cards.
    Wide screens: two columns. Left: the position (strengths, every seat, the table). Right, pinned: the
    controls, the seat to act and the bot's ranked moves, filling the screen height. Narrow: one column. */
-.rv-root { --panel: rgba(18, 18, 24, .96); }
+.rv-root { --panel: rgb(18, 18, 24); }
 .rv-opts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .3rem 1.2rem; margin-top: .3rem; }
 .rv-opts .rv-mine, .rv-opts .rv-hint { margin: 0; }
 /* narrow: the two wrappers dissolve and the pieces stack controls, position, bot's view */
@@ -173,7 +173,8 @@
   .rv-main .rv-hand { --cws: 2.4rem; }
   /* the right column pins as one block and scrolls inside itself if it outgrows the screen */
   .rv-side { display: flex; flex-direction: column; grid-column: 2; grid-row: 1; position: sticky; top: 8px; max-height: calc(100svh - 16px); overflow-y: auto; overscroll-behavior: contain; }
-  .rv-side .rv-controls { position: static; margin-bottom: 0; }
+  .rv-side .rv-controls { top: 0; margin-bottom: 0; } /* stays in view when the ranked list scrolls the column */
+  .panel:has(.rv-root) > .dd { display: flex; } /* inline-flex would ignore the auto margins that center it */
   .rv-side .rv-actor:not(:empty) { margin-top: 12px; }
   .rv-side .rv-net .rv-ranked { max-height: none; overflow: visible; }
 }
