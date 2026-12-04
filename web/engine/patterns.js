@@ -1,6 +1,6 @@
 // Pattern recognition and beat comparison. Port of src/stacker/patterns.py.
 
-import { RANK_NAMES, rankOf } from "./cards.js";
+import { RANK_NAMES, card, rankOf } from "./cards.js";
 
 export const SET = "set"; // one rank: single, pair, triple, or (2 decks) quad
 export const RUN = "run"; // 3+ consecutive ranks, same count of each
@@ -10,6 +10,17 @@ export const BOMB_MIN_SIZE = { 1: 4, 2: 5 };
 export const MIN_RUN_RANKS = 3;
 export const SIX = RANK_NAMES.indexOf("6");
 export const SEVEN = RANK_NAMES.indexOf("7");
+
+// The single good-copy 2♥, the top card. Web house rule, enforced by the server (not the engine, so parity with the
+// Python engine holds): it ends the round at once, everyone passing, so not even a bomb answers it.
+export const TOP_CARD = card(RANK_NAMES.length - 1, 3);
+export const isTopSingle = (p) => p.kind === SET && p.groupSize === 1 && p.topCard === TOP_CARD;
+
+// Web house rule, enforced by the server: a seat passes at once when its card COUNT alone proves it can't beat
+// the table, so the pass gives nothing away. Fewer cards than the table rules out the same shape; a bomb needs
+// BOMB_MIN_SIZE cards, and on a bomb even a bomb needs at least as many cards as the table.
+export const mustPass = (handSize, table, numDecks) =>
+  table !== null && handSize < table.cards.length && (table.pattern.kind === BOMB || handSize < BOMB_MIN_SIZE[numDecks]);
 
 // Returns { kind, groupSize, numRanks, topCard } for a play, or null if it is not a legal play.
 // leading is true when the play opens a round; only then is 6-7 allowed.

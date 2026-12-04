@@ -10,7 +10,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; overflow-x: hidden; }
+html, body { margin: 0; overflow-x: clip; } /* clip, not hidden: hidden makes body a scroll box and breaks position: sticky */
 body { min-height: 100vh; padding-bottom: 16px; color: var(--ink); font: 15px/1.45 "Archivo", system-ui, sans-serif; -webkit-font-smoothing: antialiased; background-color: var(--bg); }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -47,6 +47,7 @@ input, select { background: var(--field); border: 2px solid var(--field-line); b
 input:focus, select:focus { border-color: var(--amber); }
 select option { background: #1c1c24; }
 .field { display: grid; gap: .3rem; margin: 0 0 14px; border: 0; padding: 0; min-width: 0; }
+.field[hidden] { display: none; }
 .field > span, .field > legend { color: var(--mute); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; font-size: .7rem; padding: 0; margin-bottom: .3rem; }
 .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
 .row .field { flex: 1 1 8rem; margin: 0; }
@@ -131,9 +132,10 @@ body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right ther
 .hand { --cw: 66px; display: flex; justify-content: center; padding: 28px 0 6px; min-height: 130px; }
 @media (max-width: 600px) { .hand { --cw: 52px; min-height: 108px; } }
 .handrow { display: contents; }
-.cbtn { --step: clamp(17px, (100cqw - var(--cw)) / (var(--k) - 1), var(--cw) * .82);
+.cbtn { --step: clamp(17px, (100cqw - var(--cw) - var(--g, 0) * 14px) / (var(--k) - 1), var(--cw) * .82); /* --g: combos-sort gaps, 14px each */
   background: none; border: 0; padding: 0; flex: none; position: relative; transition: transform .16s cubic-bezier(.2,.8,.2,1), translate .16s; }
 .hand .cbtn + .cbtn, .hand .handrow + .handrow > .cbtn:first-child { margin-left: calc(var(--step) - var(--cw)); }
+.hand .cbtn.gs { margin-left: calc(var(--step) - var(--cw) + 14px); } /* combos sort: gap between groups */
 .cbtn:focus-visible { outline: none; } .cbtn:focus-visible .card { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 @media (hover: hover) {
   .hand .cbtn:hover { transform: translateY(-12px); }
@@ -145,7 +147,7 @@ body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right ther
 @container (max-width: 480px) {
   .hand.split { flex-direction: column; align-items: center; }
   .hand.split .handrow { display: flex; justify-content: center; width: 100%; }
-  .hand.split .cbtn { --step: clamp(24px, (100cqw - var(--cw)) / (var(--rk) - 1), var(--cw) * .82); }
+  .hand.split .cbtn { --step: clamp(24px, (100cqw - var(--cw) - var(--rg, 0) * 14px) / (var(--rk) - 1), var(--cw) * .82); }
   .hand.split .handrow + .handrow { margin-top: calc(var(--cw) * -.8); }
   .hand.split .handrow + .handrow > .cbtn:first-child { margin-left: 0; }
 }
@@ -166,7 +168,7 @@ body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right ther
 
 /* lobby, hand over */
 .lobbygrid { display: grid; grid-template-columns: 22rem minmax(0, 1fr); gap: 28px; align-items: start; padding: 10px 0; }
-.lobbygrid .ring { width: min(100%, 560px, max(320px, calc(100svh - 290px))); }
+.lobbygrid .ring { width: min(100%, 560px, max(320px, calc(100svh - 290px))); margin-top: 48px; } /* room for the top seat's pod + dropdown */
 @media (max-width: 900px) { .lobbygrid { grid-template-columns: 1fr; } }
 .overgrid { max-width: 46rem; margin: 0 auto; padding: 16px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; } /* minmax: the review never pushes the page wider than a phone */
 .winner { font-size: 3rem; line-height: .95; margin: 0 0 .3rem; color: var(--amber); }
@@ -420,3 +422,6 @@ body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), tr
 .watchbar small { opacity: .7; margin-left: .35rem; }
 /* 6: a watched hand is read-only, so cards don't lift on hover or tap. */
 .hand span.cbtn:hover, .hand span.cbtn:hover + .cbtn, .hand .cbtn:has(+ span.cbtn:hover) { transform: none; translate: none; }
+.boardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: .5rem; }
+.boardhead h2 { margin: 0; }
+.boardhead .btn { font-size: .85rem; padding: .5rem 1rem; display: inline-flex; align-items: center; }

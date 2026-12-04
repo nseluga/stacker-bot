@@ -56,27 +56,31 @@ export function findOpening(hands) {
   return { leaderSeat, openingCard };
 }
 
+// Web-only: 5 to 8 players may pick the other deck count. Hand size follows the home rules' pattern,
+// floor(cards / players), which every CONFIGS row already matches (e.g. 8 players, 1 deck: 6 cards each).
+export const DECK_CHOICE = [5, 6, 7, 8];
+export const handSize = (numPlayers, numDecks) => Math.floor((52 * numDecks) / numPlayers);
+
 // Deals a deck already in a fixed order: seats take consecutive blocks, the rest goes aside.
-export function dealFromOrder(deckOrder, numPlayers) {
+export function dealFromOrder(deckOrder, numPlayers, numDecks = CONFIGS[numPlayers]?.numDecks) {
   const config = CONFIGS[numPlayers];
   if (!config) throw new Error(`numPlayers must be 3 to 8, got ${numPlayers}`);
-  const deckSize = 52 * config.numDecks;
+  const size = numDecks === config.numDecks ? config.handSize : handSize(numPlayers, numDecks);
+  const deckSize = 52 * numDecks;
   if (deckOrder.length !== deckSize) throw new Error(`${numPlayers} players need ${deckSize} cards, got ${deckOrder.length}`);
   const hands = [];
-  for (let seat = 0; seat < numPlayers; seat++)
-    hands.push(deckOrder.slice(seat * config.handSize, (seat + 1) * config.handSize).sort(byCard));
-  const aside = deckOrder.slice(numPlayers * config.handSize);
+  for (let seat = 0; seat < numPlayers; seat++) hands.push(deckOrder.slice(seat * size, (seat + 1) * size).sort(byCard));
+  const aside = deckOrder.slice(numPlayers * size);
   return { hands, aside, ...findOpening(hands) };
 }
 
 // Shuffle and deal. random() returns a float in [0, 1), like Math.random.
-export function deal(numPlayers, random = Math.random) {
-  const config = CONFIGS[numPlayers];
-  if (!config) throw new Error(`numPlayers must be 3 to 8, got ${numPlayers}`);
-  const deck = buildDeck(config.numDecks);
+export function deal(numPlayers, random = Math.random, numDecks = CONFIGS[numPlayers]?.numDecks) {
+  if (!CONFIGS[numPlayers]) throw new Error(`numPlayers must be 3 to 8, got ${numPlayers}`);
+  const deck = buildDeck(numDecks);
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  return dealFromOrder(deck, numPlayers);
+  return dealFromOrder(deck, numPlayers, numDecks);
 }

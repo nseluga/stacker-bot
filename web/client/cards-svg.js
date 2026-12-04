@@ -35,9 +35,11 @@ export function cardSvg(id, { selected = false, dim = false, small = false } = {
   if (dim) classes.push("dim");
   if (small) classes.push("small");
   if (bad) classes.push("bad-copy");
-  // A bad copy (the lower of two identical cards, 2-deck games) gets a corner notch and a darker stock.
-  const badMark = bad ? `<path class="bad-corner" d="M44 .8h11.2a4.2 4.2 0 0 1 4 4V16z"/>` : "";
   const big = small ? 1.5 : 1;
+  // 2-deck games: a dot under the suit tells the copies apart, red for the good (higher) copy, black
+  // for the bad one, which also gets a darker stock. It sits in the left strip a fanned hand leaves
+  // showing. The red dot shows only inside a .decks2 container: a 1-deck game deals only good copies.
+  const badMark = `<circle class="dk ${bad ? "dk-bad" : "dk-good"}" cx="10.5" cy="${small ? 56 : 38}" r="${small ? 5.5 : 4.5}"/>`;
   const ix = (extra = "") =>
     `<g ${extra}><text class="rk" x="5" y="${17 * big}" font-size="${(rank === "10" ? 14 : 16) * big}">${rank}</text>` +
     `<text class="su" x="5.5" y="${30 * big + (small ? 3 : 0)}" font-size="${12 * big}">${suit}</text></g>`;
@@ -70,7 +72,7 @@ export const CARD_CSS = `
 .card .rk, .card .face { font-family: "Big Shoulders Display", Impact, sans-serif; font-weight: 900; }
 .card .su, .card .pip { font-family: system-ui, sans-serif; }
 .card.red text, .card.red .band { fill: #a63a30; } .card.black text, .card.black .band { fill: #262833; }
-.card.bad-copy .cf { fill: #ddd3c0; } .bad-corner { fill: #a63a30; }
+.card.bad-copy .cf { fill: #ddd3c0; } .card .dk-bad { fill: #262833; } .card .dk-good { fill: #a63a30; display: none; } .decks2 .card .dk-good { display: inline; }
 .card.selected .cf { stroke: #dca457; stroke-width: 3.5; }
 .card.dim { opacity: .32; }
 .card.back .back-fill { fill: #5a3028; } .card.back .back-door { fill: #6e3a30; stroke: #dca457; stroke-width: 1; }

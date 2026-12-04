@@ -1,5 +1,7 @@
 // Pure view functions: plain data in, HTML string out. No game or network state here.
+import { DECK_CHOICE } from "/engine/cards.js";
 import { botLabel, offeredBots } from "./bots.js";
+import { groupHand } from "./hand-sort.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 export { describePlay };
 
@@ -42,7 +44,7 @@ function pileHtml(pile, land, me = 0, n = 4) {
       const [x, y] = pos((p.seat - me + n) % n, n);
       from = `;--fx:${(x - 50).toFixed(1)}cqw;--fy:${(y - 48).toFixed(1)}cqw;--el:${Math.round(land)}ms`;
     }
-    return `<div class="play${top ? " top" : " old"}${from ? " land" : ""}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}">${cardsHtml(p.cards)}</div>`;
+    return `<div class="play${top ? " top" : " old"}${from ? " land" : ""}${from && p.fx ? ` fx-${p.fx}` : ""}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}">${cardsHtml(p.cards)}</div>`;
   }).join("");
 }
 
@@ -115,16 +117,19 @@ function picksHtml(k, you = true) {
   if (!k?.moves) return `<p class="aside">Bot's top move: no choices scored yet. ${you ? "Your" : "Their"} moves at tables the bot knows get compared with its pick.</p>`;
   return `<p class="aside">${you ? "You" : "They"} played the bot's top move <b>${Math.round((100 * k.best) / k.moves)}%</b> of the time (${k.best} of ${k.moves} choices).</p>`;
 }
-function panes({ name, code, target, numPlayers, clock = "30", pending, banner, err, board, profile }) {
+function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait = "3-5", pending, banner, err, board, profile }) {
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
+  const decks = [1, 2].map((d) => `<label><input type="radio" name="numDecks" value="${d}"${d === numDecks ? " checked" : ""}><span>${d} deck${d > 1 ? "s" : ""}</span></label>`).join("");
   const top = (board ?? []).slice(0, 5);
   const mine = board?.find((r) => r.me);
   const row = (r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ' <span class="tag">bot</span>' : ""}</td><td class="num">${r.rating}</td></tr>`;
   return {
     play: `${nameField("name", name, err)}
 <fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
+<fieldset class="field" id="decks"${DECK_CHOICE.includes(numPlayers) ? "" : " hidden"}><legend>Decks</legend><div class="seg seg2">${decks}</div></fieldset>
 <div class="row setrow"><label class="field"><span>Play to</span><input id="target" type="number" min="1" value="${esc(target)}"></label>
-<label class="field"><span>Time per move</span><select id="clock" class="clock">${[0, 10, 15, 20, 30, 45, 60].map((v) => `<option value="${v}"${String(v) === String(clock) ? " selected" : ""}>${v ? v + " seconds" : "No limit"}</option>`).join("")}</select></label></div>
+<label class="field"><span>Time per move</span><select id="clock" class="clock">${[0, 10, 15, 20, 30, 45, 60].map((v) => `<option value="${v}"${String(v) === String(clock) ? " selected" : ""}>${v ? v + " seconds" : "No limit"}</option>`).join("")}</select></label>
+<label class="field"><span>Bot thinking time</span><select id="botwait" class="clock">${[["1", "1 second"], ["3-5", "3 to 5 seconds"], ["6-8", "6 to 8 seconds"]].map(([v, t]) => `<option value="${v}"${v === botWait ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
 <div class="row">${btn("create", "Start a table", { pending })}</div>${ferr(err, "create")}`,
     join: `${nameField("jname", name, err)}
 <div class="row"><label class="field"><span>Table code</span><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="PATIO7"${err.at === "code" ? ' aria-invalid="true"' : ""}></label>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`,
@@ -146,7 +151,7 @@ ${banner ? "" : `<a href="#scenario="><b>Practice</b><span>Set up any position a
 export const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
 export const isRankedSetup = (s) => Object.entries(RANKED).every(([k, v]) => Number(s[k]) === v);
 const casual = (why) => `<span class="rankchip">Casual · ${why}</span>`;
-const clockChip = (lobby) => (lobby.moveSecs ? `${lobby.moveSecs}s a move${lobby.rated ? " · ranked" : ""}` : "no move clock");
+const clockChip = (lobby) => (lobby.moveSecs ? `${lobby.moveSecs}s a move${lobby.rated ? " · ranked" : ""}` : "no move clock") + (lobby.botWait ? ` · bots ${lobby.botWait.replace("-", "–")}s` : "");
 function rankChip(lobby, full) {
   if (!isRankedSetup(lobby)) return casual("only 4 players, first to 6, 30s a move ranks");
   if (full && lobby.rated) return `<span class="rankchip ranked">Ranked match</span>`;
@@ -164,7 +169,7 @@ export function homeHtml({ tab = "play", fresh = false, ...form }) {
 
 // Profile page: everything the Profile tab shortens, plus the player code (the only way to move between browsers).
 // pid null: someone else's page, opened from the leaderboard; no player code, and "they" instead of "you".
-export function profileHtml(p, pid, codeErr = "") {
+export function profileHtml(p, pid, codeErr = "", saved = null) {
   const you = pid !== null;
   const body = p === undefined ? `<p class="aside">Loading…</p>`
     : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
@@ -175,7 +180,14 @@ ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `
     : `<a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#leaderboard">Leaderboard</a><a class="btn ghost" href="#profile">You</a>`;
   const panel = `<div class="narrow"><section class="panel"><h2>${you ? "Profile" : "Player"}</h2>${body}<div class="actions start">${nav}</div></section>`;
   if (!you) return panel + `</div>`;
-  return panel + `
+  const ok = (what) => (saved === what ? ` <span class="aside">Saved</span>` : "");
+  const edit = `
+<section class="panel"><h2>Name and table</h2>
+<label class="field" for="pname"><span>Leaderboard name</span></label><div class="linkrow"><input id="pname" class="link" maxlength="24" autocomplete="nickname" value="${esc(p?.name ?? "")}">${btn("rename", "Save", { cls: "ghost" })}</div>${ok("rename")}
+<p class="aside">What the leaderboard shows. The name you use at a table is set on the Play page.</p>
+<label class="field" for="pcode"><span>Your table code</span></label><div class="linkrow"><input id="pcode" class="link" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="Picked when you first host" value="${esc(p?.code ?? "")}">${btn("setCode", "Save", { cls: "ghost" })}</div>${ok("setCode")}
+<p class="aside">Every table you start opens at this code, so your group can keep the same link. 3 to 8 letters or digits, and nobody else can take it.</p></section>`;
+  return panel + edit + `
 <section class="panel"><h2>Your player code</h2>
 <p class="aside">There are no accounts. This code is how the site knows you: it holds your name and rating. Save it somewhere private. If you clear your browser or switch devices, paste it below to get them back. Anyone with the code can play as you.</p>
 <div class="linkrow"><input id="mycode" readonly value="${esc(pid)}" class="link" aria-label="Your player code" onfocus="this.select()"><button type="button" data-act="copy" data-src="mycode" class="btn ghost">Copy</button></div>
@@ -212,12 +224,24 @@ export const HOWTO = [
   ["The first play", `<p>Whoever was dealt the lowest card leads the first round, and their play has to include that card. After that, the winner of each round leads the next one.</p>`],
   ["At the table", `<p>Click cards to select them, or drag across several at once. Then press Play, or Pass.</p><p><b>Auto-pass</b> is on by default: the game passes for you whenever nothing in your hand beats the table. Untick it to pass by hand.</p><p>After each hand, <b>Review hand</b> steps through every move and shows what the bot would have played.</p>`],
 ];
-export function howtoHtml(step) {
-  const [title, body] = HOWTO[step];
-  const dots = HOWTO.map((_, k) => `<span class="${k === step ? "on" : ""}"></span>`).join("");
-  return `<div class="narrow howtopage"><section class="panel"><span class="kick">How to play · ${step + 1} of ${HOWTO.length}</span>
+const place = (rows) => `<table class="standings"><tbody>${rows.map(([p, d]) => `<tr><td>${p}</td><td class="num"><b>${d}</b></td></tr>`).join("")}</tbody></table>`;
+export const RATINGS = [
+  ["Which matches count", `<p>A ranked match is 4 players, first to 6 points, with 30 seconds a move. Every seat has to be a real person or the strongest bot.</p><p>Everyone starts at <b>1000</b>.</p>`],
+  ["Only your place counts", `<p>Your final place is all that matters. Against opponents rated the same as you:</p>${place([["1st", "about +8"], ["2nd", "+1"], ["3rd", "−4"], ["4th", "−5"]])}<p>Doing well against higher-rated players earns more. Doing badly against lower-rated players costs more.</p>`],
+  ["If you leave", `<p>If you disconnect, you auto-pass until you rejoin.</p><p>If everyone leaves, the match pauses. It ends without counting after 2 minutes.</p>`],
+];
+// Step-by-step guides: kicker, steps, where the first Back goes, and where the last step goes.
+export const GUIDES = {
+  howto: { kick: "How to play", steps: HOWTO, back: ["#", "Home"], done: ["#", "Start playing"] },
+  ratings: { kick: "How ratings work", steps: RATINGS, back: ["#leaderboard", "Leaderboard"], done: ["#leaderboard", "Back to leaderboard"] },
+};
+export function howtoHtml(step, guide = "howto") {
+  const { kick, steps, back, done } = GUIDES[guide];
+  const [title, body] = steps[step];
+  const dots = steps.map((_, k) => `<span class="${k === step ? "on" : ""}"></span>`).join("");
+  return `<div class="narrow howtopage"><section class="panel"><span class="kick">${kick} · ${step + 1} of ${steps.length}</span>
 <div class="howstep" key="${step}"><h2>${esc(title)}</h2>${body}</div><div class="hdots" aria-hidden="true">${dots}</div>
-<div class="actions start">${step > 0 ? btn("howBack", "Back", { cls: "ghost" }) : `<a class="btn ghost" href="#">Home</a>`}${step < HOWTO.length - 1 ? btn("howNext", "Next") : `<a class="btn" href="#">Start playing</a>`}</div></section></div>`;
+<div class="actions start">${step > 0 ? btn("howBack", "Back", { cls: "ghost" }) : `<a class="btn ghost" href="${back[0]}">${back[1]}</a>`}${step < steps.length - 1 ? btn("howNext", "Next") : `<a class="btn" href="${done[0]}">${done[1]}</a>`}</div></section></div>`;
 }
 
 // Join form for /#lobby=CODE when this tab has no seat in it. peek: that table's public lobby
@@ -244,13 +268,13 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
   return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
 }
 
-export function lobbyHtml({ lobby, seat, agents, models = [], link, pending }) {
+export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent }) {
   const n = lobby.seats.length;
   const isHost = lobby.host === seat || (seat !== null && !lobby.seats[lobby.host].connected); // the host away: anyone runs the lobby
   const offered = offeredBots(agents, models, lobby.numPlayers);
   const pods = lobby.seats.map((s, i) => {
     const me = i === seat;
-    const botStatus = s.kind === "bot" ? botLabel(models, s.agent, "bot") : "";
+    const botStatus = s.kind === "bot" ? botLabel(models, s.agent, "bot").split(" · ")[0] : ""; // short name: the full label wraps a 92px pod into the chips above
     const status = s.kind === "open" ? (isHost && offered.length === 0 ? "bots coming soon" : "open seat") : s.kind === "bot" ? botStatus : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
     let control = "";
     // A guest who dropped before the deal keeps the seat until they're back; the host may free it.
@@ -267,10 +291,11 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending }) {
   const filled = lobby.seats.filter((s) => s.kind !== "open").length;
   const full = filled === n;
   const center = `<div class="center"><div class="code">${esc(lobby.code)}</div><small>${filled} of ${n} seats filled</small></div>`;
-  return `${chips([`${n} players · first to ${lobby.target}`, clockChip(lobby)])}<div class="lobbygrid">
+  return `${chips([`${n} players · ${lobby.numDecks} deck${lobby.numDecks > 1 ? "s" : ""} · first to ${lobby.target}`, clockChip(lobby)])}<div class="lobbygrid">
 <section class="panel"><h2>Your table</h2><p>Send this to the group chat:</p>
 <div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy</button></div>
 <p class="aside">${!isHost ? "Waiting for the host to deal." : offered.length > 0 ? "Pick a bot for any open chair, or wait for someone to join." : `Bots for ${n}-player tables are coming soon. For now, fill every chair with people.`}</p>
+${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs", { cls: "ghost" })}</div>` : ""}
 <div class="actions start">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${btn("leave", "Leave", { cls: "ghost" })}</div>
 ${isHost && !full ? `<p class="aside">Fill every chair to deal.</p>` : ""}
 ${rankChip(lobby, full)}</section>
@@ -303,14 +328,18 @@ export function roundStarts(history, cardsLeft) {
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
 // ending: ms since the hand ended (its last play is on the table), else null.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, sound = true, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null }) {
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, sound = true, combos = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null }) {
   // watch (spectate): { view: the seat drawn at the bottom with its hand open, you: your own seat or null }.
   const n = lobby.seats.length;
   const me = watch ? watch.view : st.seat;
   const you = watch ? watch.you : st.seat;
   const name = (i) => (i === you ? "You" : seatName(lobby, i));
   const mine = st.turn === you;
-  const myHand = watch ? st.hands[watch.view] : st.hand;
+  const shown = watch ? st.hands[watch.view] : st.hand;
+  // combos: runs, pairs, triples, bigger sets, singles; each group after the first starts with a gap.
+  const groups = combos ? groupHand(shown) : [shown];
+  const myHand = groups.flat();
+  const gs = new Set(groups.slice(1).map((g) => g[0]));
   const pods = lobby.seats.map((s, i) => {
     const place = st.finishOrder.indexOf(i);
     const turn = st.turn === i;
@@ -341,12 +370,12 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const log = hist.map((h, k) => `<li value="${start + k + 1}" class="${[k === hist.length - 1 && "cur", k === hist.length - 1 && land !== null && "fresh", starts.has(start + k) && "newround"].filter(Boolean).join(" ")}"${k === hist.length - 1 && land !== null ? ` style="--el:${Math.round(land)}ms"` : ""}><span>${esc(name(h.seat))}</span>${h.action === "pass" ? "<em>pass</em>" : `<span class="mini">${cardsHtml(h.action, { small: true })}</span>`}</li>`).reverse().join("");
 
   // Watching, cards are for looking at: no data-card, so nothing selects them.
-  const button = (id) => watch ? `<span class="cbtn" style="--i:${myHand.indexOf(id)}" role="img" aria-label="${cardName(id)}">${cardSvg(id)}</span>`
-    : `<button type="button" class="cbtn" style="--i:${st.hand.indexOf(id)}" data-card="${id}" aria-pressed="${selected.has(id)}" aria-label="${cardName(id)}">${cardSvg(id, { selected: selected.has(id) })}</button>`;
+  const button = (id) => watch ? `<span class="cbtn${gs.has(id) ? " gs" : ""}" style="--i:${myHand.indexOf(id)}" role="img" aria-label="${cardName(id)}">${cardSvg(id)}</span>`
+    : `<button type="button" class="cbtn${gs.has(id) ? " gs" : ""}" style="--i:${myHand.indexOf(id)}" data-card="${id}" aria-pressed="${selected.has(id)}" aria-label="${cardName(id)}">${cardSvg(id, { selected: selected.has(id) })}</button>`;
   // Big hands split into two overlapping rows on narrow screens (CSS keeps one row when there is room).
   const half = myHand.length >= 14 ? Math.ceil(myHand.length / 2) : myHand.length;
   const rows = [myHand.slice(0, half), myHand.slice(half)].filter((r) => r.length);
-  const hand = watch && !myHand.length ? `<p class="aside">${esc(name(me))} ${me === you ? "are" : "is"} out this hand.</p>` : rows.map((r) => `<div class="handrow" style="--rk:${r.length}">${r.map(button).join("")}</div>`).join("");
+  const hand = watch && !myHand.length ? `<p class="aside">${esc(name(me))} ${me === you ? "are" : "is"} out this hand.</p>` : rows.map((r) => `<div class="handrow" style="--rk:${r.length};--rg:${r.filter((id) => gs.has(id)).length}">${r.map(button).join("")}</div>`).join("");
 
   const out = st.finishOrder.includes(you);
   const note = ending !== null ? `${name(st.tableSeat)} ${st.tableSeat === you ? "go" : "goes"} out. That's the hand.`
@@ -361,11 +390,11 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const pills = lobby.seats.map((_, i) => `<button type="button" data-act="view" data-seat="${i}" aria-pressed="${i === me}">${esc(name(i))}<small>${st.finishOrder.includes(i) ? "out" : st.cardsLeft[i]}</small></button>`).join("");
   const watchbar = watch ? `<div class="watchbar">${pills}</div>` : "";
   const actions = watch ? "" : out && st.hands && ending === null ? `<div class="actions start">${btn("watchAll", "Watch everyone's cards")}</div>`
-    : `<div class="actions">${btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${auto}</div>`;
+    : `<div class="actions">${btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${btn("sortHand", combos ? "Sort: by rank" : "Sort: by combos", { cls: "ghost" })}${auto}</div>`;
   return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
 <div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n)}
 <p class="note" role="status">${esc(note)}${st.clockMs != null && st.turn !== null && ending === null ? ` <b class="turnclock${mine ? " mine" : ""}" id="turnclock"></b>` : ""}</p>
-${watchbar}<div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};${el}">${hand}</div>
+${watchbar}<div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
 ${actions}</div>
 <aside class="panel"><h3>Scores</h3>${scoresHtml(lobby, you)}
 <h3>Recent plays</h3>${log ? `<ol class="log">${log}</ol>` : `<p class="aside">No plays yet.</p>`}</aside></div>`;
@@ -401,7 +430,7 @@ export function boardHtml(rows) {
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
         .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
-  return `<div class="narrow"><section class="panel"><h2>Leaderboard</h2>
-<p class="aside">Finished matches count when every seat is a real person or the strongest bot. Everyone starts at 1000; beating a higher-rated player moves you more. Tap a name to see their stats.</p>
+  return `<div class="narrow"><section class="panel"><div class="boardhead"><h2>Leaderboard</h2><a class="btn ghost" href="#ratings">How ratings work</a></div>
+<p class="aside">Tap a name to see their stats.</p>
 ${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section></div>`;
 }

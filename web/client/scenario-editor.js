@@ -155,6 +155,7 @@ export async function mountScenarioEditor(container, { scenario, agents = [], as
       }
     const n = s.numPlayers;
     const cfg = CONFIGS[n];
+    container.classList.toggle("decks2", cfg.numDecks === 2);
     const probs = problems();
     const seats = [...Array(n).keys()];
     const opt = (v, label, cur) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${esc(label)}</option>`;

@@ -18,11 +18,23 @@ export function createNet({ onMessage, onStatus }) {
   let rejoining = false;
   let nextId = 1;
   const ranks = new Map();
+  let stall = null; // a move's watchdog: no answer at all means a dead socket the browser still calls open
+
+  // Drop the socket and dial again (rejoining re-sends the state).
+  function lost() {
+    clearTimeout(stall);
+    stall = null;
+    onStatus("reconnecting");
+    for (const done of ranks.values()) done(null);
+    ranks.clear();
+    setTimeout(open, Math.min(5000, 500 * 2 ** retry++));
+  }
 
   const send = (msg) => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
     if (msg.type === "rejoin") rejoining = true;
     ws.send(JSON.stringify(msg));
+    if (msg.type === "move" && !stall) stall = setTimeout(() => { ws.onclose = ws.onmessage = null; ws.close(); lost(); }, 4000);
     return true;
   };
 
@@ -35,6 +47,8 @@ export function createNet({ onMessage, onStatus }) {
       if (isLive()) send({ type: "rejoin", code: s.code, token: s.token });
     };
     ws.onmessage = (e) => {
+      clearTimeout(stall);
+      stall = null;
       const m = JSON.parse(e.data);
       if (m.type === "ranked") { ranks.get(m.id)?.(m.moves); ranks.delete(m.id); return; }
       if (m.type === "strength") { ranks.get(m.id)?.(m.score === null ? null : { points: m.points, score: m.score }); ranks.delete(m.id); return; }
@@ -42,20 +56,15 @@ export function createNet({ onMessage, onStatus }) {
       if (m.type === "error" && rejoining) { rejoining = false; clearSession(); onMessage({ type: "rejoinFailed" }); return; }
       onMessage(m);
     };
-    ws.onclose = () => {
-      onStatus("reconnecting");
-      for (const done of ranks.values()) done(null);
-      ranks.clear();
-      setTimeout(open, Math.min(5000, 500 * 2 ** retry++));
-    };
+    ws.onclose = lost;
   }
 
   // Resolves with the moves, or null when the agent cannot rank or the connection drops.
-  const askRank = (scenario, agent) =>
+  const askRank = (scenario, agent, history = []) =>
     new Promise((resolve) => {
       const id = nextId++;
       ranks.set(id, resolve);
-      if (!send({ type: "rank", id, scenario, agent })) { ranks.delete(id); resolve(null); }
+      if (!send({ type: "rank", id, scenario, agent, history })) { ranks.delete(id); resolve(null); }
     });
 
   // Resolves with { points, score } for a freshly dealt hand, or null (no ruler, wrong size, dropped).

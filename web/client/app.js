@@ -1,10 +1,11 @@
 // State and wiring. Views are in render.js, the socket is in net.js.
+import { CONFIGS } from "/engine/cards.js";
 import { legalPlays } from "/engine/moves.js";
-import { classify } from "/engine/patterns.js";
+import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { clearSession, createNet, isLive, loadSession, saveSession, unlive } from "./net.js";
-import { HOWTO, TABS, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
+import { GUIDES, TABS, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -13,7 +14,7 @@ const LAND_MS = 700; // a play slides from its seat onto the pile
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
   agents: [], models: [], joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
-  autoPass: pref.get("autopass") !== "0", sound: pref.get("sound") !== "0", autoKey: null, howto: 0,
+  autoPass: pref.get("autopass") !== "0", sound: pref.get("sound") !== "0", combos: pref.get("combos") === "1", autoKey: null, howto: 0,
   error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
   seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
   peek: undefined, // public lobby for the join screen's code: undefined loading, null no such table
@@ -105,6 +106,9 @@ const FRIENDLY = {
   "every seat must be a person or a bot": "Fill every chair with a person or a bot before you deal.",
   "that name is taken": "Someone else already plays under that name. Pick another one.",
   "that name isn't allowed": "That name isn't allowed here. Pick another one.",
+  "that table code is taken": "Someone else already has that table code. Pick another one.",
+  "that table code isn't allowed": "That table code isn't allowed here. Pick another one.",
+  "table code must be 3 to 8 letters or digits": "Table codes are 3 to 8 letters or digits.",
   "server full, try again later": "The server is busy right now. Try again in a minute.",
   "name must be 1 to 24 characters": "Names can be 1 to 24 characters long.",
   "unknown agent": "That bot isn't available on this server.",
@@ -120,6 +124,7 @@ const net = createNet({
   onStatus(s) {
     S.status = s === "connected" ? "" : "Reconnecting…";
     if (s === "connected") peekAll();
+    if (s === "connected") S.autoKey = null; // an auto-pass sent on a dead socket never arrived: let it fire again
     if (s === "connected" && S.watch) net.send({ type: "spectate", code: S.watch }); // a new socket watches nothing yet
     render();
   },
@@ -145,14 +150,14 @@ const net = createNet({
       if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), S.watch || (S.view = null);
       // A watcher opens on whoever is to act.
       if (S.watch && S.view === null) S.view = m.turn ?? 0;
-      // A chime when the turn comes to you (not on every re-send of the same turn).
-      if (m.seat !== null && m.turn === m.seat && (S.st?.turn !== m.seat || S.st.history.length !== m.history.length)) chime();
+      // A chime when the turn comes to you (not on every re-send of the same turn, nor a turn the server passes for you).
+      if (m.seat !== null && m.turn === m.seat && (S.st?.turn !== m.seat || S.st.history.length !== m.history.length) && !mustPass(m.hand.length, m.table, m.numDecks)) chime();
       S.st = m; S.error = "";
       S.turnEnds = m.clockMs == null ? null : performance.now() + m.clockMs;
       // The pile is this trick's plays, oldest first; the server only sends the top one.
       const key = (c) => [...c].sort((a, b) => a - b).join(",");
       if (!m.table) S.pile = [];
-      else if (key(S.pile.at(-1)?.cards ?? []) !== key(m.table.cards)) { S.pile = [...S.pile, { seat: m.tableSeat, cards: m.table.cards }].slice(-6); S.landAt = performance.now(); }
+      else if (key(S.pile.at(-1)?.cards ?? []) !== key(m.table.cards)) { S.pile = [...S.pile, { seat: m.tableSeat, cards: m.table.cards, fx: m.table.cards.includes(TOP_CARD) ? "crown" : m.table.pattern.kind === BOMB ? "bomb" : "" }].slice(-6); S.landAt = performance.now(); }
       S.selected = new Set([...S.selected].filter((c) => m.hand?.includes(c)));
       autoPass();
     } else if (m.type === "handOver") {
@@ -169,7 +174,7 @@ const net = createNet({
       if (m.code === route().lobbyCode) S.peek = m.lobby;
     } else if (m.type === "error") {
       S.error = friendly(m.message);
-      S.errAt = m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
+      S.errAt = S.lastAct === "rename" || S.lastAct === "setCode" ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
       if (S.lastAct === "join") peekAll();
       if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
     } else if (m.type === "leaderboard") {
@@ -178,6 +183,7 @@ const net = createNet({
       S.player = m;
     } else if (m.type === "profile") {
       S.profile = m;
+      if (S.lastAct === "rename" || S.lastAct === "setCode") { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
     } else if (m.type === "games") {
       S.pastList = m.list;
     } else if (m.type === "game") {
@@ -215,7 +221,8 @@ function peekAll() {
 const route = () => {
   const h = location.hash;
   if (h.startsWith("#scenario=")) return { scenario: h.slice(10) };
-  if (h === "#howto") return { howto: true };
+  if (h === "#howto") return { howto: "howto" };
+  if (h === "#ratings") return { howto: "ratings" };
   if (h === "#leaderboard") return { board: true };
   if (h === "#profile") return { profile: true };
   if (h === "#games") return { games: true };
@@ -242,7 +249,7 @@ function finalState(st, record) {
 // Legal plays for the selection, from the engine (never re-implemented here).
 function legality() {
   const { st } = S;
-  if (!st || st.seat === null || st.turn !== st.seat) return { canPlay: false, canPass: false, stuck: false };
+  if (!st || st.seat === null || st.turn !== st.seat || st.sweep) return { canPlay: false, canPass: false, stuck: false };
   const plays = legalPlays(st.hand, st.numDecks, st.table ? st.table.pattern : null, st.openingCard);
   const pick = [...S.selected].sort((a, b) => a - b).join(",");
   return { canPlay: plays.some((p) => [...p.cards].sort((a, b) => a - b).join(",") === pick), canPass: st.table !== null, stuck: st.table !== null && plays.length === 0 };
@@ -296,7 +303,8 @@ function slideMarker(draw) {
 // was typed, so both tabs' name boxes (both always in the page) show the latest.
 function formValues() {
   const v = (id) => $(id)?.value;
-  return { name: store.get(), code: v("code") ?? "", target: v("target") ?? "6", clock: v("clock") ?? S.clock ?? "30", numPlayers: Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4) };
+  const n = Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4);
+  return { name: store.get(), code: v("code") ?? "", target: v("target") ?? "6", clock: v("clock") ?? S.clock ?? "30", botWait: v("botwait") ?? S.botWait ?? "3-5", numPlayers: n, numDecks: Number(screen.querySelector("[name=numDecks]:checked")?.value ?? CONFIGS[n].numDecks) };
 }
 
 // Your-turn chime: two soft notes from Web Audio (no file to load). Browsers only allow sound after a click, which
@@ -320,7 +328,7 @@ function chime() {
 }
 
 // The move clock picked on the Play tab survives switching tabs.
-screen.addEventListener("change", (e) => e.target.id === "clock" && (S.clock = e.target.value));
+screen.addEventListener("change", (e) => (e.target.id === "clock" && (S.clock = e.target.value), e.target.id === "botwait" && (S.botWait = e.target.value), e.target.id === "fillagent" && (S.fillAgent = e.target.value)));
 
 // The move clock counts down between server states (each state carries the time left).
 setInterval(() => {
@@ -366,6 +374,7 @@ function draw() {
 }
 function drawScreen() {
   bar();
+  document.documentElement.classList.toggle("decks2", ((S.joined?.code ?? S.watch) === route().lobbyCode ? S.lobby?.numDecks : null) === 2);
   const r = route();
   const { askRank, askStrength } = net;
   const code = tableCode();
@@ -377,7 +386,11 @@ function drawScreen() {
   }
   if (r.profile) {
     shown = null;
-    screen.innerHTML = profileHtml(S.profile, pid, S.codeErr);
+    // Typed, unsaved text survives re-renders; only the field just saved takes the server's value.
+    const typed = { pname: $("pname")?.value, pcode: $("pcode")?.value };
+    screen.innerHTML = profileHtml(S.profile, pid, S.codeErr, S.saved);
+    for (const [id, v] of Object.entries(typed)) if (v !== undefined && (id === "pname" ? "rename" : "setCode") !== S.justSaved) $(id).value = v;
+    S.justSaved = null;
     return;
   }
   if (r.player) {
@@ -397,7 +410,7 @@ function drawScreen() {
   }
   if (r.howto) {
     shown = null;
-    screen.innerHTML = howtoHtml(S.howto);
+    screen.innerHTML = howtoHtml(S.howto, r.howto);
     return;
   }
   if (r.scenario !== undefined && code) {
@@ -431,7 +444,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending });
+      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
@@ -441,7 +454,7 @@ function drawScreen() {
       const dealt = performance.now() - (S.dealAt ?? -1e9);
       slideMarker(() => (screen.innerHTML = tableHtml({
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
-        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound,
+        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound, combos: S.combos,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
@@ -515,7 +528,7 @@ screen.addEventListener("click", (e) => {
     const mine = tableCode();
     if (mine && code === mine) return rejoin();
     if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
-    if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, target: Math.max(1, Number($("target").value) || 6), moveSecs: Number($("clock").value) });
+    if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, numDecks: formValues().numDecks, target: Math.max(1, Number($("target").value) || 6), moveSecs: Number($("clock").value), botWait: $("botwait").value });
     else send({ type: "join", code, name, pid });
   } else if (act === "rejoin") rejoin();
   else if (act === "forfeit") {
@@ -537,15 +550,25 @@ screen.addEventListener("click", (e) => {
     if (v.length < 8 || v.length > 64) { S.codeErr = "That doesn't look like a player code. Paste the whole thing."; return render(); }
     pid = v; pref.set("pid", v); S.codeErr = ""; S.board = undefined;
     S.profile = undefined; net.send({ type: "profile", pid }); render();
+  } else if (act === "rename" || act === "setCode") {
+    S.error = ""; S.saved = null; S.lastAct = act;
+    const msg = act === "rename" ? { type: "rename", name: val("pname"), pid } : { type: "setCode", code: val("pcode"), pid };
+    if (!net.send(msg)) S.error = "Not connected to the server. Wait a moment and try again.";
+    render();
   } else if (act === "pastCode") {
     S.pastCode = val("pastcode").toUpperCase();
     if (S.pastCode) net.send({ type: "game", code: S.pastCode, pid });
   } else if (act === "tab") setTab(e.target.closest("[data-tab]").dataset.tab);
   else if (act === "start") send({ type: "start" });
   else if (act === "nextHand") send({ type: "nextHand" });
+  else if (act === "fillSeats") {
+    const agent = $("fillagent").value; // read once: each send() re-renders and resets the dropdown
+    S.lobby?.seats.forEach((s, i) => s.kind === "open" && send({ type: "setSeat", seat: i, agent }));
+  }
+  else if (act === "sortHand") { S.combos = !S.combos; pref.set("combos", S.combos ? "1" : "0"); render(); }
   else if (act === "play") send({ type: "move", action: [...S.selected].sort((a, b) => a - b) });
   else if (act === "pass") send({ type: "move", action: "pass" });
-  else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(HOWTO.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
+  else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(GUIDES[route().howto].steps.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
   else if (act === "review") { S.reviewing = !S.reviewing; S.scrollReview = S.reviewing; render(); }
   else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode });
   else if (act === "view") { S.view = Number(e.target.closest("[data-seat]").dataset.seat); render(); }
@@ -584,6 +607,13 @@ const rankNotice = (e) => {
 };
 screen.addEventListener("input", rankNotice);
 screen.addEventListener("change", rankNotice); // the clock dropdown only sends change
+// Picking a table size resets Decks to that size's house rule; only 5 to 8 players see the choice.
+screen.addEventListener("change", (e) => {
+  if (e.target.name !== "numPlayers") return;
+  const n = Number(e.target.value), d = screen.querySelector(`[name=numDecks][value="${CONFIGS[n].numDecks}"]`);
+  if (d) d.checked = true;
+  if ($("decks")) $("decks").hidden = n < 5;
+});
 screen.addEventListener("change", (e) => {
   if (e.target.id === "pastpick" && e.target.value) return void net.send({ type: "game", id: e.target.value, pid });
   if (e.target.id === "pasthand") { S.pastHand = Number(e.target.value); return render(); }

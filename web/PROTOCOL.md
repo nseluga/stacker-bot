@@ -30,7 +30,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 ## Client → server (JSON, one object per message, all have `type`)
 | type | fields | notes |
 |---|---|---|
-| `create` | `name, numPlayers (3-8), target (int ≥1, default 6), scenario?` | creator takes seat 0 and is host. With `scenario`, hand 1 starts from it |
+| `create` | `name, numPlayers (3-8), numDecks? (1 or 2; only 5-8 players may change it from the table size's default; hand size is floor(52·decks / players)), target (int ≥1, default 6), scenario?` | creator takes seat 0 and is host. With `scenario`, hand 1 starts from it |
 | `join` | `code, name` | takes the lowest open seat |
 | `rejoin` | `code, token` | reclaims the seat; server resends `joined`, `lobby`, `state` |
 | `setSeat` | `seat, agent` | host only, lobby phase. `agent` = agent name → bot seat; `null` → open seat |
@@ -81,4 +81,4 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 - `matchWinner` is the single top scorer once someone reaches target; a tie at the top gives
   `null`, phase stays `handOver`, and `nextHand` plays on. `matchOver` only with a winner.
 - Host is seat 0. `setSeat` cannot change a human seat. `rejoin` between hands resends the last `handOver`.
-- Lobbies with nobody connected are dropped after 30 minutes. No rematch after `matchOver` (create a new lobby).
+- With nobody connected, a match in progress freezes (no bot moves, clock or deals; a rejoin resumes it) and closes after 2 minutes, unrated. Other lobbies with nobody connected are dropped after 30 minutes. No rematch after `matchOver` (create a new lobby).

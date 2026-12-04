@@ -2,35 +2,33 @@
 // A person is a random id their browser keeps; a bot is its agent name. Each line is one of
 //   { type: "name",  name, id }                     a browser id takes a name (and frees its old one)
 //   { type: "match", t, rated, numPlayers, target, players: [{ id, name, bot }], scores }
+//   { type: "code",  code, id }                     a browser id takes a personal table code (and frees its old one)
 //   { type: "pick",  id, agent, best }              one of a person's moves, scored by agent: was it the top move?
 // Every finished normal match is kept for profiles; only rated ones (rated missing = rated) move ratings.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const START = 1000;
-const K = 32;
+const K = 16;
 const RECENT = 10;
 const key = (name) => name.trim().toLowerCase();
 
-// Elo by place in final score. Place p earns a result S: 2nd earns 1/2 (even), 3rd..last fall evenly to 0 for last,
-// and 1st takes the rest, so results sum to n/2 like expectations do and the match is zero-sum. At equal ratings
-// 1st gains, 2nd stays, the rest lose (4 players: +16, 0, -5, -11). Tied scores share their places' results.
-// K = 64/(n-1): a 3-player table moves ratings as a heads-up match would, and a big table no more.
-export const placeResults = (n) => {
-  const rest = Array.from({ length: n - 2 }, (_, q) => (0.5 * (n - 3 - q)) / Math.max(1, n - 2)); // places 3..n
-  return [n / 2 - 0.5 - rest.reduce((a, b) => a + b, 0), 0.5, ...rest];
-};
+// Elo by place in final score. Place p earns a result S; change = K × (S − expected), where expected is the mean
+// pairwise Elo chance vs each opponent. 4 players (the only rated setup) use S = 1, 0.5625, 0.25, 0.1875: they sum
+// to n/2 like expectations do, so the match is zero-sum, and at equal ratings give +8, +1, −4, −5. Other sizes use
+// an even spread from 1 to 0. Tied scores share their places' results.
+export const placeResults = (n) =>
+  n === 4 ? [1, 0.5625, 0.25, 0.1875] : Array.from({ length: n }, (_, p) => (n - 1 - p) / (n - 1));
 export function rateMatch(ratings, players, scores) {
   const n = players.length;
   const r = players.map((p) => ratings.get(p.id) ?? START);
-  const k = (2 * K) / (n - 1);
   const S = placeResults(n);
   const order = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
   const delta = r.map((ri, i) => {
     const places = order.flatMap((j, p) => (scores[j] === scores[i] ? [p] : []));
     const got = places.reduce((a, p) => a + S[p], 0) / places.length;
     const expect = r.reduce((a, rj, j) => (j === i ? a : a + 1 / (1 + 10 ** ((rj - ri) / 400))), 0) / (n - 1);
-    return k * (got - expect);
+    return K * (got - expect);
   });
   // Sum per id: a bot in two seats gets both seats' changes (its games against itself cancel out).
   const start = new Map(players.map((p, i) => [p.id, r[i]]));
@@ -43,6 +41,8 @@ export function rateMatch(ratings, players, scores) {
 export function openLeaderboard(file, reserved = [], botNames = {}) {
   const owner = new Map(reserved.map((n) => [key(n), "bot:" + n])); // name → id
   const nameOf = new Map(); // id → the one name it holds
+  const codeOwner = new Map(); // personal table code → id
+  const codeOf = new Map(); // id → its personal table code
   const ratings = new Map();
   const best = new Map();
   const rows = new Map(); // id → { name, bot, matches, wins }  (rated only)
@@ -50,6 +50,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
 
+  // A table name stands in for an unclaimed id, unless someone else holds it on the leaderboard.
+  const shown = (id, tableName) => nameOf.get(id) ?? (!id.startsWith("bot:") && (owner.get(key(tableName)) ?? id) !== id ? "Player" : tableName);
   function apply(line) {
     if (line.type === "name") {
       const o = owner.get(key(line.name));
@@ -58,6 +60,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       if (old && key(old) !== key(line.name)) owner.delete(key(old));
       owner.set(key(line.name), line.id);
       nameOf.set(line.id, line.name);
+      return;
+    }
+    if (line.type === "code") {
+      if (codeOwner.has(line.code) && codeOwner.get(line.code) !== line.id) return;
+      codeOwner.delete(codeOf.get(line.id));
+      codeOwner.set(line.code, line.id);
+      codeOf.set(line.id, line.code);
       return;
     }
     if (line.type === "pick") {
@@ -121,16 +130,28 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   // Sorted by rating. `mine` marks the asking browser's row; ids never leave the server (an id is the login).
   const top = (mine, limit = 100) =>
     [...rows]
-      .map(([id, r]) => ({ ...r, rating: Math.round(ratings.get(id)), me: !!mine && id === mine }))
+      .map(([id, r]) => ({ ...r, name: shown(id, r.name), rating: Math.round(ratings.get(id)), me: !!mine && id === mine }))
       .sort((a, b) => b.rating - a.rating)
       .slice(0, limit);
 
   return {
     // True if this id may use the name; takes it, freeing the id's old one. No id (an old client) gets only unclaimed names.
+    // A rename is a claim: the leaderboard and profile show an id's latest claimed name.
     claim(name, id) {
       const o = owner.get(key(name));
-      if (o) return o === id;
-      if (id) write({ type: "name", name: name.trim(), id });
+      if (o && o !== id) return false;
+      if (id && nameOf.get(id) !== name.trim()) write({ type: "name", name: name.trim(), id });
+      return true;
+    },
+    nameOf: (id) => nameOf.get(id) ?? null,
+    // Bot names stay off-limits at the table too, so a person can't pass as a bot.
+    isBotName: (name) => !!owner.get(key(name))?.startsWith("bot:"),
+    // Personal table codes: one per id, unique. setCode is false if another id holds it.
+    codeOf: (id) => codeOf.get(id) ?? null,
+    codeTaken: (code) => codeOwner.has(code),
+    setCode(id, code) {
+      if (codeOwner.has(code)) return codeOwner.get(code) === id;
+      write({ type: "code", code, id });
       return true;
     },
     record(match) {
@@ -145,7 +166,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
     // Someone else's stats by leaderboard name, for clicking a row: same shape as profile(), id kept server-side.
     // ponytail: a renamed player's old row name can briefly match a newcomer's; the higher-rated row wins.
     player(name) {
-      const hit = [...rows].filter(([, r]) => r.name === name).sort(([a], [b]) => ratings.get(b) - ratings.get(a))[0];
+      const hit = [...rows].filter(([id, r]) => shown(id, r.name) === name).sort(([a], [b]) => ratings.get(b) - ratings.get(a))[0];
       return hit ? this.profile(hit[0]) : null;
     },
     // One browser's stats. rating/best/rank are null until it finishes a rated match.
@@ -153,8 +174,9 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       const me = people.get(id) ?? { played: 0, won: 0, recent: [] };
       const row = rows.get(id);
       return {
-        name: nameOf.get(id) ?? rows.get(id)?.name ?? null,
+        name: nameOf.get(id) ?? (rows.has(id) && (owner.get(key(rows.get(id).name)) ?? id) === id ? rows.get(id).name : null),
         bot: !!rows.get(id)?.bot,
+        code: codeOf.get(id) ?? null,
         rating: row ? Math.round(ratings.get(id)) : null,
         best: row ? Math.round(best.get(id)) : null,
         rank: row ? top(id, Infinity).findIndex((r) => r.me) + 1 : null,
@@ -166,5 +188,6 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
         picks: picks.get(id) ?? { moves: 0, best: 0 },
       };
     },
+
   };
 }

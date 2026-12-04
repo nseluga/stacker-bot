@@ -29,8 +29,8 @@ export function makeState({ hands, numDecks, leaderSeat, openingCard, aside = []
   };
 }
 
-export function newHand(numPlayers, random = Math.random) {
-  return makeState({ ...deal(numPlayers, random), numDecks: CONFIGS[numPlayers].numDecks });
+export function newHand(numPlayers, random = Math.random, numDecks = CONFIGS[numPlayers].numDecks) {
+  return makeState({ ...deal(numPlayers, random, numDecks), numDecks });
 }
 
 // Every action the seat to act may take: each legal play, then PASS if a play is on the table.

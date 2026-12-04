@@ -45,6 +45,8 @@ function walk(record) {
       passed: [...state.passed],
       finishOrder: [...state.finishOrder],
       openingCard: state.openingCard,
+      // The moves before this one: the net reads them (cards gone, who played what).
+      history: record.history.slice(0, positions.length),
       legal: wire,
       action: wire[index],
     });
@@ -69,19 +71,20 @@ export function positionScenario(position, numPlayers) {
   };
 }
 
-export const NO_MODEL = "The bot can't score this position: it only knows the table sizes it was trained on, and it has to be loaded.";
+export const NO_MODEL = "The bot can't score this position: it only knows the table setups it was trained on, and it has to be loaded.";
 
 const signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(2)}`;
 
 // The "what the bot would play" panel shared with the scenario editor. draw = cards-svg module.
 // getScenario() returns the scenario to rank, or null when there is none to rank right now.
+// getHistory() (optional) returns the moves played before the position, as the record keeps them.
 // getTaken() (optional) returns { action, who } for the move actually made, to compare against.
 // Values are the bot's expected points for the hand after each move (manifest score_meaning).
 // Returns { refresh() }: asks again for the current scenario (stale answers are dropped).
-export function mountRankPanel(el, { agents = [], askRank, getScenario, getTaken, draw, auto }) {
+export function mountRankPanel(el, { agents = [], askRank, getScenario, getHistory, getTaken, draw, auto }) {
   const list = agents.filter((a) => typeof a === "string");
   el.innerHTML =
-    `<h3>What the bot would play</h3><label class="rv-agentpick">Bot <select class="rv-agent">${list.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label>` +
+    `<h3>What the bot would play</h3><label class="rv-agentpick"${list.length ? "" : " hidden"}>Bot <select class="rv-agent">${list.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label>` +
     `${auto ? "" : `<button type="button" class="btn rv-rank-go">Ask the bot</button>`}<div class="rv-rank-out" aria-live="polite"></div>`;
   const out = el.querySelector(".rv-rank-out");
   const select = el.querySelector("select");
@@ -95,7 +98,7 @@ export function mountRankPanel(el, { agents = [], askRank, getScenario, getTaken
     show(`<p class="rv-none">Thinking it over…</p>`);
     let ranked = null;
     try {
-      ranked = await askRank(scenario, select.value);
+      ranked = await askRank(scenario, select.value, getHistory?.() ?? []);
     } catch {
       ranked = null;
     }
@@ -162,6 +165,26 @@ export function mountStrength(el, { askStrength, agents = [] }) {
   };
 }
 
+// Every seat's blind strength for a fresh deal, one row each (yours first). The server queues the
+// scores one at a time, so rows fill in as they arrive; a seat it could not score shows a dash.
+function showTableStrength(el, { askStrength, agents = [], numPlayers, hands, label, me }) {
+  const agent = agents.find((a) => typeof a === "string");
+  if (!askStrength || !agent || !hands) return void (el.innerHTML = "");
+  const order = hands.map((_, s) => s).sort((x, y) => (y === me) - (x === me));
+  el.innerHTML = `<table class="rv-strengths"><caption>Starting hand strength, 0 to 100 against random hands</caption><tbody>${order
+    .map((s) => `<tr${s === me ? ' class="me"' : ""}><th scope="row">${esc(label(s))}${s === me ? " (you)" : ""}</th><td data-s="${s}" class="rv-none">…</td></tr>`)
+    .join("")}</tbody></table>`;
+  for (const s of order)
+    askStrength(numPlayers, [...hands[s]], agent)
+      .catch(() => null)
+      .then((r) => {
+        const cell = el.querySelector(`td[data-s="${s}"]`);
+        if (!cell) return; // a newer review replaced this one
+        cell.classList.toggle("rv-none", !r);
+        cell.innerHTML = r ? `<b>${r.score}</b> · expects ${signed(r.points)} pts` : "—";
+      });
+}
+
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // Stepper button: icon + label (label hides on narrow screens; aria-label keeps it named).
 const STEP = (go, label, d, after = false) => {
@@ -170,6 +193,9 @@ const STEP = (go, label, d, after = false) => {
 };
 
 export async function mountReview(container, { record, names = [], agents = [], askRank, askStrength, editorLink = true, me = null }) {
+  // The bot and the position editor know only each table size's standard deck count. A 5-8 player
+  // table may have picked the other count: its review gets no bot panel and no editor link.
+  if ((record.numDecks ?? CONFIGS[record.numPlayers].numDecks) !== CONFIGS[record.numPlayers].numDecks) [agents, editorLink] = [[], false];
   container._rvAbort?.abort();
   const abort = (container._rvAbort = new AbortController());
   const draw = await import("./cards-svg.js");
@@ -194,7 +220,8 @@ export async function mountReview(container, { record, names = [], agents = [], 
     `${STEP("next", "Next", "M5 3l6 5-6 5z", true)}${STEP("last", "End", "M12 3v10M3 3l6 5-6 5z", true)}</div>` +
     `<input type="range" class="rv-scrub" min="1" max="${Math.max(1, positions.length)}" value="1" aria-label="Move"${positions.length ? "" : " disabled"}>` +
     `<p class="rv-hint">← → keys step through the hand</p>${minePos.length ? `<label class="rv-mine"><input type="checkbox" checked> Only my moves</label>` : ""}</div>` +
-    `<div class="rv-str"></div><div class="rv-body"></div><div class="rv-net"></div></div>`;
+    `<div class="rv-str"></div><div class="rv-body"></div><div class="rv-actor"></div><div class="rv-net"></div></div>`;
+  container.classList.toggle("decks2", (record.numDecks ?? CONFIGS[n].numDecks) === 2);
   const body = container.querySelector(".rv-body");
   const countEl = container.querySelector(".rv-count");
   const saidEl = container.querySelector(".rv-said");
@@ -206,13 +233,14 @@ export async function mountReview(container, { record, names = [], agents = [], 
     draw,
     auto: true,
     getScenario: () => (positions.length ? positionScenario(positions[at], n) : null),
+    getHistory: () => (positions.length ? positions[at].history : []),
     getTaken: () => (positions.length ? { action: positions[at].action, who: seatName(positions[at].seat) } : null),
   });
 
-  // Your starting hand's blind strength, when the record starts at a fresh deal (not a practice position).
+  // Every seat's starting-hand strength, when the record starts at a fresh deal (not a practice position).
   const start = record.start;
-  const fresh = me !== null && record.hands[me] && start.table == null && !(start.finishOrder ?? []).length && record.hands.every((h) => h.length === CONFIGS[n].handSize);
-  mountStrength(container.querySelector(".rv-str"), { askStrength, agents })(n, fresh ? [...record.hands[me]] : null);
+  const fresh = start.table == null && !(start.finishOrder ?? []).length && record.hands.every((h) => h.length === CONFIGS[n].handSize);
+  showTableStrength(container.querySelector(".rv-str"), { askStrength, agents, numPlayers: n, hands: fresh ? record.hands : null, label: seatName, me });
 
   function render() {
     countEl.textContent = !positions.length ? "No moves" : view === all ? `Move ${at + 1} of ${positions.length}` : `Your move ${k + 1} of ${view.length} (move ${at + 1})`;
@@ -246,6 +274,10 @@ export async function mountReview(container, { record, names = [], agents = [], 
     body.innerHTML =
       `<div class="rv-seats">${seats}</div><div class="rv-table"><h3>Table</h3>${table}</div>` +
       `${editorLink ? `<p><a class="btn ghost rv-open" href="${link}">Open in position editor</a></p>` : ""}${final}`;
+    // The seat to act, again, right above the bot's list: the seats grid scrolls under the sticky controls.
+    container.querySelector(".rv-actor").innerHTML =
+      `<div class="rv-seat-head"><span class="rv-name">${esc(seatName(p.seat))}</span> <b class="rv-turn">to act</b></div>` +
+      `<div class="rv-hand">${draw.cardsSvg(p.hands[p.seat], { small: true })}</div><div class="rv-on">Table: ${p.table === null ? "<em>empty, leading</em>" : draw.cardsSvg(p.table, { small: true })}</div>`;
     // Each card gets its own transition name, so stepping slides cards from a hand to the table.
     body.querySelectorAll(".rv-seats .card, .rv-table .card").forEach((c) => (c.style.viewTransitionName = `rv${c.dataset.card}`));
   }

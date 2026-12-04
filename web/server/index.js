@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 
 import { AGENTS } from "../engine/agents.js";
-import { CONFIGS, buildDeck } from "../engine/cards.js";
+import { CONFIGS, DECK_CHOICE, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
+import { isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
@@ -34,6 +35,8 @@ const TYPES = {
 };
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
+// A match with nobody connected is frozen, then closed this long after the last person went (refresh-safe).
+const ABANDON_MS = 2 * 60 * 1000;
 // Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
 // and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
 // Bots whose matches count, as agent → leaderboard name. One row per model: a retrained net (new agent) gets
@@ -41,6 +44,8 @@ const IDLE_LOBBY_MS = 30 * 60 * 1000;
 const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as the bot
 // Seconds a person gets per move (0 = no limit).
 const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
+// How long a bot "thinks" before it plays, in seconds: a uniform draw from [lo, hi]. Picked per table.
+export const BOT_WAITS = { "1": [1, 1], "3-5": [3, 5], "6-8": [6, 8] };
 const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
 // The one ranked setup; any other table is casual. The client's RANKED (render.js) must match.
 const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
@@ -116,7 +121,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers() } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])));
@@ -133,7 +138,11 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   };
 
   // /status: how many matches are mid-play, so a deploy can wait for them instead of dropping them.
-  const playing = () => [...lobbies.values()].filter((l) => l.phase !== "lobby" && l.phase !== "matchOver").length;
+  const midMatch = (l) => l.phase === "hand" || l.phase === "handOver";
+  const playing = () => [...lobbies.values()].filter(midMatch).length;
+  // Nobody connected: the match freezes (no bot moves, no clock, no deals) so it can never finish or move a rating.
+  const present = (l) => l.seats.some((s) => s.ws);
+  const closeLobby = (l) => ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code));
   const http = createServer((req, res) =>
     req.url === "/status"
       ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ playing: playing() }))
@@ -152,11 +161,12 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     code: l.code,
     phase: l.phase,
     numPlayers: l.numPlayers,
-    numDecks: CONFIGS[l.numPlayers].numDecks,
+    numDecks: l.numDecks,
     target: l.target,
     host: l.host,
     rated: rated(l),
     moveSecs: moveSecs(l),
+    botWait: l.botWait,
     seats: l.seats.map((s) => ({ kind: s.kind, name: s.name, agent: s.agent ?? null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
     scores: [...l.scores],
     handNumber: l.handNumber,
@@ -176,7 +186,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (seat !== g.state.turn) obs.openingCard = null;
     // Spectate: a seat already out this hand can no longer play, so it may see every hand.
     if (g.state.finishOrder.includes(seat)) obs.hands = clone(g.state.hands);
-    return { type: "state", ...obs, turn: g.state.turn, thinking: l.thinking, clockMs: l.turnEnds ? Math.max(0, l.turnEnds - Date.now()) : null };
+    return { type: "state", ...obs, turn: g.state.turn, thinking: l.thinking, sweep: !!l.sweeping, clockMs: l.turnEnds ? Math.max(0, l.turnEnds - Date.now()) : null };
   };
   const sendState = (l, seat) => {
     const s = l.seats[seat];
@@ -211,11 +221,11 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     l.clockKey = key;
     l.turnEnds = null;
     const secs = moveSecs(l);
-    if (!secs || g.state.turn === null || l.seats[g.state.turn].kind !== "human") return;
+    if (!secs || l.sweeping || g.state.turn === null || l.seats[g.state.turn].kind !== "human") return;
     const ms = (secs + (g.history.length === 0 ? 2 : 0)) * clockMs; // +2: the deal animation
     l.turnEnds = Date.now() + ms;
     l.clockTimer = setTimeout(() => {
-      if (closed || l.dead || l.game !== g || l.clockKey !== key || l.phase !== "hand") return;
+      if (closed || l.dead || l.game !== g || l.clockKey !== key || l.phase !== "hand" || !present(l)) return;
       const actions = legalActions(g.state);
       play(l, actions.find((a) => a === PASS) ?? actions[0]);
       drive(l).catch(log);
@@ -246,7 +256,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   // ---- hand flow ----
   function startHand(l, scenario) {
-    const state = scenario ? scenarioState(scenario) : newHand(l.numPlayers, random);
+    const state = scenario ? scenarioState(scenario) : newHand(l.numPlayers, random, l.numDecks);
     l.handNumber++;
     l.phase = "hand";
     l.thinking = null;
@@ -281,6 +291,23 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     applyAction(g.state, action);
     g.history.push(entry);
     g.record.history.push(entry);
+    // The top single 2♥: show it for a beat, then everyone passes at once (no pass going round the table).
+    if (action !== PASS && isTopSingle(action.pattern) && g.state.turn !== null) {
+      l.sweeping = true;
+      sendStates(l);
+      return void setTimeout(() => {
+        l.sweeping = false;
+        if (closed || l.dead || l.game !== g) return;
+        while (g.state.table === action && g.state.turn !== null) {
+          const pass = { seat: g.state.turn, action: wire(PASS) };
+          applyAction(g.state, PASS);
+          g.history.push(pass);
+          g.record.history.push(pass);
+        }
+        sendStates(l);
+        drive(l).catch(log);
+      }, 2 * botDelayMs); // the 2♥ animation runs about 2s
+    }
     if (g.state.turn !== null) return sendStates(l);
     const pts = points(g.state);
     pts.forEach((p, i) => (l.scores[i] += p));
@@ -297,26 +324,19 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         record: l.lastOver.record, points: pts, scores: [...l.scores],
       });
     // Every finished normal match goes in the file for profiles; only rated ones move ratings.
-    if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid))
+    if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid)) {
+      // Someone who never set a leaderboard name in Profile gets their table name, if it's free.
+      for (const s of l.seats) if (s.kind === "human" && s.pid && !board.nameOf(s.pid)) board.claim(s.name, s.pid);
       board.record({
-        rated: rated(l) && !l.autoDealt,
+        rated: rated(l),
         numPlayers: l.numPlayers,
         target: l.target,
         players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
         scores: [...l.scores],
       });
+    }
     sendLobby(l);
     broadcast(l, l.lastOver);
-    autoDeal(l);
-  }
-
-  // Nobody is connected between hands at a table with bots: the bots deal on by themselves (away people
-  // keep auto-passing). An all-human table waits instead. A match dealt this way is never rated.
-  // ponytail: a ghost table runs until its target or the 30-min idle timer; add a hand cap if CPU matters
-  function autoDeal(l) {
-    const alone = () => !closed && !l.dead && l.phase === "handOver" && !l.seats.some((s) => s.ws) && l.seats.some((s) => s.kind === "bot");
-    if (!alone()) return;
-    setTimeout(() => alone() && ((l.autoDealt = true), startHand(l, null)), 3 * botDelayMs).unref();
   }
 
 
@@ -335,9 +355,20 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (l.driving) return;
     l.driving = true;
     try {
-      while (!closed && !l.dead && l.phase === "hand" && l.game.state.turn !== null) {
+      while (!closed && !l.dead && !l.sweeping && l.phase === "hand" && l.game.state.turn !== null && present(l)) {
         const g = l.game;
         const seat = g.state.turn;
+        // Card count alone rules out a beat: pass now, bot or person, auto-pass on or off (no tell, no wait).
+        // The play that forced it lands first (1.5 beats covers the bomb effect), then the whole chain passes at once.
+        if (mustPass(g.state.hands[seat].length, g.state.table, g.state.numDecks)) {
+          const n = g.history.length;
+          if (g.history[n - 1]?.action !== PASS) { // a staged table can start with no history
+            await sleep(1.5 * botDelayMs);
+            if (l.game !== g || g.history.length !== n) continue; // the person passed themselves meanwhile
+          }
+          play(l, PASS);
+          continue;
+        }
         const bot = l.seats[seat];
         // A person who left is skipped (pass, or their lowest play when leading) until they rejoin.
         const away = () => bot.kind === "human" && !bot.ws;
@@ -356,7 +387,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         }
         l.thinking = seat;
         sendStates(l);
-        await sleep(botDelayMs);
+        const [lo, hi] = BOT_WAITS[l.botWait] ?? BOT_WAITS["3-5"];
+        await sleep((lo + Math.random() * (hi - lo)) * botDelayMs); // Math.random, not random: that one feeds the deals
         const actions = legalActions(g.state);
         let chosen = actions[0];
         try {
@@ -365,7 +397,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           const key = answer === PASS || answer?.cards ? wireKey(wire(answer)) : null;
           chosen = actions.find((a) => wireKey(wire(a)) === key) ?? chosen;
         } catch {}
-        if (closed || l.dead || l.game !== g) break;
+        if (closed || l.dead || l.game !== g || !present(l)) break;
         l.thinking = null;
         play(l, chosen);
       }
@@ -381,11 +413,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     l.seats[seat].ws = null;
     sendLobby(l);
     if (l.phase === "hand") drive(l).catch(log);
-    autoDeal(l);
-    if (!l.seats.some((s) => s.ws)) {
-      // ponytail: idle lobbies are dropped after 30 min with nobody connected; persist if restarts matter
+    if (!present(l)) {
+      // ponytail: a frozen match closes after abandonMs, other tables after 30 min; persist if restarts matter
       clearTimeout(l.idleTimer); // away() can run again with nobody connected (forfeit); one timer only
-      l.idleTimer = setTimeout(() => ((l.dead = true), lobbies.delete(l.code)), IDLE_LOBBY_MS);
+      l.idleTimer = setTimeout(() => closeLobby(l), midMatch(l) ? abandonMs : IDLE_LOBBY_MS);
       l.idleTimer.unref();
     }
   }
@@ -395,7 +426,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   function walkAway(l, seat) {
     if (seat === l.host) {
       const next = l.seats.findIndex((s, i) => i !== seat && s.kind === "human");
-      if (next < 0) return ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code));
+      if (next < 0) return closeLobby(l);
       l.host = next;
     }
     away(l, seat, true);
@@ -415,15 +446,23 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     sendTo(ws, { type: "joined", code: l.code, token: l.seats[seat].token, seat });
   }
 
-  function newLobby(numPlayers, target, moveSecs = 0) {
+  // A random code no live table and no player's personal code uses.
+  const freeCode = () => {
     let code;
     do code = Array.from({ length: 4 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join("");
-    while (lobbies.has(code));
+    while (lobbies.has(code) || board.codeTaken(code));
+    return code;
+  };
+  // want: the host's personal code. If a live table still holds it (their last one, not yet closed), a random one.
+  function newLobby(numPlayers, target, moveSecs = 0, numDecks = CONFIGS[numPlayers].numDecks, want = null, botWait = "3-5") {
+    const code = want && !lobbies.has(want) ? want : freeCode();
     const l = {
       code,
       numPlayers,
+      numDecks,
       target,
       moveSecs,
+      botWait,
       phase: "lobby",
       host: 0,
       handNumber: 0,
@@ -446,7 +485,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   const handlers = {
     create(ws, m) {
-      let { numPlayers, target = 6, scenario, moveSecs = 0 } = m;
+      let { numPlayers, target = 6, scenario, moveSecs = 0, botWait = "3-5" } = m;
       if (scenario !== undefined && scenario !== null) {
         if (numPlayers === undefined) numPlayers = scenario?.numPlayers;
         let problems;
@@ -461,10 +500,19 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       if (!Number.isInteger(numPlayers) || numPlayers < 3 || numPlayers > 8) return fail(ws, "numPlayers must be 3 to 8");
       if (!Number.isInteger(target) || target < 1 || target > 1000) return fail(ws, "target must be a whole number from 1 to 1000");
       if (!MOVE_SECS.includes(moveSecs)) return fail(ws, `moveSecs must be one of ${MOVE_SECS.join(", ")}`);
+      if (typeof botWait !== "string" || !Object.hasOwn(BOT_WAITS, botWait)) return fail(ws, `botWait must be one of ${Object.keys(BOT_WAITS).join(", ")}`);
+      // Set-up positions keep their table size's deck count; other tables of 5 to 8 may pick 1 or 2.
+      const numDecks = m.numDecks ?? CONFIGS[numPlayers].numDecks;
+      if (numDecks !== CONFIGS[numPlayers].numDecks && (scenario || !DECK_CHOICE.includes(numPlayers) || ![1, 2].includes(numDecks)))
+        return fail(ws, "numDecks must be 1 or 2, and only 5 to 8 player tables can change it");
       // Bounds memory and keeps free lobby codes plentiful.
       if (lobbies.size >= MAX_LOBBIES) return fail(ws, "server full, try again later");
-      if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
-      const l = newLobby(numPlayers, target, moveSecs);
+      // The table name is just for this table; the leaderboard name is set in Profile (rename).
+      if (board.isBotName(m.name)) return fail(ws, "that name is taken");
+      // Hosts always open at their personal code; the first table they host picks one for them.
+      let mine = m.pid ? board.codeOf(m.pid) : null;
+      if (m.pid && !mine) board.setCode(m.pid, (mine = freeCode()));
+      const l = newLobby(numPlayers, target, moveSecs, numDecks, mine, botWait);
       l.scenario = scenario ?? null;
       takeHuman(l.seats[0], m.name, m.pid);
       attach(ws, l, 0);
@@ -476,7 +524,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       if (l.phase !== "lobby") return fail(ws, "the game has already started");
       const seat = l.seats.findIndex((s) => s.kind === "open");
       if (seat < 0) return fail(ws, "lobby is full");
-      if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
+      if (board.isBotName(m.name)) return fail(ws, "that name is taken");
       takeHuman(l.seats[seat], m.name, m.pid);
       attach(ws, l, seat);
       sendLobby(l);
@@ -485,9 +533,12 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const l = lobbies.get(m.code);
       const seat = l ? l.seats.findIndex((s) => s.kind === "human" && s.token === m.token) : -1;
       if (seat < 0) return fail(ws, "unknown lobby or token");
+      const frozen = !present(l);
       attach(ws, l, seat);
       sendLobby(l);
-      if (l.phase === "hand") sendState(l, seat);
+      // Back at a frozen match: restart the turn clock and let the bots carry on.
+      if (l.phase === "hand" && frozen) (l.clockKey = null), sendStates(l), drive(l).catch(log);
+      else if (l.phase === "hand") sendState(l, seat);
       else if (l.lastOver) sendTo(ws, l.lastOver);
     },
     setSeat(ws, m, { l, seat }) {
@@ -552,7 +603,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     },
     move(ws, m, { l, seat }) {
       if (l.phase !== "hand") return fail(ws, "no hand in progress");
-      if (l.game.state.turn !== seat) return fail(ws, "not your turn");
+      if (l.game.state.turn !== seat || l.sweeping) return fail(ws, "not your turn");
       if (m.action !== PASS && !isCardList(m.action)) return fail(ws, "bad action");
       const key = wireKey(m.action === PASS ? PASS : [...m.action].sort((a, b) => a - b));
       const chosen = legalActions(l.game.state).find((a) => wireKey(wire(a)) === key);
@@ -563,7 +614,18 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     },
   };
 
-  // rank is not tied to a lobby: score the legal moves of a scenario with one agent.
+  // Moves played before a reviewed position, as a game record keeps them: { seat, action } with action
+  // "pass" or card ids. Only the shape is checked; a history that does not lead to the scenario only
+  // skews that asker's own numbers.
+  // ponytail: shape check only; replay it against the scenario if rank ever feeds anything shared.
+  const MAX_HISTORY = 500;
+  const isHistory = (h, n) =>
+    Array.isArray(h) && h.length <= MAX_HISTORY &&
+    h.every((e) => e && Number.isInteger(e.seat) && e.seat >= 0 && e.seat < n &&
+      (e.action === PASS || (Array.isArray(e.action) && e.action.length > 0 && e.action.every(Number.isInteger))));
+
+  // rank is not tied to a lobby: score the legal moves of a scenario with one agent. history (optional)
+  // is the moves before it, which a net needs to know which cards are gone; without it a net guesses.
   async function rank(ws, m) {
     if (typeof m.agent !== "string" || !Object.hasOwn(agents, m.agent)) return fail(ws, "unknown agent");
     let state;
@@ -573,13 +635,15 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     } catch {
       return fail(ws, "bad scenario");
     }
+    const history = m.history ?? [];
+    if (!isHistory(history, state.hands.length)) return fail(ws, "bad history");
     const agent = agents[m.agent];
     // A net scores only the table sizes it was trained on; elsewhere its numbers would mean nothing.
     if (typeof agent.rank !== "function" || !seatsAt(m.agent, state.hands.length)) return sendTo(ws, { type: "ranked", id: m.id, moves: null });
     const actions = legalActions(state);
     let moves;
     try {
-      moves = await withTimeout(agent.rank(clone(observe(state, [], state.turn)), clone(actions)));
+      moves = await withTimeout(agent.rank(clone(observe(state, history, state.turn)), clone(actions)));
     } catch (error) {
       console.error(`rank ${m.agent}: ${error.message}`);
       return sendTo(ws, { type: "ranked", id: m.id, moves: null });
@@ -638,7 +702,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     sendTo(ws, { type: "strength", id: m.id, points, score: percentile(points, ruler.values) });
   }
 
-  const needsName = new Set(["create", "join"]);
+  const needsName = new Set(["create", "join", "rename"]);
+  const CODE_RE = /^[A-Z0-9]{3,8}$/;
   wss.on("connection", (ws) => {
     ws.binding = null;
     sendTo(ws, { type: "hello", agents: Object.keys(agents), models });
@@ -667,6 +732,20 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", rows: board.top(typeof m.pid === "string" ? m.pid : null) });
         if (m.type === "player") return sendTo(ws, { type: "player", ask: m.name, ...((typeof m.name === "string" && board.player(m.name)) || { missing: true }) });
         if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, { type: "profile", ...board.profile(m.pid) }) : fail(ws, "bad pid");
+        // Profile edits: your shown name and your personal table code. Both answer with the fresh profile.
+        if (m.type === "rename") {
+          if (typeof m.pid !== "string") return fail(ws, "bad pid");
+          if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
+          return sendTo(ws, { type: "profile", ...board.profile(m.pid) });
+        }
+        if (m.type === "setCode") {
+          if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64) return fail(ws, "bad pid");
+          const code = typeof m.code === "string" ? m.code.trim().toUpperCase() : "";
+          if (!CODE_RE.test(code)) return fail(ws, "table code must be 3 to 8 letters or digits");
+          if (unsafeName(code)) return fail(ws, "that table code isn't allowed");
+          if (!board.setCode(m.pid, code)) return fail(ws, "that table code is taken");
+          return sendTo(ws, { type: "profile", ...board.profile(m.pid) });
+        }
         if (m.type === "rank") return await rank(ws, m);
         if (m.type === "strength") return await strength(ws, m);
         // Past games: your recent matches (by pid), or one match by id or table code. pid only marks your seat.

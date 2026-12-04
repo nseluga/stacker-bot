@@ -105,6 +105,7 @@ function enhance(sel) {
     e.preventDefault();
   });
   list.addEventListener("click", (e) => {
+    e.preventDefault(); // inside a <label>, the click would otherwise re-click .dd-btn and reopen the list
     const li = e.target.closest("li");
     if (li) pick(opts().indexOf(li));
   });

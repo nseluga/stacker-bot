@@ -56,6 +56,3 @@ Droplet `stackerbot-web` (DigitalOcean, 1 GB, SFO3, 146.190.149.92), Caddy in fr
 - New box: `ssh root@HOST 'sh -s' < web/deploy/setup.sh`
 - Ship: `sh web/deploy/deploy.sh` from the repo root (restart drops running lobbies)
 - Logs: `ssh root@146.190.149.92 journalctl -u stackerbot -f`
-
-## To improve later
-- **Game review: send the hand history to Ask the bot.** Rank calls use `observe(state, [], turn)`, so the net thinks nothing has been played: same top pick as with full history 81% early in a hand, 54% after 32+ cards (60-hand self-play test). Review has `record.history`; send it with the rank request and validate it on the server. Practice positions can at best mark the Played pile as gone (it doesn't record which seat played each card).

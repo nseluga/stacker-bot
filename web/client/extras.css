@@ -22,7 +22,8 @@
 /* opaque surfaces so the patio-floor props stay behind the review content */
 .rv-body, .rv-net:not(:empty) { margin-top: 1rem; padding: 18px; border-radius: 6px; background: var(--panel); box-shadow: 0 18px 40px rgba(0,0,0,.35); }
 .rv-body > h3:first-child, .rv-net > h3:first-child { margin-top: 0; }
-.rv-controls { margin-bottom: 1rem; padding: .75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+/* Sticky so the stepper stays in reach while reading the bot's analysis below it. */
+.rv-controls { position: sticky; top: 0; z-index: 5; margin-bottom: 1rem; padding: .75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); backdrop-filter: blur(12px); }
 .rv-steps { display: flex; align-items: center; gap: .4rem; }
 .rv-steps button { display: inline-flex; align-items: center; gap: .4rem; font: 800 .85rem var(--display); letter-spacing: .08em; text-transform: uppercase; transition: border-color .15s, color .15s, background .15s; }
 .rv-steps button svg { width: 14px; height: 14px; flex: none; }
@@ -43,6 +44,13 @@
 .rv-verdict b { color: var(--amber); }
 .rv-strength { margin: .5rem 0; line-height: 1.45; }
 .rv-strength b { color: var(--amber); font-size: 1.15em; }
+.rv-strengths { width: 100%; margin: .5rem 0 1rem; border-collapse: collapse; font-size: .9rem; background: var(--panel); backdrop-filter: blur(12px); }
+.rv-strengths caption { text-align: left; color: var(--mute); font-size: .8rem; padding-bottom: .3rem; }
+.rv-strengths th { text-align: left; font-weight: 400; padding: .25rem .5rem .25rem 0; }
+.rv-strengths td { text-align: right; padding: .25rem 0; font-variant-numeric: tabular-nums; }
+.rv-strengths td b { color: var(--amber); }
+.rv-strengths tr.me th { color: var(--amber); }
+.rv-strengths tr + tr > * { border-top: 1px solid var(--line); }
 .rv-ranked { max-height: 22rem; }
 .rv-ranked li { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "cards say value" "bar bar bar"; gap: .25rem .6rem; align-items: center; padding: .5rem .4rem; }
 .rv-ranked .rv-cards { grid-area: cards; --cws: 30px; } .rv-ranked .rv-cards .card + .card { margin-left: -12px; }
@@ -109,3 +117,34 @@
 /* play-to + clock row: same gap below as the fields above it, and the dropdown as tall as the inputs so the labels line up */
 .home .setrow { margin-bottom: 26px; align-items: start; }
 .home .panel .dd-btn { min-height: 60px; font-size: 1.15rem; }
+
+/* Big plays. Both resume mid-effect on a re-render (negative delay from --el, like .play.land). */
+.play.fx-crown, .play.fx-bomb { --d: calc(-1 * var(--el, 0ms)); }
+.play.fx-crown::before, .play.fx-bomb::before, .play.fx-bomb::after {
+  content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none; translate: -50% -50%; }
+/* 2♥: the card slams down, and a gold shockwave rolls out. */
+.play.fx-crown.land { animation: crownslam .7s cubic-bezier(.2,.9,.3,1.2) both; animation-delay: var(--d); }
+.play.fx-crown .card { animation: crownglow 2.2s ease-out both; animation-delay: var(--d); }
+.play.fx-crown::before { width: 60px; height: 60px; border-radius: 50%; z-index: -1;
+  border: 3px solid var(--amber); box-shadow: 0 0 24px 6px rgba(230,160,70,.55), inset 0 0 18px rgba(230,160,70,.5);
+  animation: shock 1.1s .15s ease-out both; animation-delay: calc(var(--d) + .15s); }
+@keyframes crownslam { 0% { translate: var(--fx) var(--fy); scale: 1.9; opacity: 0; } 55% { translate: 0 0; scale: .92; opacity: 1; } 100% { scale: 1; } }
+@keyframes crownglow { 0%, 25% { filter: drop-shadow(0 0 0 rgba(255,200,90,0)); } 40% { filter: drop-shadow(0 0 18px rgba(255,200,90,.95)); } 100% { filter: drop-shadow(0 0 6px rgba(255,200,90,.45)); } }
+@keyframes shock { from { scale: .4; opacity: 1; } to { scale: 6; opacity: 0; } }
+@keyframes fxword { 0% { opacity: 0; scale: .7; } 20% { opacity: 1; scale: 1.08; } 30% { scale: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+/* Bomb: it drops in heavy, the table flashes orange and shakes, "Bomb" punches out. */
+.play.fx-bomb.land { animation: bombdrop .45s cubic-bezier(.5,0,.75,0) both, bombshake .5s .45s linear both; animation-delay: var(--d), calc(var(--d) + .45s); }
+.play.fx-bomb::before { width: 90px; height: 90px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(circle, rgba(255,240,200,.95) 0 12%, rgba(255,140,40,.85) 30%, rgba(200,40,20,.5) 55%, transparent 70%);
+  animation: blast .9s .4s ease-out both; animation-delay: calc(var(--d) + .4s); }
+.play.fx-bomb::after { content: "Bomb"; top: calc(50% + 74px); font: 800 1.5rem var(--display); letter-spacing: .2em;
+  text-transform: uppercase; color: #ff8a3d; text-shadow: 0 0 14px rgba(255,90,30,.9), 0 2px 0 #000;
+  animation: fxword 1.6s .45s ease-out both; animation-delay: calc(var(--d) + .45s); }
+@keyframes bombdrop { from { translate: var(--fx) var(--fy); scale: 1.6; opacity: .5; } to { translate: 0 0; scale: 1; opacity: 1; } }
+@keyframes bombshake { 0%, 100% { translate: 0 0; } 15% { translate: -7px 3px; } 30% { translate: 6px -4px; } 45% { translate: -5px -2px; } 60% { translate: 4px 3px; } 80% { translate: -2px 1px; } }
+@keyframes blast { from { scale: .2; opacity: 1; } 60% { opacity: .8; } to { scale: 4.5; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .play.fx-crown, .play.fx-bomb, .play.fx-crown .card, .play.fx-crown::before, .play.fx-bomb::before { animation: none !important; } }
+.rv-actor:not(:empty) { margin-top: 1rem; padding: .6rem 18px; border: 1px solid var(--amber); border-radius: 6px 6px 0 0; background: var(--panel); }
+.rv-actor:not(:empty) + .rv-net:not(:empty) { margin-top: 0; border-radius: 0 0 6px 6px; }
+.rv-on { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .3rem; font-size: .85rem; color: var(--mute); }
+.rv-net .rv-ranked { max-height: min(16rem, 40svh); }
