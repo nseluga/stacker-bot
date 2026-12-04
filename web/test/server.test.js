@@ -161,7 +161,7 @@ test("illegal and out-of-turn moves get an error and change nothing", async () =
   // A move that IS legal for the seat to act, sent by the other seat: only the turn check stops it.
   assert.match((await errorAfter(other, { type: "move", action: [card(1, 0)] })).message, /not your turn/);
   // Host-only actions from a non-host, and a second start, are refused.
-  assert.match((await errorAfter(other, { type: "nextHand" })).message, /host/);
+  assert.match((await errorAfter(other, { type: "nextHand" })).message, /no next hand/);
   assert.match((await errorAfter(other, { type: "setSeat", seat: 2, agent: null })).message, /host/);
   await errorAfter(host, { type: "start" });
   assert.equal(host.msgs.filter((m) => m.type === "state").length, 1, "no state change after bad moves");
@@ -200,7 +200,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
   for (const [client, seat] of [[host, 0], [other, 1]]) {
     for (const m of client.msgs) {
       if (m.type === "handOver") continue;
-      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["botWait", "code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "scores", "seats", "target", "type", "watchers"]);
+      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["botWait", "code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "ready", "readyNeeded", "scores", "seats", "target", "type", "watchers"]);
       if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["agent", "connected", "kind", "name"]);
       if (m.type !== "state") continue;
       // Spectate: a seat already out sees every hand (tested below), so it is exempt here.
@@ -365,6 +365,47 @@ test("nextHand: anyone at the table can deal on when the host is away", async ()
   guest.close();
 });
 
+// catches: one click dealing for everyone, a ready vote that never counts, a table stuck waiting on people who left.
+test("nextHand: deals once 3/4 of the connected people are ready; leaving lowers the bar", async () => {
+  const server = await boot();
+  const { host, code } = await makeLobby(server, { numPlayers: 4, target: 50, seats: [] });
+  const guests = [];
+  for (const name of ["b", "c", "d"]) {
+    const g = await Client.make(server);
+    g.send({ type: "join", code, name });
+    await g.type("joined");
+    guests.push(g);
+  }
+  const all = [host, ...guests];
+  all.forEach((c) => c.autoplay());
+  host.send({ type: "start" });
+  await Promise.all(all.map((c) => c.type("handOver")));
+  const lobbyAfter = (c, from) => c.waitFor((m) => m.type === "lobby", { from });
+  let from = host.msgs.length;
+  host.send({ type: "nextHand" });
+  let l = await lobbyAfter(host, from);
+  assert.deepEqual([l.ready, l.readyNeeded, l.handNumber], [[0], 3, 1], "1 of 4: no deal");
+  from = host.msgs.length;
+  guests[0].send({ type: "nextHand" });
+  l = await lobbyAfter(host, from);
+  assert.deepEqual([l.ready.length, l.handNumber], [2, 1], "2 of 4: no deal");
+  from = host.msgs.length;
+  guests[1].send({ type: "nextHand" });
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.handNumber === 2, { from })).ready.length, 0, "3 of 4 deals; ready resets");
+
+  // Hand 2: two say ready, the other two leave; 2 of 2 connected is enough.
+  await Promise.all(all.map((c) => c.waitFor((m) => m.type === "handOver" && m !== c.msgs.find((x) => x.type === "handOver"))));
+  host.send({ type: "nextHand" });
+  guests[0].send({ type: "nextHand" });
+  await host.waitFor((m) => m.type === "lobby" && m.ready.length === 2);
+  from = host.msgs.length;
+  guests[1].close();
+  guests[2].close();
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.handNumber === 3, { from })).handNumber, 3);
+  assert.deepEqual(all.flatMap((c) => c.msgs.filter((m) => m.type === "error")), []);
+  [host, guests[0]].forEach((c) => c.close());
+});
+
 // catches: a lobby whose host's tab died stuck for good (Deal and the seat pickers were host-only).
 test("lobby: with the host away, a guest can free a dropped seat, fill it and deal; the host's seat stays", async () => {
   const server = await boot();
@@ -390,6 +431,105 @@ test("lobby: with the host away, a guest can free a dropped seat, fill it and de
   g1.send({ type: "start" });
   assert.equal((await g1.type("state")).hand.length > 0, true);
   g1.close();
+});
+
+test("player code: another device of yours takes your seat back mid-game; peek says which seat; not after forfeit", async () => {
+  const server = await boot({ botDelayMs: 1000 });
+  const pid = "pid-laptop-and-phone";
+  const laptop = await Client.make(server);
+  laptop.send({ type: "create", name: "me", pid, numPlayers: 3, scenario: scenario3() });
+  const { code, token } = await laptop.type("joined");
+  laptop.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  laptop.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  laptop.send({ type: "start" });
+  await laptop.type("state");
+  laptop.send({ type: "leave" });
+
+  const phone = await Client.make(server);
+  phone.send({ type: "peek", code, pid });
+  assert.equal((await phone.type("peek")).yours, 0);
+  phone.send({ type: "peek", code, pid: "someone-else" });
+  assert.equal((await phone.waitFor((m) => m.type === "peek" && m.yours === -1)).yours, -1);
+  phone.send({ type: "join", code, name: "me", pid });
+  const j = await phone.type("joined");
+  assert.deepEqual([j.seat, j.token], [0, token]);
+  assert.deepEqual((await phone.type("state")).hand, [card(1, 0), card(5, 0)]);
+
+  // Someone without your player code still can't sit down mid-game.
+  const stranger = await Client.make(server);
+  stranger.send({ type: "join", code, name: "x", pid: "someone-else" });
+  assert.equal((await stranger.type("error")).message, "the game has already started");
+
+  phone.send({ type: "forfeit", code, token });
+  await phone.type("forfeited");
+  const again = await Client.make(server);
+  again.send({ type: "join", code, name: "me", pid });
+  assert.equal((await again.type("error")).message, "the game has already started");
+  for (const c of [laptop, phone, stranger, again]) c.close();
+});
+
+test("player code edge cases: still-connected device is replaced; frozen all-human table resumes; open lobby join; bad pids refused", async () => {
+  const server = await boot({ botDelayMs: 1000 });
+  const pids = ["pid-aaaaaaaa", "pid-bbbbbbbb", "pid-cccccccc"];
+  const hosts = await Client.make(server);
+  hosts.send({ type: "create", name: "a", pid: pids[0], numPlayers: 3, scenario: scenario3() });
+  const { code, token } = await hosts.type("joined");
+
+  // Open lobby: a new pid takes an open seat; the host's own pid on a 2nd device takes seat 0 back, not a second seat.
+  const b = await Client.make(server);
+  b.send({ type: "join", code, name: "b", pid: pids[1] });
+  assert.equal((await b.type("joined")).seat, 1);
+  const hostPhone = await Client.make(server);
+  hostPhone.send({ type: "join", code, name: "a", pid: pids[0] });
+  const hj = await hostPhone.type("joined");
+  assert.deepEqual([hj.seat, hj.token], [0, token]);
+  assert.deepEqual(await hosts.type("replaced"), { type: "replaced", code }, "device still connected is told its seat moved");
+  const c = await Client.make(server);
+  c.send({ type: "join", code, name: "c", pid: pids[2] });
+  assert.equal((await c.type("joined")).seat, 2);
+  hostPhone.send({ type: "start" });
+  await hostPhone.type("state");
+  // The replaced device holds nothing: a move from it is refused.
+  hosts.send({ type: "move", action: [card(1, 0)] });
+  assert.equal((await hosts.type("error")).message, "not in a lobby");
+
+  // Bad pids never match: missing, wrong type, empty, another's.
+  for (const pid of [undefined, null, 5, "", ["pid-aaaaaaaa"], { x: 1 }, "PID-AAAAAAAA"]) {
+    const x = await Client.make(server);
+    x.send({ type: "join", code, name: "x", ...(pid !== undefined && { pid }) });
+    // Malformed pids die at the shared pid check; absent or someone else's well-formed pid just can't sit mid-game.
+    const malformed = pid !== undefined && (typeof pid !== "string" || pid.length < 8);
+    assert.equal((await x.type("error")).message, malformed ? "bad pid" : "the game has already started", `pid ${JSON.stringify(pid)}`);
+    x.send({ type: "peek", code, ...(pid !== undefined && { pid }) });
+    assert.equal((await x.type("peek")).yours, -1);
+    x.close();
+  }
+  // peek for a missing table answers yours -1 and lobby null; lowercase code works.
+  const y = await Client.make(server);
+  y.send({ type: "peek", code: "ZZZZ", pid: pids[0] });
+  const none = await y.type("peek");
+  assert.deepEqual([none.lobby, none.yours], [null, -1]);
+  y.send({ type: "peek", code: code.toLowerCase(), pid: pids[2] });
+  assert.equal((await y.waitFor((m) => m.type === "peek" && m.code === code.toLowerCase())).yours, 2);
+
+  // Everyone gone (all-human table freezes), then one returns by player code only: the match resumes for them.
+  for (const cl of [hosts, hostPhone, b, c]) cl.close();
+  await new Promise((r) => setTimeout(r, 100));
+  const back = await Client.make(server);
+  back.send({ type: "peek", code, pid: pids[1] });
+  assert.equal((await back.type("peek")).yours, 1);
+  back.send({ type: "join", code, name: "b", pid: pids[1] });
+  assert.equal((await back.type("joined")).seat, 1);
+  const st = await back.type("state");
+  assert.deepEqual([st.seat, st.turn, st.hand], [1, 0, [card(2, 0), card(6, 0)]]);
+  const lead = await Client.make(server);
+  lead.send({ type: "join", code, name: "a", pid: pids[0] });
+  assert.equal((await lead.type("joined")).seat, 0);
+  await lead.type("state");
+  lead.send({ type: "move", action: [card(1, 0)] });
+  const next = await back.waitFor((m) => m.type === "state" && m.turn === 1);
+  assert.equal(next.turn, 1, "the returning pair play on");
+  for (const cl of [back, lead, y]) cl.close();
 });
 
 // catches: an old tab that silently lost its seat to a newer tab and still looked live.
@@ -821,6 +961,22 @@ test("leaderboard: a deleted: id keeps the others' ratings but gets no row", () 
   assert.deepEqual(gone.top().map((r) => r.name), ["A", "C"]);
   const ratings = (b) => Object.fromEntries(b.top().map((r) => [r.name, r.rating]));
   assert.deepEqual(ratings(gone), { A: ratings(kept).A, C: ratings(kept).C });
+});
+
+// catches: a bot's several seats in one match counting as one match, or the chance baseline ignoring table size.
+test("profile: a bot's stats count per seat, its matches once, with the even-player win rate", () => {
+  const board = openLeaderboard(null);
+  const bot = { id: "bot:x", name: "Bot", bot: true };
+  const ana = { id: "ana", name: "Ana", bot: false };
+  // 4 seats, the bot in 3; then 3 seats, the bot in 1.
+  board.record({ rated: true, numPlayers: 4, target: 6, players: [ana, bot, bot, bot], scores: [2, 6, 1, 0] });
+  board.record({ rated: true, numPlayers: 3, target: 6, players: [ana, bot, { id: "cy", name: "Cy", bot: false }], scores: [6, 3, 1] });
+  const p = board.profile("bot:x");
+  assert.deepEqual([p.played, p.won, p.matches], [4, 1, 2]);
+  // three seats at 1/4 and one at 1/3, averaged over four seats
+  assert.ok(Math.abs(p.chance - (3 / 4 + 1 / 3) / 4) < 1e-9);
+  const a = board.profile("ana");
+  assert.deepEqual([a.played, a.won, a.matches], [2, 1, 2]);
 });
 
 // catches: clicking a leaderboard name leaking that player's id (their login), showing a bot's empty page, or

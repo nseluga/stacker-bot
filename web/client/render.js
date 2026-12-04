@@ -110,7 +110,12 @@ const recentLi = (m) => `<li><b>${ordinal(m.place - 1)}</b><span class="of">of $
 const stat = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
 function statsHtml(p, you = true) {
   const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(p.played, "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${p.bot ? "" : picksHtml(p.picks, you)}`;
+  // A bot fills several seats of one match; its wins and win rate are per seat so they compare with a person's.
+  const seats = p.bot && p.matches != null && p.played !== p.matches;
+  const chance = p.chance == null ? "" : `${Math.round(100 * p.chance)}%`;
+  const even = chance ? ` Even players at the same tables would win about ${chance}.` : "";
+  const note = !p.played ? "" : `<p class="aside">${seats ? `Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win. ` : ""}Wins are matches finished in first place.${even}</p>`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
 }
 // Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
 function picksHtml(k, you = true) {
@@ -401,7 +406,7 @@ ${actions}</div>
 }
 
 // el: ms since the results appeared, so the entrance animation survives re-renders.
-export function handOverHtml({ lobby, over, seat, reviewing, pending, el = 1e5 }) {
+export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pending, el = 1e5 }) {
   const name = (i) => (i === seat ? "You" : seatName(lobby, i));
   const order = lobby.seats.map((_, i) => i).sort((a, b) => over.scores[b] - over.scores[a] || over.points[b] - over.points[a]);
   const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td>${esc(name(i))}${lobby.seats[i]?.kind === "bot" ? " <small>(bot)</small>" : ""}</td>` +
@@ -410,14 +415,19 @@ export function handOverHtml({ lobby, over, seat, reviewing, pending, el = 1e5 }
   const won = over.matchWinner !== null && over.matchWinner !== undefined;
   const tied = !won && over.scores.some((s) => s >= lobby.target);
   const title = won ? `${name(over.matchWinner)} ${over.matchWinner === seat ? "win" : "wins"} the match` : `${name(best)} ${best === seat ? "take" : "takes"} the hand`;
+  const avg = won && handScores.length ? `<p class="aside">Your average hand score: <b>${Math.round(handScores.reduce((a, b) => a + b, 0) / handScores.length)}</b>/100 over ${handScores.length} hand${handScores.length === 1 ? "" : "s"}.</p>` : "";
   const sub = won ? `First to ${lobby.target}. Good game.` : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`;
   const first = over.points.indexOf(2), second = over.points.indexOf(1);
   const how = first < 0 ? "" : `<p class="aside scoring">${esc(name(first))} went out first (+2)${second >= 0 ? `, ${esc(name(second))} second (+1)` : ""}. Everyone else scores 0. The hand ends as soon as two players are out.</p>`;
+  // The next hand deals once lobby.readyNeeded of the people here are ready (server rule: 3/4, rounded up).
+  const readyTally = `${(lobby.ready ?? []).length}/${lobby.readyNeeded ?? 1} ready`;
   const next = !won
-    ? lobby.host === seat || (seat !== null && !lobby.seats[lobby.host].connected) ? btn("nextHand", "Deal next hand", { pending }) : `<span class="aside">Waiting for the host to deal.</span>${seat === null ? btn("leave", "Stop watching", { cls: "ghost" }) : ""}`
+    ? seat === null ? `<span class="aside">Waiting for players: ${readyTally}.</span>${btn("leave", "Stop watching", { cls: "ghost" })}`
+      : (lobby.ready ?? []).includes(seat) ? `<span class="aside">You're ready. Waiting for others: ${readyTally}.</span>`
+      : btn("nextHand", `Ready for next hand (${readyTally})`, { pending })
     : btn("leave", "Back to home");
   return `${chips([`Table ${esc(lobby.code)}`])}<div class="overgrid reveal" style="--el:${Math.round(el)}ms"><section class="panel">
-<span class="kick">${won ? "Match over" : "Hand over"}</span><p class="winner">${esc(title)}</p><p>${sub}</p>${how}
+<span class="kick">${won ? "Match over" : "Hand over"}</span><p class="winner">${esc(title)}</p><p>${sub}</p>${avg}${how}
 <table class="standings"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Hand</th><th>To ${lobby.target}</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="actions start">${next}${btn("review", reviewing ? "Hide review" : "Review hand", { cls: "ghost" })}</div></section>
 <div id="review"></div></div>`;

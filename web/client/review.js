@@ -215,12 +215,14 @@ export async function mountReview(container, { record, names = [], agents = [], 
 
   container.innerHTML =
     `<style>${draw.CARD_CSS}</style><div class="rv-root">` +
-    `<div class="rv-controls"><div class="rv-steps">${STEP("first", "Start", "M4 3v10M13 3 7 8l6 5z")}${STEP("back", "Back", "M11 3 5 8l6 5z")}` +
+    `<div class="rv-side"><div class="rv-controls"><div class="rv-steps">${STEP("first", "Start", "M4 3v10M13 3 7 8l6 5z")}${STEP("back", "Back", "M11 3 5 8l6 5z")}` +
     `<div class="rv-where"><b class="rv-count"></b><span class="rv-said"></span></div>` +
     `${STEP("next", "Next", "M5 3l6 5-6 5z", true)}${STEP("last", "End", "M12 3v10M3 3l6 5-6 5z", true)}</div>` +
     `<input type="range" class="rv-scrub" min="1" max="${Math.max(1, positions.length)}" value="1" aria-label="Move"${positions.length ? "" : " disabled"}>` +
-    `<p class="rv-hint">← → keys step through the hand</p>${minePos.length ? `<label class="rv-mine"><input type="checkbox" checked> Only my moves</label>` : ""}</div>` +
-    `<div class="rv-str"></div><div class="rv-body"></div><div class="rv-actor"></div><div class="rv-net"></div></div>`;
+    `<div class="rv-opts">${minePos.length ? `<label class="rv-mine"><input type="checkbox" checked> Only my moves</label>` : ""}<p class="rv-hint">← → keys step through the hand</p></div></div>` +
+    // .rv-side (controls, seat to act, bot's moves) pins on the right on wide screens; .rv-main (the position) scrolls
+    // on the left. Narrow screens show one column: controls, position, then the bot's view (extras.css).
+    `<div class="rv-actor"></div><div class="rv-net"></div></div><div class="rv-main"><div class="rv-str"></div><div class="rv-body"></div></div></div>`;
   container.classList.toggle("decks2", (record.numDecks ?? CONFIGS[n].numDecks) === 2);
   const body = container.querySelector(".rv-body");
   const countEl = container.querySelector(".rv-count");
