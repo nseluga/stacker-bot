@@ -16,6 +16,7 @@ import { isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
+import { makePusher } from "./push.js";
 import { unsafeName } from "./names.js";
 import { netAgentsFromManifest } from "./netBot.js";
 import { handStrength, percentile } from "./strength.js";
@@ -113,6 +114,9 @@ function readModels() {
 // ---- server ----
 const MAX_LOBBIES = 500;
 const FRIENDS_PUSH_MS = 1000;
+// Push "X is on" only after X was away this long, and at most once per friend per gap. Server start counts as
+// "just seen", so a restart (everyone reconnecting) sends nothing.
+const AWAY_MS = 10 * 60_000, ONLINE_PUSH_GAP_MS = 60 * 60_000;
 // An agent that never answers must not freeze a lobby: after this long the bot plays its first
 // legal action (and a rank query answers "no list").
 const AGENT_TIMEOUT_MS = 60_000;
@@ -122,7 +126,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])));
@@ -194,8 +198,24 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const statusOf = (pid) => {
     const l = tableOf(pid);
     if (l) return { status: "table", code: l.code, phase: l.phase, open: l.phase === "lobby" ? l.seats.filter((s) => s.kind === "open").length : 0 };
-    return { status: online.has(pid) ? "online" : "offline" };
+    if (online.has(pid)) return { status: "online" };
+    return push && board.pushTokensOf(pid).length ? { status: "offline", push: true } : { status: "offline" };
   };
+  // ---- iOS push: invites to a friend whose app is closed, and "X is on" to friends who are away ----
+  const lastSeen = new Map(), pushedAt = new Map(), startedAt = Date.now(); // pushedAt: "to>from" → time
+  const notify = (pid, msg) => {
+    if (push) for (const t of board.pushTokensOf(pid)) push(t, msg).then((r) => r === "gone" && !closed && board.setPushToken(pid, t, false));
+  };
+  function cameOnline(pid) {
+    const name = board.nameOf(pid);
+    if (!push || !name || Date.now() - (lastSeen.get(pid) ?? startedAt) < awayMs) return;
+    for (const { id } of board.friendsOf(pid).friends) {
+      const k = `${id}>${pid}`;
+      if (online.has(id) || Date.now() - (pushedAt.get(k) ?? -Infinity) < ONLINE_PUSH_GAP_MS) continue;
+      pushedAt.set(k, Date.now());
+      notify(id, { title: `${name} is on Stacker`, body: "Tap to see if they're at a table.", data: { open: "#friends" } });
+    }
+  }
   // Friends are shown by name only: a pid is a login and never leaves the server.
   const friendsMsg = (pid) => {
     const f = board.friendsOf(pid);
@@ -220,6 +240,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (ws.pid !== pid) {
       forget(ws);
       ws.pid = pid;
+      if (!online.has(pid)) cameOnline(pid);
       online.set(pid, (online.get(pid) ?? new Set()).add(ws));
       pushFriends();
     }
@@ -230,13 +251,19 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const set = ws.pid && online.get(ws.pid);
     if (!set) return;
     set.delete(ws);
-    if (!set.size) online.delete(ws.pid);
+    if (!set.size) online.delete(ws.pid), lastSeen.set(ws.pid, Date.now());
     pushFriends();
   }
   // Friend messages, answered with your fresh list. Errors are short; the client words them.
   function friendMessage(ws, m) {
     if (!okPid(m.pid)) return fail(ws, "bad pid");
     if (m.type === "friends") return identify(ws, m.pid);
+    if (m.type === "pushToken") {
+      if (typeof m.token !== "string" || !/^[0-9a-f]{32,200}$/i.test(m.token)) return fail(ws, "bad push token");
+      board.setPushToken(m.pid, m.token.toLowerCase(), m.on !== false);
+      pushFriends(); // friends can now invite this player while the app is closed
+      return identify(ws, m.pid);
+    }
     if (typeof m.name !== "string" || m.name.trim().length < 1 || m.name.length > 24) return fail(ws, "name must be 1 to 24 characters");
     if (m.type === "addFriend" || m.type === "dropFriend") {
       const err = board.follow(m.pid, m.name.trim(), m.type === "addFriend");
@@ -250,8 +277,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (b.l.phase !== "lobby") return fail(ws, "the game has already started");
     const friend = board.friendsOf(m.pid).friends.find((f) => f.name.toLowerCase() === m.name.trim().toLowerCase());
     if (!friend) return fail(ws, "you can only invite friends");
-    if (!online.has(friend.id)) return fail(ws, "they're not online");
-    for (const w of online.get(friend.id)) sendTo(w, { type: "invited", from: board.nameOf(m.pid), code: b.l.code });
+    const from = board.nameOf(m.pid), code = b.l.code;
+    if (online.has(friend.id)) for (const w of online.get(friend.id)) sendTo(w, { type: "invited", from, code });
+    else if (push && board.pushTokensOf(friend.id).length) notify(friend.id, { title: `${from} invited you to a game`, body: `Tap to join table ${code}.`, data: { open: `#lobby=${code}`, code } });
+    else return fail(ws, "they're not online");
     sendTo(ws, { type: "inviteSent", name: friend.name });
   }
 
@@ -837,7 +866,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (!board.setCode(m.pid, code)) return fail(ws, "that table code is taken");
           return sendTo(ws, { type: "profile", ...board.profile(m.pid) });
         }
-        if (["friends", "addFriend", "dropFriend", "invite"].includes(m.type)) return friendMessage(ws, m);
+        if (["friends", "addFriend", "dropFriend", "invite", "pushToken"].includes(m.type)) return friendMessage(ws, m);
         if (m.type === "rank") return await rank(ws, m);
         if (m.type === "strength") return await strength(ws, m);
         // Past games: your recent matches (by pid), or one match by id or table code. pid only marks your seat.

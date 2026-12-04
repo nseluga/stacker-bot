@@ -117,7 +117,8 @@ function friendStatus(f) {
 const nameBtn = (act, name, label, cls = "ghost") => `<button type="button" data-act="${act}" data-name="${esc(name)}" class="btn ${cls}">${esc(label)}</button>`;
 function friendsPane(fr, err) {
   if (fr === undefined) return `<p class="aside">Loading…</p>`;
-  if (!fr.name) return `<p>Friends find you by your leaderboard name, so pick one first.</p><div class="actions start"><a class="btn" href="#profile">Pick a name</a></div>`;
+  const textInvite = `<button type="button" data-act="shareApp" class="btn ghost">Text someone an invite</button>`;
+  if (!fr.name) return `<p>Friends find you by your leaderboard name, so pick one first.</p><div class="actions start"><a class="btn" href="#profile">Pick a name</a>${textInvite}</div>`;
   const li = (name, status, on, buttons) => `<li><span class="dot${on ? " on" : ""}" aria-hidden="true"></span><span class="fn"><b>${esc(name)}</b><span class="aside">${esc(status)}</span></span><span class="fb">${buttons}</span></li>`;
   const friends = [...fr.friends].sort((a, b) => isOn(b) - isOn(a)).map((f) => {
     const [status, go] = friendStatus(f);
@@ -125,6 +126,7 @@ function friendsPane(fr, err) {
   }).join("");
   return `<div class="linkrow"><input id="fname" class="link" maxlength="24" autocomplete="off" placeholder="Their leaderboard name" aria-label="Add a friend by leaderboard name"${err.at === "friend" ? ' aria-invalid="true"' : ""}>${btn("addFriend", "Add")}</div>${ferr(err, "friend")}
 <p class="aside">You show up to them as <b>${esc(fr.name)}</b>. Friends see when you're on and which table you're at.</p>
+<div class="actions start">${textInvite}</div>
 ${fr.incoming.length ? `<h3 class="kick">Wants to be friends</h3><ul class="flist">${fr.incoming.map((n) => li(n, "added you", false, nameBtn("addFriend", n, "Accept", "") + nameBtn("dropFriend", n, "Ignore"))).join("")}</ul>` : ""}
 ${fr.friends.length ? `<h3 class="kick">Friends · ${onlineCount(fr)} on</h3><ul class="flist">${friends}</ul>` : `<p class="empty">No friends yet. Add someone by their leaderboard name.</p>`}
 ${fr.sent.length ? `<h3 class="kick">Waiting on them</h3><ul class="flist">${fr.sent.map((n) => li(n, "request sent", false, nameBtn("dropFriend", n, "Cancel"))).join("")}</ul>` : ""}`;
@@ -135,9 +137,9 @@ export const invitesHtml = (invites) => invites.map((v) => `<div class="invite" 
 // Lobby: friends who are on and not at this table, each with Invite.
 function inviteBlock(friends, lobby, invited) {
   const here = new Set(lobby.seats.map((s) => s.name));
-  const list = (friends?.friends ?? []).filter((f) => isOn(f) && f.code !== lobby.code && !here.has(f.name));
+  const list = (friends?.friends ?? []).filter((f) => (isOn(f) || f.push) && f.code !== lobby.code && !here.has(f.name));
   if (!list.length) return friends?.name ? `<p class="aside">No friends online to invite right now.</p>` : "";
-  return `<h3 class="kick">Invite friends</h3><ul class="flist">${list.map((f) => `<li><span class="dot on" aria-hidden="true"></span><span class="fn"><b>${esc(f.name)}</b><span class="aside">${esc(friendStatus(f)[0])}</span></span><span class="fb">${invited.has(f.name) ? `<span class="aside">Invited</span>` : nameBtn("invite", f.name, "Invite")}</span></li>`).join("")}</ul>`;
+  return `<h3 class="kick">Invite friends</h3><ul class="flist">${list.map((f) => `<li><span class="dot${isOn(f) ? " on" : ""}" aria-hidden="true"></span><span class="fn"><b>${esc(f.name)}</b><span class="aside">${isOn(f) ? esc(friendStatus(f)[0]) : "app closed · gets a notification"}</span></span><span class="fb">${invited.has(f.name) ? `<span class="aside">Invited</span>` : nameBtn("invite", f.name, "Invite")}</span></li>`).join("")}</ul>`;
 }
 const nameField = (id, name, err) =>
   `<label class="field"><span>Your name</span><input id="${id}" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>`;
@@ -337,7 +339,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   const center = `<div class="center"><div class="code">${esc(lobby.code)}</div><small>${filled} of ${n} seats filled</small></div>`;
   return `${chips([`${n} players · ${lobby.numDecks} deck${lobby.numDecks > 1 ? "s" : ""} · first to ${lobby.target}`, clockChip(lobby)])}<div class="lobbygrid">
 <section class="panel"><h2>Your table</h2><p>Send this to the group chat:</p>
-<div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy</button></div>
+<div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy</button><button type="button" data-act="share" class="btn ghost">Text</button></div>
 <p class="aside">${!isHost ? "Waiting for the host to deal." : offered.length > 0 ? "Pick a bot for any open chair, or wait for someone to join." : `Bots for ${n}-player tables are coming soon. For now, fill every chair with people.`}</p>
 ${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs", { cls: "ghost" })}</div>` : ""}
 <div class="actions start">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${btn("leave", "Leave", { cls: "ghost" })}</div>

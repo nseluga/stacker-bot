@@ -28,7 +28,7 @@ const S = {
 };
 const $ = (id) => document.getElementById(id);
 // This browser's leaderboard identity: random, kept in localStorage, never shown. Clearing site data starts a new player.
-S.tab = TABS.includes(pref.get("tab")) ? pref.get("tab") : "play";
+S.tab = location.hash === "#friends" ? "friends" : TABS.includes(pref.get("tab")) ? pref.get("tab") : "play";
 S.tabAt = -1e9;
 function setTab(t, focus = false) {
   S.tab = t; S.tabAt = performance.now(); S.error = ""; S.errAt = null;
@@ -213,6 +213,7 @@ const net = createNet({
       if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
     } else if (m.type === "friends") {
       S.friends = m;
+      if (m.friends.length) askPush(); // once there's someone to hear from, ask to allow notifications
     } else if (m.type === "invited") {
       S.invites = [m, ...S.invites.filter((v) => v.code !== m.code)].slice(0, 3);
       chime();
@@ -248,8 +249,34 @@ const net = createNet({
   },
 });
 
+// Links that leave the app always point at the site (inside the iOS app, location is capacitor://localhost).
+const SITE = location.protocol.startsWith("http") ? location.origin : "https://stackerbot.org";
+// Share sheet where there is one (phones, the app); else a text message on a phone; else copy to the clipboard.
+function shareText(text, url, button) {
+  if (navigator.share) return void navigator.share({ text, url }).catch(() => {});
+  if (matchMedia("(pointer: coarse)").matches) return void (location.href = `sms:?&body=${encodeURIComponent(`${text} ${url}`)}`);
+  navigator.clipboard?.writeText(`${text} ${url}`).then(() => { const was = button.textContent; button.textContent = "Copied, paste it in a text"; setTimeout(() => (button.textContent = was), 2000); });
+}
+// iOS app only (no-op on the web): notifications for invites and friends coming on. The device token goes to the
+// server, which pushes through Apple. Tapping a notification opens what it points at (#lobby=CODE or #friends).
+const Push = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.PushNotifications;
+if (Push) {
+  Push.addListener("registration", ({ value }) => { S.pushToken = value; net.send({ type: "pushToken", pid, token: value }); });
+  Push.addListener("pushNotificationActionPerformed", ({ notification }) => {
+    const to = notification.data?.open;
+    if (typeof to === "string" && /^#(lobby=[A-Za-z0-9]+|friends)$/.test(to)) location.hash = to;
+  });
+  Push.checkPermissions().then((p) => p.receive === "granted" && Push.register()); // already allowed: refresh the token
+}
+let pushAsked = false;
+function askPush() {
+  if (!Push || pushAsked) return;
+  pushAsked = true;
+  Push.requestPermissions().then((p) => p.receive === "granted" && Push.register()).catch(() => {});
+}
 function peekAll() {
   net.send({ type: "friends", pid }); // who this socket is: friends see you on, and your list keeps itself fresh
+  if (S.pushToken) net.send({ type: "pushToken", pid, token: S.pushToken });
   const s = loadSession();
   if (s && !S.joined && !S.rejoining) net.send({ type: "peek", code: s.code });
   const code = route().lobbyCode;
@@ -613,6 +640,11 @@ screen.addEventListener("click", (e) => {
     if (!net.send({ type: act, name, pid })) S.error = "Not connected to the server. Wait a moment and try again.";
     if (act === "addFriend" && !e.target.dataset.name) S.clearFname = true;
     render();
+  } else if (act === "share" || act === "shareApp") {
+    const me = S.friends?.name ?? S.profile?.name;
+    const code = S.lobby?.code;
+    if (act === "share" && code) shareText(`Come play Big Two with me on Stacker! Join my table ${code}:`, `${SITE}/#lobby=${code}`, e.target);
+    else shareText(`Play Big Two with me on Stacker!${me ? ` Add me as a friend: ${me}` : ""}`, `${SITE}/#friends`, e.target);
   } else if (act === "pastCode") {
     S.pastCode = val("pastcode").toUpperCase();
     if (S.pastCode) net.send({ type: "game", code: S.pastCode, pid });
@@ -688,5 +720,6 @@ screen.addEventListener("keydown", (e) => {
 window.addEventListener("hashchange", () => {
   // Navigating off a watched table stops watching it.
   if (S.watch && route().lobbyCode !== S.watch) { net.send({ type: "leave" }); Object.assign(S, { watch: null, view: null, lobby: null, st: null, over: null, final: null }); }
+  if (location.hash === "#friends") S.tab = "friends";
   S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); render(); });
 render();
