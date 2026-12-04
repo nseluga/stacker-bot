@@ -1,0 +1,21 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4",
+  "run_slug": "specialist",
+  "checkpoint": 93750,
+  "samples_per_move": [
+    16
+  ],
+  "deals": 300,
+  "seed": 22,
+  "source": "dev",
+  "search_seats": [
+    0
+  ],
+  "device": "cuda",
+  "workers": 4,
+  "total_seconds": 1056.57,
+  "git_commit": "335a8748cb0e5cc9c4535b6f6f73a9d0fcf18970",
+  "uncommitted_changes": false,
+  "run_git_commit": "206de97497983be8037948604d3979e85d97496b",
+  "run_uncommitted_changes": false
+}
