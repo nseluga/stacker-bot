@@ -154,6 +154,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 /* Scrolled content must not show through the clock and battery icons. Zero height in a browser. */
 body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); }
 
+#invites { top: calc(10px + env(safe-area-inset-top)); } /* the friend-invite banner clears the clock too */
 /* iOS zooms into a focused text box under 16px and stays zoomed. Touch screens only. */
 @media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
 
