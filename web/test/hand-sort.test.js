@@ -23,3 +23,14 @@ test("hand sort: no run when nothing is 3 in a row; pairs before triples before 
   assert.deepEqual(groupHand(hand).map(ranks), [[R[5], R[5]], [R[3], R[3], R[3]], [R[8]], [R[10]]]);
   assert.deepEqual(groupHand([]), []);
 });
+
+// catches: "sets" mode not taking sets first, a run stealing a card from a pair, cards dropped, singles not last.
+test("hand sort, sets first: pairs, triples, then runs from the leftovers, then singles; same cards", () => {
+  const hand = [card(R[3], 0), card(R[4], 1), card(R[5], 2), card(R[6], 0), card(R[9], 0), card(R[9], 1),
+    card(R.K, 0), card(R.K, 1), card(R.K, 2), card(R[2], 3), card(R.J, 0), card(R.Q, 3), card(R.A, 0)];
+  const groups = groupHand(hand, "sets");
+  assert.deepEqual(groups.flat().sort((a, b) => a - b), [...hand].sort((a, b) => a - b), "same cards");
+  // The Ks stay a triple, so J-Q-K-A-2 can't run; J Q A 2 are singles.
+  assert.deepEqual(groups.map(ranks), [[R[9], R[9]], [R.K, R.K, R.K], [R[3], R[4], R[5], R[6]], [R.J], [R.Q], [R.A], [R[2]]]);
+  assert.deepEqual(groupHand(hand, "runs"), groupHand(hand), "runs is the default");
+});

@@ -336,8 +336,8 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const name = (i) => (i === you ? "You" : seatName(lobby, i));
   const mine = st.turn === you;
   const shown = watch ? st.hands[watch.view] : st.hand;
-  // combos: runs, pairs, triples, bigger sets, singles; each group after the first starts with a gap.
-  const groups = combos ? groupHand(shown) : [shown];
+  // combos: false (by rank), "runs" or "sets" first (hand-sort.js); each group after the first starts with a gap.
+  const groups = combos ? groupHand(shown, combos) : [shown];
   const myHand = groups.flat();
   const gs = new Set(groups.slice(1).map((g) => g[0]));
   const pods = lobby.seats.map((s, i) => {
@@ -390,7 +390,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const pills = lobby.seats.map((_, i) => `<button type="button" data-act="view" data-seat="${i}" aria-pressed="${i === me}">${esc(name(i))}<small>${st.finishOrder.includes(i) ? "out" : st.cardsLeft[i]}</small></button>`).join("");
   const watchbar = watch ? `<div class="watchbar">${pills}</div>` : "";
   const actions = watch ? "" : out && st.hands && ending === null ? `<div class="actions start">${btn("watchAll", "Watch everyone's cards")}</div>`
-    : `<div class="actions">${btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${btn("sortHand", combos ? "Sort: by rank" : "Sort: by combos", { cls: "ghost" })}${auto}</div>`;
+    : `<div class="actions">${btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${btn("sortHand", combos === "sets" ? "Sort: by rank" : combos ? "Sort: sets first" : "Sort: runs first", { cls: "ghost" })}${auto}</div>`;
   return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
 <div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n)}
 <p class="note" role="status">${esc(note)}${st.clockMs != null && st.turn !== null && ending === null ? ` <b class="turnclock${mine ? " mine" : ""}" id="turnclock"></b>` : ""}</p>

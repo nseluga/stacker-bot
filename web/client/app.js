@@ -14,7 +14,7 @@ const LAND_MS = 700; // a play slides from its seat onto the pile
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
   agents: [], models: [], joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
-  autoPass: pref.get("autopass") !== "0", sound: pref.get("sound") !== "0", combos: pref.get("combos") === "1", autoKey: null, howto: 0,
+  autoPass: pref.get("autopass") !== "0", sound: pref.get("sound") !== "0", combos: { 1: "runs", runs: "runs", sets: "sets" }[pref.get("combos")] ?? false, autoKey: null, howto: 0,
   error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
   seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
   peek: undefined, // public lobby for the join screen's code: undefined loading, null no such table
@@ -565,7 +565,7 @@ screen.addEventListener("click", (e) => {
     const agent = $("fillagent").value; // read once: each send() re-renders and resets the dropdown
     S.lobby?.seats.forEach((s, i) => s.kind === "open" && send({ type: "setSeat", seat: i, agent }));
   }
-  else if (act === "sortHand") { S.combos = !S.combos; pref.set("combos", S.combos ? "1" : "0"); render(); }
+  else if (act === "sortHand") { S.combos = { false: "runs", runs: "sets", sets: false }[S.combos]; pref.set("combos", S.combos || "0"); render(); } // rank → runs → sets
   else if (act === "play") send({ type: "move", action: [...S.selected].sort((a, b) => a - b) });
   else if (act === "pass") send({ type: "move", action: "pass" });
   else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(GUIDES[route().howto].steps.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
