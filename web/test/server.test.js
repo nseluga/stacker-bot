@@ -432,6 +432,105 @@ test("lobby: with the host away, a guest can free a dropped seat, fill it and de
   g1.close();
 });
 
+test("player code: another device of yours takes your seat back mid-game; peek says which seat; not after forfeit", async () => {
+  const server = await boot({ botDelayMs: 1000 });
+  const pid = "pid-laptop-and-phone";
+  const laptop = await Client.make(server);
+  laptop.send({ type: "create", name: "me", pid, numPlayers: 3, scenario: scenario3() });
+  const { code, token } = await laptop.type("joined");
+  laptop.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  laptop.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  laptop.send({ type: "start" });
+  await laptop.type("state");
+  laptop.send({ type: "leave" });
+
+  const phone = await Client.make(server);
+  phone.send({ type: "peek", code, pid });
+  assert.equal((await phone.type("peek")).yours, 0);
+  phone.send({ type: "peek", code, pid: "someone-else" });
+  assert.equal((await phone.waitFor((m) => m.type === "peek" && m.yours === -1)).yours, -1);
+  phone.send({ type: "join", code, name: "me", pid });
+  const j = await phone.type("joined");
+  assert.deepEqual([j.seat, j.token], [0, token]);
+  assert.deepEqual((await phone.type("state")).hand, [card(1, 0), card(5, 0)]);
+
+  // Someone without your player code still can't sit down mid-game.
+  const stranger = await Client.make(server);
+  stranger.send({ type: "join", code, name: "x", pid: "someone-else" });
+  assert.equal((await stranger.type("error")).message, "the game has already started");
+
+  phone.send({ type: "forfeit", code, token });
+  await phone.type("forfeited");
+  const again = await Client.make(server);
+  again.send({ type: "join", code, name: "me", pid });
+  assert.equal((await again.type("error")).message, "the game has already started");
+  for (const c of [laptop, phone, stranger, again]) c.close();
+});
+
+test("player code edge cases: still-connected device is replaced; frozen all-human table resumes; open lobby join; bad pids refused", async () => {
+  const server = await boot({ botDelayMs: 1000 });
+  const pids = ["pid-aaaaaaaa", "pid-bbbbbbbb", "pid-cccccccc"];
+  const hosts = await Client.make(server);
+  hosts.send({ type: "create", name: "a", pid: pids[0], numPlayers: 3, scenario: scenario3() });
+  const { code, token } = await hosts.type("joined");
+
+  // Open lobby: a new pid takes an open seat; the host's own pid on a 2nd device takes seat 0 back, not a second seat.
+  const b = await Client.make(server);
+  b.send({ type: "join", code, name: "b", pid: pids[1] });
+  assert.equal((await b.type("joined")).seat, 1);
+  const hostPhone = await Client.make(server);
+  hostPhone.send({ type: "join", code, name: "a", pid: pids[0] });
+  const hj = await hostPhone.type("joined");
+  assert.deepEqual([hj.seat, hj.token], [0, token]);
+  assert.deepEqual(await hosts.type("replaced"), { type: "replaced", code }, "device still connected is told its seat moved");
+  const c = await Client.make(server);
+  c.send({ type: "join", code, name: "c", pid: pids[2] });
+  assert.equal((await c.type("joined")).seat, 2);
+  hostPhone.send({ type: "start" });
+  await hostPhone.type("state");
+  // The replaced device holds nothing: a move from it is refused.
+  hosts.send({ type: "move", action: [card(1, 0)] });
+  assert.equal((await hosts.type("error")).message, "not in a lobby");
+
+  // Bad pids never match: missing, wrong type, empty, another's.
+  for (const pid of [undefined, null, 5, "", ["pid-aaaaaaaa"], { x: 1 }, "PID-AAAAAAAA"]) {
+    const x = await Client.make(server);
+    x.send({ type: "join", code, name: "x", ...(pid !== undefined && { pid }) });
+    // Malformed pids die at the shared pid check; absent or someone else's well-formed pid just can't sit mid-game.
+    const malformed = pid !== undefined && (typeof pid !== "string" || pid.length < 8);
+    assert.equal((await x.type("error")).message, malformed ? "bad pid" : "the game has already started", `pid ${JSON.stringify(pid)}`);
+    x.send({ type: "peek", code, ...(pid !== undefined && { pid }) });
+    assert.equal((await x.type("peek")).yours, -1);
+    x.close();
+  }
+  // peek for a missing table answers yours -1 and lobby null; lowercase code works.
+  const y = await Client.make(server);
+  y.send({ type: "peek", code: "ZZZZ", pid: pids[0] });
+  const none = await y.type("peek");
+  assert.deepEqual([none.lobby, none.yours], [null, -1]);
+  y.send({ type: "peek", code: code.toLowerCase(), pid: pids[2] });
+  assert.equal((await y.waitFor((m) => m.type === "peek" && m.code === code.toLowerCase())).yours, 2);
+
+  // Everyone gone (all-human table freezes), then one returns by player code only: the match resumes for them.
+  for (const cl of [hosts, hostPhone, b, c]) cl.close();
+  await new Promise((r) => setTimeout(r, 100));
+  const back = await Client.make(server);
+  back.send({ type: "peek", code, pid: pids[1] });
+  assert.equal((await back.type("peek")).yours, 1);
+  back.send({ type: "join", code, name: "b", pid: pids[1] });
+  assert.equal((await back.type("joined")).seat, 1);
+  const st = await back.type("state");
+  assert.deepEqual([st.seat, st.turn, st.hand], [1, 0, [card(2, 0), card(6, 0)]]);
+  const lead = await Client.make(server);
+  lead.send({ type: "join", code, name: "a", pid: pids[0] });
+  assert.equal((await lead.type("joined")).seat, 0);
+  await lead.type("state");
+  lead.send({ type: "move", action: [card(1, 0)] });
+  const next = await back.waitFor((m) => m.type === "state" && m.turn === 1);
+  assert.equal(next.turn, 1, "the returning pair play on");
+  for (const cl of [back, lead, y]) cl.close();
+});
+
 // catches: an old tab that silently lost its seat to a newer tab and still looked live.
 test("rejoin from a second tab tells the first one it was replaced", async () => {
   const server = await boot();

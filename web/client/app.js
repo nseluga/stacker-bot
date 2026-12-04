@@ -187,7 +187,7 @@ const net = createNet({
         // A seat counts until its match ends or the table is gone.
         if (!m.lobby || m.lobby.phase === "matchOver") { clearSession(); S.seated = null; } else S.seated = m.lobby;
       }
-      if (m.code === route().lobbyCode) S.peek = m.lobby;
+      if (m.code === route().lobbyCode) S.peek = m.lobby && { ...m.lobby, yours: m.yours };
     } else if (m.type === "error") {
       S.error = friendly(m.message);
       S.errAt = S.lastAct === "rename" || S.lastAct === "setCode" ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
@@ -225,7 +225,7 @@ function peekAll() {
   const s = loadSession();
   if (s && !S.joined && !S.rejoining) net.send({ type: "peek", code: s.code });
   const code = route().lobbyCode;
-  if (code && code !== S.joined?.code) net.send({ type: "peek", code });
+  if (code && code !== S.joined?.code) net.send({ type: "peek", code, pid }); // pid: is a seat here yours (from another device)?
   const r = route();
   // The home tabs and the two pages show the leaderboard and this browser's profile; refresh on every visit.
   if (r.board || r.home) net.send({ type: "leaderboard", pid });
@@ -482,7 +482,7 @@ function drawScreen() {
   const form = formValues();
   const err = onForm() ? { at: S.errAt, msg: S.error } : {};
   screen.innerHTML = r.lobbyCode
-    ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode, banner: code === r.lobbyCode ? "" : banner, err })
+    ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
     : homeHtml({ ...form, pending: S.pending, banner, err, tab: (S.tab = err.at === "code" ? "join" : err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile });
 }
 
@@ -496,6 +496,9 @@ function send(msg) {
 function rejoin() {
   const s = loadSession();
   if (S.joined) { location.hash = `lobby=${S.joined.code}`; return; }
+  const code = route().lobbyCode, yours = S.peek?.yours ?? -1;
+  // A seat this player code holds from another device: join by player code, which hands it back.
+  if (code && s?.code !== code && yours >= 0) return send({ type: "join", code, name: S.peek.seats[yours].name, pid });
   if (!s) return;
   S.rejoining = true;
   send({ type: "rejoin", code: s.code, token: s.token });

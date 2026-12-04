@@ -490,6 +490,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     return l;
   }
 
+  // The seat a player code holds at a table, still reclaimable (not forfeited); -1 if none.
+  const seatOf = (l, pid) => (typeof pid === "string" ? l.seats.findIndex((s) => s.kind === "human" && s.token && s.pid === pid) : -1);
   const takeHuman = (s, name, pid) => Object.assign(s, { kind: "human", name, pid, token: randomUUID(), agent: null });
 
   const handlers = {
@@ -537,6 +539,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     join(ws, m) {
       const l = lobbies.get(m.code);
       if (!l) return fail(ws, "no such lobby");
+      // Your player code is your seat key too: another device of yours takes the seat back.
+      const mine = seatOf(l, m.pid);
+      if (mine >= 0) return handlers.rejoin(ws, { code: m.code, token: l.seats[mine].token });
       if (l.phase !== "lobby") return fail(ws, "the game has already started");
       const seat = l.seats.findIndex((s) => s.kind === "open");
       if (seat < 0) return fail(ws, "lobby is full");
@@ -774,7 +779,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         // peek: the public lobby message for a code, without joining; null if there is no such table.
         if (m.type === "peek") {
           const l = typeof m.code === "string" ? lobbies.get(m.code.toUpperCase()) : undefined;
-          return sendTo(ws, { type: "peek", code: m.code, lobby: l && !l.dead ? lobbyMsg(l) : null });
+          const live = l && !l.dead;
+          return sendTo(ws, { type: "peek", code: m.code, lobby: live ? lobbyMsg(l) : null, yours: live ? seatOf(l, m.pid) : -1 });
         }
         if (!Object.hasOwn(handlers, m.type)) return fail(ws, "unknown message type");
         if (m.type === "forfeit") {
