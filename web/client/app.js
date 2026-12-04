@@ -5,7 +5,7 @@ import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { clearSession, createNet, isLive, loadSession, saveSession, unlive } from "./net.js";
-import { GUIDES, TABS, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
+import { GUIDES, TABS, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, lobbyHtml, seatBanner, tableHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -22,6 +22,9 @@ const S = {
   revealAt: -1e9, final: null,
   watch: null, // spectate: the code of the table this tab watches without a seat
   view: null, // the seat whose hand is open when spectating; null = your own seat's view
+  friends: undefined, // { name, friends:[{ name, status, code?, phase?, open? }], incoming:[name], sent:[name] }
+  invites: [], // [{ from, code }] from friends, newest first, one per table
+  invited: new Set(), // friends invited to the table this tab is at
 };
 const $ = (id) => document.getElementById(id);
 // This browser's leaderboard identity: random, kept in localStorage, never shown. Clearing site data starts a new player.
@@ -44,6 +47,15 @@ document.addEventListener("keydown", (e) => {
 });
 let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
 const screen = $("screen");
+const inviteBox = Object.assign(document.createElement("div"), { id: "invites" });
+document.body.append(inviteBox);
+function invites() { inviteBox.innerHTML = invitesHtml(S.invites); }
+inviteBox.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  S.invites = S.invites.filter((v) => v.code !== b.dataset.code); // Join follows its link to the table's join page
+  invites();
+});
 
 // Patio floor: the night's mess, scattered fresh on every page load (one prop per cell of a jittered grid so it
 // spreads out). After each render, props that would sit under content are hidden.
@@ -113,6 +125,11 @@ const FRIENDLY = {
   "server full, try again later": "The server is busy right now. Try again in a minute.",
   "name must be 1 to 24 characters": "Names can be 1 to 24 characters long.",
   "unknown agent": "That bot isn't available on this server.",
+  "set your name first": "Pick a leaderboard name in your Profile first, so friends can find you.",
+  "no player has that name": "Nobody has that leaderboard name. Check the spelling with them.",
+  "that's you": "That's your own name.",
+  "you can only invite friends": "You can only invite people who are your friends.",
+  "they're not online": "They just went offline.",
   "server error": "Something went wrong on our side. Try that again.",
 };
 const friendly = (msg) =>
@@ -149,7 +166,8 @@ const net = createNet({
       S.agents = m.agents;
       S.models = m.models ?? [];
     } else if (m.type === "joined") {
-      if (S.joined?.code !== m.code) S.handScores.clear();
+      if (S.joined?.code !== m.code) S.handScores.clear(), S.invited.clear();
+      S.invites = S.invites.filter((v) => v.code !== m.code); invites();
       S.joined = { code: m.code, seat: m.seat }; S.rejoining = false; S.seated = null; S.error = "";
       saveSession({ code: m.code, token: m.token, name: loadSession()?.code === m.code ? loadSession().name : store.get() });
       if (location.hash !== `#lobby=${m.code}`) location.hash = `lobby=${m.code}`;
@@ -190,14 +208,23 @@ const net = createNet({
       if (m.code === route().lobbyCode) S.peek = m.lobby && { ...m.lobby, yours: m.yours };
     } else if (m.type === "error") {
       S.error = friendly(m.message);
-      S.errAt = S.lastAct === "rename" || S.lastAct === "setCode" ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
+      S.errAt = S.lastAct === "addFriend" ? "friend" : S.lastAct === "rename" || S.lastAct === "setCode" ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
       if (S.lastAct === "join") peekAll();
       if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
+    } else if (m.type === "friends") {
+      S.friends = m;
+    } else if (m.type === "invited") {
+      S.invites = [m, ...S.invites.filter((v) => v.code !== m.code)].slice(0, 3);
+      chime();
+      invites();
+    } else if (m.type === "inviteSent") {
+      S.invited.add(m.name);
     } else if (m.type === "leaderboard") {
       S.board = m.rows;
     } else if (m.type === "player") {
       S.player = m;
     } else if (m.type === "profile") {
+      if (S.friends && S.friends.name !== m.name) net.send({ type: "friends", pid }); // a new name: friends can find you now
       S.profile = m;
       if (S.lastAct === "rename" || S.lastAct === "setCode") { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
     } else if (m.type === "games") {
@@ -222,6 +249,7 @@ const net = createNet({
 });
 
 function peekAll() {
+  net.send({ type: "friends", pid }); // who this socket is: friends see you on, and your list keeps itself fresh
   const s = loadSession();
   if (s && !S.joined && !S.rejoining) net.send({ type: "peek", code: s.code });
   const code = route().lobbyCode;
@@ -460,7 +488,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent });
+      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${location.origin}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
@@ -481,9 +509,13 @@ function drawScreen() {
   if (S.rejoining) { screen.innerHTML = "<p>Reconnecting to your seat…</p>"; return; }
   const form = formValues();
   const err = onForm() ? { at: S.errAt, msg: S.error } : {};
+  const fin = $("fname"), fname = fin?.value, ffocus = fin && document.activeElement === fin && [fin.selectionStart, fin.selectionEnd]; // a half-typed friend name survives list pushes
   screen.innerHTML = r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
-    : homeHtml({ ...form, pending: S.pending, banner, err, tab: (S.tab = err.at === "code" ? "join" : err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile });
+    : homeHtml({ ...form, pending: S.pending, banner, err, tab: (S.tab = err.at === "code" ? "join" : err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile, friends: S.friends });
+  if (fname && $("fname") && !S.clearFname) $("fname").value = fname;
+  if (ffocus && $("fname")) $("fname").focus(), $("fname").setSelectionRange(...ffocus);
+  S.clearFname = false;
 }
 
 function send(msg) {
@@ -568,11 +600,18 @@ screen.addEventListener("click", (e) => {
     const v = val("usecode");
     if (v.length < 8 || v.length > 64) { S.codeErr = "That doesn't look like a player code. Paste the whole thing."; return render(); }
     pid = v; pref.set("pid", v); S.codeErr = ""; S.board = undefined;
-    S.profile = undefined; net.send({ type: "profile", pid }); render();
+    S.profile = undefined; S.friends = undefined; net.send({ type: "profile", pid }); net.send({ type: "friends", pid }); render();
   } else if (act === "rename" || act === "setCode") {
     S.error = ""; S.saved = null; S.lastAct = act;
     const msg = act === "rename" ? { type: "rename", name: val("pname"), pid } : { type: "setCode", code: val("pcode"), pid };
     if (!net.send(msg)) S.error = "Not connected to the server. Wait a moment and try again.";
+    render();
+  } else if (act === "addFriend" || act === "dropFriend" || act === "invite") {
+    const name = e.target.closest("[data-name]")?.dataset.name ?? val("fname");
+    if (!name) { S.error = "Type their leaderboard name first."; S.errAt = "friend"; return render(); }
+    S.error = ""; S.errAt = null; S.lastAct = act;
+    if (!net.send({ type: act, name, pid })) S.error = "Not connected to the server. Wait a moment and try again.";
+    if (act === "addFriend" && !e.target.dataset.name) S.clearFname = true;
     render();
   } else if (act === "pastCode") {
     S.pastCode = val("pastcode").toUpperCase();
@@ -642,6 +681,7 @@ screen.addEventListener("change", (e) => {
   if (e.target.matches(".lobbygrid select[data-seat]")) send({ type: "setSeat", seat: Number(e.target.dataset.seat), agent: e.target.value || null });
 });
 screen.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "fname") return void screen.querySelector("[data-act=addFriend]:not([data-name])")?.click();
   if (e.key === "Enter" && e.target.id === "pastcode") return void screen.querySelector("[data-act=pastCode]")?.click();
   if (e.key === "Enter" && e.target.matches("input#name, input#code")) (e.target.closest(".row") ?? screen).querySelector("[data-act=create],[data-act=join]")?.click();
 });
