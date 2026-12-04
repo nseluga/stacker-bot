@@ -151,6 +151,8 @@
 /* Phone notch and home bar (the iOS app draws edge to edge). env() is 0 everywhere else. */
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
 #error, #notice { bottom: calc(20px + env(safe-area-inset-bottom)); }
+/* Scrolled content must not show through the clock and battery icons. Zero height in a browser. */
+body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); }
 
 /* ---- denser layout: more per screen, less scrolling ---- */
 /* Phone home: the demo table sits beside the title instead of on its own row above the form. */
