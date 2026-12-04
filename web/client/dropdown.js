@@ -56,10 +56,13 @@ function enhance(sel) {
     list.innerHTML = [...sel.options].map((o, i) =>
       `<li id="${id}-${i}" role="option" aria-selected="${i === sel.selectedIndex}"${o.disabled ? ' aria-disabled="true"' : ""}>${CHECK}<span></span></li>`).join("");
     opts().forEach((li, i) => { li.lastChild.textContent = sel.options[i].textContent; });
-    wrap.classList.remove("dd-right");
     wrap.dataset.open = "";
     btn.setAttribute("aria-expanded", "true");
-    if (list.getBoundingClientRect().right > document.documentElement.clientWidth - 8) wrap.classList.add("dd-right");
+    // Keep the list on screen: slide it left if it runs off the right, but never past the left edge.
+    list.style.left = "";
+    const r = list.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    const shift = Math.max(8 - r.left, Math.min(0, vw - 8 - r.right));
+    if (shift) list.style.left = `${shift}px`;
     setActive(Math.max(0, sel.selectedIndex));
     list.focus({ preventScroll: true });
     openDd = { close };

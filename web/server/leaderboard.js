@@ -50,6 +50,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
+  const pushTokens = new Map(), MAX_DEVICES = 5;
+  const pushOf = (id) => pushTokens.get(id) ?? new Set();
   const follows = new Map(); // id → Set of ids it added as a friend (one direction; mutual = friends)
   const followsOf = (id) => follows.get(id) ?? new Set();
 
@@ -70,6 +72,14 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       codeOwner.delete(codeOf.get(line.id));
       codeOwner.set(line.code, line.id);
       codeOf.set(line.id, line.code);
+      return;
+    }
+    if (line.type === "push") {
+      const set = pushOf(line.id);
+      set.delete(line.token); // re-adding moves it to the newest end
+      if (line.on) set.add(line.token);
+      if (set.size > MAX_DEVICES) set.delete(set.values().next().value);
+      pushTokens.set(line.id, set);
       return;
     }
     if (line.type === "friend") {
@@ -190,6 +200,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       if (!on && followsOf(other).has(id)) write({ type: "friend", id: other, other: id, on: false });
       return null;
     },
+    // iOS device tokens for push, per player (a few devices each; the oldest drops off).
+    // A device is one player: registering a token under a new id (a reinstall, a new code) takes it off the old one.
+    setPushToken(id, token, on) {
+      if (on) for (const [other, set] of pushTokens) if (other !== id && set.has(token)) write({ type: "push", id: other, token, on: false });
+      if (pushOf(id).has(token) !== on) write({ type: "push", id, token, on });
+    },
+    pushTokensOf: (id) => [...pushOf(id)],
     isFriend: (id, other) => followsOf(id).has(other) && followsOf(other).has(id),
     // friends: mutual (ids stay server-side; the caller adds status and strips them). incoming: they added you.
     // sent: you added them, not yet back.
