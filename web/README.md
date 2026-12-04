@@ -81,3 +81,10 @@ Phones run the client that was in the app when Apple approved it; the site updat
   3. Only then raise `MIN_CLIENT_VERSION` (`server/index.js`) and deploy. Older apps now see "update Stacker".
   Raising the minimum before step 2 is live locks every phone out for the length of the review.
 
+
+### Push notifications (iOS app)
+
+The app uses `@capacitor/push-notifications`; `ios/App/App/App.entitlements` carries `aps-environment`
+(`development` in the repo; the App Store export re-signs it as `production`). The server sends pushes only when
+`APNS_KEY_FILE`, `APNS_KEY_ID` and `APNS_TEAM_ID` are set (`server/push.js`). For an Xcode dev build on a phone, also
+set `APNS_HOST=api.sandbox.push.apple.com`. To try one in the simulator: `xcrun simctl push <udid> org.stackerbot.app file.apns`.

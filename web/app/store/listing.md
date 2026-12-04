@@ -37,6 +37,7 @@ PLAY TOGETHER
 • Tables for 3 to 8 players, with one or two decks
 • Play to the score you choose, with a move clock that keeps the game moving
 • Add friends by their leaderboard name, see who is online, and invite them to your table
+• Optional notifications when a friend invites you or sends a request
 • Watch a table as a spectator
 • Drop out by accident? Open the app and take your seat back, even from another device
 
@@ -77,6 +78,8 @@ How to test:
 3. Tap Deal in the app and play a hand. After the hand, tap Review to step through it with the bot's suggested moves.
 4. Friends: on Profile, open Full profile and save a leaderboard name. On the Friends tab, add another player by their
    leaderboard name. Friends can invite each other to a table.
+5. Notifications: the app asks for permission the first time the player has a friend, never at launch. They are
+   only sent for a friend request or a table invite, and the app works fully if the answer is Don't Allow.
 
 User-generated content: the only content players create is a short display name. Names pass a filter for abusive words
 on our server before they are accepted. Players can ignore a friend request or remove a friend, which cuts the link
@@ -100,6 +103,7 @@ Data collection: Yes.
 | Identifiers: User ID (the random player code) | Yes | Yes | No | App Functionality |
 | User Content: Gameplay Content (games, results, rating) | Yes | Yes | No | App Functionality |
 | User Content: Other User Content (display names, friends list) | Yes | Yes | No | App Functionality |
+| Identifiers: Device ID (the push notification token, only if notifications are allowed) | Yes | Yes | No | App Functionality |
 
 Everything else: not collected. "Linked" is the careful answer: the data is tied to the player code, not to a real
 identity, but the code is a lasting ID.
@@ -123,6 +127,8 @@ WebSocket. No question should be asked at upload.
 ## Before pressing Submit
 
 1. Merge PR #2 to main and deploy, so stackerbot.org serves `privacy.html`, `support.html` and the version check.
+   For real notifications, create an APNs key (.p8) at developer.apple.com, Keys, and set `APNS_KEY_FILE`,
+   `APNS_KEY_ID` and `APNS_TEAM_ID` on the droplet. Without them the app still works; pushes are just not sent.
 2. Make sure the address `support@stackerbot.org` receives mail, or change it in `web/client/privacy.html` and
    `web/client/support.html` and deploy again.
 3. Upload the build (`sh web/app/archive.sh`, then Xcode Organizer or Transporter), attach it to version 1.0.
