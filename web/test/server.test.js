@@ -10,6 +10,7 @@ import { startServer } from "../server/index.js";
 import { netAgentsFromManifest, startNetBot } from "../server/netBot.js";
 import { openLeaderboard, rateMatch } from "../server/leaderboard.js";
 import { unsafeName } from "../server/names.js";
+import { CLIENT_VERSION } from "../client/net.js";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1343,4 +1344,18 @@ test("2♥ single: everyone else auto-passes after a short hold, and moves are r
   assert.equal(after.turn, 0, "the 2♥ player leads again");
   assert.equal(after.table, null);
   host.close();
+});
+
+test("server: a client older than MIN_CLIENT_VERSION is told it is outdated and gets no hello; current and unversioned clients get hello", async () => {
+  const server = await boot();
+  const first = (query) =>
+    new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://localhost:${server.port}/ws${query}`);
+      ws.once("message", (d) => { resolve(JSON.parse(d)); ws.close(); });
+      ws.once("error", reject);
+    });
+  assert.equal((await first("?v=0")).type, "outdated");
+  assert.equal((await first("?v=junk")).type, "outdated");
+  assert.equal((await first(`?v=${CLIENT_VERSION}`)).type, "hello");
+  assert.equal((await first("")).type, "hello");
 });

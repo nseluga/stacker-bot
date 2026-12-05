@@ -6,6 +6,8 @@ After=network.target
 User=stacker
 WorkingDirectory=/opt/stackerbot
 Environment=PORT=8080
+# Apple push settings, written by deploy/apns-setup.sh; absent = no pushes sent.
+EnvironmentFile=-/etc/stackerbot/apns.env
 ExecStart=/snap/node/current/bin/node web/server
 Restart=always
 MemoryMax=600M

@@ -371,7 +371,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
   font: 600 .62rem "Archivo", sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
 .rankchip[hidden] { display: none; }
 .rankchip.ranked { color: var(--amber); border-color: var(--amber); }
-.panel > .rankchip { margin: 14px 0 0; }
+.panel > .rankchip { margin: 14px 0 0; white-space: normal; max-width: 100%; border-radius: 12px; }
 
 /* patio table: black hammered metal (game table and the home demo) */
 .disc, .demo .disc { background: radial-gradient(ellipse at 38% 28%, rgba(255,255,255,.10), transparent 45%),

@@ -34,6 +34,7 @@ cd web && npm test                               # then fix web/engine/ until it
 | `fixtures/` | Hands and rule cases exported from Python (generated, do not edit) |
 | `models.json` | Model list. Empty until a net is chosen |
 | `PROTOCOL.md` | Every message between server and browser |
+| `app/` | The iPhone app: a Capacitor shell around a copy of `client/` and `engine/` |
 
 ## Plugging in a net later
 A bot is an object with `act(observation, actions)` and optionally `rank(observation, actions)`
@@ -56,3 +57,34 @@ Droplet `stackerbot-web` (DigitalOcean, 1 GB, SFO3, 146.190.149.92), Caddy in fr
 - New box: `ssh root@HOST 'sh -s' < web/deploy/setup.sh`
 - Ship: `sh web/deploy/deploy.sh` from the repo root (restart drops running lobbies)
 - Logs: `ssh root@146.190.149.92 journalctl -u stackerbot -f`
+
+## iPhone app
+`app/` wraps the same client in a native shell (Capacitor 8, Swift packages, no CocoaPods). The app carries a
+**copy** of `client/` and `engine/` and dials `wss://stackerbot.org/ws`, so app and browser players share
+tables. The copy (`app/www/`) is generated and gitignored: edit `client/` only.
+```
+npm install --prefix web/app                               # once
+STACKER_SERVER=http://localhost:8080 sh web/app/sync.sh    # dev copy that dials a local `node web/server`
+open web/app/ios/App/App.xcodeproj                         # run on a simulator or phone from Xcode
+sh web/app/archive.sh                                      # release: fresh copy + signed archive + .ipa in app/build/export
+```
+`archive.sh` is the only way to make a release build: it re-copies the site first, so a stale or dev copy
+cannot ship. Upload the result from Xcode (Window > Organizer) or Transporter.
+
+### Releasing the app
+Phones run the client that was in the app when Apple approved it; the site updates the moment you deploy.
+- **Looks, wording, layout:** deploy the site as usual. Phones show the old look until the next app release.
+- **A change an old client cannot handle** (a message in `PROTOCOL.md` changes, or the rules in `engine/`
+  change; `test/app-client.test.js` fails on any engine edit to make you ask):
+  1. Make the server accept both the old and the new client. Bump `CLIENT_VERSION` (`client/net.js`). Deploy.
+  2. `sh web/app/archive.sh`, upload, wait for approval and release.
+  3. Only then raise `MIN_CLIENT_VERSION` (`server/index.js`) and deploy. Older apps now see "update Stacker".
+  Raising the minimum before step 2 is live locks every phone out for the length of the review.
+
+
+### Push notifications (iOS app)
+
+The app uses `@capacitor/push-notifications`; `ios/App/App/App.entitlements` carries `aps-environment`
+(`development` in the repo; the App Store export re-signs it as `production`). The server sends pushes only when
+`APNS_KEY_FILE`, `APNS_KEY_ID` and `APNS_TEAM_ID` are set (`server/push.js`). For an Xcode dev build on a phone, also
+set `APNS_HOST=api.sandbox.push.apple.com`. To try one in the simulator: `xcrun simctl push <udid> org.stackerbot.app file.apns`.

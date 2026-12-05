@@ -235,10 +235,11 @@ ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `
 <p class="aside">Every table you start opens at this code, so your group can keep the same link. 3 to 8 letters or digits, and nobody else can take it.</p></section>`;
   return panel + edit + `
 <section class="panel"><h2>Your player code</h2>
-<p class="aside">There are no accounts. This code is how the site knows you: it holds your name and rating. Save it somewhere private. If you clear your browser or switch devices, paste it below to get them back. Anyone with the code can play as you.</p>
+<p class="aside">There are no accounts. This code is how Stacker knows you: it holds your name and rating. Save it somewhere private. If you clear your browser, reinstall the app or switch devices, paste it below to get them back. Anyone with the code can play as you.</p>
 <div class="linkrow"><input id="mycode" readonly value="${esc(pid)}" class="link" aria-label="Your player code" onfocus="this.select()"><button type="button" data-act="copy" data-src="mycode" class="btn ghost">Copy</button></div>
 <label class="field" for="usecode"><span>Use a saved code</span></label><div class="linkrow"><input id="usecode" class="link" autocomplete="off"${codeErr ? ' aria-invalid="true"' : ""}><button type="button" data-act="useCode" class="btn ghost">Use</button></div>
-${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}</section></div>`;
+${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}</section>
+<p class="aside"><a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
 }
 
 // Past games: pick one of your recent matches or type a table code, then a hand; the review stepper mounts in #review.

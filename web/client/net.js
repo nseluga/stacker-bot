@@ -2,6 +2,16 @@
 
 // The seat ({code, token, name}) lives in localStorage so any tab can offer "Rejoin". Only the tab
 // that holds it (sessionStorage "live") rejoins on its own after a dropped connection.
+// Where the server is. A browser tab talks to the host that served it. The iOS app's pages are bundled
+// (capacitor://localhost), so they talk to the live site. app/sync.sh rewrites SITE for a dev build.
+const SITE = "https://stackerbot.org";
+export const inApp = (loc = location) => !/^https?:$/.test(loc.protocol);
+export const serverOrigin = (loc = location) => (inApp(loc) ? SITE : loc.origin);
+// Sent as /ws?v=N. Bump when an older client would break against the new server (a changed message, a
+// rules change). The server's MIN_CLIENT_VERSION follows once the new app is live (README, "Releasing the app").
+export const CLIENT_VERSION = 1;
+export const wsUrl = (loc = location) => `${serverOrigin(loc).replace(/^http/, "ws")}/ws?v=${CLIENT_VERSION}`;
+
 const KEY = "session";
 const tryStore = (f, fallback) => { try { return f(); } catch { return fallback; } };
 export const loadSession = () => tryStore(() => JSON.parse(localStorage.getItem(KEY)), null);
@@ -10,7 +20,7 @@ export const clearSession = () => tryStore(() => { localStorage.removeItem(KEY);
 export const unlive = () => tryStore(() => sessionStorage.removeItem("live"));
 export const isLive = () => { const s = loadSession(); return !!s && tryStore(() => sessionStorage.getItem("live"), null) === s.code; };
 
-// onMessage(msg) gets every server message except `ranked` and `strength`; a failed rejoin arrives as { type: "rejoinFailed" }.
+// onMessage(msg) gets every server message except `ranked` and `strength` (`outdated` is the last one it gets); a failed rejoin arrives as { type: "rejoinFailed" }.
 // onStatus("connected" | "reconnecting").
 export function createNet({ onMessage, onStatus }) {
   let ws = null;
@@ -39,7 +49,7 @@ export function createNet({ onMessage, onStatus }) {
   };
 
   function open() {
-    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+    ws = new WebSocket(wsUrl());
     ws.onopen = () => {
       retry = 0;
       onStatus("connected");
@@ -50,6 +60,7 @@ export function createNet({ onMessage, onStatus }) {
       clearTimeout(stall);
       stall = null;
       const m = JSON.parse(e.data);
+      if (m.type === "outdated") { ws.onclose = null; onMessage(m); return; } // too old for this server: stop redialling
       if (m.type === "ranked") { ranks.get(m.id)?.(m.moves); ranks.delete(m.id); return; }
       if (m.type === "strength") { ranks.get(m.id)?.(m.score === null ? null : { points: m.points, score: m.score }); ranks.delete(m.id); return; }
       if (m.type === "joined") rejoining = false;
