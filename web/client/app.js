@@ -77,7 +77,7 @@ for (let row = 0; row < ROWS; row++)
 document.body.prepend(floor);
 
 // Skins (skins.css): the header button cycles them; index.html applies the saved one before first paint.
-const SKINS = [["", "Balcony"], ["porch", "Porch Light"], ["house", "House Rules"], ["courtyard", "Courtyard"], ["sodium", "Sodium"]];
+const SKINS = [["", "Balcony"], ["beach", "Beach Sunset"], ["alpine", "Alpine"], ["rooftop", "Rooftop"], ["notebook", "Notebook"]];
 const root = document.documentElement, skinBtn = $("skin");
 const showSkin = () => {
   const name = (SKINS.find(([k]) => k === (root.dataset.skin ?? "")) ?? SKINS[0])[1];
