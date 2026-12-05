@@ -12,7 +12,7 @@ export const SIX = RANK_NAMES.indexOf("6");
 export const SEVEN = RANK_NAMES.indexOf("7");
 
 // The single good-copy 2♥, the top card. Web house rule, enforced by the server (not the engine, so parity with the
-// Python engine holds): it ends the round at once, everyone passing, so not even a bomb answers it.
+// Python engine holds): every seat without a bomb passes at once; a seat holding a bomb may still play it.
 export const TOP_CARD = card(RANK_NAMES.length - 1, 3);
 export const isTopSingle = (p) => p.kind === SET && p.groupSize === 1 && p.topCard === TOP_CARD;
 

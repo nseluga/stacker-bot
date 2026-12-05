@@ -77,7 +77,7 @@ for (let row = 0; row < ROWS; row++)
 document.body.prepend(floor);
 
 // Skins (skins.css): the header button cycles them; index.html applies the saved one before first paint.
-const SKINS = [["", "Balcony"], ["beach", "Beach Sunset"], ["alpine", "Alpine"], ["rooftop", "Rooftop"], ["notebook", "Notebook"]];
+const SKINS = [["", "Patio"], ["beach", "Beach Sunset"], ["alpine", "Alpine"], ["rooftop", "Rooftop"], ["notebook", "Notebook"]];
 const root = document.documentElement, skinBtn = $("skin");
 const showSkin = () => {
   const name = (SKINS.find(([k]) => k === (root.dataset.skin ?? "")) ?? SKINS[0])[1];
@@ -641,7 +641,7 @@ screen.addEventListener("contextmenu", (e) => e.target.closest(".hand button[dat
 // Arranging the hand: hold a card still for LIFT_MS and it lifts; drag it and it takes the nearest card spot while
 // the rest slide aside. Spots are layout positions (offsetLeft/Top ignore transforms), so they hold still while cards
 // move and a card can't flicker between two spots. The order lives in S.order for this hand; Sort clears it.
-const LIFT_MS = 50;
+const LIFT_MS = 150;
 let lift = null; // { id, sx, sy, ox, oy (spot at lift), px, py (pointer now) }
 const handCards = () => [...screen.querySelectorAll(".hand button[data-card]")];
 function liftCard(id, d) {

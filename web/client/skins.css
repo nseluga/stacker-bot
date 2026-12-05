@@ -1,5 +1,5 @@
 /* Skins: whole places to play, picked with the header button and kept in localStorage. <html data-skin="…">;
-   no attribute is the default, the patio "Faded Balcony" in style.css (the only one with the night's mess).
+   no attribute is the default, "Patio" in style.css (the only one with the night's mess).
    Each skin brings its own scene (client/skins/*.svg, fixed behind the page), table, seat markers, type and card back.
    Layout never changes. */
 @font-face { font-family: "Fraunces"; src: url(/fonts/fraunces.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }

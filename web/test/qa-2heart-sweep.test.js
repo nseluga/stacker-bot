@@ -122,15 +122,29 @@ test("bomb answered by a bigger bomb: no sweep, play continues to the next seat"
   h.ws.close();
 });
 
-test("2♥ lead sweeps even when another seat holds a bomb: the bomb holder is auto-passed, not given a turn", async () => {
+test("2♥ lead: the sweep stops at a seat holding a bomb, which may bomb the 2♥", async () => {
   const s = await boot();
   const sc = base(3, [[TOP, card(0, 1)], [...quad(10), card(5, 1)], [card(1, 1), card(6, 1)]]);
   const h = await lobby(s, sc, ["greedy", "greedy"]);
   h.send({ type: "move", action: [TOP] });
   assert.equal((await h.waitFor((m) => m.type === "state" && m.history.length === 1)).sweep, true);
-  const aft = await h.waitFor((m) => m.type === "state" && !m.sweep && m.history.length >= 3);
-  assert.deepEqual(aft.history.slice(1, 3).map((x) => [x.seat, x.action]), [[1, "pass"], [2, "pass"]]);
-  assert.equal(aft.turn, 0);
+  const aft = await h.waitFor((m) => m.type === "state" && !m.sweep && m.history.length >= 2);
+  assert.equal(aft.history[1].seat, 1, "the bomb holder gets the turn, not a pass");
+  assert.deepEqual([...aft.history[1].action].sort((a, b) => a - b), quad(10).sort((a, b) => a - b));
+  h.ws.close();
+});
+
+test("2♥: a person holding a bomb gets a turn; when they pass, seats without a bomb are still auto-passed", async () => {
+  const s = await boot();
+  // Seat 2 (bot) answers seat 1's ace with the 2♥; seat 0 (the person) holds a bomb; seat 1 holds none.
+  const sc = base(3, [[...quad(10), card(5, 1)], [card(1, 1), card(6, 1)], [TOP, card(0, 2)]], { turn: 2, table: [card(11, 0)], tableSeat: 1 });
+  const h = await lobby(s, sc, ["greedy", "greedy"]);
+  const mine = await h.waitFor((m) => m.type === "state" && !m.sweep && m.turn === 0 && m.table?.cards?.includes(TOP), { ms: 5000 });
+  assert.ok(mine, "the person is given the turn under the 2♥");
+  h.send({ type: "move", action: "pass" });
+  const aft = await h.waitFor((m) => m.type === "state" && m.table === null && m.history.length >= 3);
+  assert.deepEqual(aft.history.slice(-2).map((x) => [x.seat, x.action]), [[0, "pass"], [1, "pass"]]);
+  assert.equal(aft.turn, 2, "the 2♥ player leads the next round");
   h.ws.close();
 });
 

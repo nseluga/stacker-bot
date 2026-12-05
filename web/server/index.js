@@ -398,14 +398,15 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     applyAction(g.state, action);
     g.history.push(entry);
     g.record.history.push(entry);
-    // The top single 2♥: show it for a beat, then everyone passes at once (no pass going round the table).
+    // The top single 2♥: show it for a beat, then every seat without a bomb passes at once (no pass going round
+    // the table). The sweep stops at a seat holding a bomb, which gets a normal turn to play it or pass.
     if (action !== PASS && isTopSingle(action.pattern) && g.state.turn !== null) {
       l.sweeping = true;
       sendStates(l);
       return void setTimeout(() => {
         l.sweeping = false;
         if (closed || l.dead || l.game !== g) return;
-        while (g.state.table === action && g.state.turn !== null) {
+        while (g.state.table === action && g.state.turn !== null && legalActions(g.state).length === 1) {
           const pass = { seat: g.state.turn, action: wire(PASS) };
           applyAction(g.state, PASS);
           g.history.push(pass);
@@ -467,7 +468,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         const seat = g.state.turn;
         // Card count alone rules out a beat: pass now, bot or person, auto-pass on or off (no tell, no wait).
         // The play that forced it lands first (1.5 beats covers the bomb effect), then the whole chain passes at once.
-        if (mustPass(g.state.hands[seat].length, g.state.table, g.state.numDecks)) {
+        // Likewise a seat with no bomb under the 2♥ (after a bomb holder passed on it): its only action is PASS.
+        const stuckUnderTop = g.state.table !== null && isTopSingle(g.state.table.pattern) && legalActions(g.state).length === 1;
+        if (stuckUnderTop || mustPass(g.state.hands[seat].length, g.state.table, g.state.numDecks)) {
           const n = g.history.length;
           if (g.history[n - 1]?.action !== PASS) { // a staged table can start with no history
             await sleep(1.5 * botDelayMs);
