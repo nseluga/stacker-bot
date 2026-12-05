@@ -521,7 +521,7 @@ function drawScreen() {
     if (phase === "lobby") {
       screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
-      screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
+      screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       if (S.reviewing) mountExtra("review", $("review"), { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
         () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" })));
     } else if (st) {

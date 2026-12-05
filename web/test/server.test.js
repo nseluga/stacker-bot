@@ -201,7 +201,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
     for (const m of client.msgs) {
       if (m.type === "handOver") continue;
       if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["botWait", "code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "ready", "readyNeeded", "scenario", "scores", "seats", "target", "type", "watchers"]);
-      if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["agent", "connected", "kind", "name"]);
+      if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["agent", "connected", "kind", "lb", "name"]);
       if (m.type !== "state") continue;
       // Spectate: a seat already out sees every hand (tested below), so it is exempt here.
       if (m.finishOrder.includes(seat)) { assert.equal(m.hands.length, 3); continue; }

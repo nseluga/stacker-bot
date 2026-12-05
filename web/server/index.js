@@ -177,7 +177,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     rated: rated(l),
     moveSecs: moveSecs(l),
     botWait: l.botWait,
-    seats: l.seats.map((s) => ({ kind: s.kind, name: s.name, agent: s.agent ?? null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
+    seats: l.seats.map((s) => ({ kind: s.kind, name: s.name, lb: (s.kind === "human" && s.pid && board.nameOf(s.pid)) || null, agent: s.agent ?? null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
     scores: [...l.scores],
     handNumber: l.handNumber,
     watchers: l.watchers.size,

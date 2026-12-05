@@ -131,6 +131,16 @@ ${fr.incoming.length ? `<h3 class="kick">Wants to be friends</h3><ul class="flis
 ${fr.friends.length ? `<h3 class="kick">Friends · ${onlineCount(fr)} on</h3><ul class="flist">${friends}</ul>` : `<p class="empty">No friends yet. Add someone by their leaderboard name.</p>`}
 ${fr.sent.length ? `<h3 class="kick">Waiting on them</h3><ul class="flist">${fr.sent.map((n) => li(n, "request sent", false, nameBtn("dropFriend", n, "Cancel"))).join("")}</ul>` : ""}`;
 }
+// Add-friend control for table seat i, from the seat's leaderboard name (`lb`, set only for humans who have one).
+// Nothing for bots, you, or people without a name; their state if already friends or asked.
+function seatFriend(lobby, i, seat, fr) {
+  const lb = lobby.seats[i]?.lb;
+  if (!lb || i === seat || !fr?.name || lb === fr.name) return "";
+  if (fr.friends.some((f) => f.name === lb)) return `<span class="aside">Friends</span>`;
+  if (fr.sent.includes(lb)) return `<span class="aside">Requested</span>`;
+  return nameBtn("addFriend", lb, fr.incoming.includes(lb) ? "Accept" : "Add friend");
+}
+
 // Invites from friends: one bar each, above the page.
 export const invitesHtml = (invites) => invites.map((v) => `<div class="invite" role="status"><span><b>${esc(v.from)}</b> invited you to table <b>${esc(v.code)}</b></span>` +
   `<span class="actions"><a class="btn" href="#lobby=${esc(v.code)}" data-act="takeInvite" data-code="${esc(v.code)}">Join</a><button type="button" class="btn ghost" data-act="dismissInvite" data-code="${esc(v.code)}">Dismiss</button></span></div>`).join("");
@@ -332,6 +342,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
         .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.agent === a ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`));
       control = `<select data-seat="${i}" aria-label="Seat ${i + 1}">${opts.join("")}</select>`;
     }
+    control += seatFriend(lobby, i, seat, friends);
     const cls = [s.kind === "bot" && "bot", s.kind === "open" && "open", me && "me"].filter(Boolean).join(" ");
     return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control });
   }).join("");
@@ -448,10 +459,10 @@ ${actions}</div>
 }
 
 // el: ms since the results appeared, so the entrance animation survives re-renders.
-export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pending, el = 1e5 }) {
+export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pending, el = 1e5, friends }) {
   const name = (i) => (i === seat ? "You" : seatName(lobby, i));
   const order = lobby.seats.map((_, i) => i).sort((a, b) => over.scores[b] - over.scores[a] || over.points[b] - over.points[a]);
-  const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td>${esc(name(i))}${lobby.seats[i]?.kind === "bot" ? " <small>(bot)</small>" : ""}</td>` +
+  const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td>${esc(name(i))}${lobby.seats[i]?.kind === "bot" ? " <small>(bot)</small>" : ""} ${seatFriend(lobby, i, seat, friends)}</td>` +
     `<td class="num">${over.points[i] > 0 ? "+" : ""}${over.points[i]}</td><td class="barcell"><div class="bar${i === seat ? " me" : ""}"><i style="width:${pct(over.scores[i], lobby.target)}%;--from:${pct(over.scores[i] - over.points[i], lobby.target)}%"></i></div></td><td class="num"><b>${over.scores[i]}</b></td></tr>`).join("");
   const best = order.reduce((a, i) => (over.points[i] > over.points[a] ? i : a), order[0]);
   const won = over.matchWinner !== null && over.matchWinner !== undefined;

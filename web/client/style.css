@@ -440,3 +440,4 @@ body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), tr
 .invite { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 6px; border-left: 3px solid var(--amber); background: rgba(18, 18, 24, .96); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
 .invite .actions { display: flex; gap: 6px; }
 .invite .btn { min-height: 38px; padding: .4rem .9rem; font-size: .9rem; text-decoration: none; }
+.pod .btn, .standings .btn { padding: .15rem .5rem; font-size: .7rem; min-height: 0; }
