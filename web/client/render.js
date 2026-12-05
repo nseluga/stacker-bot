@@ -274,7 +274,7 @@ export const HOWTO = [
 const place = (rows) => `<table class="standings"><tbody>${rows.map(([p, d]) => `<tr><td>${p}</td><td class="num"><b>${d}</b></td></tr>`).join("")}</tbody></table>`;
 export const RATINGS = [
   ["Which matches count", `<p>A ranked match is 4 players, first to 6 points, with 30 seconds a move. Every seat has to be a real person or the strongest bot.</p><p>Everyone starts at <b>1000</b>.</p>`],
-  ["Only your place counts", `<p>Your final place is all that matters. Against opponents rated the same as you:</p>${place([["1st", "about +8"], ["2nd", "+1"], ["3rd", "−4"], ["4th", "−5"]])}<p>Doing well against higher-rated players earns more. Doing badly against lower-rated players costs more.</p>`],
+  ["Place and points", `<p>Half your result is your final place. The other half is your points: against each opponent, your share of the points you two scored. A close loss costs less than a blowout, and a big win pays more than a narrow one.</p><p>Against opponents rated the same as you, a 6–4–2–0 finish moves:</p>${place([["1st · 6", "about +6"], ["2nd · 4", "+2"], ["3rd · 2", "−2"], ["4th · 0", "−6"]])}<p>Doing well against higher-rated players earns more. Doing badly against lower-rated players costs more.</p>`],
   ["If you leave", `<p>If you disconnect, you auto-pass until you rejoin.</p><p>If everyone leaves, the match pauses. It ends without counting after 2 minutes.</p>`],
 ];
 // Step-by-step guides: kicker, steps, where the first Back goes, and where the last step goes.

@@ -14,10 +14,13 @@ const K = 16;
 const RECENT = 10;
 const key = (name) => name.trim().toLowerCase();
 
-// Elo by place in final score. Place p earns a result S; change = K × (S − expected), where expected is the mean
-// pairwise Elo chance vs each opponent. 4 players (the only rated setup) use S = 1, 0.5625, 0.25, 0.1875: they sum
-// to n/2 like expectations do, so the match is zero-sum, and at equal ratings give +8, +1, −4, −5. Other sizes use
-// an even spread from 1 to 0. Tied scores share their places' results.
+// Elo by place and points. A seat's result is half its place result and half its points result; change =
+// K × (result − expected), where expected is the mean pairwise Elo chance vs each opponent.
+// Place: 4 players (the only rated setup) use 1, 0.5625, 0.25, 0.1875, summing to n/2 like expectations do; other
+// sizes an even spread from 1 to 0. Tied scores share their places' results.
+// Points: vs each opponent, your share of the two seats' points (0.5 if both scored none), averaged. Each pair's
+// shares sum to 1, so this half is zero-sum too. At equal ratings 6-4-2-0 gives about +6, +2, −2, −6, and a close
+// 6-5-5-5 about +4, −1.5, −1.5, −1.5: a near miss costs less than a blowout.
 export const placeResults = (n) =>
   n === 4 ? [1, 0.5625, 0.25, 0.1875] : Array.from({ length: n }, (_, p) => (n - 1 - p) / (n - 1));
 export function rateMatch(ratings, players, scores) {
@@ -27,7 +30,9 @@ export function rateMatch(ratings, players, scores) {
   const order = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
   const delta = r.map((ri, i) => {
     const places = order.flatMap((j, p) => (scores[j] === scores[i] ? [p] : []));
-    const got = places.reduce((a, p) => a + S[p], 0) / places.length;
+    const byPlace = places.reduce((a, p) => a + S[p], 0) / places.length;
+    const byPoints = scores.reduce((a, sj, j) => (j === i ? a : a + (scores[i] + sj > 0 ? scores[i] / (scores[i] + sj) : 0.5)), 0) / (n - 1);
+    const got = (byPlace + byPoints) / 2;
     const expect = r.reduce((a, rj, j) => (j === i ? a : a + 1 / (1 + 10 ** ((rj - ri) / 400))), 0) / (n - 1);
     return K * (got - expect);
   });

@@ -746,26 +746,34 @@ function seeded(seed) {
   return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
 }
 
-test("leaderboard: Elo by place is zero-sum; at even ratings 4 players move +8, +1, -4, -5", () => {
+test("leaderboard: Elo by place and points is zero-sum; at even ratings 6-4-2-0 moves +6, +2, -2, -6", () => {
   const r = new Map();
   rateMatch(r, [{ id: "a" }, { id: "b" }, { id: "c" }], [2, 1, 0]);
-  assert.deepEqual([r.get("a"), r.get("b"), r.get("c")], [1008, 1000, 992]);
+  assert.deepEqual([r.get("a"), r.get("b"), r.get("c")].map(Math.round), [1007, 1001, 992]);
   rateMatch(r, [{ id: "a" }, { id: "c" }], [3, 3]);
-  assert.ok(r.get("a") < 1008 && r.get("c") > 992, "a draw moves the favourite down and the underdog up");
+  assert.ok(r.get("a") < 1006.6 && r.get("c") > 992, "a draw moves the favourite down and the underdog up");
   const four = new Map();
   rateMatch(four, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 4, 2, 0]);
   const d = ["w", "x", "y", "z"].map((id) => four.get(id) - 1000);
-  assert.deepEqual(d, [8, 1, -4, -5], "4 players at even ratings");
+  assert.deepEqual(d.map(Math.round), [6, 2, -2, -6], "4 players at even ratings");
   const under = new Map([["w", 1000], ["x", 1200], ["y", 1200], ["z", 1200]]);
   rateMatch(under, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 4, 2, 0]);
-  assert.equal(Math.round(under.get("w") - 1000), 12, "an underdog's win pays more");
+  assert.equal(Math.round(under.get("w") - 1000), 10, "an underdog's win pays more");
   assert.ok(Math.abs(d.reduce((a, b) => a + b)) < 1e-9, "zero-sum");
   const tie = new Map();
   rateMatch(tie, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 2, 2, 0]);
   assert.ok(Math.abs(tie.get("x") - tie.get("y")) < 1e-9, "tied scores share their places");
   const twice = new Map();
   rateMatch(twice, [{ id: "p" }, { id: "bot" }, { id: "bot" }], [2, 1, 0]);
-  assert.deepEqual([twice.get("p"), twice.get("bot")], [1008, 992], "a bot in two seats keeps both seats' changes");
+  assert.deepEqual([twice.get("p"), twice.get("bot")].map(Math.round), [1007, 993], "a bot in two seats keeps both seats' changes");
+  // catches: points ignored (place only would give every losing 5 the same as a losing 0, and the winner +8).
+  const close = new Map(), blowout = new Map();
+  rateMatch(close, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 5, 5, 5]);
+  rateMatch(blowout, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 0, 0, 0]);
+  assert.ok(close.get("w") < blowout.get("w"), "a narrow win pays less than a blowout");
+  assert.ok(close.get("x") > blowout.get("x"), "a narrow loss costs less than a blowout");
+  const cd = ["w", "x", "y", "z"].map((id) => close.get(id) - 1000);
+  assert.ok(Math.abs(cd.reduce((a, b) => a + b)) < 1e-9, "zero-sum with points");
 });
 
 test("leaderboard: a finished match with a ranked bot is recorded, names are unique, the file replays", async () => {
