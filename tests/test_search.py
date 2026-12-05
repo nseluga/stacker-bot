@@ -17,6 +17,7 @@ from stacker.cards import Card, build_deck
 from stacker.dmc import EVAL_EPSILON
 from stacker.game import PASS, HandState, apply_action, legal_actions, new_hand, observe
 from stacker.moves import legal_plays
+from stacker.net import QNet
 from stacker.search import move_values, rebuild_state, sample_hidden_hands, search_agent
 
 # 4 players, 1 deck: the format the dev net plays.
@@ -54,6 +55,15 @@ TWO_Q_RANK = 2
 HEARTS = 3
 # Guessed deals per move in the rollout-spy tests: two, so a lost share between moves shows.
 SPY_SAMPLES = 2
+# Chunking test: a group cap small enough to split the rollouts into several groups, one far above
+# any rollout count (one group, as before chunking), and a small untrained net whose fixed weights
+# give the moves different values. Any sizes work; small keeps the test fast.
+SMALL_ROLLOUT_GROUP = 3
+ONE_ROLLOUT_GROUP = 1_000_000
+TINY_NET_WIDTH = 32
+TINY_NET_LAYERS = 1
+TINY_NET_HISTORY_HIDDEN = 8
+TINY_NET_SEED = 14
 
 
 def position_after(seed, moves):
@@ -451,3 +461,44 @@ def test_every_move_is_tried_on_the_same_guesses(monkeypatch):
         start = move_index * SPY_SAMPLES
         assert rebuilt_guesses[start : start + SPY_SAMPLES] == first_move_guesses
 
+
+def test_chunked_rollouts_match_one_batch(monkeypatch):
+    """
+    Playing the rollouts in groups of 3 gives the same move values and rollout count as playing
+    them all at once: grouping only bounds memory.
+    catches: a rollout dropped (e.g. the partial last group skipped), counted twice, or credited
+    to the wrong move at a group boundary (e.g. a group-local index used for slot_moves).
+    """
+    observation = position_after(POSITION_SEEDS[0], MOVES_BEFORE_POSITION)
+    actions = legal_actions_for(observation)
+    torch.manual_seed(TINY_NET_SEED)
+    tiny_net = QNet(
+        width=TINY_NET_WIDTH, hidden_layers=TINY_NET_LAYERS, history_hidden=TINY_NET_HISTORY_HIDDEN
+    )
+    tiny_net.eval()
+
+    # The same position, guesses and net, once in one group and once in groups of 3.
+    results = []
+    for group_cap in (ONE_ROLLOUT_GROUP, SMALL_ROLLOUT_GROUP):
+        monkeypatch.setattr(stacker.search, "MAX_ROLLOUTS_PER_BATCH", group_cap)
+        results.append(
+            move_values(
+                observation,
+                actions,
+                tiny_net,
+                STUB_HISTORY_WINDOW,
+                SPY_SAMPLES,
+                random.Random(SAMPLER_SEED),
+                torch.device("cpu"),
+            )
+        )
+    one_group_values, one_group_decisions = results[0]
+    grouped_values, grouped_decisions = results[1]
+
+    # The test can only see a misplaced rollout if the moves score differently, and only see a
+    # skipped last group if one is partial (every move here needs a rollout: none ends the hand).
+    assert len(set(one_group_values)) > 1
+    assert (len(actions) * SPY_SAMPLES) % SMALL_ROLLOUT_GROUP != 0
+
+    assert grouped_values == one_group_values
+    assert grouped_decisions == one_group_decisions

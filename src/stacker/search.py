@@ -21,6 +21,11 @@ from stacker.net import collate_decisions
 
 # A turn with this many legal actions has nothing to choose, so it is not searched.
 FORCED_TURN_ACTIONS = 1
+# Most rollouts played at once in one turn's search. Every pass sends all unfinished rollouts
+# through one net call, so GPU memory grows with this number: k=16's largest turn (16 x 126 =
+# 2,016 rollouts) peaked at 4.8 GB per worker on teapot. 1,024 is k=64 at 16 legal moves, so
+# only turns with more moves than that are split.
+MAX_ROLLOUTS_PER_BATCH = 1024
 
 
 def sample_hidden_hands(observation, rng):
@@ -96,7 +101,9 @@ def move_values(observation, actions, net, history_window, samples_per_move, rng
     Every move is tried on the same k guesses, so two moves differ only by the move, not by which
     deals each happened to draw (common random numbers; PIMC solves each sampled world for every
     move, Long et al. 2010).
-    ponytail: one batch holds k x len(actions) rollouts; chunk it if 64x runs out of memory.
+    The rollouts are played in groups of at most MAX_ROLLOUTS_PER_BATCH, one group to the end
+    before the next, so a worker's GPU memory stays bounded at any k. Grouping cannot change a
+    value: rollouts are greedy (EVAL_EPSILON = 0), and each still draws one rng number per decision.
     """
     # Guess the hidden hands once; every move is rolled out on these same k deals.
     guesses = []
@@ -126,16 +133,21 @@ def move_values(observation, actions, net, history_window, samples_per_move, rng
                 slots.append(slot)
                 slot_moves.append(move_index)
 
-    # Play every rollout to the end, one decision per pass. Each pass scores all the rollouts'
-    # decisions in one batched net call, and each seat picks from its own observation only.
-    # ponytail: advance_slots also builds training records search never reads; drop them if the
-    # teapot probe shows they cost real time.
-    rollouts_left = len(slots)
-    while rollouts_left > 0:
-        finished = advance_slots(slots, net, EVAL_EPSILON, history_window, device)
-        for slot, _samples in finished:
-            totals[slot_moves[slot.hand_index]] += points(slot.state)[observation.seat]
-        rollouts_left -= len(finished)
+    # Play the rollouts to the end one group at a time, one decision per pass. Each pass scores
+    # the group's decisions in one batched net call, and each seat picks from its own observation
+    # only. A slot's hand_index is its place in the full slots list, so slot_moves credits it to
+    # the right move whichever group it ran in.
+    # ponytail: advance_slots also builds training records search never reads, and every group's
+    # records live until this returns (about 1 GB per worker at k=64's largest turn, estimated);
+    # drop them if the teapot probe shows they cost real time or memory.
+    for group_start in range(0, len(slots), MAX_ROLLOUTS_PER_BATCH):
+        rollout_group = slots[group_start : group_start + MAX_ROLLOUTS_PER_BATCH]
+        rollouts_left = len(rollout_group)
+        while rollouts_left > 0:
+            finished = advance_slots(rollout_group, net, EVAL_EPSILON, history_window, device)
+            for slot, _samples in finished:
+                totals[slot_moves[slot.hand_index]] += points(slot.state)[observation.seat]
+            rollouts_left -= len(finished)
 
     # Each slot kept one record per decision made in it: the rollouts' cost.
     rollout_decisions = 0
