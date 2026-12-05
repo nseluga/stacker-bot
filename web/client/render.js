@@ -387,7 +387,7 @@ export function roundStarts(history, cardsLeft) {
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
 // ending: ms since the hand ended (its last play is on the table), else null.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, sound = true, combos = false, order = null, canPremove = false, premove = null, passAll = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null }) {
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premove = null, passAll = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null }) {
   // watch (spectate): { view: the seat drawn at the bottom with its hand open, you: your own seat or null }.
   const n = lobby.seats.length;
   const me = watch ? watch.view : st.seat;
@@ -445,7 +445,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     : mine ? st.openingCard != null ? `Your lead. Your play must include the ${cardName(st.openingCard)}.` : st.table ? `Your turn. Beat the ${what} or pass.` : "Your lead. Play anything."
     : st.turn === null ? "" : `Waiting on ${name(st.turn)}…${premove ? ` Premove: ${describePlay(premove, classify(premove, st.numDecks, true))}.` : passAll ? " Passing every turn." : ""}`;
 
-  const auto = `<label class="autopass"><input type="checkbox" id="autopass"${autoPass ? " checked" : ""}> Auto-pass when I can't beat it</label><label class="autopass"><input type="checkbox" id="passall"${passAll ? " checked" : ""}> Pass every turn</label><label class="autopass"><input type="checkbox" id="sound"${sound ? " checked" : ""}> Sound on my turn</label>`;
+  const auto = `<label class="autopass"><input type="checkbox" id="autopass"${autoPass ? " checked" : ""}> Auto-pass when I can't beat it</label><label class="autopass"><input type="checkbox" id="passall"${passAll ? " checked" : ""}> Pass every turn</label>`;
   // Spectate: a pill per seat opens that hand. An out player can open it and step back to their seat.
   const pills = lobby.seats.map((_, i) => `<button type="button" data-act="view" data-seat="${i}" aria-pressed="${i === me}">${esc(name(i))}<small>${st.finishOrder.includes(i) ? "out" : st.cardsLeft[i]}</small></button>`).join("");
   const watchbar = watch ? `<div class="watchbar">${pills}</div>` : "";

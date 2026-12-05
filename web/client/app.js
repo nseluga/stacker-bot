@@ -15,7 +15,7 @@ const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { ret
 const S = {
   agents: [], models: [], handScores: new Map(), // your dealt hands' strength this match: hand key → score 0-100
   joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
-  autoPass: pref.get("autopass") !== "0", sound: pref.get("sound") !== "0", combos: new Map([["1", "runs"], ["runs", "runs"], ["sets", "sets"]]).get(pref.get("combos")) ?? false, autoKey: null, howto: 0,
+  autoPass: pref.get("autopass") !== "0", combos: new Map([["1", "runs"], ["runs", "runs"], ["sets", "sets"]]).get(pref.get("combos")) ?? false, autoKey: null, howto: 0,
   error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
   seated: null, // public lobby of the seat saved in localStorage, when this tab is not in it
   peek: undefined, // public lobby for the join screen's code: undefined loading, null no such table
@@ -424,7 +424,6 @@ function formValues() {
 // every seated player has made by now.
 let audio = null;
 function chime() {
-  if (!S.sound) return;
   try {
     audio ??= new AudioContext();
     audio.resume();
@@ -569,7 +568,7 @@ function drawScreen() {
       const was = cardSpots();
       slideMarker(() => (screen.innerHTML = tableHtml({
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
-        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound, combos: S.combos, order: S.order, passAll: S.passAll,
+        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
@@ -811,7 +810,6 @@ screen.addEventListener("change", (e) => {
 screen.addEventListener("change", (e) => {
   if (e.target.id === "pastpick" && e.target.value) return void net.send({ type: "game", id: e.target.value, pid });
   if (e.target.id === "pasthand") { S.pastHand = Number(e.target.value); return render(); }
-  if (e.target.id === "sound") { S.sound = e.target.checked; pref.set("sound", S.sound ? "1" : "0"); if (S.sound) chime(); return; }
   if (e.target.id === "passall") { S.passAll = e.target.checked; S.autoKey = null; autoPass(); return render(); }
   if (e.target.id === "autopass") { S.autoPass = e.target.checked; pref.set("autopass", S.autoPass ? "1" : "0"); S.autoKey = null; autoPass(); return render(); }
   // Only the lobby's seat pickers; the practice editor's inputs carry data-seat too.
