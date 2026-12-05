@@ -75,6 +75,22 @@ for (let row = 0; row < ROWS; row++)
     floor.append(i);
   }
 document.body.prepend(floor);
+
+// Skins (skins.css): the header button cycles them; index.html applies the saved one before first paint.
+const SKINS = [["", "Balcony"], ["porch", "Porch Light"], ["house", "House Rules"], ["courtyard", "Courtyard"], ["sodium", "Sodium"]];
+const root = document.documentElement, skinBtn = $("skin");
+const showSkin = () => {
+  const name = (SKINS.find(([k]) => k === (root.dataset.skin ?? "")) ?? SKINS[0])[1];
+  skinBtn.querySelector("span").textContent = name;
+  skinBtn.setAttribute("aria-label", `Look: ${name}. Change it`);
+};
+skinBtn?.addEventListener("click", () => {
+  const [k] = SKINS[(SKINS.findIndex(([s]) => s === (root.dataset.skin ?? "")) + 1) % SKINS.length];
+  if (k) root.dataset.skin = k; else delete root.dataset.skin;
+  pref.set("skin", k);
+  showSkin();
+});
+if (skinBtn) showSkin();
 const CONTENT = ".brand, #status, #error, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
 // Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
 // The home panel is measured with every tab open at once, so switching tabs hides nothing new.

@@ -30,10 +30,11 @@ cd web && npm test                               # then fix web/engine/ until it
 |---|---|
 | `engine/` | Rules, bots and scenario checks. Pure modules used by both server and browser |
 | `server/` | The game server: holds every game, deals, checks moves, runs bot seats |
-| `client/` | The pages the browser loads. Drawing code holds no game or network state |
+| `client/` | The pages the browser loads. Drawing code holds no game or network state. Skins (alternate looks, header button) are `client/skins.css` |
 | `fixtures/` | Hands and rule cases exported from Python (generated, do not edit) |
 | `models.json` | Model list. Empty until a net is chosen |
 | `PROTOCOL.md` | Every message between server and browser |
+| `QUESTIONS.md` | Open questions about how the bots play, for analysis and visualization |
 | `app/` | The iPhone app: a Capacitor shell around a copy of `client/` and `engine/` |
 
 ## Plugging in a net later
