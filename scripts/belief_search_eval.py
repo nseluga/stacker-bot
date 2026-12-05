@@ -60,6 +60,22 @@ DEVICES = ("cpu", "cuda")
 CUDA_DEFAULT_WORKERS = 4
 
 
+def assign_worker_to_next_gpu(worker_counter, gpu_count):
+    """
+    Runs once in each worker as it starts (the pool's initializer) and ties the worker to one GPU
+    for its whole life: workers 0, 2, 4... get GPU 0 and 1, 3, 5... GPU 1 on a two-GPU machine.
+    After set_device, torch.device("cuda") in the worker means that GPU, so the task code is
+    unchanged. One GPU per worker keeps each worker's CUDA context and cached memory on one card.
+    worker_counter: a multiprocessing Value shared by the workers, the next worker's number.
+    gpu_count: GPUs to spread the workers over.
+    """
+    # The lock makes each worker's read-and-increment one step, so no two workers get one number.
+    with worker_counter.get_lock():
+        worker_number = worker_counter.value
+        worker_counter.value += 1
+    torch.cuda.set_device(worker_number % gpu_count)
+
+
 def play_deal_chunk_with_search_seat(task):
     """
     Plays some dev deals with search in one seat and the raw net in the others, every rotation, and
@@ -191,7 +207,15 @@ def main():
     # context. map returns results in task order, whichever task finishes first.
     start = time.perf_counter()
     context = torch.multiprocessing.get_context("spawn")
-    with context.Pool(workers) as pool:
+    # On cuda every GPU gets an equal share of the workers; on cpu no worker touches a GPU.
+    if args.device == "cuda":
+        gpu_count = torch.cuda.device_count()
+        worker_counter = context.Value("i", 0)
+        pool = context.Pool(workers, assign_worker_to_next_gpu, (worker_counter, gpu_count))
+    else:
+        gpu_count = 0
+        pool = context.Pool(workers)
+    with pool:
         results = pool.map(play_deal_chunk_with_search_seat, tasks)
     total_seconds = time.perf_counter() - start
 
@@ -263,6 +287,7 @@ def main():
         "source": "dev",
         "search_seats": list(SEARCH_SEATS),
         "device": args.device,
+        "gpus": gpu_count,
         "workers": workers,
         "total_seconds": round(total_seconds, 2),
         "git_commit": commit,
