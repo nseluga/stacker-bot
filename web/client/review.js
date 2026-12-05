@@ -222,7 +222,7 @@ export async function mountReview(container, { record, names = [], agents = [], 
     `<div class="rv-opts">${minePos.length ? `<label class="rv-mine"><input type="checkbox" checked> Only my moves</label>` : ""}<p class="rv-hint">← → keys step through the hand</p></div></div>` +
     // .rv-side (controls, seat to act, bot's moves) pins on the right on wide screens; .rv-main (the position) scrolls
     // on the left. Narrow screens show one column: controls, position, then the bot's view (extras.css).
-    `<div class="rv-actor"></div><div class="rv-net"></div></div><div class="rv-main"><div class="rv-str"></div><div class="rv-body"></div></div></div>`;
+    `<div class="rv-net"></div></div><div class="rv-main"><div class="rv-str"></div><div class="rv-body"></div></div></div>`;
   container.classList.toggle("decks2", (record.numDecks ?? CONFIGS[n].numDecks) === 2);
   const body = container.querySelector(".rv-body");
   const countEl = container.querySelector(".rv-count");
@@ -276,10 +276,6 @@ export async function mountReview(container, { record, names = [], agents = [], 
     body.innerHTML =
       `<div class="rv-seats">${seats}</div><div class="rv-table"><h3>Table</h3>${table}</div>` +
       `${editorLink ? `<p><a class="btn ghost rv-open" href="${link}">Open in position editor</a></p>` : ""}${final}`;
-    // The seat to act, again, right above the bot's list: the seats grid scrolls under the sticky controls.
-    container.querySelector(".rv-actor").innerHTML =
-      `<div class="rv-seat-head"><span class="rv-name">${esc(seatName(p.seat))}</span> <b class="rv-turn">to act</b></div>` +
-      `<div class="rv-hand">${draw.cardsSvg(p.hands[p.seat], { small: true })}</div><div class="rv-on">Table: ${p.table === null ? "<em>empty, leading</em>" : draw.cardsSvg(p.table, { small: true })}</div>`;
     // Each card gets its own transition name, so stepping slides cards from a hand to the table.
     body.querySelectorAll(".rv-seats .card, .rv-table .card").forEach((c) => (c.style.viewTransitionName = `rv${c.dataset.card}`));
   }
