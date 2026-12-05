@@ -475,6 +475,15 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
 <div id="review"></div></div>`;
 }
 
+// The hand-over screen redraws on every message (someone leaving, a ready tally). A review already open
+// on the same hand (key) is moved into the fresh markup instead of remounted, so it keeps its place
+// until the player closes it. old: the #review before the redraw; fresh: the one handOverHtml made.
+export function keepReview(old, fresh, key, mount) {
+  if (old && old.reviewKey === key) return void fresh.replaceWith(old);
+  fresh.reviewKey = key;
+  mount(fresh);
+}
+
 // Leaderboard: rows from the server, already sorted by rating. undefined = still loading.
 export function boardHtml(rows) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
