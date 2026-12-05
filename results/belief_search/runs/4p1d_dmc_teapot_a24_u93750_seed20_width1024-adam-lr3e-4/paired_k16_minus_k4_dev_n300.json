@@ -1,0 +1,12 @@
+{
+  "first_k": 16,
+  "second_k": 4,
+  "deals_files": [
+    "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4_ckpt93750_search_k1-4_eval_dev_n1000_seed22_deals.csv",
+    "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4_ckpt93750_search_k16_eval_dev_n300_seed22_deals.csv"
+  ],
+  "first_shared_deal": 0,
+  "last_shared_deal": 299,
+  "git_commit": "ed2c5c3bed6b67ef132acdbad12f4a68f758bdf2",
+  "uncommitted_changes": false
+}
