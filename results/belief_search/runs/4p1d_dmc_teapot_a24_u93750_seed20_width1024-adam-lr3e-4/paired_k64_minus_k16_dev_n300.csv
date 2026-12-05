@@ -1,0 +1,2 @@
+first_k,second_k,shared_deals,mean,ci_low,ci_high
+64,16,300,0.0575,0.02,0.095

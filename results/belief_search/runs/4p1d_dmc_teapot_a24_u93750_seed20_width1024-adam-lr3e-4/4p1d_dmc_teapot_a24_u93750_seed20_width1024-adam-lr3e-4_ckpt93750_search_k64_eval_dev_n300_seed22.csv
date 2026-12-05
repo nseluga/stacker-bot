@@ -1,0 +1,2 @@
+samples_per_move,mean,ci_low,ci_high,standard_deviation,searched_turns,rollout_decisions_per_searched_turn,worker_seconds
+64,-0.014166666666666666,-0.04666666666666667,0.019166666666666665,0.29418722945681003,8206,13073.035949305386,25429.78

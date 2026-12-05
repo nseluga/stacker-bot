@@ -1,0 +1,13 @@
+{
+  "first_k": 64,
+  "second_k": 16,
+  "deals_files": [
+    "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4_ckpt93750_search_k1-4_eval_dev_n1000_seed22_deals.csv",
+    "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4_ckpt93750_search_k16_eval_dev_n300_seed22_deals.csv",
+    "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4_ckpt93750_search_k64_eval_dev_n300_seed22_deals.csv"
+  ],
+  "first_shared_deal": 0,
+  "last_shared_deal": 299,
+  "git_commit": "7a9664f342f9f9a21f4f0ba4a74bf0ff837bcf16",
+  "uncommitted_changes": false
+}
