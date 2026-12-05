@@ -1,7 +1,6 @@
 # Stacker: App Store listing (version 1.0)
 
-Everything to paste into App Store Connect. Screenshots are in `screenshots/` (1320 x 2868, the 6.9 inch size;
-Apple scales them down for smaller phones).
+Everything to paste into App Store Connect. Screenshots are in `screenshots/6.3/` (1206 x 2622, the 6.3 inch size, which is what was uploaded).
 
 ## App information
 
@@ -112,12 +111,12 @@ identity, but the code is a lasting ID.
 
 - All content questions (violence, sexual content, profanity, drugs, horror, medical): None.
 - Gambling: No. Simulated gambling: None (no betting, no chips to win or lose).
-- Contests: No. Unrestricted web access: No.
+- Contests: Frequent (Apple counts competing for rankings; ranked tables and the leaderboard qualify). Unrestricted web access: No.
 - User-generated content: Yes (display names only, filtered, with reporting and removal).
 - Messaging or chat: No.
 - Advertising: No.
 
-Expected result: 4+ (it may show a higher band because of the user-generated content answer; accept what it gives).
+Result: 13+ (12+ in Vietnam and Korea). Answering Contests as None would give 4+.
 
 ## Export compliance
 
