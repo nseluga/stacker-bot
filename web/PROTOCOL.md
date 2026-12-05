@@ -34,6 +34,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `join` | `code, name` | takes the lowest open seat |
 | `rejoin` | `code, token` | reclaims the seat; server resends `joined`, `lobby`, `state` |
 | `setSeat` | `seat, agent` | host only, lobby phase. `agent` = agent name → bot seat; `null` → open seat |
+| `setSize` | `numPlayers` | host only, lobby phase, not a set-up position. 3 to 8. People keep their seats in order (anyone whose seat number moves gets a fresh `joined`); open and bot seats are dropped from the end first, and it fails if more people are seated than `numPlayers`. A bot that doesn't play the new size becomes an open seat. `numDecks` resets to the new size's house rule |
 | `start` | | host only; every seat must be a human or a bot |
 | `move` | `action` | must be the sender's turn and a legal action, else `error` and nothing changes |
 | `nextHand` | | "ready for the next hand", any seat, after `handOver`, when no one has reached target. The hand deals once `readyNeeded` (3/4 of connected people, rounded up; bots and absent seats don't count) are ready; someone leaving can tip it. With no human connected, the server deals on by itself |
@@ -60,7 +61,7 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
 | `hello` | `agents:[names], models:[manifest]` — sent on connect |
 | `outdated` | `min:int` — sent instead of `hello`, then the socket closes: the client's version is below the server's `MIN_CLIENT_VERSION` |
 | `joined` | `code, token, seat` |
-| `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, target, host, seats:[{ kind:"open"|"human"|"bot", name, connected }], scores:[int], handNumber, watchers:int, ready:[seat], readyNeeded:int` — sent to all on any change; `watchers` counts spectating sockets; `ready` lists connected seats ready for the next hand |
+| `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, scenario:bool, target, host, seats:[{ kind:"open"|"human"|"bot", name, connected }], scores:[int], handNumber, watchers:int, ready:[seat], readyNeeded:int` — sent to all on any change; `watchers` counts spectating sockets; `ready` lists connected seats ready for the next hand; `scenario` is true at a set-up position (its size is fixed) |
 | `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking. A seat already in `finishOrder` also gets `hands:[[ids]]`, every seat's hand (spectate). A watcher gets `seat:null, hand:null, openingCard:null, hands` |
 | `handOver` | `record, points:[int], scores:[int], matchWinner: seat|null` — first message that reveals other hands |
 | `ranked` | `id, moves: [{ action(wire), value }] | null` — null when the agent has no `rank` or the scenario's table size isn't one the agent seats at |

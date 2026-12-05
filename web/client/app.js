@@ -715,6 +715,7 @@ screen.addEventListener("change", (e) => {
   if (e.target.id === "autopass") { S.autoPass = e.target.checked; pref.set("autopass", S.autoPass ? "1" : "0"); S.autoKey = null; autoPass(); return render(); }
   // Only the lobby's seat pickers; the practice editor's inputs carry data-seat too.
   if (e.target.matches(".lobbygrid select[data-seat]")) send({ type: "setSeat", seat: Number(e.target.dataset.seat), agent: e.target.value || null });
+  if (e.target.name === "tableSize") send({ type: "setSize", numPlayers: Number(e.target.value) });
 });
 screen.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "fname") return void screen.querySelector("[data-act=addFriend]:not([data-name])")?.click();

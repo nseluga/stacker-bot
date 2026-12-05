@@ -200,7 +200,7 @@ test("no card leaks: states to a seat hold only its own cards or already-played 
   for (const [client, seat] of [[host, 0], [other, 1]]) {
     for (const m of client.msgs) {
       if (m.type === "handOver") continue;
-      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["botWait", "code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "ready", "readyNeeded", "scores", "seats", "target", "type", "watchers"]);
+      if (m.type === "lobby") assert.deepEqual(Object.keys(m).sort(), ["botWait", "code", "handNumber", "host", "moveSecs", "numDecks", "numPlayers", "phase", "rated", "ready", "readyNeeded", "scenario", "scores", "seats", "target", "type", "watchers"]);
       if (m.type === "lobby") for (const s of m.seats) assert.deepEqual(Object.keys(s).sort(), ["agent", "connected", "kind", "name"]);
       if (m.type !== "state") continue;
       // Spectate: a seat already out sees every hand (tested below), so it is exempt here.
@@ -1358,4 +1358,56 @@ test("server: a client older than MIN_CLIENT_VERSION is told it is outdated and 
   assert.equal((await first("?v=junk")).type, "outdated");
   assert.equal((await first(`?v=${CLIENT_VERSION}`)).type, "hello");
   assert.equal((await first("")).type, "hello");
+});
+
+// catches: setSize dropping a person, not renumbering a moved seat, leaving stale scores/decks, letting a guest
+// or a mid-hand table resize, shrinking below the people seated.
+test("setSize: host resizes the lobby; people keep their seats in order", async () => {
+  const errorAfter = (client, msg) => {
+    const from = client.msgs.length;
+    client.send(msg);
+    return client.type("error", { from });
+  };
+  const server = await boot();
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "host", numPlayers: 6, numDecks: 2 });
+  await host.type("joined");
+  host.send({ type: "setSeat", seat: 1, agent: "greedy" });
+  host.send({ type: "setSeat", seat: 2, agent: "greedy" });
+  const guest = await Client.make(server);
+  const code = host.msgs.find((m) => m.type === "joined").code;
+  guest.send({ type: "join", name: "guest", code });
+  assert.equal((await guest.type("joined")).seat, 3);
+  // A guest cannot resize while the host is here.
+  assert.match((await errorAfter(guest, { type: "setSize", numPlayers: 4 })).message, /host/);
+
+  // Shrink 6 → 3: open and bot seats go from the end (seat 2's bot, not seat 1's); the guest moves from seat 3 to 2.
+  let mark = guest.msgs.length;
+  host.send({ type: "setSize", numPlayers: 3 });
+  assert.equal((await guest.waitFor((m) => m.type === "joined", { from: mark })).seat, 2);
+  const small = await host.waitFor((m) => m.type === "lobby" && m.numPlayers === 3);
+  assert.deepEqual(small.seats.map((s) => s.kind), ["human", "bot", "human"]);
+  assert.equal(small.seats[2].name, "guest");
+  assert.equal(small.numDecks, 1);
+  assert.deepEqual(small.scores, [0, 0, 0]);
+  assert.equal(small.host, 0);
+  // Two people seated: a 2-seat table is refused (and below 3 anyway); a bad size too.
+  assert.match((await errorAfter(host, { type: "setSize", numPlayers: 2 })).message, /3 to 8/);
+
+  // Grow 3 → 5: new seats are open; the guest's moves still land on its (renumbered) seat.
+  mark = host.msgs.length;
+  host.send({ type: "setSize", numPlayers: 5 });
+  const big = await host.waitFor((m) => m.type === "lobby" && m.numPlayers === 5, { from: mark });
+  assert.deepEqual(big.seats.map((s) => s.kind), ["human", "bot", "human", "open", "open"]);
+  host.send({ type: "setSeat", seat: 3, agent: "greedy" });
+  host.send({ type: "setSeat", seat: 4, agent: "greedy" });
+  await host.waitFor((m) => m.type === "lobby" && m.seats.every((s) => s.kind !== "open"));
+  host.send({ type: "start" });
+  const st = await guest.waitFor((m) => m.type === "state");
+  assert.equal(st.seat, 2);
+  assert.equal(st.hand.length > 0, true);
+  // Mid-hand the size is fixed.
+  assert.match((await errorAfter(host, { type: "setSize", numPlayers: 4 })).message, /lobby/);
+  host.close();
+  guest.close();
 });

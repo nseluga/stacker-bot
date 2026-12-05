@@ -171,6 +171,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     phase: l.phase,
     numPlayers: l.numPlayers,
     numDecks: l.numDecks,
+    scenario: !!l.scenario,
     target: l.target,
     host: l.host,
     rated: rated(l),
@@ -677,6 +678,26 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent))
         Object.assign(target, { kind: "bot", agent: m.agent, name: `${rankedBots[m.agent] ?? m.agent} #${m.seat + 1}` });
       else return fail(ws, "unknown agent");
+      sendLobby(l);
+    },
+    // setSize: change the table size before the deal. People keep their order; open and bot seats go first
+    // when it shrinks, from the end. Decks reset to the new size's house rule, like the create form.
+    setSize(ws, m, { l, seat }) {
+      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
+      if (l.phase !== "lobby") return fail(ws, "seats can only change in the lobby");
+      if (l.scenario) return fail(ws, "a set-up position keeps its table size");
+      const n = m.numPlayers;
+      if (!Number.isInteger(n) || n < 3 || n > 8) return fail(ws, "numPlayers must be 3 to 8");
+      const people = l.seats.filter((s) => s.kind === "human").length;
+      if (people > n) return fail(ws, `${people} people are seated; free a chair first`);
+      let seats = [...l.seats];
+      for (let i = seats.length - 1; seats.length > n && i >= 0; i--) if (seats[i].kind !== "human") seats.splice(i, 1);
+      while (seats.length < n) seats.push({ kind: "open", name: "", ws: null });
+      const hostSeat = l.seats[l.host];
+      seats = seats.map((s, i) => (s.kind === "bot" && !seatsAt(s.agent, n) ? { kind: "open", name: "", ws: null } : s.kind === "bot" ? { ...s, name: `${rankedBots[s.agent] ?? s.agent} #${i + 1}` } : s));
+      Object.assign(l, { numPlayers: n, numDecks: CONFIGS[n].numDecks, seats, scores: Array(n).fill(0), host: seats.indexOf(hostSeat) });
+      // A person whose seat number moved is told their new one (the browser keys its view off it).
+      seats.forEach((s, i) => s.ws?.binding && s.ws.binding.seat !== i && ((s.ws.binding.seat = i), sendTo(s.ws, { type: "joined", code: l.code, token: s.token, seat: i })));
       sendLobby(l);
     },
     start(ws, m, { l, seat }) {
