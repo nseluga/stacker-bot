@@ -288,6 +288,9 @@ input[aria-invalid="true"] { border-color: var(--error); }
 
 /* drag across cards to select */
 .hand .cbtn { touch-action: none; user-select: none; -webkit-user-select: none; }
+.hand .cbtn { -webkit-touch-callout: none; }
+.hand .cbtn.lifted { z-index: 5; pointer-events: none; transition: none; transform: translateY(-14px) scale(1.06); }
+.hand .cbtn.lifted .card { filter: drop-shadow(0 10px 14px rgba(0,0,0,.45)); }
 
 /* landing demo: one trick played round a small table, looping */
 .demo { position: relative; width: min(100%, 540px, calc(100svh - 290px)); aspect-ratio: 1; margin: 18px auto 0; container-type: inline-size; }

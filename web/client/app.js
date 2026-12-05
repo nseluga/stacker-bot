@@ -180,7 +180,7 @@ const net = createNet({
       S.error = "";
     } else if (m.type === "state") {
       // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
-      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), S.watch || (S.view = null);
+      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), (S.order = null), S.watch || (S.view = null);
       // A watcher opens on whoever is to act.
       if (S.watch && S.view === null) S.view = m.turn ?? 0;
       // A chime when the turn comes to you (not on every re-send of the same turn, nor a turn the server passes for you).
@@ -527,13 +527,15 @@ function drawScreen() {
     } else if (st) {
       const ending = (phase === "handOver" || phase === "matchOver") && S.final;
       const dealt = performance.now() - (S.dealAt ?? -1e9);
+      const was = cardSpots();
       slideMarker(() => (screen.innerHTML = tableHtml({
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
-        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound, combos: S.combos,
+        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound, combos: S.combos, order: S.order,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
       })));
+      slideCards(was);
     } else screen.innerHTML = "<p>Loading the table…</p>";
     return;
   }
@@ -581,12 +583,69 @@ screen.addEventListener("pointerdown", (e) => {
   const el = e.button === 0 && e.target.closest("button[data-card]");
   if (!el) return;
   e.preventDefault(); // no text selection or native drag while sweeping
-  drag = { on: !S.selected.has(Number(el.dataset.card)), seen: new Set() };
+  drag = { on: !S.selected.has(Number(el.dataset.card)), seen: new Set(), x: e.clientX, y: e.clientY };
   dragTo(el);
+  if (el.closest(".hand")) drag.hold = setTimeout(() => liftCard(Number(el.dataset.card), drag), LIFT_MS);
 });
-addEventListener("pointermove", (e) => { if (drag) { const el = cardAt(e.clientX, e.clientY); if (el) dragTo(el); } });
-addEventListener("pointerup", () => (drag = null));
-addEventListener("pointercancel", () => (drag = null));
+addEventListener("pointermove", (e) => {
+  if (lift) return moveLift(e);
+  if (!drag) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) clearTimeout(drag.hold); // moving early: a sweep, not a lift
+  const el = cardAt(e.clientX, e.clientY);
+  if (el) dragTo(el);
+});
+const letGo = () => { clearTimeout(drag?.hold); drag = null; if (lift) (lift = null), render(); };
+addEventListener("pointerup", letGo);
+addEventListener("pointercancel", letGo);
+screen.addEventListener("contextmenu", (e) => e.target.closest(".hand button[data-card]") && e.preventDefault()); // a long press lifts, no menu
+
+// Arranging the hand: hold a card still for LIFT_MS and it lifts; drag it and it takes the nearest card spot while
+// the rest slide aside. Spots are layout positions (offsetLeft/Top ignore transforms), so they hold still while cards
+// move and a card can't flicker between two spots. The order lives in S.order for this hand; Sort clears it.
+const LIFT_MS = 250;
+let lift = null; // { id, sx, sy, ox, oy (spot at lift), px, py (pointer now) }
+const handCards = () => [...screen.querySelectorAll(".hand button[data-card]")];
+function liftCard(id, d) {
+  const el = handCards().find((c) => Number(c.dataset.card) === id);
+  if (!el || drag !== d) return;
+  d.on ? S.selected.delete(id) : S.selected.add(id); // the press toggled it; a lift is not a select
+  drag = null;
+  lift = { id, sx: d.x, sy: d.y, ox: el.offsetLeft, oy: el.offsetTop, px: d.x, py: d.y };
+  S.order = handCards().map((c) => Number(c.dataset.card));
+  navigator.vibrate?.(10);
+  render();
+}
+function moveLift(e) {
+  Object.assign(lift, { px: e.clientX, py: e.clientY });
+  const cards = handCards(), at = cards.findIndex((c) => Number(c.dataset.card) === lift.id);
+  if (at < 0) return;
+  const x = lift.ox + lift.px - lift.sx, y = lift.oy + lift.py - lift.sy;
+  let to = at, best = Infinity;
+  cards.forEach((c, k) => { const d = (c.offsetLeft - x) ** 2 + 4 * (c.offsetTop - y) ** 2; if (d < best) (best = d), (to = k); });
+  if (to === at) return follow(cards[at]);
+  S.order = cards.map((c) => Number(c.dataset.card));
+  S.order.splice(to, 0, ...S.order.splice(at, 1));
+  render();
+}
+function follow(el) {
+  el.classList.add("lifted");
+  el.style.translate = `${lift.ox + lift.px - lift.sx - el.offsetLeft}px ${lift.oy + lift.py - lift.sy - el.offsetTop}px`;
+}
+// FLIP: note where each card is on screen, redraw, then start each moved card at its old spot and let it slide home.
+const cardSpots = () => new Map(handCards().map((c) => [c.dataset.card, c.getBoundingClientRect()]));
+function slideCards(was) {
+  for (const el of handCards()) {
+    if (lift && Number(el.dataset.card) === lift.id) { follow(el); continue; }
+    const a = was.get(el.dataset.card), b = el.getBoundingClientRect();
+    if (!a || calm.matches || (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1)) continue;
+    el.style.transition = "none";
+    el.style.translate = `${a.left - b.left}px ${a.top - b.top}px`;
+    el.offsetWidth; // commit the start position before the slide
+    el.style.transition = "translate .26s cubic-bezier(.2, .8, .25, 1), transform .16s";
+    el.style.translate = "";
+    setTimeout(() => (el.style.transition = ""), 300);
+  }
+}
 
 screen.addEventListener("click", (e) => {
   const cardEl = e.target.closest("button[data-card]");
@@ -659,7 +718,7 @@ screen.addEventListener("click", (e) => {
     const agent = $("fillagent").value; // read once: each send() re-renders and resets the dropdown
     S.lobby?.seats.forEach((s, i) => s.kind === "open" && send({ type: "setSeat", seat: i, agent }));
   }
-  else if (act === "sortHand") { S.combos = { false: "runs", runs: "sets", sets: false }[S.combos]; pref.set("combos", S.combos || "0"); render(); } // rank → runs → sets
+  else if (act === "sortHand") { S.order = null; S.combos = { false: "runs", runs: "sets", sets: false }[S.combos]; pref.set("combos", S.combos || "0"); render(); } // rank → runs → sets
   else if (act === "play") send({ type: "move", action: [...S.selected].sort((a, b) => a - b) });
   else if (act === "pass") send({ type: "move", action: "pass" });
   else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(GUIDES[route().howto].steps.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }

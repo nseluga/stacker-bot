@@ -279,7 +279,7 @@ export const HOWTO = [
   ["Beat it or pass", `<p>To beat the table, play the same kind of hand with the same number of cards and a higher top card. A pair beats a lower pair. A three-card run beats a lower three-card run.</p>${show([c(7, 0), c(7, 3)], "10♥ is on top, so this beats a pair of 9s")}<p>If you can't or don't want to beat it, pass. After you pass, you sit out until the round ends. Once everyone else has passed, the last player who played leads a new round with anything.</p>`],
   ["Bombs", `<p>Four of a kind is a bomb. With two decks, a bomb is five or more of a kind. A bomb beats anything that isn't a bomb. Between two bombs, the one with more cards wins. If they have the same number of cards, the higher one wins.</p>${show([c(2, 0), c(2, 1), c(2, 2), c(2, 3)], "four 5s")}`],
   ["The first play", `<p>Whoever was dealt the lowest card leads the first round, and their play has to include that card. After that, the winner of each round leads the next one.</p>`],
-  ["At the table", `<p>Click cards to select them, or drag across several at once. Then press Play, or Pass.</p><p><b>Auto-pass</b> is on by default: the game passes for you whenever nothing in your hand beats the table. Untick it to pass by hand.</p><p>After each hand, <b>Review hand</b> steps through every move and shows what the bot would have played.</p>`],
+  ["At the table", `<p>Click cards to select them, or drag across several at once. Then press Play, or Pass.</p><p>To arrange your hand, hold a card for a moment, then drag it where you want it. <b>Sort</b> puts the hand back in order.</p><p><b>Auto-pass</b> is on by default: the game passes for you whenever nothing in your hand beats the table. Untick it to pass by hand.</p><p>After each hand, <b>Review hand</b> steps through every move and shows what the bot would have played.</p>`],
 ];
 const place = (rows) => `<table class="standings"><tbody>${rows.map(([p, d]) => `<tr><td>${p}</td><td class="num"><b>${d}</b></td></tr>`).join("")}</tbody></table>`;
 export const RATINGS = [
@@ -386,7 +386,7 @@ export function roundStarts(history, cardsLeft) {
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
 // ending: ms since the hand ended (its last play is on the table), else null.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, sound = true, combos = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null }) {
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, sound = true, combos = false, order = null, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null }) {
   // watch (spectate): { view: the seat drawn at the bottom with its hand open, you: your own seat or null }.
   const n = lobby.seats.length;
   const me = watch ? watch.view : st.seat;
@@ -395,7 +395,8 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const mine = st.turn === you;
   const shown = watch ? st.hands[watch.view] : st.hand;
   // combos: false (by rank), "runs" or "sets" first (hand-sort.js); each group after the first starts with a gap.
-  const groups = combos ? groupHand(shown, combos) : [shown];
+  // order: the player's own arrangement (dragged into place); it wins while it still covers the whole hand.
+  const groups = !watch && order && shown.every((c) => order.includes(c)) ? [order.filter((c) => shown.includes(c))] : combos ? groupHand(shown, combos) : [shown];
   const myHand = groups.flat();
   const gs = new Set(groups.slice(1).map((g) => g[0]));
   const pods = lobby.seats.map((s, i) => {
