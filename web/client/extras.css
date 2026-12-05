@@ -144,9 +144,6 @@
 @keyframes bombshake { 0%, 100% { translate: 0 0; } 15% { translate: -7px 3px; } 30% { translate: 6px -4px; } 45% { translate: -5px -2px; } 60% { translate: 4px 3px; } 80% { translate: -2px 1px; } }
 @keyframes blast { from { scale: .2; opacity: 1; } 60% { opacity: .8; } to { scale: 4.5; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .play.fx-crown, .play.fx-bomb, .play.fx-crown .card, .play.fx-crown::before, .play.fx-bomb::before { animation: none !important; } }
-.rv-actor:not(:empty) { margin-top: 1rem; padding: .6rem 18px; border: 1px solid var(--amber); border-radius: 6px 6px 0 0; background: var(--panel); }
-.rv-actor:not(:empty) + .rv-net:not(:empty) { margin-top: 0; border-radius: 0 0 6px 6px; }
-.rv-on { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .3rem; font-size: .85rem; color: var(--mute); }
 .rv-net .rv-ranked { max-height: min(16rem, 40svh); }
 /* Phone notch and home bar (the iOS app draws edge to edge). env() is 0 everywhere else. */
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
@@ -178,10 +175,10 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
   .tablegrid aside .scores { grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: .45rem 1rem; } }
 @media (max-width: 600px) { .autopass { min-height: 36px; margin-left: 0; font-size: .7rem; letter-spacing: .04em; gap: .35rem; } }
 /* Review: a hand is one overlapping row (the rank and suit sit in the corner that stays visible). */
-.rv-seats .rv-hand, .rv-actor .rv-hand { gap: .2rem 0; padding-left: .8rem; }
-.rv-seats .rv-hand .card, .rv-actor .rv-hand .card { margin-left: -.8rem; }
-@media (max-width: 600px) { .rv-seats .rv-hand, .rv-actor .rv-hand { padding-left: 1rem; } .rv-seats .rv-hand .card, .rv-actor .rv-hand .card { margin-left: -1rem; } } /* 17 cards on one phone row */
-.overgrid { gap: 12px; padding: 8px 0; } .rv-root { margin-top: 0; } .rv-controls { margin-bottom: .6rem; } .rv-body, .rv-actor:not(:empty) { margin-top: .6rem; }
+.rv-seats .rv-hand { gap: .2rem 0; padding-left: .8rem; }
+.rv-seats .rv-hand .card { margin-left: -.8rem; }
+@media (max-width: 600px) { .rv-seats .rv-hand { padding-left: 1rem; } .rv-seats .rv-hand .card { margin-left: -1rem; } } /* 17 cards on one phone row */
+.overgrid { gap: 12px; padding: 8px 0; } .rv-root { margin-top: 0; } .rv-controls { margin-bottom: .6rem; } .rv-body { margin-top: .6rem; }
 /* Scenario editor. Laptop: the seat list moves into a second column beside the card picker. Phone: 8 cards a row. */
 @media (min-width: 1100px) { body:has(.scengrid) #screen { max-width: min(100vw, 90rem); }
   .se-form { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; column-gap: 24px; align-content: start; }
@@ -200,7 +197,7 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 /* narrow: the two wrappers dissolve and the pieces stack controls, position, bot's view */
 .rv-root { display: flex; flex-direction: column; }
 .rv-side, .rv-main { display: contents; }
-.rv-controls { order: 0; } .rv-main > * { order: 1; } .rv-actor { order: 2; } .rv-net { order: 3; }
+.rv-controls { order: 0; } .rv-main > * { order: 1; } .rv-net { order: 3; }
 @media (min-width: 1100px) {
   .wrap:has(.rv-root) { max-width: none; }
   .overgrid:has(.rv-root) { max-width: min(110rem, calc(100vw - 48px)); }
@@ -217,6 +214,5 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
   .rv-side { display: flex; flex-direction: column; grid-column: 2; grid-row: 1; position: sticky; top: 8px; max-height: calc(100svh - 16px); overflow-y: auto; overscroll-behavior: contain; }
   .rv-side .rv-controls { top: 0; margin-bottom: 0; } /* stays in view when the ranked list scrolls the column */
   .panel:has(.rv-root) > .dd { display: flex; } /* inline-flex would ignore the auto margins that center it */
-  .rv-side .rv-actor:not(:empty) { margin-top: 12px; }
   .rv-side .rv-net .rv-ranked { max-height: none; overflow: visible; }
 }
