@@ -641,7 +641,7 @@ screen.addEventListener("contextmenu", (e) => e.target.closest(".hand button[dat
 // Arranging the hand: hold a card still for LIFT_MS and it lifts; drag it and it takes the nearest card spot while
 // the rest slide aside. Spots are layout positions (offsetLeft/Top ignore transforms), so they hold still while cards
 // move and a card can't flicker between two spots. The order lives in S.order for this hand; Sort clears it.
-const LIFT_MS = 250;
+const LIFT_MS = 50;
 let lift = null; // { id, sx, sy, ox, oy (spot at lift), px, py (pointer now) }
 const handCards = () => [...screen.querySelectorAll(".hand button[data-card]")];
 function liftCard(id, d) {
