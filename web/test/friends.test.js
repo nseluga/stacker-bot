@@ -130,3 +130,20 @@ test("friends: edges survive a reload from the results file", () => {
   assert.deepEqual(two.friendsOf(A), { friends: [{ id: B, name: "Bobby" }], incoming: [], sent: [] });
   assert.ok(two.isFriend(B, A));
 });
+
+// Seats carry the human's leaderboard name (`lb`), so Add friend at a table adds the right person even when the
+// table name differs. Unnamed players and bots get null; no pid appears.
+test("lobby seats expose lb: the leaderboard name, null for unnamed or bots", async () => {
+  const s = await boot();
+  const [a, b] = await Promise.all([Client.make(s), Client.make(s)]);
+  await a.ask({ type: "rename", pid: A, name: "Alice" }, "profile");
+  a.send({ type: "create", name: "Table Alice", pid: A, numPlayers: 3 });
+  const code = (await a.next((m) => m.type === "lobby")).code;
+  b.send({ type: "join", code, name: "Guest", pid: B });
+  const lobby = await a.next((m) => m.type === "lobby" && m.seats[1].kind === "human");
+  assert.deepEqual(lobby.seats.map((x) => x.lb), ["Alice", null, null]);
+  assert.ok(!JSON.stringify(lobby).includes(A) && !JSON.stringify(lobby).includes(B));
+  // Add by that name works.
+  assert.deepEqual((await b.ask({ type: "rename", pid: B, name: "Bob" }, "profile")).name, "Bob");
+  assert.deepEqual((await b.ask({ type: "addFriend", pid: B, name: lobby.seats[0].lb })).sent, ["Alice"]);
+});
