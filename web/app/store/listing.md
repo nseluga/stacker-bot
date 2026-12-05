@@ -1,6 +1,6 @@
 # Stacker: App Store listing (version 1.0)
 
-Everything to paste into App Store Connect. Screenshots are in `screenshots/6.3/` (1206 x 2622, the 6.3 inch size, which is what was uploaded).
+Everything to paste into App Store Connect. Screenshots are in `screenshots/6.3/` (1206 x 2622, the 6.3 inch size, which is what was uploaded). `1`-`5` are on the listing; `6-ranks` and `7-profile` (demo leaderboard data from a local server) are made but not uploaded yet.
 
 ## App information
 
