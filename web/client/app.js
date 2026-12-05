@@ -176,11 +176,12 @@ const net = createNet({
     } else if (m.type === "lobby") {
       S.lobby = m;
       if (m.phase === "hand" || m.phase === "lobby") { S.over = null; S.final = null; S.reviewing = false; }
-      if (m.phase === "lobby") (S.st = null), S.handScores.clear();
+      if (m.phase === "lobby") (S.st = null), S.handScores.clear(), (S.passAll = false);
+      if (m.phase === "matchOver") S.passAll = false; // "pass every turn" lasts one match
       S.error = "";
     } else if (m.type === "state") {
       // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
-      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), (S.order = null), S.watch || (S.view = null);
+      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), (S.order = null), (S.premove = null), S.watch || (S.view = null);
       // A watcher opens on whoever is to act.
       if (S.watch && S.view === null) S.view = m.turn ?? 0;
       // A chime when the turn comes to you (not on every re-send of the same turn, nor a turn the server passes for you).
@@ -322,22 +323,40 @@ function finalState(st, record) {
 }
 
 // Legal plays for the selection, from the engine (never re-implemented here).
-function legality() {
+function legality(cards = S.selected) {
   const { st } = S;
-  if (!st || st.seat === null || st.turn !== st.seat || st.sweep) return { canPlay: false, canPass: false, stuck: false };
+  if (!st || st.seat === null || st.turn !== st.seat || st.sweep) return { canPlay: false, canPass: false, stuck: false, ...premoveable() };
   const plays = legalPlays(st.hand, st.numDecks, st.table ? st.table.pattern : null, st.openingCard);
-  const pick = [...S.selected].sort((a, b) => a - b).join(",");
+  const pick = [...cards].sort((a, b) => a - b).join(",");
   return { canPlay: plays.some((p) => [...p.cards].sort((a, b) => a - b).join(",") === pick), canPass: st.table !== null, stuck: st.table !== null && plays.length === 0 };
 }
 
-// Auto-pass: when it's on and nothing in the hand beats the table, pass after a short beat (once per turn).
+// Off your turn, a selection that makes a pattern can be locked in as a premove (a copy; the selection stays yours).
+function premoveable() {
+  const { st } = S;
+  const live = st && st.seat !== null && st.turn !== null && st.turn !== st.seat && !st.finishOrder.includes(st.seat) && !S.watch;
+  return { canPremove: !!live && S.selected.size > 0 && !!classify([...S.selected], st.numDecks, true), premove: live ? S.premove : null };
+}
+
+// On your turn: a premove plays at once if it still beats the table, else it is dropped and left selected to adjust.
+// Then auto-pass: "pass every turn" passes whenever a pass is allowed (not on a lead); otherwise only when nothing
+// in the hand beats the table. Both after a short beat, once per turn.
 function autoPass() {
   const { st } = S;
-  if (!S.autoPass || !S.joined || !legality().stuck) return;
+  if (S.premove && S.joined && st.turn === st.seat) {
+    const cards = S.premove;
+    S.premove = null;
+    if (legality(cards).canPlay) return send({ type: "move", action: cards });
+    S.selected = new Set(cards.filter((c) => st.hand.includes(c)));
+    S.error = "Your premove can't be played now, so it's back in your hand to adjust.";
+    return render();
+  }
+  const when = legality();
+  if (!S.joined || !((S.passAll && when.canPass) || (S.autoPass && when.stuck))) return;
   const key = `${S.joined.code}:${S.lobby?.handNumber}:${st.history.length}`;
   if (S.autoKey === key) return;
   S.autoKey = key;
-  setTimeout(() => S.st === st && legality().stuck && send({ type: "move", action: "pass" }), 900);
+  setTimeout(() => S.st === st && (S.passAll ? legality().canPass : legality().stuck) && send({ type: "move", action: "pass" }), 900);
 }
 
 let shown = null; // key of the mounted scenario editor, so it is not rebuilt on every message
@@ -530,7 +549,7 @@ function drawScreen() {
       const was = cardSpots();
       slideMarker(() => (screen.innerHTML = tableHtml({
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
-        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound, combos: S.combos, order: S.order,
+        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, sound: S.sound, combos: S.combos, order: S.order, passAll: S.passAll,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
@@ -721,6 +740,8 @@ screen.addEventListener("click", (e) => {
   else if (act === "sortHand") { S.order = null; S.combos = { false: "runs", runs: "sets", sets: false }[S.combos]; pref.set("combos", S.combos || "0"); render(); } // rank → runs → sets
   else if (act === "play") send({ type: "move", action: [...S.selected].sort((a, b) => a - b) });
   else if (act === "pass") send({ type: "move", action: "pass" });
+  else if (act === "premove") { if (premoveable().canPremove) S.premove = [...S.selected].sort((a, b) => a - b); render(); }
+  else if (act === "unpremove") { S.premove = null; render(); }
   else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(GUIDES[route().howto].steps.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
   else if (act === "review") { S.reviewing = !S.reviewing; S.scrollReview = S.reviewing; render(); }
   else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode });
@@ -771,6 +792,7 @@ screen.addEventListener("change", (e) => {
   if (e.target.id === "pastpick" && e.target.value) return void net.send({ type: "game", id: e.target.value, pid });
   if (e.target.id === "pasthand") { S.pastHand = Number(e.target.value); return render(); }
   if (e.target.id === "sound") { S.sound = e.target.checked; pref.set("sound", S.sound ? "1" : "0"); if (S.sound) chime(); return; }
+  if (e.target.id === "passall") { S.passAll = e.target.checked; S.autoKey = null; autoPass(); return render(); }
   if (e.target.id === "autopass") { S.autoPass = e.target.checked; pref.set("autopass", S.autoPass ? "1" : "0"); S.autoKey = null; autoPass(); return render(); }
   // Only the lobby's seat pickers; the practice editor's inputs carry data-seat too.
   if (e.target.matches(".lobbygrid select[data-seat]")) send({ type: "setSeat", seat: Number(e.target.dataset.seat), agent: e.target.value || null });
