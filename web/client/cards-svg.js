@@ -36,12 +36,11 @@ export function cardSvg(id, { selected = false, dim = false, small = false } = {
   if (small) classes.push("small");
   if (bad) classes.push("bad-copy");
   const big = small ? 1.5 : 1;
-  // 2-deck games: a dot under the suit tells the copies apart, red for the good (higher) copy, black
-  // for the bad one, which also gets a darker stock. It sits in the left strip a fanned hand leaves
-  // showing. The red dot shows only inside a .decks2 container: a 1-deck game deals only good copies.
-  const badMark = `<circle class="dk ${bad ? "dk-bad" : "dk-good"}" cx="10.5" cy="${small ? 56 : 38}" r="${small ? 5.5 : 4.5}"/>`;
+  // 2-deck games: the bad (lower) copy's corner index is printed in reverse, cream on a solid tab of
+  // the suit colour, at both corners. The top-left tab sits in the strip a fanned hand leaves showing.
+  const tab = bad ? `<rect class="tab" x=".6" y=".6" width="${small ? 26 : 19}" height="${small ? 52 : 36}" rx="4.5"/>` : "";
   const ix = (extra = "") =>
-    `<g ${extra}><text class="rk" x="5" y="${17 * big}" font-size="${(rank === "10" ? 14 : 16) * big}">${rank}</text>` +
+    `<g ${extra}>${tab}<text class="rk" x="5" y="${17 * big}" font-size="${(rank === "10" ? 14 : 16) * big}">${rank}</text>` +
     `<text class="su" x="5.5" y="${30 * big + (small ? 3 : 0)}" font-size="${12 * big}">${suit}</text></g>`;
   const center = small ? "" : FACES.has(r)
     ? `<text class="face" x="31" y="55" text-anchor="middle" font-size="30">${rank}</text>`
@@ -49,7 +48,7 @@ export function cardSvg(id, { selected = false, dim = false, small = false } = {
   return (
     `<svg class="${classes.join(" ")}" data-card="${id}" viewBox="0 0 60 84" role="img" aria-label="${cardName(id)}">` +
     `<rect class="cf" x=".6" y=".6" width="58.8" height="82.8" rx="5"/><rect class="band" x=".6" y=".6" width="15" height="82.8" rx="4.5"/>` +
-    `${badMark}${ix()}${center}${small ? "" : ix('transform="rotate(180 30 42)"')}</svg>`
+    `${ix()}${center}${small ? "" : ix('transform="rotate(180 30 42)"')}</svg>`
   );
 }
 
@@ -72,7 +71,7 @@ export const CARD_CSS = `
 .card .rk, .card .face { font-family: "Big Shoulders Display", Impact, sans-serif; font-weight: 900; }
 .card .su, .card .pip { font-family: system-ui, sans-serif; }
 .card.red text, .card.red .band { fill: #a63a30; } .card.black text, .card.black .band { fill: #262833; }
-.card.bad-copy .cf { fill: #ddd3c0; } .card .dk-bad { fill: #262833; } .card .dk-good { fill: #a63a30; display: none; } .decks2 .card .dk-good { display: inline; }
+.card.red .tab { fill: #a63a30; } .card.black .tab { fill: #262833; } .card.bad-copy g text { fill: #ece3d1; }
 .card.selected .cf { stroke: #dca457; stroke-width: 3.5; }
 .card.dim { opacity: .32; }
 .card.back .back-fill { fill: #5a3028; } .card.back .back-door { fill: #6e3a30; stroke: #dca457; stroke-width: 1; }
