@@ -1,13 +1,34 @@
 """Tests for stacker.decision_table: one flat row per decision."""
 
+import functools
 import random
+import sys
+from pathlib import Path
 
-from stacker.decision_table import PASS_KIND, decision_row
-from stacker.game import PASS, apply_action, legal_actions, new_hand, observe
+from test_net import seeded_net
+
+from stacker.agents import random_agent
+from stacker.cards import deal_from_order
+from stacker.decision_table import (
+    PASS_KIND,
+    decision_row,
+    net_q_values,
+    play_deal_recording_decisions,
+)
+from stacker.dmc import checkpoint_agent
+from stacker.encode import HISTORY_WINDOW
+from stacker.game import PASS, HandState, apply_action, legal_actions, new_hand, observe, play_out
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from evaluate_agents import select_deals  # noqa: E402
 
 FOUR_PLAYERS = 4
 DEAL_SEED = 7
 CARDS_PER_SEAT = 13  # 4 players, 1 deck: 52 cards, 13 each
+# Not the default window, so a function that ignores its window argument fails the test.
+SHORT_HISTORY_WINDOW = 3
+DEV_DEAL_SEED = 22  # the stage's dev deals
+RUN_SEED = 22  # names the agent rng, as evaluation's seed does
 
 
 def test_row_reads_position_for_the_seat_that_acts():
@@ -71,3 +92,82 @@ def test_pass_row_has_pass_kind_and_no_pattern():
     assert row["kind"] == PASS_KIND
     assert row["group_size"] is None
     assert row["num_cards"] == 0
+
+
+def test_net_q_values_argmax_is_checkpoint_agents_pick():
+    # catches: Q listed in a different order than actions, a wrong history window, or an
+    # encoding that differs from the one checkpoint_agent plays by
+    net = seeded_net()
+    state = new_hand(FOUR_PLAYERS, random.Random(DEAL_SEED))
+    history = []
+    agent_rng = random.Random(DEAL_SEED)
+    decisions_with_a_choice = 0
+    while state.turn is not None:
+        observation = observe(state, history)
+        actions = legal_actions(state)
+        q_values = net_q_values(net, SHORT_HISTORY_WINDOW, observation, actions)
+        assert len(q_values) == len(actions)
+
+        action = checkpoint_agent(net, SHORT_HISTORY_WINDOW, observation, actions, agent_rng)
+        if len(actions) > 1:
+            decisions_with_a_choice += 1
+            best_index = 0
+            for index in range(len(q_values)):
+                if q_values[index] > q_values[best_index]:
+                    best_index = index
+            assert actions[best_index] == action
+
+        history.append((state.turn, action))
+        apply_action(state, action)
+    assert decisions_with_a_choice > 0
+
+
+def play_with_evaluate_rng(deck_order, deal_index, agent):
+    """The same deal and rng rotation_scores uses at rotation 0, agent in every seat."""
+    dealt = deal_from_order(deck_order, FOUR_PLAYERS)
+    state = HandState(dealt.hands, 1, dealt.leader_seat, dealt.opening_card, dealt.aside)
+    agents = []
+    for _seat in range(FOUR_PLAYERS):
+        agents.append(agent)
+    return play_out(state, agents, random.Random(f"{RUN_SEED}:{deal_index}:0"))
+
+
+def test_rows_match_play_out_with_evaluations_rng():
+    # catches: an rng stream that differs from evaluation's, points written to the wrong seat,
+    # or a dropped or doubled decision. The random agent's every move comes from the rng, so any
+    # other stream plays a different game (the heuristic barely draws, so it would not show this).
+    deck_orders = select_deals(FOUR_PLAYERS, 3, DEV_DEAL_SEED, confirm=False)
+    for deal_index in range(len(deck_orders)):
+        rows, seat_points = play_deal_recording_decisions(
+            deck_orders[deal_index], deal_index, FOUR_PLAYERS, random_agent, None, RUN_SEED
+        )
+        trace, expected_points = play_with_evaluate_rng(deck_orders[deal_index], deal_index, random_agent)
+        assert tuple(seat_points) == tuple(expected_points)
+        assert len(rows) == len(trace)
+        for row_number in range(len(rows)):
+            row = rows[row_number]
+            assert row["seat"] == trace[row_number][0]
+            assert row["final_points"] == expected_points[row["seat"]]
+            assert row["q_values"] is None
+
+
+def test_net_rows_record_the_move_the_net_plays():
+    # catches: Q recorded for a different decision than the one chosen, or the wrapper changing
+    # what the net plays
+    net = seeded_net()
+    agent = functools.partial(checkpoint_agent, net, HISTORY_WINDOW)
+    q_scorer = functools.partial(net_q_values, net, HISTORY_WINDOW)
+    deck_orders = select_deals(FOUR_PLAYERS, 2, DEV_DEAL_SEED, confirm=False)
+    for deal_index in range(len(deck_orders)):
+        rows, seat_points = play_deal_recording_decisions(
+            deck_orders[deal_index], deal_index, FOUR_PLAYERS, agent, q_scorer, RUN_SEED
+        )
+        trace, expected_points = play_with_evaluate_rng(deck_orders[deal_index], deal_index, agent)
+        assert tuple(seat_points) == tuple(expected_points)
+        for row_number in range(len(rows)):
+            row = rows[row_number]
+            # Forced turns are scored too, so every row has one Q per legal move.
+            assert len(row["q_values"]) == row["legal_moves"]
+            if not row["forced"]:
+                assert row["chosen_q"] == row["best_q"]
+            assert row["seat"] == trace[row_number][0]

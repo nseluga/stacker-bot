@@ -8,10 +8,37 @@ Later stages group and filter these rows (by phase, lead or follow, legal-move c
 to see what the nets like to play and how honest their Q is. Diagnostic only: dev deals, no claims.
 """
 
-from stacker.game import PASS
+import random
+
+import torch
+
+from stacker.cards import CONFIGS, deal_from_order
+from stacker.encode import encode_decision
+from stacker.game import PASS, HandState, play_out
+from stacker.net import collate_decisions
 
 # The pattern kind written for a pass, so every row has a kind and passes can be counted with plays.
 PASS_KIND = "pass"
+
+
+def net_q_values(net, history_window, observation, actions):
+    """
+    The net's Q for every legal action of one decision: its predicted final points for the
+    acting seat if that action is played.
+    net, history_window: as dmc.load_checkpoint_net returns them.
+    observation, actions: as play_out passes them to an agent.
+    Returns a list of K floats, entry i scoring actions[i].
+    Encoded the same way dmc.checkpoint_agent encodes a decision, so the argmax here is the move
+    that agent plays. Unlike that agent, a forced turn (K = 1) is scored too, so the table
+    has the net's value estimate at every position.
+    """
+    decision = encode_decision(observation, actions, history_window)
+    # A batch of one decision has no padded action rows, so every output is a real action's Q.
+    batch = collate_decisions([decision])
+    # no_grad: scoring never trains, so torch keeps no record for gradients.
+    with torch.no_grad():
+        q_values = net(*batch)  # [1, K]
+    return q_values[0].tolist()
 
 
 def decision_row(deal_index, observation, actions, chosen_index, q_values=None):
@@ -83,3 +110,46 @@ def decision_row(deal_index, observation, actions, chosen_index, q_values=None):
             row["q_gap"] = ranked_q[0] - ranked_q[1]
 
     return row
+
+
+def play_deal_recording_decisions(deck_order, deal_index, num_players, agent, q_scorer, seed):
+    """
+    Plays one deal once with the same agent in every seat, recording a table row per decision.
+    deck_order: list of Cards, the deal (a dev shuffle from evaluate_agents.select_deals).
+    deal_index: its index in the deal list; goes in each row and names the agent rng.
+    agent: agent(observation, actions, rng) -> one of actions; it alone decides every move.
+    q_scorer: q_scorer(observation, actions) -> one Q per action (net_q_values with the net bound),
+      or None for an agent without a net. It only records; it never changes a move.
+    seed: the run seed; with deal_index it names the agent rng.
+    Returns (rows, seat_points): rows in play order, each with final_points for its own seat;
+      seat_points as play_out returns them.
+    With one agent in all seats the four seat rotations would replay the same game, so one play
+    covers every seat. The agent rng is evaluate.rotation_scores' rotation-0 rng, so this is the
+    same game evaluation plays.
+    """
+    num_decks = CONFIGS[num_players].num_decks
+    dealt = deal_from_order(deck_order, num_players)
+    state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
+    agent_rng = random.Random(f"{seed}:{deal_index}:0")
+
+    rows = []
+
+    # Stands in for the agent in every seat: the real agent chooses, then the decision is
+    # recorded. Q is scored after the choice, so scoring cannot touch the rng the agent uses.
+    def recording_agent(observation, actions, rng):
+        action = agent(observation, actions, rng)
+        q_values = None
+        if q_scorer is not None:
+            q_values = q_scorer(observation, actions)
+        rows.append(decision_row(deal_index, observation, actions, actions.index(action), q_values))
+        return action
+
+    seats = []
+    for _seat in range(num_players):
+        seats.append(recording_agent)
+    _trace, seat_points = play_out(state, seats, agent_rng)
+
+    # Points are known only once the hand ends; each row gets its own seat's.
+    for row in rows:
+        row["final_points"] = seat_points[row["seat"]]
+    return rows, seat_points
