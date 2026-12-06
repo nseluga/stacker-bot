@@ -1,6 +1,7 @@
 """Tests for stacker.decision_table: one flat row per decision."""
 
 import functools
+import json
 import random
 import sys
 from pathlib import Path
@@ -18,8 +19,10 @@ from stacker.decision_table import (
 from stacker.dmc import checkpoint_agent
 from stacker.encode import HISTORY_WINDOW
 from stacker.game import PASS, HandState, apply_action, legal_actions, new_hand, observe, play_out
+from stacker.heuristic import heuristic_agent
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import build_decision_table  # noqa: E402
 from evaluate_agents import select_deals  # noqa: E402
 
 FOUR_PLAYERS = 4
@@ -171,3 +174,27 @@ def test_net_rows_record_the_move_the_net_plays():
             if not row["forced"]:
                 assert row["chosen_q"] == row["best_q"]
             assert row["seat"] == trace[row_number][0]
+
+
+def test_build_script_writes_the_rows_play_deal_returns(tmp_path, monkeypatch):
+    # catches: shifted or miscounted deals, a deal index not matching its deck order, a lost row,
+    # or a field changed by writing it out (None as "None", a Q list as a string)
+    monkeypatch.setattr(build_decision_table, "OUTPUT_DIR", tmp_path)
+    table_path = build_decision_table.main(["--agent", "heuristic", "--deals", "2"])
+
+    written_rows = []
+    for line in table_path.read_text().splitlines():
+        written_rows.append(json.loads(line))
+
+    expected_rows = []
+    deck_orders = select_deals(FOUR_PLAYERS, 2, DEV_DEAL_SEED, confirm=False)
+    for deal_index in range(len(deck_orders)):
+        rows, _seat_points = play_deal_recording_decisions(
+            deck_orders[deal_index], deal_index, FOUR_PLAYERS, heuristic_agent, None, DEV_DEAL_SEED
+        )
+        for row in rows:
+            expected_rows.append(row)
+    assert written_rows == expected_rows
+
+    summary = json.loads(table_path.with_suffix(".json").read_text())
+    assert summary["rows"] == len(expected_rows)
