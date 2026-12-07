@@ -72,6 +72,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 .home .panel input, .home .panel .btn, .home .seg span { min-height: 60px; font-size: 1.15rem; } .home .seg span { font-size: 1.4rem; } .home .pane > .field { margin-bottom: 26px; }
 .home .field > span, .home .field > legend { font-size: .82rem; } .home .learn { gap: 14px; } .home .learn a { padding: 24px 26px; gap: 6px; } .home .learn b { font-size: 1.6rem; } .home .learn span { font-size: 1.05rem; }
 .home .panes { flex: 1; }
+/* Desktop: the panel never outgrows the window (header 58 + home padding 48 + body padding 16), so the page doesn't scroll;
+   a long tab (friends, ranks, profile) scrolls inside itself. Play is left out: its dropdowns must not be clipped. */
+@media (min-width: 861px) { .home .panel.tabbed { max-height: calc(100svh - 122px); } .home .panes { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .home .pane:not(#pane-play) { overflow-y: auto; } .home .pane:not(#pane-play) > * { flex-shrink: 0; } }
 body:has(.home) #screen { max-width: min(100vw, 94rem); padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
 body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right there */
 @media (max-width: 860px) { .home { grid-template-columns: 1fr; padding: 0; } .home .demo { width: min(78vw, 320px); margin: 10px auto 0; }
