@@ -309,3 +309,39 @@ def test_away_seat_dropped_and_wrong_points_refused():
     site_hand["points"][0] += 1
     with pytest.raises(ValueError):
         site_hand_rows(site_hand, DEAL_INDEX)
+
+
+def test_build_script_writes_the_site_rows(tmp_path, monkeypatch):
+    # catches: the line index not passed as deal, a skipped (mid-game) hand crashing the writer or
+    # writing a null, or a hand lost
+    deck_orders = select_deals(FOUR_PLAYERS, 2, DEV_DEAL_SEED, confirm=False)
+    random_seats = [random_agent, random_agent, random_agent, random_agent]
+    site_hands = []
+    for deck_order in deck_orders:
+        site_hand, _trace, _points = synthetic_site_hand(deck_order, random_seats, SYNTHETIC_PEOPLE)
+        site_hands.append(site_hand)
+    # A set-up position (a play already on the table) sits between the two deals and gives no rows.
+    setup_hand = json.loads(json.dumps(site_hands[0]))
+    setup_hand["record"]["start"]["table"] = [1]
+    site_hands.insert(1, setup_hand)
+
+    export_path = tmp_path / "export.jsonl"
+    with open(export_path, "w") as export_file:
+        for site_hand in site_hands:
+            export_file.write(json.dumps(site_hand) + "\n")
+    monkeypatch.setattr(build_decision_table, "SITE_EXPORT", export_path)
+    monkeypatch.setattr(build_decision_table, "OUTPUT_DIR", tmp_path)
+    table_path = build_decision_table.main(["--agent", "site"])
+
+    written_rows = []
+    for line in table_path.read_text().splitlines():
+        written_rows.append(json.loads(line))
+    expected_rows = []
+    for line_index in (0, 2):
+        for row in site_hand_rows(site_hands[line_index], line_index):
+            expected_rows.append(row)
+    assert written_rows == expected_rows
+
+    summary = json.loads(table_path.with_suffix(".json").read_text())
+    assert summary["hands"] == 2
+    assert summary["hands_skipped"] == 1

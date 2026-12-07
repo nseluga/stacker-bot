@@ -10,6 +10,9 @@ Run from the repo root, e.g. the dev net on 20 deals:
 or the heuristic: --agent heuristic.
 Output: runs/specialist_analysis/<agent>_dev_n<N>_seed<S>.jsonl (one row per line) and a .json
 beside it (arguments, git commit, deal and row counts, seconds to play).
+--agent site instead replays the site export (data/site-play/, gitignored, never evidence) into
+runs/specialist_analysis/site_<date>.jsonl: human seats only, no Q, away seats dropped
+(stacker.decision_table.site_hand_rows). --deals and --seed do not apply to it.
 """
 
 import argparse
@@ -20,7 +23,7 @@ from pathlib import Path
 
 from evaluate_agents import git_state, select_deals
 
-from stacker.decision_table import net_q_values, play_deal_recording_decisions
+from stacker.decision_table import net_q_values, play_deal_recording_decisions, site_hand_rows
 from stacker.dmc import checkpoint_agent, load_checkpoint_net
 from stacker.heuristic import heuristic_agent
 
@@ -33,6 +36,10 @@ FOUR_PLAYERS = 4
 # The stage's dev deal seed (stage plan specialist_analysis).
 DEV_DEAL_SEED = 22
 HEURISTIC = "heuristic"
+SITE = "site"
+# The anonymized site export (stage plan specialist_analysis): one hand per line, web card integers.
+SITE_EXPORT = REPO_ROOT / "data" / "site-play" / "4p1d_site_2026-12-05.jsonl"
+SITE_RUN_NAME = "site_2026-12-05"
 CHECKPOINT_FILE = "checkpoint_093750.pt"
 
 
@@ -43,10 +50,17 @@ def main(argv=None):
     Returns the table's path.
     """
     parser = argparse.ArgumentParser(description="One agent's decision table on dev deals.")
-    parser.add_argument("--agent", required=True, help=f"a run folder in {NETS_DIR}, or heuristic")
-    parser.add_argument("--deals", type=int, required=True, help="number of dev deals N")
+    parser.add_argument(
+        "--agent", required=True, help=f"a run folder in {NETS_DIR}, heuristic, or site"
+    )
+    parser.add_argument("--deals", type=int, help="number of dev deals N (not for site)")
     parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, ≥ 10")
     args = parser.parse_args(argv)
+
+    if args.agent == SITE:
+        return write_site_table()
+    if args.deals is None:
+        parser.error("--deals is required for a net or the heuristic")
 
     # The heuristic chooses alone; a net chooses with checkpoint_agent and is scored with
     # net_q_values, both bound to the same net and history window.
@@ -94,6 +108,48 @@ def main(argv=None):
     }
     summary_path.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"{run_name}: {args.deals} deals, {row_count} rows, {play_seconds:.1f} s")
+    return table_path
+
+
+def write_site_table():
+    """
+    Replays every hand of the site export and writes its rows, the same way main writes an agent's.
+    Returns the table's path. A hand that starts mid-game gives no rows and is counted as skipped.
+    """
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    table_path = OUTPUT_DIR / (SITE_RUN_NAME + ".jsonl")
+    summary_path = OUTPUT_DIR / (SITE_RUN_NAME + ".json")
+
+    start = time.perf_counter()
+    hands = 0
+    hands_skipped = 0
+    row_count = 0
+    with open(SITE_EXPORT) as export_file, open(table_path, "w") as table_file:
+        # The line's index is the hand's deal number, so a row can be traced back to its line.
+        for line_index, line in enumerate(export_file):
+            rows = site_hand_rows(json.loads(line), line_index)
+            if rows is None:
+                hands_skipped += 1
+                continue
+            hands += 1
+            for row in rows:
+                table_file.write(json.dumps(row) + "\n")
+            row_count += len(rows)
+    play_seconds = time.perf_counter() - start
+
+    commit, uncommitted_code = git_state(REPO_ROOT)
+    summary = {
+        "agent": SITE,
+        "source": SITE_EXPORT.name,
+        "hands": hands,
+        "hands_skipped": hands_skipped,
+        "rows": row_count,
+        "play_seconds": play_seconds,
+        "git_commit": commit,
+        "uncommitted_code": uncommitted_code,
+    }
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"{SITE_RUN_NAME}: {hands} hands, {hands_skipped} skipped, {row_count} rows")
     return table_path
 
 
