@@ -27,7 +27,7 @@ function client(port) {
 }
 
 // catches: emote not relayed to other seats, wrong seat attached, rate limit missing, bad emoji relayed.
-test("emote: relayed to everyone with the sender's seat; a second within 1 s and a non-emoji are not", async () => {
+test("emote: relayed to everyone with the sender's seat; a second within 1 s and a non-emoji are not; the fixed phrase is", async () => {
   const server = await startServer({ botDelayMs: 0 });
   servers.push(server);
   const host = client(server.port), guest = client(server.port);
@@ -45,5 +45,11 @@ test("emote: relayed to everyone with the sender's seat; a second within 1 s and
   host.send({ type: "emote", emoji: "🎉" }); // another seat has its own limit
   await guest.until((m) => m.emoji === "🎉");
   assert.deepEqual(guest.msgs.filter((m) => m.type === "emote").map((m) => m.emoji), ["👍🏽", "🎉"]);
+  // catches: the fixed phrase refused, or any other text let through as a "phrase".
+  await new Promise((r) => setTimeout(r, 1100));
+  guest.send({ type: "emote", emoji: "keep it calm" });
+  await guest.until((m) => m.type === "error" && guest.msgs.filter((x) => x.type === "error").length === 2);
+  host.send({ type: "emote", emoji: "Keep it calm" });
+  assert.deepEqual(await guest.until((m) => m.emoji === "Keep it calm"), { type: "emote", seat: 0, emoji: "Keep it calm" });
   host.ws.close(); guest.ws.close();
 });

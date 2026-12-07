@@ -14,7 +14,7 @@ import { CONFIGS, DECK_CHOICE, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
-import { isEmote } from "../client/emote.js";
+import { isEmote, isPhrase } from "../client/emote.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
 import { makePusher } from "./push.js";
@@ -704,9 +704,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       seats.forEach((s, i) => s.ws?.binding && s.ws.binding.seat !== i && ((s.ws.binding.seat = i), sendTo(s.ws, { type: "joined", code: l.code, token: s.token, seat: i })));
       sendLobby(l);
     },
-    // emote: one emoji, shown over your seat to everyone at the table. One a second per seat; extras drop quietly.
+    // emote: one emoji or a fixed phrase (PHRASES), shown over your seat to everyone at the table. One a second per seat; extras drop quietly.
     emote(ws, m, { l, seat }) {
-      if (!isEmote(m.emoji)) return fail(ws, "that isn't an emoji");
+      if (!isEmote(m.emoji) && !isPhrase(m.emoji)) return fail(ws, "that isn't an emoji");
       const s = l.seats[seat], now = Date.now();
       if (now - (s.emoteAt ?? 0) < 1000) return;
       s.emoteAt = now;

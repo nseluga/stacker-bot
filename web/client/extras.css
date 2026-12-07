@@ -236,3 +236,7 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 @media (prefers-reduced-motion: reduce) { .pod .emote { animation-name: emote-calm; } @keyframes emote-calm { 0%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } } }
 .boardall { display: inline-flex; align-items: center; gap: .4rem; margin: 0 0 .6rem; font-size: .85rem; cursor: pointer; }
 .lobbygrid .emotebtn { top: -42px; } /* the lobby ring is drawn smaller, so its top-right seat (8 players) reaches the corner; sit in the 48px margin above it */
+/* Phrase emotes ("Keep it calm"): a speech bubble with a tail pointing down at the seat, instead of a big emoji. */
+.pod .emote.say { font-size: 14px; font-weight: 600; white-space: nowrap; color: #111; background: #fff; padding: 6px 10px; border-radius: 14px; margin-bottom: 8px; box-shadow: 0 4px 12px #0006; }
+.pod .emote.say::after { content: ""; position: absolute; left: 50%; top: 100%; translate: -50% 0; border: 6px solid transparent; border-top-color: #fff; }
+.emoterecent button.phrase { width: auto; padding: 0 12px; font-size: 14px; font-weight: 600; border: 1px solid var(--line); border-radius: 18px; }

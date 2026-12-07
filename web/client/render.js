@@ -3,6 +3,7 @@ import { DECK_CHOICE } from "/engine/cards.js";
 import { classify } from "/engine/patterns.js";
 import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
+import { isPhrase } from "./emote.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 export { describePlay };
 
@@ -26,7 +27,7 @@ const pos = (d, n) => { const a = (angle(d, n) * Math.PI) / 180; return [50 + 44
 function pod({ i, d, n, name, sub, status, cls, control = "", emote = null }) {
   const [x, y] = pos(d, n);
   return `<div class="pod ${cls}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="av" aria-hidden="true">${plaque(i)}</div>` +
-    `<span class="nm">${esc(name)}</span>${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${emote ? `<span class="emote" style="animation-delay:-${Math.round(emote.el)}ms">${esc(emote.emoji)}</span>` : ""}</div>`;
+    `<span class="nm">${esc(name)}</span>${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${emote ? `<span class="emote${isPhrase(emote.emoji) ? " say" : ""}" style="animation-delay:-${Math.round(emote.el)}ms">${esc(emote.emoji)}</span>` : ""}</div>`;
 }
 
 // Small deterministic jitter so the pile looks thrown, not stacked, and stays still across re-renders.
