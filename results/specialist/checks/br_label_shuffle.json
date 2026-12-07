@@ -1,0 +1,25 @@
+{
+  "check": "BR label-shuffle control vs greedy (M4 review, 2026-12-06)",
+  "field": "greedy",
+  "base_net_edge": 0.8995,
+  "deals": 1000,
+  "checkpoints": {
+    "313": {
+      "best_response_edge": -0.7455,
+      "gap_mean": -1.645,
+      "gap_ci": [
+        -1.6642499999999998,
+        -1.6255
+      ]
+    }
+  },
+  "final_checkpoint": 313,
+  "no_gain_bound": 0.1125,
+  "passed": true,
+  "inputs": [
+    "/Users/nateseluga/stacker-bot/results/specialist_explore/runs/4p1d_dmc_teapot_a24_u37500_seed20_width1024-adam-lr3e-4/4p1d_dmc_teapot_a24_u37500_seed20_width1024-adam-lr3e-4_eval_dev_n1000_seed22_ckpt37500_deals.csv",
+    "/Users/nateseluga/stacker-bot/results/specialist/runs/4p1d_dmc_laptop_a6_u313_seed34_br-greedy-shuffled_from-explore-w1024-seed20/4p1d_dmc_laptop_a6_u313_seed34_br-greedy-shuffled_from-explore-w1024-seed20_eval_dev_n1000_seed22_ckpt313_deals.csv"
+  ],
+  "git_commit": "01e75562565d50d1d908719d33c9be1353be7ef4",
+  "uncommitted_changes": false
+}

@@ -1,0 +1,22 @@
+{
+  "run": "4p1d_dmc_laptop_a6_u313_seed34_br-greedy-shuffled_from-explore-w1024-seed20",
+  "fields": [
+    "greedy"
+  ],
+  "deals": 1000,
+  "seed": 22,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    313
+  ],
+  "workers": 1,
+  "total_seconds": 83.89,
+  "git_commit": "9c0a58722ce1fbe7df07e45722e07bc77beb7232",
+  "uncommitted_changes": true,
+  "run_git_commit": "9c0a58722ce1fbe7df07e45722e07bc77beb7232",
+  "run_uncommitted_changes": false
+}
