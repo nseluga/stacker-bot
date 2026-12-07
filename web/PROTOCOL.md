@@ -36,6 +36,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `setSeat` | `seat, agent` | host only, lobby phase. `agent` = agent name → bot seat; `null` → open seat |
 | `setSize` | `numPlayers` | host only, lobby phase, not a set-up position. 3 to 8. People keep their seats in order (anyone whose seat number moves gets a fresh `joined`); open and bot seats are dropped from the end first, and it fails if more people are seated than `numPlayers`. A bot that doesn't play the new size becomes an open seat. `numDecks` resets to the new size's house rule |
 | `start` | | host only; every seat must be a human or a bot |
+| `emote` | `emoji` | any seat, any phase. Exactly one emoji, anything an emoji keyboard types (skin tones, ZWJ sequences, flags, keycaps; `client/emote.js` `isEmote`), else `error`. One per second per seat: extras inside the second are dropped with no reply |
 | `move` | `action` | must be the sender's turn and a legal action, else `error` and nothing changes |
 | `nextHand` | | "ready for the next hand", any seat, after `handOver`, when no one has reached target. The hand deals once `readyNeeded` (3/4 of connected people, rounded up; bots and absent seats don't count) are ready; someone leaving can tip it. With no human connected, the server deals on by itself |
 | `rank` | `id, scenario, agent` | reply `ranked`. Not tied to a lobby |
@@ -74,6 +75,7 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
 | `friends` | `name` (yours, or null: set one to use friends), `friends:[{ name, status:"offline"|"online"|"table", code?, phase?, open?, push? }]` (`push`: offline but invitable through their iOS app) (mutual only; `code/phase/open` when at a table, `open` = open seats in its lobby), `incoming:[name]`, `sent:[name]`. Never carries a pid. Pushed (debounced 1 s) when it changes |
 | `invited` | `from, code` — a friend invites you to their table |
 | `inviteSent` | `name` |
+| `emote` | `seat, emoji` — a seated player's emote, to everyone at the table (watchers too); the browser floats it over that seat for 2.5 s. Older clients ignore it |
 | `error` | `message` |
 
 ## Rules for the server

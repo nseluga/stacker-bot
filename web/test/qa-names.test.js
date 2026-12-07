@@ -49,7 +49,7 @@ async function client(server) {
 }
 const PID = (n) => `qa-names-${n}-xxxxxxxx`;
 const profile = async (c, n) => (await c.ask({ type: "profile", pid: PID(n) }, "profile"));
-const board = async (c, n) => (await c.ask({ type: "leaderboard", pid: PID(n) }, "leaderboard")).rows;
+const board = async (c, n) => (await c.ask({ type: "leaderboard", pid: PID(n), all: true }, "leaderboard")).rows;
 
 // One finished target-1 match, humans (list of clients, host first) + greedy in open seats.
 async function playMatch(humans, numPlayers = 3) {

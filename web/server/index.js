@@ -14,6 +14,7 @@ import { CONFIGS, DECK_CHOICE, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
+import { isEmote } from "../client/emote.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
 import { makePusher } from "./push.js";
@@ -703,6 +704,14 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       seats.forEach((s, i) => s.ws?.binding && s.ws.binding.seat !== i && ((s.ws.binding.seat = i), sendTo(s.ws, { type: "joined", code: l.code, token: s.token, seat: i })));
       sendLobby(l);
     },
+    // emote: one emoji, shown over your seat to everyone at the table. One a second per seat; extras drop quietly.
+    emote(ws, m, { l, seat }) {
+      if (!isEmote(m.emoji)) return fail(ws, "that isn't an emoji");
+      const s = l.seats[seat], now = Date.now();
+      if (now - (s.emoteAt ?? 0) < 1000) return;
+      s.emoteAt = now;
+      broadcast(l, { type: "emote", seat, emoji: m.emoji });
+    },
     start(ws, m, { l, seat }) {
       if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
       if (l.phase !== "lobby") return fail(ws, "already started");
@@ -848,6 +857,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   // The oldest client (client/net.js CLIENT_VERSION) still let in. The iOS app carries its own copy of the client,
   // so raise this only after the newer app is live in the App Store (README, "Releasing the app").
   const MIN_CLIENT_VERSION = 1;
+  // The leaderboard lists players with this many rated matches unless the browser asks for everyone (`all`).
+  const BOARD_MIN_MATCHES = 5;
   const needsName = new Set(["create", "join", "rename"]);
   const CODE_RE = /^[A-Z0-9]{3,8}$/;
   wss.on("connection", (ws, req) => {
@@ -879,7 +890,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           // pid: the browser's random leaderboard id. Optional; without one a player is never rated.
           if (m.pid !== undefined && (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64)) return fail(ws, "bad pid");
         }
-        if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", rows: board.top(typeof m.pid === "string" ? m.pid : null) });
+        if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", rows: board.top(typeof m.pid === "string" ? m.pid : null, 100, m.all === true ? 0 : BOARD_MIN_MATCHES) });
         if (m.type === "player") return sendTo(ws, { type: "player", ask: m.name, ...((typeof m.name === "string" && board.player(m.name)) || { missing: true }) });
         if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, { type: "profile", ...board.profile(m.pid) }) : fail(ws, "bad pid");
         // Profile edits: your shown name and your personal table code. Both answer with the fresh profile.

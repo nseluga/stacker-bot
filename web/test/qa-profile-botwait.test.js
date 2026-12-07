@@ -147,10 +147,10 @@ test("rename reaches the leaderboard row and the player lookup after a rated mat
   }
   assert.ok(h.msgs.some((m) => m.type === "handOver" && m.matchWinner !== null), "match finished");
   const q = await client(s);
-  const rows = (await q.ask({ type: "leaderboard", pid: PID(20) }, "leaderboard")).rows;
+  const rows = (await q.ask({ type: "leaderboard", pid: PID(20), all: true }, "leaderboard")).rows;
   console.log("rows before rename:", rows.map((r) => r.name));
   await q.ask({ type: "rename", pid: PID(20), name: "AfterRN" }, "profile");
-  const rows2 = (await q.ask({ type: "leaderboard", pid: PID(20) }, "leaderboard")).rows;
+  const rows2 = (await q.ask({ type: "leaderboard", pid: PID(20), all: true }, "leaderboard")).rows;
   assert.ok(rows2.some((r) => r.name === "AfterRN" && r.me), "leaderboard shows the new name");
   assert.ok(!rows2.some((r) => r.name === "BeforeRN"), "old name gone");
   assert.equal((await q.ask({ type: "player", name: "AfterRN" }, "player")).name, "AfterRN");

@@ -804,7 +804,7 @@ test("leaderboard: a finished match with a ranked bot is recorded, names are uni
   await other.type("joined");
   other.send({ type: "leave" });
   other.msgs.length = 0;
-  other.send({ type: "leaderboard", pid: "pid-ana-1" });
+  other.send({ type: "leaderboard", pid: "pid-ana-1", all: true });
   const rows = (await other.type("leaderboard")).rows;
   assert.deepEqual(rows.map((r) => [r.name, r.bot, r.matches]).sort(), [["Ana", false, 1], ["stackerbot v0.1", true, 3]]);
   assert.ok(rows.every((r) => !("id" in r)), "browser ids stay on the server");
@@ -812,12 +812,12 @@ test("leaderboard: a finished match with a ranked bot is recorded, names are uni
 
   const again = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot v0.1" } });
   const c = await Client.make(again);
-  c.send({ type: "leaderboard" });
+  c.send({ type: "leaderboard", all: true });
   assert.deepEqual((await c.type("leaderboard")).rows.map((r) => ({ ...r, me: true })), rows.map((r) => ({ ...r, me: true })));
   // A renamed model keeps its row (and rating) and shows the new name, also over matches recorded under the old one.
   const renamed = await boot({ resultsFile: file, rankedBots: { greedy: "renamed bot" } });
   const d = await Client.make(renamed);
-  d.send({ type: "leaderboard" });
+  d.send({ type: "leaderboard", all: true });
   assert.deepEqual((await d.type("leaderboard")).rows.map((r) => r.name).sort(), ["Ana", "renamed bot"]);
   [host, other, c, d].forEach((x) => x.close());
 });
@@ -866,7 +866,7 @@ test("profile: casual matches show in a profile without a rating; taking a new n
   assert.equal(p.won, over.matchWinner === 0 ? 1 : 0);
   assert.deepEqual(p.recent[0].opponents, ["greedy", "random"]);
   assert.equal(p.recent[0].rated, false);
-  c.send({ type: "leaderboard" });
+  c.send({ type: "leaderboard", all: true });
   assert.deepEqual((await c.type("leaderboard")).rows, [], "casual matches stay off the leaderboard");
 
   c.send({ type: "create", name: "Kitty", pid: "pid-kit-1", numPlayers: 3 }); // same browser renames itself

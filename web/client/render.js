@@ -22,10 +22,11 @@ const plaque = (i) => i + 1;
 const angle = (d, n) => 90 + (d * 360) / n; // display slot d; slot 0 (you) at the bottom
 const pos = (d, n) => { const a = (angle(d, n) * Math.PI) / 180; return [50 + 44 * Math.cos(a), 50 + 44 * Math.sin(a)]; };
 
-function pod({ i, d, n, name, sub, status, cls, control = "" }) {
+// emote: { emoji, el } (el = ms since it was sent; a negative delay keeps the float steady across re-renders).
+function pod({ i, d, n, name, sub, status, cls, control = "", emote = null }) {
   const [x, y] = pos(d, n);
   return `<div class="pod ${cls}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="av" aria-hidden="true">${plaque(i)}</div>` +
-    `<span class="nm">${esc(name)}</span>${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}</div>`;
+    `<span class="nm">${esc(name)}</span>${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${emote ? `<span class="emote" style="animation-delay:-${Math.round(emote.el)}ms">${esc(emote.emoji)}</span>` : ""}</div>`;
 }
 
 // Small deterministic jitter so the pile looks thrown, not stacked, and stays still across re-renders.
@@ -62,8 +63,9 @@ function messHtml(seed, count, near = 18, far = 29) {
 }
 const seedOf = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
 
-const ring = (inner, turnSlot, n) =>
-  `<div class="ring"><div class="disc"></div>${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
+// canEmote: a seated player gets the emoji button in the ring's empty top-right corner (the popover is in index.html).
+const ring = (inner, turnSlot, n, canEmote = false) =>
+  `<div class="ring">${canEmote ? `<button type="button" data-act="emote" class="emotebtn" aria-label="Send an emoji">😀</button>` : ""}<div class="disc"></div>${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
 
 const chips = (list, extra = "") => `<div class="topmeta">${list.map((c) => `<span class="chip">${c}</span>`).join("")}${extra}</div>`;
 
@@ -326,7 +328,7 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
   return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
 }
 
-export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set() }) {
+export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set(), emotes = {} }) {
   const n = lobby.seats.length;
   const isHost = lobby.host === seat || (seat !== null && !lobby.seats[lobby.host].connected); // the host away: anyone runs the lobby
   const offered = offeredBots(agents, models, lobby.numPlayers);
@@ -345,7 +347,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
     }
     control += seatFriend(lobby, i, seat, friends);
     const cls = [s.kind === "bot" && "bot", s.kind === "open" && "open", me && "me"].filter(Boolean).join(" ");
-    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control });
+    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control, emote: emotes[i] });
   }).join("");
   const filled = lobby.seats.filter((s) => s.kind !== "open").length;
   const full = filled === n;
@@ -358,7 +360,7 @@ ${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="
 <div class="actions start">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${btn("leave", "Leave", { cls: "ghost" })}</div>
 ${isHost && !full ? `<p class="aside">Fill every chair to deal.</p>` : ""}
 ${rankChip(lobby, full)}${seat !== null && !full ? inviteBlock(friends, lobby, invited) : ""}</section>
-<div>${ring(center + pods, null, n)}</div></div>`;
+<div>${ring(center + pods, null, n, seat !== null)}</div></div>`;
 }
 
 const pct = (v, t) => Math.min(100, Math.max(0, (v / t) * 100)).toFixed(1);
@@ -387,7 +389,7 @@ export function roundStarts(history, cardsLeft) {
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
 // ending: ms since the hand ended (its last play is on the table), else null.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premove = null, passAll = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null }) {
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premove = null, passAll = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null, emotes = {} }) {
   // watch (spectate): { view: the seat drawn at the bottom with its hand open, you: your own seat or null }.
   const n = lobby.seats.length;
   const me = watch ? watch.view : st.seat;
@@ -409,7 +411,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
       : turn ? (i === you ? "your turn" : st.thinking === i ? "thinking…" : "to play") : "";
     const cls = [s.kind === "bot" && "bot", away && "away", turn && "turn", place >= 0 && "out", st.passed[i] && "passed", i === you && "me"].filter(Boolean).join(" ");
     const left = st.cardsLeft[i];
-    return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls });
+    return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls, emote: emotes[i] });
   }).join("");
   const plays = st.table ? (pile.length ? pile : [{ seat: st.tableSeat, cards: st.table.cards }]) : [];
   const what = st.table ? describePlay(st.table.cards, st.table.pattern) : "";
@@ -452,7 +454,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const actions = watch ? "" : out && st.hands && ending === null ? `<div class="actions start">${btn("watchAll", "Watch everyone's cards")}</div>`
     : `<div class="actions">${premove ? btn("unpremove", "Cancel premove", { cls: "ghost" }) : st.turn !== null && st.turn !== you && !out ? btn("premove", "Premove", { disabled: !canPremove }) : btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${btn("sortHand", combos === "sets" ? "Sort: by rank" : combos ? "Sort: sets first" : "Sort: runs first", { cls: "ghost" })}${auto}</div>`;
   return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
-<div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n)}
+<div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, you !== null)}
 <p class="note" role="status">${esc(note)}${st.clockMs != null && st.turn !== null && ending === null ? ` <b class="turnclock${mine ? " mine" : ""}" id="turnclock"></b>` : ""}</p>
 ${watchbar}<div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
 ${actions}</div>
@@ -498,13 +500,14 @@ export function keepReview(old, fresh, key, mount) {
 }
 
 // Leaderboard: rows from the server, already sorted by rating. undefined = still loading.
-export function boardHtml(rows) {
+export function boardHtml(rows, all = false) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
-    : rows.length === 0 ? `<p>No ranked matches yet. Finish a match where every seat is a real person and it shows up here.</p>`
+    : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tick Show everyone to see all players."}</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
         .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   return `<div class="narrow"><section class="panel"><div class="boardhead"><h2>Leaderboard</h2><a class="btn ghost" href="#ratings">How ratings work</a></div>
-<p class="aside">Tap a name to see their stats.</p>
+<p class="aside">Tap a name to see their stats.${all ? "" : " Players with 5 or more ranked matches."}</p>
+<label class="boardall"><input type="checkbox" id="boardall"${all ? " checked" : ""}> Show everyone</label>
 ${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section></div>`;
 }

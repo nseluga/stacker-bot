@@ -4,8 +4,9 @@ import { legalPlays } from "/engine/moves.js";
 import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
+import { isEmote, lastEmote } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, saveSession, serverOrigin, unlive } from "./net.js";
-import { GUIDES, TABS, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, tableHtml } from "./render.js";
+import { GUIDES, TABS, esc, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, tableHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -13,6 +14,8 @@ const HOLD_MS = 1600; // the last play of a hand stays on the table this long be
 const LAND_MS = 700; // a play slides from its seat onto the pile
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
+  boardAll: pref.get("boardAll") === "1", // leaderboard: everyone, not only players with 5+ matches
+  emotes: new Map(), // seat → { emoji, at }: shown over that seat for EMOTE_MS
   agents: [], models: [], handScores: new Map(), // your dealt hands' strength this match: hand key → score 0-100
   joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
   autoPass: pref.get("autopass") !== "0", combos: new Map([["1", "runs"], ["runs", "runs"], ["sets", "sets"]]).get(pref.get("combos")) ?? false, autoKey: null, howto: 0,
@@ -91,6 +94,27 @@ skinBtn?.addEventListener("click", () => {
   showSkin();
 });
 if (skinBtn) showSkin();
+
+// Emoji picker (the 😀 in the table ring): the phone's own emoji keyboard types into one field and the first
+// emoji typed is sent, so anything you can text works. Your last 8 stay as one-tap buttons.
+const emotePop = $("emotepop"), emoteIn = $("emotein");
+const recentEmotes = () => { try { return (JSON.parse(pref.get("emoteRecent")) ?? []).filter(isEmote); } catch { return []; } };
+function emotePicker(open) {
+  emotePop.hidden = !open;
+  if (!open) return emoteIn.blur();
+  emoteIn.value = "";
+  $("emoterecent").innerHTML = recentEmotes().map((e) => `<button type="button" data-emoji="${esc(e)}">${esc(e)}</button>`).join("");
+  emoteIn.focus(); // inside the tap, so iOS raises the keyboard
+}
+function sendEmote(emoji) {
+  net.send({ type: "emote", emoji });
+  pref.set("emoteRecent", JSON.stringify([emoji, ...recentEmotes().filter((e) => e !== emoji)].slice(0, 8)));
+  emotePicker(false);
+}
+emoteIn.addEventListener("input", () => { const e = lastEmote(emoteIn.value); if (e) sendEmote(e); });
+emotePop.addEventListener("click", (e) => { const b = e.target.closest("[data-emoji]"); if (b) sendEmote(b.dataset.emoji); });
+addEventListener("keydown", (e) => e.key === "Escape" && !emotePop.hidden && emotePicker(false));
+addEventListener("pointerdown", (e) => !emotePop.hidden && !emotePop.contains(e.target) && !e.target.closest('[data-act="emote"]') && emotePicker(false));
 const CONTENT = ".brand, #status, #error, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
 // Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
 // The home panel is measured with every tab open at once, so switching tabs hides nothing new.
@@ -176,6 +200,8 @@ const net = createNet({
     render();
   },
   onMessage(m) {
+    // Before pending is cleared: someone's emoji must not re-enable a button you just pressed.
+    if (m.type === "emote") return void (S.emotes.set(m.seat, { emoji: m.emoji, at: performance.now() }), setTimeout(render, EMOTE_MS + 50), render());
     S.pending = false;
     if (m.type === "hello") {
       if (String(S.agents) !== String(m.agents)) shown = null; // remount the editor so its bot picker gets the list
@@ -307,7 +333,7 @@ function peekAll() {
   if (code && code !== S.joined?.code) net.send({ type: "peek", code, pid }); // pid: is a seat here yours (from another device)?
   const r = route();
   // The home tabs and the two pages show the leaderboard and this browser's profile; refresh on every visit.
-  if (r.board || r.home) net.send({ type: "leaderboard", pid });
+  if (r.board || r.home) net.send({ type: "leaderboard", pid, all: S.boardAll });
   if (r.profile || r.home) net.send({ type: "profile", pid });
   if (r.games) net.send({ type: "games", pid });
   if (r.player) net.send({ type: "player", name: r.player });
@@ -482,8 +508,17 @@ function draw() {
   const f = document.activeElement?.dataset;
   const key = f?.act ? `[data-act="${f.act}"]${f.seat ? `[data-seat="${f.seat}"]` : ""}` : null;
   drawScreen();
+  if (!emotePop.hidden && !document.querySelector(".emotebtn")) emotePicker(false); // left the table
   if (key && document.activeElement === document.body) document.querySelector(key)?.focus();
 }
+// Emotes still floating, as { seat: { emoji, el } } for the pods.
+const EMOTE_MS = 2500;
+function liveEmotes() {
+  const now = performance.now(), live = {};
+  for (const [seat, e] of S.emotes) now - e.at < EMOTE_MS ? (live[seat] = { emoji: e.emoji, el: now - e.at }) : S.emotes.delete(seat);
+  return live;
+}
+
 function drawScreen() {
   bar();
   document.documentElement.classList.toggle("decks2", ((S.joined?.code ?? S.watch) === route().lobbyCode ? S.lobby?.numDecks : null) === 2);
@@ -493,7 +528,7 @@ function drawScreen() {
   const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
   if (r.board) {
     shown = null;
-    screen.innerHTML = boardHtml(S.board);
+    screen.innerHTML = boardHtml(S.board, S.boardAll);
     return;
   }
   if (r.profile) {
@@ -556,7 +591,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
+      screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review");
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
@@ -566,7 +601,7 @@ function drawScreen() {
       const ending = (phase === "handOver" || phase === "matchOver") && S.final;
       const dealt = performance.now() - (S.dealAt ?? -1e9);
       const was = cardSpots();
-      slideMarker(() => (screen.innerHTML = tableHtml({
+      slideMarker(() => (screen.innerHTML = tableHtml({ emotes: liveEmotes(),
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
         pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
@@ -696,6 +731,7 @@ screen.addEventListener("click", (e) => {
   }
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
+  if (act === "emote") return emotePicker(emotePop.hidden);
   const val = (id) => $(id)?.value.trim() ?? "";
   if (act === "create" || act === "join") {
     const name = val(act === "join" && $("jname") ? "jname" : "name");
@@ -799,6 +835,12 @@ const rankNotice = (e) => {
   wasRanked = ranked;
 };
 screen.addEventListener("input", rankNotice);
+screen.addEventListener("change", (e) => {
+  if (e.target.id !== "boardall") return;
+  S.boardAll = e.target.checked;
+  pref.set("boardAll", S.boardAll ? "1" : "0");
+  net.send({ type: "leaderboard", pid, all: S.boardAll });
+});
 screen.addEventListener("change", rankNotice); // the clock dropdown only sends change
 // Picking a table size resets Decks to that size's house rule; only 5 to 8 players see the choice.
 screen.addEventListener("change", (e) => {

@@ -156,8 +156,10 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   }
 
   // Sorted by rating. `mine` marks the asking browser's row; ids never leave the server (an id is the login).
-  const top = (mine, limit = 100) =>
-    [...rows]
+  // minMatches: the board's default hides players with fewer rated matches (filtered before the limit, so a
+  // qualifying player past the first `limit` rows by rating is never crowded out by newcomers).
+  const top = (mine, limit = 100, minMatches = 0) =>
+    [...rows].filter(([, r]) => r.matches >= minMatches)
       .map(([id, r]) => ({ ...r, name: shown(id, r.name), rating: Math.round(ratings.get(id)), me: !!mine && id === mine }))
       .sort((a, b) => b.rating - a.rating)
       .slice(0, limit);

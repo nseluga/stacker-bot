@@ -84,7 +84,7 @@ test("friends QA: no player's pid reaches any other client across table, watch, 
   await D.next((m) => m.type === "peek");
   A.send({ type: "start" });
   await A.next((m) => m.type === "state");
-  D.send({ type: "leaderboard" });
+  D.send({ type: "leaderboard", all: true });
   D.send({ type: "player", name: "Alice" });
   await D.ask({ type: "friends", pid: P.D });
   await new Promise((r) => setTimeout(r, 1500));
