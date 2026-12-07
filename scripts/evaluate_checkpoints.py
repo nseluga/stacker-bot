@@ -2,14 +2,17 @@
 Learning curve of one training run: each saved checkpoint played against fixed field agents on
 dev deals (stage plan specialist_explore, stage 4 piece 8; spec part 14, equation 15).
 
-Exploration only (rule 2): dev seeds ≥ 10. There is no path to the sealed deals here.
+Dev deals by default (rule 2): dev seeds ≥ 10. --confirm is the one path to the sealed deals:
+the pre-registered M4 confirm (decision log 2026-12-03), on a test seed (0, 1 or 2), slug
+specialist, the first 1,000 sealed deals, the run's final checkpoint only, from committed code.
+check_confirm_arguments refuses anything else before a deal is played.
 
 Run from the repo root, e.g. every checkpoint of a run against random and greedy:
     PYTHONPATH=src .venv/bin/python scripts/evaluate_checkpoints.py --run <run-name>
 Reads runs/<slug>/<run-name>/ (config.json and checkpoint_*.pt); --slug names the milestone,
 default specialist_explore (M3), e.g. --slug specialist for M4. Writes, under
 results/<slug>/runs/<run-name>/, three files named
-<run-name>_eval_dev_n<deals>_seed<seed>:
+<run-name>_eval_<source>_n<deals>_seed<seed>, source dev or sealed:
     .csv         the curve, one row per (checkpoint, field): checkpoint (updates done), samples
                  (training samples seen), field, mean, ci_low, ci_high, standard_deviation,
                  seconds
@@ -33,9 +36,9 @@ import time
 from pathlib import Path
 
 import torch
-from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, git_state, run_results_dir,
-                             select_deals)
-from train_dmc import DEFAULT_SLUG, RUN_SLUGS, RUNS_DIR, slug_runs_dir
+from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, TEST_SEEDS, git_state,
+                             run_results_dir, select_deals)
+from train_dmc import CONFIRM_SLUG, DEFAULT_SLUG, RUN_SLUGS, RUNS_DIR, slug_runs_dir
 
 from stacker.dmc import checkpoint_agent, load_checkpoint_net
 from stacker.evaluate import bootstrap_ci, mixed_table_differences, paired_differences
@@ -73,6 +76,10 @@ MIXED_PREFIX = "mixed-"
 # limit (M4 long run, 2026-12-02). Short lists stay listed, so plot_arms still finds those files.
 MAX_LISTED_CHECKPOINTS = 8
 CHECKPOINT_HASH_CHARS = 8
+
+# The pre-registered confirm plays the first 1,000 sealed deals for every comparison (decision
+# log 2026-12-03, "Deals and metric").
+CONFIRM_DEALS = 1000
 
 # Results sit under the same slug as the runs they score. RESULTS_DIR is M3's, read by plot_arms.
 RESULTS_DIR = RESULTS_ROOT / DEFAULT_SLUG
@@ -144,8 +151,10 @@ def evaluate_checkpoint(task):
     """
     Scores one checkpoint against one field agent on dev deals. Runs in a worker process.
     task: (checkpoint_path, field_name, num_players, num_deals, seed, run_config,
-    field_checkpoint), one tuple because a process pool hands a worker one argument. seed is
-    ≥ 10; run_config is the run's config.json, which names the net's sizes and window.
+    field_checkpoint, confirm), one tuple because a process pool hands a worker one argument.
+    run_config is the run's config.json, which names the net's sizes and window.
+    confirm: False for dev deals (seed ≥ 10); True for the first num_deals sealed deals, the
+    pre-registered M4 confirm (seed 0, 1 or 2). select_deals refuses a seed that does not match.
     field_checkpoint: None, and field_name is a key of AGENTS; or (path, config) of a second
     checkpoint that plays every field seat (net against net), and field_name is its label.
     field_name MIXED_PREFIX + a MIXED_TABLES key: that mixed table instead
@@ -160,7 +169,8 @@ def evaluate_checkpoint(task):
     rng is named by seed, deal and rotation, never by the checkpoint. So two checkpoints'
     differences can be compared deal by deal.
     """
-    checkpoint_path, field_name, num_players, num_deals, seed, run_config, field_checkpoint = task
+    (checkpoint_path, field_name, num_players, num_deals, seed, run_config, field_checkpoint,
+     confirm) = task
 
     # Many workers run at once, one per core. Torch's default would give each of them a thread
     # per core, all waiting on each other.
@@ -186,9 +196,10 @@ def evaluate_checkpoint(task):
     elif field_agent is None:
         field_agent = AGENTS[field_name]
 
-    # False: dev deals. It is fixed here, so no argument can reach the sealed set, and
-    # select_deals raises on a seed below 10.
-    deck_orders = select_deals(num_players, num_deals, seed, False)
+    # Dev deals come from the seed; the sealed set is a fixed file, checked against its hash. The
+    # seed still names each rotation's rng, so a seed's games replay exactly. select_deals ties
+    # the two: dev needs a seed ≥ 10, sealed a test seed.
+    deck_orders = select_deals(num_players, num_deals, seed, confirm)
 
     start = time.perf_counter()
     if field_agents is None:
@@ -221,6 +232,42 @@ def evaluate_checkpoint(task):
     }
 
 
+def check_confirm_arguments(args):
+    """
+    Refuses a --confirm command that is not the pre-registered one (decision log 2026-12-03).
+    args: the parsed command line. Checks, before any deal is played: a test seed (rule 2), the
+    confirm slug, CONFIRM_DEALS deals, no --checkpoints (the final checkpoint is scored, no
+    selection), and no uncommitted changes (the result JSON must record a clean commit).
+    Returns nothing; raises SystemExit naming the first broken rule.
+    """
+    if args.seed not in TEST_SEEDS:
+        raise SystemExit(f"a confirm scores on a test seed {TEST_SEEDS}, got {args.seed}")
+    if args.slug != CONFIRM_SLUG:
+        raise SystemExit(f"a confirm scores runs of --slug {CONFIRM_SLUG}, got {args.slug}")
+    if args.deals != CONFIRM_DEALS:
+        raise SystemExit(f"a confirm plays the first {CONFIRM_DEALS} sealed deals, got {args.deals}")
+    if args.checkpoints is not None:
+        raise SystemExit("a confirm scores the final checkpoint only; drop --checkpoints")
+    commit, uncommitted_changes = git_state()
+    if uncommitted_changes:
+        raise SystemExit(f"a confirm needs committed code; {commit[:8]} has changes")
+
+
+def final_checkpoint_only(updates_by_path, run_config, run_dir):
+    """
+    Keeps only the run's final checkpoint: the one at the updates its config asked for.
+    updates_by_path: {checkpoint path: updates done}, every checkpoint of the run.
+    run_config: the run's config.json; its "updates" is the run length.
+    Returns {path: updates} with one entry. Raises SystemExit when the run never reached it,
+    so an unfinished run is never scored as if it were final.
+    """
+    final_updates = run_config["updates"]
+    for path, updates in updates_by_path.items():
+        if updates == final_updates:
+            return {path: updates}
+    raise SystemExit(f"{run_dir} has no final checkpoint at {final_updates} updates")
+
+
 def checkpoint_name_suffix(checkpoint_numbers):
     """
     The file-name ending for a curve scored on only some checkpoints.
@@ -241,7 +288,9 @@ def checkpoint_name_suffix(checkpoint_numbers):
 
 def main():
     """Parses the command line, scores the run's checkpoints, and writes the three files."""
-    parser = argparse.ArgumentParser(description="Score a run's checkpoints on dev deals.")
+    parser = argparse.ArgumentParser(
+        description="Score a run's checkpoints on dev deals, or its final one on sealed deals."
+    )
     parser.add_argument("--run", required=True, help="run name under runs/<slug>/")
     # The same slug places the run (runs/<slug>/), any --field-run, and the results.
     parser.add_argument(
@@ -260,10 +309,16 @@ def main():
     parser.add_argument("--seed", type=int, default=22, help=f"dev seed, ≥ {DEV_SEED_MIN}")
     parser.add_argument("--checkpoints", help="updates-done numbers, e.g. 0,3125; default all")
     parser.add_argument("--workers", type=int, help="processes; default the usable cores")
+    parser.add_argument(
+        "--confirm", action="store_true",
+        help="the pre-registered M4 confirm: sealed deals, test seed, final checkpoint only",
+    )
     args = parser.parse_args()
 
-    # select_deals refuses the seed too, but inside a worker, after the pool has started.
-    if args.seed < DEV_SEED_MIN:
+    # select_deals refuses a wrong seed too, but inside a worker, after the pool has started.
+    if args.confirm:
+        check_confirm_arguments(args)
+    elif args.seed < DEV_SEED_MIN:
         raise SystemExit(f"dev seeds are ≥ {DEV_SEED_MIN}; 0–2 are test seeds, got {args.seed}")
 
     # A net field is its own evaluation: mixing it with field agents would put two kinds of
@@ -337,6 +392,8 @@ def main():
         updates_by_path = chosen
     if len(updates_by_path) == 0:
         raise SystemExit(f"{run_dir} holds no checkpoint_*.pt")
+    if args.confirm:
+        updates_by_path = final_checkpoint_only(updates_by_path, run_config, run_dir)
 
     # One task per (checkpoint, field), checkpoints in training order.
     tasks = []
@@ -351,6 +408,7 @@ def main():
                     args.seed,
                     run_config,
                     field_checkpoint,
+                    args.confirm,
                 )
             )
 
@@ -372,7 +430,12 @@ def main():
         results = pool.map(evaluate_checkpoint, tasks)
     total_seconds = time.perf_counter() - start
 
-    name = f"{args.run}_eval_dev_n{args.deals}_seed{args.seed}"
+    # The deal source is in every file name, so a sealed result never replaces a dev one.
+    if args.confirm:
+        source = "sealed"
+    else:
+        source = "dev"
+    name = f"{args.run}_eval_{source}_n{args.deals}_seed{args.seed}"
     # A net-against-net result gets its own name, so it cannot replace the curve against agents.
     # A mixed table's result names its table, so two tables never share a file.
     if args.mixed_table is not None:
@@ -415,7 +478,8 @@ def main():
         "fields": field_names,
         "deals": args.deals,
         "seed": args.seed,
-        "source": "dev",
+        "source": source,
+        "confirm": args.confirm,
         "test_seats": list(TEST_SEATS),
         "checkpoints": list(updates_by_path.values()),
         "workers": workers,

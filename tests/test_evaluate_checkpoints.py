@@ -153,6 +153,7 @@ def test_same_checkpoint_scores_the_same_twice(tmp_path, monkeypatch):
         DEV_SEED,
         PRE_STAGE_5_CONFIG,
         None,
+        False,
     )
     first = evaluate_checkpoints.evaluate_checkpoint(task)
     second = evaluate_checkpoints.evaluate_checkpoint(task)
@@ -173,7 +174,7 @@ def test_a_1024_wide_checkpoint_loads_and_scores(tmp_path):
     torch.manual_seed(DEV_SEED)
     path = tmp_path / "checkpoint_000000.pt"
     torch.save(QNet(width=1024).state_dict(), path)
-    task = (str(path), FIELD_NAME, NUM_PLAYERS, GATE_DEALS, DEV_SEED, WIDE_CONFIG, None)
+    task = (str(path), FIELD_NAME, NUM_PLAYERS, GATE_DEALS, DEV_SEED, WIDE_CONFIG, None, False)
     result = evaluate_checkpoints.evaluate_checkpoint(task)
     assert len(result["differences"]) == GATE_DEALS
 
@@ -204,6 +205,7 @@ def test_decisions_are_encoded_at_the_runs_window(tmp_path, monkeypatch):
         DEV_SEED,
         window_zero_config,
         None,
+        False,
     )
     evaluate_checkpoints.evaluate_checkpoint(task)
     assert len(history_rows_seen) > 0
@@ -223,6 +225,7 @@ def test_field_net_is_built_from_its_own_config(tmp_path):
         DEV_SEED,
         PRE_STAGE_5_CONFIG,
         (str(wide_path), WIDE_CONFIG),
+        False,
     )
     result = evaluate_checkpoints.evaluate_checkpoint(task)
     assert len(result["differences"]) == GATE_DEALS
@@ -296,6 +299,7 @@ def test_scoring_never_loads_the_sealed_deals(tmp_path, monkeypatch):
         DEV_SEED,
         PRE_STAGE_5_CONFIG,
         None,
+        False,
     )
     result = evaluate_checkpoints.evaluate_checkpoint(task)
     assert len(result["differences"]) == GATE_DEALS
@@ -312,6 +316,7 @@ def test_function_refuses_a_test_seed(tmp_path):
         REFUSED_SEED,
         PRE_STAGE_5_CONFIG,
         None,
+        False,
     )
     with pytest.raises(ValueError, match="dev runs use seeds"):
         evaluate_checkpoints.evaluate_checkpoint(task)
@@ -389,6 +394,7 @@ def test_nets_table_loads_each_listed_net_with_its_own_config(tmp_path, monkeypa
         DEV_SEED,
         PRE_STAGE_5_CONFIG,
         None,
+        False,
     )
     result = evaluate_checkpoints.evaluate_checkpoint(task)
     assert result["field"] == "mixed-nets"
@@ -541,3 +547,88 @@ def test_long_checkpoint_lists_get_short_distinct_names():
         assert len(name.encode()) <= MAX_FILE_NAME_BYTES
         names.append(name)
     assert names[0] != names[1]
+
+
+# The --confirm path (M4 confirm, decision log 2026-12-03): a run with two checkpoints, of which
+# only the last is final, scored on two sealed deals at test seed 0.
+CONFIRM_TEST_SEED = 0
+CONFIRM_GATE_DEALS = 2
+CONFIRM_FINAL_UPDATES = 2
+
+
+def run_confirm_main(monkeypatch, arguments):
+    """
+    Runs evaluate_checkpoints.main in this process with the given command-line arguments, as if
+    from a clean commit and with CONFIRM_DEALS set to CONFIRM_GATE_DEALS.
+    """
+    monkeypatch.setattr(evaluate_checkpoints, "git_state", lambda: ("gate", False))
+    monkeypatch.setattr(evaluate_checkpoints, "CONFIRM_DEALS", CONFIRM_GATE_DEALS)
+    monkeypatch.setattr(sys, "argv", ["evaluate_checkpoints.py"] + arguments)
+    evaluate_checkpoints.main()
+
+
+def test_confirm_scores_only_the_final_checkpoint_on_sealed_deals(monkeypatch):
+    # catches: --confirm still playing dev deals, or scoring a checkpoint other than the final one.
+    # Seed 0 can only finish on the sealed set: select_deals refuses a seed below 10 for dev
+    # deals. Checkpoint 0 sits beside the final one, so a missing final-only rule shows in the
+    # per-deal file.
+    run_name = "eval-gate-confirm"
+    run_dir = train_dmc.slug_runs_dir(train_dmc.CONFIRM_SLUG) / run_name
+    shutil.rmtree(run_dir, ignore_errors=True)
+    run_dir.mkdir(parents=True)
+    torch.save(seeded_net().state_dict(), run_dir / "checkpoint_000000.pt")
+    torch.save(seeded_net().state_dict(), run_dir / f"checkpoint_{CONFIRM_FINAL_UPDATES:06d}.pt")
+    run_config = {
+        "players": NUM_PLAYERS,
+        "samples_per_update": 1,
+        "updates": CONFIRM_FINAL_UPDATES,
+        "git_commit": "gate",
+        "uncommitted_changes": False,
+    }
+    with open(run_dir / "config.json", "w") as file:
+        json.dump(run_config, file)
+
+    run_results = run_results_dir(
+        evaluate_agents.RESULTS_ROOT / train_dmc.CONFIRM_SLUG, run_name
+    )
+    try:
+        run_confirm_main(monkeypatch, [
+            "--run", run_name, "--slug", train_dmc.CONFIRM_SLUG, "--confirm",
+            "--deals", str(CONFIRM_GATE_DEALS), "--seed", str(CONFIRM_TEST_SEED),
+            "--fields", FIELD_NAME, "--workers", "1",
+        ])
+        name = f"{run_name}_eval_sealed_n{CONFIRM_GATE_DEALS}_seed{CONFIRM_TEST_SEED}"
+        scored_checkpoints = set()
+        deal_rows = 0
+        with open(run_results / (name + "_deals.csv")) as file:
+            for row in csv.DictReader(file):
+                scored_checkpoints.add(int(row["checkpoint"]))
+                deal_rows += 1
+        with open(run_results / (name + ".json")) as file:
+            summary = json.load(file)
+    finally:
+        shutil.rmtree(run_results, ignore_errors=True)
+        shutil.rmtree(run_dir)
+
+    assert scored_checkpoints == {CONFIRM_FINAL_UPDATES}
+    assert deal_rows == CONFIRM_GATE_DEALS
+    assert summary["source"] == "sealed"
+    assert summary["confirm"] is True
+
+
+def test_confirm_refuses_a_command_off_the_pre_registration(monkeypatch):
+    # catches: the guard letting a dev seed, a chosen checkpoint, or uncommitted code reach the
+    # sealed deals. The run does not exist, so only the guard can raise these messages.
+    common = ["--run", "eval-gate-confirm-refused", "--slug", train_dmc.CONFIRM_SLUG, "--confirm",
+              "--deals", str(CONFIRM_GATE_DEALS)]
+    with pytest.raises(SystemExit, match="test seed"):
+        run_confirm_main(monkeypatch, common + ["--seed", str(DEV_SEED)])
+    with pytest.raises(SystemExit, match="final checkpoint only"):
+        run_confirm_main(monkeypatch, common + ["--seed", "0", "--checkpoints", "0"])
+
+    # Uncommitted code: git_state reports changes this time.
+    monkeypatch.setattr(sys, "argv", ["evaluate_checkpoints.py"] + common + ["--seed", "0"])
+    monkeypatch.setattr(evaluate_checkpoints, "CONFIRM_DEALS", CONFIRM_GATE_DEALS)
+    monkeypatch.setattr(evaluate_checkpoints, "git_state", lambda: ("gatecommit", True))
+    with pytest.raises(SystemExit, match="committed code"):
+        evaluate_checkpoints.main()
