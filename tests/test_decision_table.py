@@ -6,15 +6,18 @@ import random
 import sys
 from pathlib import Path
 
+import pytest
 from test_net import seeded_net
 
 from stacker.agents import random_agent
-from stacker.cards import deal_from_order
+from stacker.cards import Card, deal_from_order
 from stacker.decision_table import (
     PASS_KIND,
+    card_from_web,
     decision_row,
     net_q_values,
     play_deal_recording_decisions,
+    site_hand_rows,
 )
 from stacker.dmc import checkpoint_agent
 from stacker.encode import HISTORY_WINDOW
@@ -198,3 +201,111 @@ def test_build_script_writes_the_rows_play_deal_returns(tmp_path, monkeypatch):
 
     summary = json.loads(table_path.with_suffix(".json").read_text())
     assert summary["rows"] == len(expected_rows)
+
+
+# Site-format helpers. The web card integer is rank * 8 + suit * 2 + deck (web/engine/cards.js),
+# written out here from that formula so the test does not reuse the code under test.
+WEB_RANK_STRIDE = 8
+WEB_SUIT_STRIDE = 2
+# People ids for the synthetic hands: seats 0 and 2 human, 1 and 3 bots.
+SYNTHETIC_PEOPLE = [0, None, 7, None]
+DEAL_INDEX = 0
+
+
+def web_card(card):
+    """A Card as the web engine's integer."""
+    return card.rank * WEB_RANK_STRIDE + card.suit * WEB_SUIT_STRIDE + card.deck
+
+
+def synthetic_site_hand(deck_order, agents_by_seat, people):
+    """
+    Plays one dev deal in Python and writes it as one line of the site export would look.
+    agents_by_seat: one agent per seat. Returns (site_hand, trace, points).
+    """
+    dealt = deal_from_order(deck_order, FOUR_PLAYERS)
+    state = HandState(dealt.hands, 1, dealt.leader_seat, dealt.opening_card, dealt.aside)
+    trace, seat_points = play_out(state, agents_by_seat, random.Random(f"{RUN_SEED}:{DEAL_INDEX}:0"))
+
+    web_hands = []
+    for hand in dealt.hands:
+        web_hand = []
+        for card in hand:
+            web_hand.append(web_card(card))
+        web_hands.append(web_hand)
+    history = []
+    for seat, action in trace:
+        if action == PASS:
+            history.append({"seat": seat, "action": PASS})
+        else:
+            web_cards = []
+            for card in action.cards:
+                web_cards.append(web_card(card))
+            history.append({"seat": seat, "action": web_cards})
+    record = {
+        "numPlayers": FOUR_PLAYERS,
+        "numDecks": 1,
+        "hands": web_hands,
+        "aside": [],
+        "start": {"turn": dealt.leader_seat, "table": None, "tableSeat": None,
+                  "passed": [False, False, False, False], "finishOrder": [],
+                  "openingCard": web_card(dealt.opening_card)},
+        "history": history,
+    }
+    site_hand = {"match": 3, "hand": 5, "people": people, "record": record, "points": list(seat_points)}
+    return site_hand, trace, seat_points
+
+
+def automatic_agent(observation, actions, rng):
+    """The server's automatic move: pass when legal, else the first legal play."""
+    if PASS in actions:
+        return PASS
+    return actions[0]
+
+
+def test_card_from_web_known_answers():
+    # catches: suit and deck bits swapped, or the rank shifted
+    assert card_from_web(1) == Card(0, 0, 1)  # 3♠, 1 deck
+    assert card_from_web(103) == Card(12, 3, 1)  # 2♥
+    assert card_from_web(0) == Card(0, 0, 0)  # 3♠ bad copy
+
+
+def test_site_rows_equal_python_rows_for_human_seats():
+    # catches: rows for bot seats, a person put on the wrong seat, history replayed one step off
+    deck_orders = select_deals(FOUR_PLAYERS, 1, DEV_DEAL_SEED, confirm=False)
+    random_seats = [random_agent, random_agent, random_agent, random_agent]
+    site_hand, _trace, seat_points = synthetic_site_hand(deck_orders[0], random_seats, SYNTHETIC_PEOPLE)
+    site_rows = site_hand_rows(site_hand, DEAL_INDEX)
+
+    python_rows, _points = play_deal_recording_decisions(
+        deck_orders[0], DEAL_INDEX, FOUR_PLAYERS, random_agent, None, RUN_SEED
+    )
+    expected_rows = []
+    for row in python_rows:
+        if SYNTHETIC_PEOPLE[row["seat"]] is not None:
+            expected_rows.append(row)
+
+    assert len(site_rows) == len(expected_rows)
+    for row_number in range(len(site_rows)):
+        site_row = dict(site_rows[row_number])
+        assert site_row.pop("person") == SYNTHETIC_PEOPLE[site_row["seat"]]
+        assert site_row.pop("match") == 3
+        assert site_row.pop("hand") == 5
+        assert site_row == expected_rows[row_number]
+
+
+def test_away_seat_dropped_and_wrong_points_refused():
+    # catches: an inverted away rule, or a points mismatch accepted
+    deck_orders = select_deals(FOUR_PLAYERS, 1, DEV_DEAL_SEED, confirm=False)
+    # Seat 0 always takes the automatic move (away); seat 2 plays randomly (present).
+    agents = [automatic_agent, random_agent, random_agent, random_agent]
+    site_hand, trace, _points = synthetic_site_hand(deck_orders[0], agents, SYNTHETIC_PEOPLE)
+    site_rows = site_hand_rows(site_hand, DEAL_INDEX)
+
+    seats_with_rows = set()
+    for row in site_rows:
+        seats_with_rows.add(row["seat"])
+    assert seats_with_rows == {2}
+
+    site_hand["points"][0] += 1
+    with pytest.raises(ValueError):
+        site_hand_rows(site_hand, DEAL_INDEX)

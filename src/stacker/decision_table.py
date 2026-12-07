@@ -12,13 +12,17 @@ import random
 
 import torch
 
-from stacker.cards import CONFIGS, deal_from_order
+from stacker.cards import CONFIGS, Card, deal_from_order
 from stacker.encode import encode_decision
-from stacker.game import PASS, HandState, play_out
+from stacker.game import PASS, HandState, apply_action, legal_actions, observe, play_out, points
 from stacker.net import collate_decisions
 
 # The pattern kind written for a pass, so every row has a kind and passes can be counted with plays.
 PASS_KIND = "pass"
+
+# The census rule for a seat that looked away all hand: at least this many choices (turns with more
+# than one legal move), every one equal to the server's automatic move.
+MIN_CHOICES_TO_CALL_AWAY = 3
 
 
 def net_q_values(net, history_window, observation, actions):
@@ -153,3 +157,125 @@ def play_deal_recording_decisions(deck_order, deal_index, num_players, agent, q_
     for row in rows:
         row["final_points"] = seat_points[row["seat"]]
     return rows, seat_points
+
+
+def card_from_web(web_card):
+    """
+    One web-engine card integer (rank * 8 + suit * 2 + deck, web/engine/cards.js) as a Card.
+    Both engines order ranks, suits and the bad copy the same way, so the fields map one to one.
+    """
+    return Card(web_card >> 3, (web_card >> 1) & 3, web_card & 1)
+
+
+def site_hand_rows(site_hand, deal_index):
+    """
+    Replays one hand from the site export with the Python engine and returns a row per human decision.
+    site_hand: one parsed line of the export: {"match", "hand", "people", "record", "points"}; record
+      holds the dealt hands, aside, start position and history in web card integers. people[seat] is
+      an anonymous person id, or None for a bot seat.
+    deal_index: the line's index in the export; goes in each row's deal field.
+    Returns the rows in play order, or None for a hand that starts mid-game (a set-up position, not a
+    deal). Rows are only for human seats, with no Q, and carry person, match and hand.
+    A seat that looked away all hand is dropped: MIN_CHOICES_TO_CALL_AWAY or more choices, each equal to
+    the server's automatic move (pass when legal, else the first legal play).
+    Raises ValueError if a move is out of turn or illegal in the Python engine, or if the replayed points
+    differ from the recorded ones. Either means the card mapping or the engines disagree.
+    """
+    record = site_hand["record"]
+    start = record["start"]
+    if start["table"] is not None or len(start["finishOrder"]) > 0:
+        return None
+
+    hands = []
+    for web_hand in record["hands"]:
+        hand = []
+        for web_card in web_hand:
+            hand.append(card_from_web(web_card))
+        hands.append(hand)
+    aside = []
+    for web_card in record["aside"]:
+        aside.append(card_from_web(web_card))
+    state = HandState(
+        hands, record["numDecks"], start["turn"], card_from_web(start["openingCard"]), aside
+    )
+
+    # Rows and the away tally are kept per seat, so a seat that looked away can be dropped whole.
+    num_seats = len(hands)
+    rows_by_seat = []
+    choices_by_seat = []
+    automatic_by_seat = []
+    for _seat in range(num_seats):
+        rows_by_seat.append([])
+        choices_by_seat.append(0)
+        automatic_by_seat.append(0)
+
+    history = []
+    for entry in record["history"]:
+        seat = entry["seat"]
+        if state.turn != seat:
+            raise ValueError(f"match {site_hand['match']} hand {site_hand['hand']}: seat {seat} out of turn")
+        actions = legal_actions(state)
+
+        # Find the legal action the site move is. A play matches on its card set; order within a
+        # play does not matter, so both sides are sorted first.
+        taken_index = None
+        for action_index in range(len(actions)):
+            action = actions[action_index]
+            if entry["action"] == PASS:
+                if action == PASS:
+                    taken_index = action_index
+            elif action != PASS:
+                site_cards = []
+                for web_card in entry["action"]:
+                    site_cards.append(card_from_web(web_card))
+                if sorted(site_cards) == sorted(action.cards):
+                    taken_index = action_index
+        if taken_index is None:
+            raise ValueError(f"match {site_hand['match']} hand {site_hand['hand']}: illegal move {entry['action']}")
+
+        person = site_hand["people"][seat]
+        if person is not None:
+            row = decision_row(deal_index, observe(state, history), actions, taken_index)
+            row["person"] = person
+            row["match"] = site_hand["match"]
+            row["hand"] = site_hand["hand"]
+            rows_by_seat[seat].append(row)
+
+            # The server's automatic move: pass when legal, else the first legal play.
+            if len(actions) > 1:
+                if PASS in actions:
+                    automatic_action = PASS
+                else:
+                    automatic_action = actions[0]
+                choices_by_seat[seat] += 1
+                if actions[taken_index] == automatic_action:
+                    automatic_by_seat[seat] += 1
+
+        history.append((seat, actions[taken_index]))
+        apply_action(state, actions[taken_index])
+
+    seat_points = points(state)
+    if list(seat_points) != list(site_hand["points"]):
+        raise ValueError(
+            f"match {site_hand['match']} hand {site_hand['hand']}: replayed points {seat_points}, "
+            f"recorded {site_hand['points']}"
+        )
+
+    # Rows back in play order, without away seats, each with its own seat's final points.
+    kept_rows = []
+    for seat in range(num_seats):
+        looked_away = (
+            choices_by_seat[seat] >= MIN_CHOICES_TO_CALL_AWAY
+            and automatic_by_seat[seat] == choices_by_seat[seat]
+        )
+        if not looked_away:
+            for row in rows_by_seat[seat]:
+                row["final_points"] = seat_points[seat]
+                kept_rows.append(row)
+    kept_rows.sort(key=turn_index_of_row)
+    return kept_rows
+
+
+def turn_index_of_row(row):
+    """Sort key: a row's position in the hand's play order."""
+    return row["turn_index"]
