@@ -3,7 +3,13 @@
 import numpy as np
 import pytest
 
-from stacker.style_profiles import pattern_label, phase_cells, ranks_played, share_with_bootstrap_ci
+from stacker.style_profiles import (
+    pattern_label,
+    phase_cells,
+    ranks_played,
+    share_difference_with_bootstrap_ci,
+    share_with_bootstrap_ci,
+)
 
 
 def shape(kind, group_size, num_ranks):
@@ -110,3 +116,20 @@ def test_ci_resamples_whole_deals():
     _n, _share, low, high = share_with_bootstrap_ci(rows, one_group, row_counts, np.random.default_rng(0))["all"]
     assert low == 0
     assert high == 1
+
+
+# catches: A's and B's deals drawn independently (a wide CI around 0 would grey out real gaps).
+def test_difference_draws_the_same_deals_for_both_sides():
+    rows = counted_rows(0, 3, 1) + counted_rows(1, 0, 4) + counted_rows(2, 2, 2)
+    _n_a, _n_b, difference, low, high = share_difference_with_bootstrap_ci(
+        rows, rows, one_group, row_counts, np.random.default_rng(0))["all"]
+    assert (difference, low, high) == (0, 0, 0)
+
+
+# catches: the sign flipped (B minus A), which paints the map's colours the wrong way round.
+def test_difference_is_a_minus_b():
+    rows_a = counted_rows(0, 2, 0) + counted_rows(1, 2, 0)
+    rows_b = counted_rows(0, 0, 2) + counted_rows(1, 0, 2)
+    _n_a, _n_b, difference, _low, _high = share_difference_with_bootstrap_ci(
+        rows_a, rows_b, one_group, row_counts, np.random.default_rng(0))["all"]
+    assert difference == 1

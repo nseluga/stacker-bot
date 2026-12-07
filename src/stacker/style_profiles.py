@@ -132,6 +132,59 @@ def ranks_played(action_text):
     return ranks
 
 
+
+def number_grouped_rows(rows, group_of_row, counts_toward_share, deal_number, group_number):
+    """
+    Numbers deals and groups as they first appear, and lists each grouped row as numbers.
+    deal_number, group_number: dicts filled in place (shared when two sides must line up). Every
+    deal is numbered, skipped rows too: a deal with no rows in a group still takes part in a draw.
+    Returns a list of (deal number, group number, counts) per grouped row.
+    """
+    grouped_rows = []
+    for row in rows:
+        if row["deal"] not in deal_number:
+            deal_number[row["deal"]] = len(deal_number)
+        group = group_of_row(row)
+        if group is None:
+            continue
+        if group not in group_number:
+            group_number[group] = len(group_number)
+        grouped_rows.append((deal_number[row["deal"]], group_number[group], counts_toward_share(row)))
+    return grouped_rows
+
+
+def per_deal_counts(grouped_rows, deal_count, group_count):
+    """Per deal and group: rows that count, and all rows. Returns two arrays, each [deals, groups]."""
+    counting_rows = np.zeros((deal_count, group_count))
+    all_rows = np.zeros((deal_count, group_count))
+    for deal, group, counts in grouped_rows:
+        all_rows[deal, group] += 1
+        if counts:
+            counting_rows[deal, group] += 1
+    return counting_rows, all_rows
+
+
+def resampled_shares(times_picked, counting_rows, all_rows):
+    """
+    Each draw's share per group, [resamples, groups], from how often each deal was picked
+    ([resamples, deals]) and the per-deal counts ([deals, groups]). A draw that picked no rows of a
+    group has no share for it (NaN), so it is left out of that group's percentiles only.
+    """
+    resampled_counting = times_picked @ counting_rows
+    resampled_all = times_picked @ all_rows
+    shares = np.full(resampled_all.shape, np.nan)
+    np.divide(resampled_counting, resampled_all, out=shares, where=resampled_all > 0)
+    return shares
+
+
+def draw_deals(deal_count, rng):
+    """
+    BOOTSTRAP_RESAMPLES draws, each picking deal_count deals with replacement, as how often each deal
+    was picked: [resamples, deals]. A multinomial with equal odds is the same as picking one at a time.
+    """
+    return rng.multinomial(deal_count, np.full(deal_count, 1 / deal_count), size=BOOTSTRAP_RESAMPLES)
+
+
 def share_with_bootstrap_ci(rows, group_of_row, counts_toward_share, rng):
     """
     The share of rows that count, per group, with a 95% CI from resampling whole deals.
@@ -147,43 +200,14 @@ def share_with_bootstrap_ci(rows, group_of_row, counts_toward_share, rng):
     BOOTSTRAP_RESAMPLES draws picks as many deals as the table has, with replacement, and recomputes
     every group's ratio; the 2.5th and 97.5th percentiles of those ratios are the CI.
     """
-    # Number every deal (skipped rows too: a deal with no rows in a group still takes a draw) and
-    # every group, in first-seen order, so the counts fit in arrays.
     deal_number = {}
     group_number = {}
-    grouped_rows = []
-    for row in rows:
-        if row["deal"] not in deal_number:
-            deal_number[row["deal"]] = len(deal_number)
-        group = group_of_row(row)
-        if group is None:
-            continue
-        if group not in group_number:
-            group_number[group] = len(group_number)
-        grouped_rows.append((deal_number[row["deal"]], group_number[group], counts_toward_share(row)))
+    grouped_rows = number_grouped_rows(rows, group_of_row, counts_toward_share, deal_number, group_number)
+    counting_rows, all_rows = per_deal_counts(grouped_rows, len(deal_number), len(group_number))
 
-    # Per deal and group: rows that count, and all rows. Both [deals, groups].
-    counting_rows = np.zeros((len(deal_number), len(group_number)))
-    all_rows = np.zeros((len(deal_number), len(group_number)))
-    for deal, group, counts in grouped_rows:
-        all_rows[deal, group] += 1
-        if counts:
-            counting_rows[deal, group] += 1
-
-    # One draw = how often each deal was picked, [resamples, deals]; a multinomial with equal odds is
-    # the same as picking deals one at a time with replacement. Multiplying into the per-deal counts
-    # gives each draw's totals per group, [resamples, groups].
-    deal_count = len(deal_number)
-    times_picked = rng.multinomial(deal_count, np.full(deal_count, 1 / deal_count), size=BOOTSTRAP_RESAMPLES)
-    resampled_counting = times_picked @ counting_rows
-    resampled_all = times_picked @ all_rows
-
-    # A draw that picked no rows of a group has no share for it (NaN), and is left out of that
-    # group's percentiles only.
-    resampled_shares = np.full(resampled_all.shape, np.nan)
-    np.divide(resampled_counting, resampled_all, out=resampled_shares, where=resampled_all > 0)
-    lows = np.nanpercentile(resampled_shares, CI_LOW_PERCENT, axis=0)
-    highs = np.nanpercentile(resampled_shares, CI_HIGH_PERCENT, axis=0)
+    draw_shares = resampled_shares(draw_deals(len(deal_number), rng), counting_rows, all_rows)
+    lows = np.nanpercentile(draw_shares, CI_LOW_PERCENT, axis=0)
+    highs = np.nanpercentile(draw_shares, CI_HIGH_PERCENT, axis=0)
 
     # The point share is the same ratio of sums over the real deals.
     total_counting = counting_rows.sum(axis=0)
@@ -193,3 +217,46 @@ def share_with_bootstrap_ci(rows, group_of_row, counts_toward_share, rng):
         n = int(total_all[number])
         shares[group] = (n, total_counting[number] / n, float(lows[number]), float(highs[number]))
     return shares
+
+
+def share_difference_with_bootstrap_ci(rows_a, rows_b, group_of_row, counts_toward_share, rng):
+    """
+    Share A minus share B per group, with a 95% CI from resampling deals paired across the two sides.
+    rows_a, rows_b: decision-table rows of two agents that played the SAME deals (e.g. a net and the
+    heuristic on the dev deals), so a deal number means one deal on both sides. Never pair the site
+    with dev deals: their deal numbers name different hands.
+    group_of_row, counts_toward_share, rng: as in share_with_bootstrap_ci.
+    Returns {group: (n_a, n_b, difference, low, high)} for groups both sides reach.
+
+    How: each draw picks one set of deals and uses it for both sides, so luck of the deal (a hand
+    full of pairs) moves both shares together and cancels out of the gap; the CI is the 2.5th and
+    97.5th percentiles of share A minus share B over the draws.
+    """
+    # One numbering for both sides, so row d of each side's arrays is the same deal.
+    deal_number = {}
+    group_number = {}
+    grouped_a = number_grouped_rows(rows_a, group_of_row, counts_toward_share, deal_number, group_number)
+    grouped_b = number_grouped_rows(rows_b, group_of_row, counts_toward_share, deal_number, group_number)
+    counting_a, all_a = per_deal_counts(grouped_a, len(deal_number), len(group_number))
+    counting_b, all_b = per_deal_counts(grouped_b, len(deal_number), len(group_number))
+
+    # The same draws for both sides; a draw missing a group on either side is NaN there.
+    times_picked = draw_deals(len(deal_number), rng)
+    draw_differences = resampled_shares(times_picked, counting_a, all_a) - resampled_shares(times_picked, counting_b, all_b)
+    lows = np.nanpercentile(draw_differences, CI_LOW_PERCENT, axis=0)
+    highs = np.nanpercentile(draw_differences, CI_HIGH_PERCENT, axis=0)
+
+    total_counting_a = counting_a.sum(axis=0)
+    total_all_a = all_a.sum(axis=0)
+    total_counting_b = counting_b.sum(axis=0)
+    total_all_b = all_b.sum(axis=0)
+    differences = {}
+    for group, number in group_number.items():
+        n_a = int(total_all_a[number])
+        n_b = int(total_all_b[number])
+        # A group only one side reaches has no gap to measure.
+        if n_a == 0 or n_b == 0:
+            continue
+        difference = total_counting_a[number] / n_a - total_counting_b[number] / n_b
+        differences[group] = (n_a, n_b, difference, float(lows[number]), float(highs[number]))
+    return differences
