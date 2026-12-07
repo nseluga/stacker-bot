@@ -10,14 +10,24 @@ the two nets' play. The pass rule is fixed before the run: the final BR checkpoi
 95% bootstrap CI of that per-deal gap is above 0. The earlier checkpoints are reported as the
 trend only, never as the verdict.
 
+The same script scores the label-shuffle control of the BR path (M4 review, 2026-12-06): a BR
+trained on returns shuffled inside each batch must NOT gain. With --expect-no-gain BOUND the
+verdict flips: the final checkpoint passes if the gap's CI high is below BOUND (the real BR's CI
+low at the same number of updates), so shuffled returns did not reproduce the real gain.
+
 Exploration only (rule 2): dev deals, no sealed deals.
 
 Run from the repo root, after the BR run and its scoring:
     PYTHONPATH=src .venv/bin/python scripts/br_known_answer.py
+The label-shuffle control:
+    PYTHONPATH=src .venv/bin/python scripts/br_known_answer.py \
+      --br-run 4p1d_dmc_laptop_a6_u313_seed34_br-greedy-shuffled_from-explore-w1024-seed20 \
+      --checkpoints 313 --output specialist/checks/br_label_shuffle.json --expect-no-gain 0.1125
 Writes results/specialist/checks/br_known_answer.json: per BR checkpoint the mean gap and its
 CI, the verdict on the final one, the input files and the git state. Exits 1 if it fails.
 """
 
+import argparse
 import csv
 import json
 import random
@@ -37,11 +47,10 @@ BASE_CHECKPOINT = 37500
 # The BR run (seed 33, 938 updates of 3,200 samples, about 3M) and its scored checkpoints.
 BR_RUN = "4p1d_dmc_teapot_a24_u938_seed33_br-greedy_from-explore-w1024-seed20"
 BR_SLUG = "specialist"
-BR_CHECKPOINTS = (313, 626, 938)
-FINAL_CHECKPOINT = 938
+BR_CHECKPOINTS = "313,626,938"
 # Seeds the bootstrap, so a rerun prints the same CI.
 BOOTSTRAP_SEED = 22
-RESULTS_PATH = RESULTS_ROOT / "specialist/checks/br_known_answer.json"
+RESULTS_NAME = "specialist/checks/br_known_answer.json"
 
 
 def deals_path(slug, run, checkpoints):
@@ -63,13 +72,51 @@ def differences_by_deal(path, checkpoint):
     return differences
 
 
+def gap_passes(gap_ci, no_gain_bound):
+    """
+    The verdict on the final checkpoint's gap (BR edge minus base net edge, per deal).
+    gap_ci: [low, high], its 95% bootstrap CI.
+    no_gain_bound: None for the known-answer check, which passes if the CI is above 0 (the BR
+    gained); a float for the label-shuffle control, which passes if the CI high is below it (the
+    shuffled BR did not reach the real BR's gain).
+    """
+    low, high = gap_ci
+    if no_gain_bound is None:
+        return low > 0
+    else:
+        return high < no_gain_bound
+
+
+def parse_arguments():
+    """Command line; every default reproduces the known-answer check of 2026-12-02."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--br-run", default=BR_RUN, help="BR run name under runs/specialist/")
+    parser.add_argument(
+        "--checkpoints", default=BR_CHECKPOINTS, help="scored BR checkpoints; the last is the verdict"
+    )
+    parser.add_argument("--output", default=RESULTS_NAME, help="result path under results/")
+    parser.add_argument(
+        "--expect-no-gain",
+        type=float,
+        help="label-shuffle control: pass if the gap's CI high is below this bound",
+    )
+    return parser.parse_args()
+
+
 def main():
+    arguments = parse_arguments()
+    br_checkpoints = []
+    for text in arguments.checkpoints.split(","):
+        br_checkpoints.append(int(text))
+    final_checkpoint = br_checkpoints[-1]
+    results_path = RESULTS_ROOT / arguments.output
+
     base_path = deals_path(BASE_SLUG, BASE_RUN, (BASE_CHECKPOINT,))
-    br_path = deals_path(BR_SLUG, BR_RUN, BR_CHECKPOINTS)
+    br_path = deals_path(BR_SLUG, arguments.br_run, tuple(br_checkpoints))
     base = differences_by_deal(base_path, BASE_CHECKPOINT)
 
     checkpoints = {}
-    for checkpoint in BR_CHECKPOINTS:
+    for checkpoint in br_checkpoints:
         best_response = differences_by_deal(br_path, checkpoint)
         # A gap is only paired if both nets played exactly the same deals.
         if sorted(best_response) != sorted(base):
@@ -86,26 +133,30 @@ def main():
         print(f"checkpoint {checkpoint}: gap {mean:+.4f}, 95% CI [{low:+.4f}, {high:+.4f}]")
 
     # The verdict reads the final checkpoint only (pass rule fixed before the run).
-    passed = checkpoints[FINAL_CHECKPOINT]["gap_ci"][0] > 0
+    passed = gap_passes(checkpoints[final_checkpoint]["gap_ci"], arguments.expect_no_gain)
+    check_name = "BR known answer vs greedy (stage plan specialist, stage 2)"
+    if arguments.expect_no_gain is not None:
+        check_name = "BR label-shuffle control vs greedy (M4 review, 2026-12-06)"
     commit, uncommitted_changes = git_state()
     record = {
-        "check": "BR known answer vs greedy (stage plan specialist, stage 2)",
+        "check": check_name,
         "field": FIELD,
         "base_net_edge": sum(base.values()) / len(base),
         "deals": len(base),
         "checkpoints": checkpoints,
-        "final_checkpoint": FINAL_CHECKPOINT,
+        "final_checkpoint": final_checkpoint,
+        "no_gain_bound": arguments.expect_no_gain,
         "passed": passed,
         "inputs": [str(base_path), str(br_path)],
         "git_commit": commit,
         "uncommitted_changes": uncommitted_changes,
     }
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(RESULTS_PATH, "w") as file:
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(results_path, "w") as file:
         json.dump(record, file, indent=2)
     print(f"base net edge: {record['base_net_edge']:+.4f}")
     print(f"passed: {passed}")
-    print(f"wrote {RESULTS_PATH}")
+    print(f"wrote {results_path}")
     if not passed:
         sys.exit(1)
 
