@@ -2,7 +2,7 @@
 
 import pytest
 
-from stacker.style_profiles import pattern_label, phase_cells
+from stacker.style_profiles import pattern_label, phase_cells, ranks_played
 
 
 def shape(kind, group_size, num_ranks):
@@ -62,3 +62,14 @@ def test_acting_seat_is_not_its_own_opponent():
 # catches: a finished seat counted as the biggest danger.
 def test_finished_seats_are_skipped():
     assert phase_cells(position(0, [10, 0, 6, 12])) == ("9-13", "4-8")
+
+
+# catches: "10" read by its first character; the suit symbol kept as part of the rank.
+def test_ranks_of_written_cards():
+    assert ranks_played("10♥ 10♠") == [7, 7]
+    assert ranks_played("2♣ 3♠") == [12, 0]
+
+
+# catches: a pass counted as a card in N2's totals.
+def test_pass_plays_no_ranks():
+    assert ranks_played("pass") == []

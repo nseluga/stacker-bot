@@ -7,6 +7,11 @@ N6 widths). Every function here reads rows of the stage 1 decision tables
 Diagnostic only: dev deals and the site copy, no claims about the confirm nets.
 """
 
+from stacker.cards import RANK_NAMES
+
+# The action text a pass is written as in the decision table.
+PASS_TEXT = "pass"
+
 # The labels a decision can get, one per pattern shape (engine names: a run of pairs or
 # larger groups is a multi-run, as in stacker.moves and the engine_rules stage plan).
 PASS_LABEL = "pass"
@@ -97,3 +102,24 @@ def phase_cells(row):
 
     danger_label = bin_label(fewest_opponent_cards, OPPONENT_DANGER_BINS)
     return own_label, danger_label
+
+
+def ranks_played(action_text):
+    """
+    The rank of every card in one decision-table action, in the order written.
+    action_text: the row's action, card names space-joined ("10♥ 10♠") or "pass".
+    Returns rank indices into stacker.cards.RANK_NAMES (0 = 3, 12 = 2); a pass gives [].
+    Raises ValueError on a rank name the engine does not have.
+    """
+    if action_text == PASS_TEXT:
+        return []
+
+    ranks = []
+    for card_name in action_text.split(" "):
+        # A card name is the rank name then one suit symbol, so the rank is all but the last character
+        # (two characters for "10").
+        rank_name = card_name[:-1]
+        if rank_name not in RANK_NAMES:
+            raise ValueError(f"unknown rank in card {card_name!r}")
+        ranks.append(RANK_NAMES.index(rank_name))
+    return ranks
