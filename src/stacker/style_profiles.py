@@ -23,6 +23,16 @@ SET_LABEL_BY_GROUP_SIZE = {1: SINGLE, 2: PAIR, 3: TRIPLE}
 # A run has one card per rank; a multi-run has this many or more per rank.
 MULTI_RUN_MIN_GROUP_SIZE = 2
 
+# Every table here is 4p1d, so a row has cards_left_0 .. cards_left_3.
+SEATS = 4
+
+# Phase bins, each (fewest cards, most cards, label), inclusive (stage plan, stage 2 piece 2).
+# Opponent danger: the fewest cards of any other seat still playing; 1 means a rival can go out next.
+OPPONENT_DANGER_BINS = [(9, 13, "9-13"), (4, 8, "4-8"), (2, 3, "2-3"), (1, 1, "1")]
+# Own cards: the same edges, but 1 is merged into 1-3. With one card left nearly every turn is
+# forced (a lead always is), so a bin of its own would hold almost no choices.
+OWN_CARDS_BINS = [(9, 13, "9-13"), (4, 8, "4-8"), (1, 3, "1-3")]
+
 
 def pattern_label(row):
     """
@@ -52,3 +62,38 @@ def pattern_label(row):
         return BOMB
 
     raise ValueError(f"unknown pattern shape: kind {kind}, group_size {group_size}, num_ranks {num_ranks}")
+
+
+def bin_label(count, bins):
+    """The label of the (low, high, label) bin holding count; raises ValueError if none does."""
+    for low, high, label in bins:
+        if low <= count <= high:
+            return label
+    raise ValueError(f"count {count} is outside every bin")
+
+
+def phase_cells(row):
+    """
+    Places one decision in the pressure map's grid: (own-cards bin, opponent-danger bin).
+    row: a decision-table dict with seat, own_cards_left and cards_left_0 .. cards_left_3, all
+    counted before the move. Seats that have gone out (0 cards) are skipped: a finished player
+    can no longer win the round or beat the acting seat out.
+    Returns (own label from OWN_CARDS_BINS, danger label from OPPONENT_DANGER_BINS), e.g. ("4-8", "2-3").
+    """
+    own_label = bin_label(row["own_cards_left"], OWN_CARDS_BINS)
+
+    # The fewest cards among the other seats still holding cards.
+    fewest_opponent_cards = None
+    for seat in range(SEATS):
+        if seat == row["seat"]:
+            continue
+        cards_left = row[f"cards_left_{seat}"]
+        if cards_left == 0:
+            continue
+        if fewest_opponent_cards is None or cards_left < fewest_opponent_cards:
+            fewest_opponent_cards = cards_left
+    if fewest_opponent_cards is None:
+        raise ValueError(f"no opponent holds cards: deal {row['deal']}, turn {row['turn_index']}")
+
+    danger_label = bin_label(fewest_opponent_cards, OPPONENT_DANGER_BINS)
+    return own_label, danger_label

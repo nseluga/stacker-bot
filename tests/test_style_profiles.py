@@ -2,7 +2,7 @@
 
 import pytest
 
-from stacker.style_profiles import pattern_label
+from stacker.style_profiles import pattern_label, phase_cells
 
 
 def shape(kind, group_size, num_ranks):
@@ -30,3 +30,35 @@ def test_every_shape_in_the_tables_gets_its_label():
 def test_unknown_shape_raises():
     with pytest.raises(ValueError):
         pattern_label(shape("set", 4, 1))
+
+
+def position(seat, cards_left_by_seat):
+    """A minimal decision-table row holding only the phase fields."""
+    row = {"deal": 0, "turn_index": 0, "seat": seat, "own_cards_left": cards_left_by_seat[seat]}
+    for each_seat in range(len(cards_left_by_seat)):
+        row[f"cards_left_{each_seat}"] = cards_left_by_seat[each_seat]
+    return row
+
+
+# catches: an off-by-one at a bin edge.
+def test_bin_edges():
+    expected_cells = [
+        (position(0, [9, 13, 13, 13]), ("9-13", "9-13")),
+        (position(0, [8, 8, 13, 13]), ("4-8", "4-8")),
+        (position(0, [4, 4, 13, 13]), ("4-8", "4-8")),
+        (position(0, [3, 3, 13, 13]), ("1-3", "2-3")),
+        (position(0, [2, 2, 13, 13]), ("1-3", "2-3")),
+        (position(0, [1, 1, 13, 13]), ("1-3", "1")),
+    ]
+    for row, cells in expected_cells:
+        assert phase_cells(row) == cells, row
+
+
+# catches: the acting seat counted in the opponent minimum.
+def test_acting_seat_is_not_its_own_opponent():
+    assert phase_cells(position(2, [7, 9, 2, 11])) == ("1-3", "4-8")
+
+
+# catches: a finished seat counted as the biggest danger.
+def test_finished_seats_are_skipped():
+    assert phase_cells(position(0, [10, 0, 6, 12])) == ("9-13", "4-8")
