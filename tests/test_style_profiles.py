@@ -1,8 +1,9 @@
 """Tests for stacker.style_profiles (stage plan `specialist_analysis`, stage 2)."""
 
+import numpy as np
 import pytest
 
-from stacker.style_profiles import pattern_label, phase_cells, ranks_played
+from stacker.style_profiles import pattern_label, phase_cells, ranks_played, share_with_bootstrap_ci
 
 
 def shape(kind, group_size, num_ranks):
@@ -73,3 +74,39 @@ def test_ranks_of_written_cards():
 # catches: a pass counted as a card in N2's totals.
 def test_pass_plays_no_ranks():
     assert ranks_played("pass") == []
+
+
+def counted_rows(deal, counting, not_counting):
+    """Rows of one deal in one group: counting rows have counts True, the rest False."""
+    rows = []
+    for _ in range(counting):
+        rows.append({"deal": deal, "counts": True})
+    for _ in range(not_counting):
+        rows.append({"deal": deal, "counts": False})
+    return rows
+
+
+def one_group(row):
+    """Every row in the same group."""
+    return "all"
+
+
+def row_counts(row):
+    """The test rows say whether they count."""
+    return row["counts"]
+
+
+# catches: averaging per-deal shares (0.5 here), which weights a short deal like a long one.
+def test_share_is_ratio_of_sums():
+    rows = counted_rows(0, 1, 0) + counted_rows(1, 0, 3)
+    n, share, _low, _high = share_with_bootstrap_ci(rows, one_group, row_counts, np.random.default_rng(0))["all"]
+    assert n == 4
+    assert share == 0.25
+
+
+# catches: resampling rows instead of deals (CI about [0.43, 0.57] here), too narrow for linked rows.
+def test_ci_resamples_whole_deals():
+    rows = counted_rows(0, 100, 0) + counted_rows(1, 0, 100)
+    _n, _share, low, high = share_with_bootstrap_ci(rows, one_group, row_counts, np.random.default_rng(0))["all"]
+    assert low == 0
+    assert high == 1

@@ -7,7 +7,14 @@ N6 widths). Every function here reads rows of the stage 1 decision tables
 Diagnostic only: dev deals and the site copy, no claims about the confirm nets.
 """
 
+import numpy as np
+
 from stacker.cards import RANK_NAMES
+from stacker.evaluate import BOOTSTRAP_RESAMPLES
+
+# The 95% CI's edges, as percentiles of the bootstrap shares (the same cut as evaluate.bootstrap_ci).
+CI_LOW_PERCENT = 2.5
+CI_HIGH_PERCENT = 97.5
 
 # The action text a pass is written as in the decision table.
 PASS_TEXT = "pass"
@@ -123,3 +130,66 @@ def ranks_played(action_text):
             raise ValueError(f"unknown rank in card {card_name!r}")
         ranks.append(RANK_NAMES.index(rank_name))
     return ranks
+
+
+def share_with_bootstrap_ci(rows, group_of_row, counts_toward_share, rng):
+    """
+    The share of rows that count, per group, with a 95% CI from resampling whole deals.
+    rows: decision-table dicts, each with a deal field (a hand, for the site).
+    group_of_row: row -> the row's group (any hashable, e.g. a cell label), or None to skip it.
+    counts_toward_share: row -> True if the row counts toward its group's share (e.g. is a pass).
+    rng: a numpy Generator, so a seed replays the CI.
+    Returns {group: (n, share, low, high)}, groups in first-seen order; n is the group's row count.
+
+    How: the share is a ratio of sums (counting rows over all rows of the group), so a long deal
+    weighs more than a short one, as its rows do. The CI resamples deals, not rows, because one
+    hand's cards shape all of its choices: rows of one deal are not independent draws. Each of
+    BOOTSTRAP_RESAMPLES draws picks as many deals as the table has, with replacement, and recomputes
+    every group's ratio; the 2.5th and 97.5th percentiles of those ratios are the CI.
+    """
+    # Number every deal (skipped rows too: a deal with no rows in a group still takes a draw) and
+    # every group, in first-seen order, so the counts fit in arrays.
+    deal_number = {}
+    group_number = {}
+    grouped_rows = []
+    for row in rows:
+        if row["deal"] not in deal_number:
+            deal_number[row["deal"]] = len(deal_number)
+        group = group_of_row(row)
+        if group is None:
+            continue
+        if group not in group_number:
+            group_number[group] = len(group_number)
+        grouped_rows.append((deal_number[row["deal"]], group_number[group], counts_toward_share(row)))
+
+    # Per deal and group: rows that count, and all rows. Both [deals, groups].
+    counting_rows = np.zeros((len(deal_number), len(group_number)))
+    all_rows = np.zeros((len(deal_number), len(group_number)))
+    for deal, group, counts in grouped_rows:
+        all_rows[deal, group] += 1
+        if counts:
+            counting_rows[deal, group] += 1
+
+    # One draw = how often each deal was picked, [resamples, deals]; a multinomial with equal odds is
+    # the same as picking deals one at a time with replacement. Multiplying into the per-deal counts
+    # gives each draw's totals per group, [resamples, groups].
+    deal_count = len(deal_number)
+    times_picked = rng.multinomial(deal_count, np.full(deal_count, 1 / deal_count), size=BOOTSTRAP_RESAMPLES)
+    resampled_counting = times_picked @ counting_rows
+    resampled_all = times_picked @ all_rows
+
+    # A draw that picked no rows of a group has no share for it (NaN), and is left out of that
+    # group's percentiles only.
+    resampled_shares = np.full(resampled_all.shape, np.nan)
+    np.divide(resampled_counting, resampled_all, out=resampled_shares, where=resampled_all > 0)
+    lows = np.nanpercentile(resampled_shares, CI_LOW_PERCENT, axis=0)
+    highs = np.nanpercentile(resampled_shares, CI_HIGH_PERCENT, axis=0)
+
+    # The point share is the same ratio of sums over the real deals.
+    total_counting = counting_rows.sum(axis=0)
+    total_all = all_rows.sum(axis=0)
+    shares = {}
+    for group, number in group_number.items():
+        n = int(total_all[number])
+        shares[group] = (n, total_counting[number] / n, float(lows[number]), float(highs[number]))
+    return shares
