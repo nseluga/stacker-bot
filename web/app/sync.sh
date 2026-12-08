@@ -15,3 +15,9 @@ if [ -n "${STACKER_SERVER:-}" ]; then
   echo "DEV BUILD: dials $STACKER_SERVER. Do not archive this for the App Store." >&2
 fi
 [ -d ios ] && npx cap copy ios
+# A dev build checks the dev server for over-the-air updates too (plain http allowed), never the live site.
+if [ -n "${STACKER_SERVER:-}" ] && [ -d ios ]; then
+  node -e 'const f = process.argv[1], c = JSON.parse(require("fs").readFileSync(f, "utf8"));
+    Object.assign(c.plugins.CapacitorUpdater, { updateUrl: process.argv[2] + "/app/update", httpsOnly: false });
+    require("fs").writeFileSync(f, JSON.stringify(c, null, 2));' ios/App/App/capacitor.config.json "$STACKER_SERVER"
+fi

@@ -24,7 +24,7 @@ import { handStrength, percentile } from "./strength.js";
 import { ANY_BOT, SLOW_MS, onDeal, onHandOver, onMistake, onMove, onSlow } from "./troll.js";
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ROOTS = { client: path.join(WEB, "client"), engine: path.join(WEB, "engine") };
+const ROOTS = { client: path.join(WEB, "client"), engine: path.join(WEB, "engine"), bundle: path.join(WEB, "bundle") };
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -35,6 +35,7 @@ const TYPES = {
   ".woff2": "font/woff2",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
+  ".zip": "application/zip",
 };
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
@@ -66,6 +67,18 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const isCardList = (a) => Array.isArray(a) && a.length > 0 && a.length <= 104 && a.every((c) => Number.isInteger(c) && c >= 0);
 
 // ---- static files ----
+// The iOS app's update check (@capgo/capacitor-updater, POSTed on launch): the latest client bundle from
+// web/bundle/latest.json (built by web/app/bundle.sh at deploy), or "no update" when there is none.
+async function serveAppUpdate(res) {
+  let body;
+  try {
+    body = await readFile(path.join(ROOTS.bundle, "latest.json"), "utf8");
+  } catch {
+    body = JSON.stringify({ error: "no_new_version_available", message: "no bundle on this server" });
+  }
+  res.writeHead(200, { "content-type": "application/json" }).end(body);
+}
+
 async function serveStatic(req, res) {
   const send = (code, body = "", type = "text/plain; charset=utf-8") => {
     res.writeHead(code, { "content-type": type, "x-content-type-options": "nosniff" });
@@ -83,6 +96,7 @@ async function serveStatic(req, res) {
   let rel = pathname === "/" ? "/index.html" : pathname;
   if (rel === "/models.json") [root, rel] = [WEB, "/models.json"];
   else if (rel.startsWith("/engine/")) [root, rel] = [ROOTS.engine, rel.slice("/engine".length)];
+  else if (rel.startsWith("/app/")) [root, rel] = [ROOTS.bundle, rel.slice("/app".length)];
   const file = path.resolve(root, "." + rel);
   if (!file.startsWith(root + path.sep)) return send(403, "forbidden");
   try {
@@ -171,7 +185,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const http = createServer((req, res) =>
     req.url === "/status"
       ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ playing: playing() }))
-      : serveStatic(req, res).catch((e) => (log(e), res.destroy())),
+      : req.url === "/app/update" && req.method === "POST"
+        ? serveAppUpdate(res).catch((e) => (log(e), res.destroy()))
+        : serveStatic(req, res).catch((e) => (log(e), res.destroy())),
   );
   const wss = new WebSocketServer({ server: http, path: "/ws", maxPayload: 256 * 1024 });
   // Without a listener, an HTTP-level error (e.g. out of file descriptors) would crash the process.

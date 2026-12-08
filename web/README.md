@@ -65,7 +65,7 @@ Droplet `stackerbot-web` (DigitalOcean, 1 GB, SFO3, 146.190.149.92), Caddy in fr
 tables. The copy (`app/www/`) is generated and gitignored: edit `client/` only.
 ```
 npm install --prefix web/app                               # once
-STACKER_SERVER=http://localhost:8080 sh web/app/sync.sh    # dev copy that dials a local `node web/server`
+STACKER_SERVER=http://localhost:8080 sh web/app/sync.sh    # dev copy that dials (and updates from) a local `node web/server`
 open web/app/ios/App/App.xcodeproj                         # run on a simulator or phone from Xcode
 sh web/app/archive.sh                                      # release: fresh copy + signed archive + .ipa in app/build/export
 ```
@@ -73,15 +73,20 @@ sh web/app/archive.sh                                      # release: fresh copy
 cannot ship. Upload the result from Xcode (Window > Organizer) or Transporter.
 
 ### Releasing the app
-Phones run the client that was in the app when Apple approved it; the site updates the moment you deploy.
-- **Looks, wording, layout:** deploy the site as usual. Phones show the old look until the next app release.
-- **A change an old client cannot handle** (a message in `PROTOCOL.md` changes, or the rules in `engine/`
-  change; `test/app-client.test.js` fails on any engine edit to make you ask):
-  1. Make the server accept both the old and the new client. Bump `CLIENT_VERSION` (`client/net.js`). Deploy.
-  2. `sh web/app/archive.sh`, upload, wait for approval and release.
-  3. Only then raise `MIN_CLIENT_VERSION` (`server/index.js`) and deploy. Older apps now see "update Stacker".
-  Raising the minimum before step 2 is live locks every phone out for the length of the review.
-
+From the build with `@capgo/capacitor-updater` (1.3 build 6) on, the app updates its own copy of the site
+over the air: every deploy runs `app/bundle.sh`, which zips `client/` + `engine/` into `web/bundle/`
+(gitignored); the app POSTs `/app/update` on launch, downloads a new bundle in the background, checks its
+sha256, and switches to it the next time it goes to the background. A bundle that never calls
+`notifyAppReady` (end of `client/app.js`) within 10 s is rolled back. Apple allows this for JavaScript that
+keeps the app's purpose (Developer Program License Agreement 3.3.1(B)); keep it to the game, not a new app.
+- **Web-only change** (looks, features, wording): deploy the site. Phones get it within a launch or two.
+- **Native change** (a new Capacitor plugin, entitlements, icon, `capacitor.config.json`): needs a store
+  release (`sh web/app/archive.sh`, upload, review). Do not deploy client code that calls the new plugin
+  until that release is out: older shells would get it over the air without the plugin.
+- **A change an old client cannot handle** (a `PROTOCOL.md` message or `engine/` rule change): the server
+  still has to accept both until phones have updated. Bump `CLIENT_VERSION` (`client/net.js`), deploy, and
+  raise `MIN_CLIENT_VERSION` (`server/index.js`) only after the new bundle has had time to reach phones.
+  Phones still on a pre-updater build see "update Stacker".
 
 ### Push notifications (iOS app)
 

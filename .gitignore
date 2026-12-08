@@ -28,3 +28,4 @@ data/dev-deals/
 
 # Local copies of the tracker artifact docs (ArtifactData reads and writes), never committed
 .tracker/
+web/bundle/

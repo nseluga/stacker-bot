@@ -954,3 +954,7 @@ window.addEventListener("hashchange", () => {
   if (location.hash === "#friends") S.tab = "friends";
   S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); render(); });
 render();
+
+// iOS app: the over-the-air updater rolls a downloaded bundle back if it never reports a good start. Reaching
+// the end of this module is that start.
+if (window.Capacitor?.isNativePlatform?.()) window.Capacitor.Plugins?.CapacitorUpdater?.notifyAppReady?.();

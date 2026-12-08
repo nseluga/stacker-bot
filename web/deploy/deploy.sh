@@ -20,6 +20,7 @@ npm ci --omit=dev --prefix web
 # Back up the leaderboard before anything changes (first deploy: nothing there yet).
 mkdir -p runs/leaderboard-backups
 scp -q "$HOST:/var/lib/stackerbot/results.jsonl" "runs/leaderboard-backups/results-$(date +%Y%m%d-%H%M%S).jsonl" || echo "no leaderboard to back up yet"
+sh web/app/bundle.sh
 rsync -az --delete --exclude fixtures --exclude test --exclude app --exclude .venv --exclude __pycache__ --exclude .pytest_cache web "$HOST:/opt/stackerbot/"
 # The net sidecar (web/net/net_bot.py) imports the research package from src/ and loads the .onnx files
 # web/models.json names from runs/web/ (built on the laptop by web/net/export_onnx.py; gitignored).

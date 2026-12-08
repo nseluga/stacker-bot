@@ -2,5 +2,13 @@
   "appId": "org.stackerbot.app",
   "appName": "Stacker",
   "webDir": "www",
-  "backgroundColor": "#16161c"
+  "backgroundColor": "#16161c",
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": true,
+      "updateUrl": "https://stackerbot.org/app/update",
+      "statsUrl": "",
+      "channelUrl": ""
+    }
+  }
 }
