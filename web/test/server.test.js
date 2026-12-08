@@ -828,7 +828,11 @@ test("leaderboard: a finished match with a ranked bot is recorded, names are uni
   assert.deepEqual(seated.seats.slice(1).map((s) => s.name), ["stackerbot v0.1 #2", "stackerbot v0.1 #3", "stackerbot v0.1 #4"], "one account, seats told apart");
   host.autoplay({ nextHands: true });
   host.send({ type: "start" });
-  await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
+  const over = await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
+  // The match end carries each seat's rating change (the stamp on the results); hands before it don't.
+  assert.ok(host.msgs.filter((m) => m.type === "handOver" && m.matchWinner === null).every((m) => !("ratings" in m)));
+  assert.equal(over.ratings.length, 4);
+  assert.equal(over.ratings[0].rating, 1000 + over.ratings[0].change);
 
   const other = await Client.make(server);
   // Bot names stay reserved at the table; a person's leaderboard name doesn't (table names are independent).
@@ -846,6 +850,7 @@ test("leaderboard: a finished match with a ranked bot is recorded, names are uni
   assert.deepEqual(rows.map((r) => [r.name, r.bot, r.matches]).sort(), [["Ana", false, 1], ["stackerbot v0.1", true, 3]]);
   assert.ok(rows.every((r) => !("id" in r)), "browser ids stay on the server");
   assert.equal(rows.find((r) => r.name === "Ana").me, true);
+  assert.equal(rows.find((r) => r.name === "Ana").rating, over.ratings[0].rating, "the stamp's rating is the board's");
 
   const again = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot v0.1" } });
   const c = await Client.make(again);

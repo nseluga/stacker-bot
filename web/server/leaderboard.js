@@ -230,9 +230,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       write({ type: "code", code, id });
       return true;
     },
+    // Returns each seat's { change, rating } after a rated match (rounded, as the profile shows them), else null.
     record(match) {
       roll();
+      const before = match.players.map((p) => ratings.get(p.id) ?? START);
       write({ type: "match", t: now(), ...match });
+      if (!match.rated) return null;
+      return match.players.map((p, i) => ({ change: Math.round(ratings.get(p.id) - before[i]), rating: Math.round(ratings.get(p.id)) }));
     },
     // ponytail: one line per scored move (~100 B) grows results.jsonl ~20x faster than matches alone; write
     // per-hand totals instead if replay time or deploy.sh's backup copy gets slow.
