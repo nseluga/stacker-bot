@@ -15,6 +15,8 @@ a 10-deal probe's replies are reused when the same run is extended to N deals.
 
 Run from the repo root, e.g. Sonnet vs the heuristic on 10 dev deals:
     PYTHONPATH=src .venv/bin/python scripts/evaluate_llm.py --field heuristic --deals 10 --seed 10
+Qwen3-8B (--model qwen) needs its vLLM server up on the same machine (teapot); its calls are
+GPU-bound, not waiting on a remote service, so more --workers batch more requests per GPU step.
 Output: results/llm_play/runs/<run>/ with replies.jsonl, deals.csv (deal_index, difference) and
 summary.json (arguments, mean, CI, standard deviation, fallback rate, timings, git state).
 """
@@ -33,7 +35,7 @@ from evaluate_agents import AGENTS, RESULTS_ROOT, git_state, run_results_dir, se
 
 from stacker.dmc import checkpoint_agent, load_checkpoint_net
 from stacker.evaluate import POINTS_PER_HAND, bootstrap_ci, rotation_scores
-from stacker.llm_agent import HOME_RULES_PROMPT, claude_cli_complete, make_llm_agent
+from stacker.llm_agent import HOME_RULES_PROMPT, claude_cli_complete, make_llm_agent, vllm_complete
 from stacker.sealed import config_name
 
 # The config and seat format: one LLM seat against three field seats (stage plan llm_play).
@@ -52,7 +54,11 @@ SUMMARY_NAME = "summary.json"
 
 # The field rungs a run can name: the rule bots, plus the trained net loaded from --checkpoint.
 SPECIALIST_FIELD = "specialist"
-LLM_NAME = "claude"
+
+# The LLMs a run can test, by the name that goes into the run folder: Sonnet through the claude
+# CLI, and Qwen3-8B through a vLLM server on the same machine (stage 3).
+LLM_BACKENDS = {"claude": claude_cli_complete, "qwen": vllm_complete}
+DEFAULT_LLM = "claude"
 
 
 def deal_differences(deck_orders, test_agent, field_agent, seed, workers):
@@ -105,6 +111,7 @@ def main():
     parser = argparse.ArgumentParser(description="Paired evaluation of an LLM (1v3) against a field.")
     field_choices = sorted(AGENTS)
     field_choices.append(SPECIALIST_FIELD)
+    parser.add_argument("--model", choices=sorted(LLM_BACKENDS), default=DEFAULT_LLM, help="the LLM under test")
     parser.add_argument("--field", choices=field_choices, required=True)
     parser.add_argument("--checkpoint", help="the specialist net's checkpoint_*.pt (field specialist only)")
     parser.add_argument("--deals", type=int, required=True, help="number of deals N")
@@ -133,12 +140,12 @@ def main():
     deck_orders = select_deals(NUM_PLAYERS, args.deals, args.seed, False)
 
     # The run folder; no deal count in the name, so extending a run replays its earlier replies.
-    run_name = f"{config_name(NUM_PLAYERS)}_{LLM_NAME}-vs-{field_label}_dev_seed{args.seed}"
+    run_name = f"{config_name(NUM_PLAYERS)}_{args.model}-vs-{field_label}_dev_seed{args.seed}"
     out_dir = run_results_dir(RESULTS_ROOT / SLUG, run_name)
     out_dir.mkdir(parents=True, exist_ok=True)
     log_path = out_dir / LOG_NAME
 
-    llm_agent = make_llm_agent(claude_cli_complete, HOME_RULES_PROMPT, log_path)
+    llm_agent = make_llm_agent(LLM_BACKENDS[args.model], HOME_RULES_PROMPT, log_path)
 
     # The code state is read before play, not after: a run lasts hours, and a commit or edit made
     # meanwhile must not be recorded as the code that ran.
@@ -170,7 +177,7 @@ def main():
 
     summary = {
         "players": NUM_PLAYERS,
-        "test": LLM_NAME,
+        "test": args.model,
         "field": field_label,
         "checkpoint": args.checkpoint,
         "test_seats": list(TEST_SEATS),
