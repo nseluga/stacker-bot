@@ -11,6 +11,8 @@ so the history text marks both. Neither is stored, so render_history replays the
 rule (game.apply_action) on public facts only: card counts and passes.
 """
 
+import json
+
 from stacker.game import PASS, POINTS_BY_PLACE
 
 # Names for finishing places, in finish order; the hand ends at the 2nd player out.
@@ -50,6 +52,11 @@ MOVE_OPTION_LINE = "{index}: {move}"
 NAME_SEPARATOR = ", "
 NONE_TEXT = "none"
 INDENT = "  "
+
+# The model's reply is a JSON object: its reasoning first, then the chosen move number
+# (decision log 2026-12-07, reply format). The backend enforces this shape with a schema.
+REPLY_REASONING_FIELD = "reasoning"
+REPLY_MOVE_FIELD = "move"
 
 
 def cards_text(cards):
@@ -228,3 +235,35 @@ def render_observation(observation, actions):
         lines.append(INDENT + MOVE_OPTION_LINE.format(index=index, move=move_text))
 
     return "\n".join(lines)
+
+
+def parse_reply(reply_text, num_moves):
+    """
+    The move number the model chose, or None if the reply cannot be used.
+    reply_text: str, the model's JSON reply, e.g. '{"reasoning": "...", "move": 3}'.
+    num_moves: int, how many legal moves the menu listed (numbered 0 to num_moves - 1).
+    Strict on purpose: nothing is guessed from a malformed reply. None means the agent plays
+    greedy's move instead and flags the turn, so a bad reply shows up in the fallback rate
+    rather than as a move the model never clearly chose.
+    """
+    # Not JSON at all.
+    try:
+        reply = json.loads(reply_text)
+    except ValueError:
+        return None
+
+    # JSON, but not an object holding a move.
+    if not isinstance(reply, dict):
+        return None
+    if REPLY_MOVE_FIELD not in reply:
+        return None
+
+    # Exactly an int: True, 3.0 and "3" are all rejected (Python counts True as the int 1).
+    move = reply[REPLY_MOVE_FIELD]
+    if type(move) is not int:
+        return None
+
+    # A number the menu actually listed.
+    if move < 0 or move >= num_moves:
+        return None
+    return move

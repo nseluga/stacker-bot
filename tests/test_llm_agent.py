@@ -12,7 +12,7 @@ import random
 from stacker.agents import random_agent
 from stacker.cards import BAD_DECK, Card
 from stacker.game import PASS, Observation, new_hand, play_out
-from stacker.llm_agent import render_history, render_observation
+from stacker.llm_agent import parse_reply, render_history, render_observation
 from stacker.moves import Play
 from stacker.patterns import classify
 
@@ -195,3 +195,30 @@ def test_history_keeps_every_pass():
                 if action == PASS:
                     engine_passes += 1
             assert pass_lines == engine_passes, (seed, lines)
+
+
+# A menu of 13 moves, numbered 0 to 12, for the parse_reply tests.
+MENU_SIZE = 13
+
+
+def test_parse_reply_reads_the_move_field():
+    """catches: reading the wrong field or the wrong number from a valid reply."""
+    reply = '{"reasoning": "keep the 2 for later", "move": 12}'
+    assert parse_reply(reply, MENU_SIZE) == 12
+
+
+def test_parse_reply_rejects_moves_off_the_menu():
+    """
+    catches: an off-by-one at the top of the menu (13 accepted when the last move is 12), or
+    True accepted as the move 1.
+    """
+    assert parse_reply('{"reasoning": "x", "move": 13}', MENU_SIZE) is None
+    assert parse_reply('{"reasoning": "x", "move": true}', MENU_SIZE) is None
+
+
+def test_parse_reply_falls_back_instead_of_crashing():
+    """catches: an exception on a malformed reply, where the agent needs None to fall back."""
+    # Not JSON; JSON but not an object; an object with no move.
+    assert parse_reply("I play 12", MENU_SIZE) is None
+    assert parse_reply("12", MENU_SIZE) is None
+    assert parse_reply('{"reasoning": "x"}', MENU_SIZE) is None
