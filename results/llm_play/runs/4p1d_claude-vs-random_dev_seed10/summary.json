@@ -1,0 +1,22 @@
+{
+  "players": 4,
+  "test": "claude",
+  "field": "random",
+  "checkpoint": null,
+  "test_seats": [
+    0
+  ],
+  "deals": 144,
+  "seed": 10,
+  "source": "dev",
+  "mean": 0.921875,
+  "ci_low": 0.8732638888888887,
+  "ci_high": 0.96875,
+  "standard_deviation": 0.2963483320622607,
+  "fallback_rate": 0.0,
+  "bootstrap_resamples_seed": "10:bootstrap",
+  "workers": 4,
+  "git_commit": "5c6c4fa45fa1add224d7f695e6008b6e823a2e64",
+  "uncommitted_changes": false,
+  "play_seconds": 7311.31
+}
