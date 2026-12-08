@@ -25,6 +25,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 
+from stacker.cards import RANK_NAMES
 from stacker.style_profiles import (
     BOMB,
     MULTI_RUN,
@@ -35,8 +36,11 @@ from stacker.style_profiles import (
     RUN,
     SINGLE,
     TRIPLE,
+    card_departures,
     pattern_label,
     phase_cells,
+    RANK_GROUPS,
+    plays_rank_in,
     share_difference_with_bootstrap_ci,
     share_with_bootstrap_ci,
 )
@@ -119,9 +123,9 @@ PASS_RAMP_END = "#7a7a7a"
 # The smallest scale top a figure uses, so a play nobody makes still gets a valid scale.
 MIN_SCALE_TOP = 0.01
 # Gap: orange where the net does it less, blue where more, grey at 0 (the dataviz diverging rule).
-GAP_COLOURS = LinearSegmentedColormap.from_list("gap", ["#f47230", "#e3e3e3", "#257de0"])
+GAP_COLOURS = LinearSegmentedColormap.from_list("gap", ["#d6404e", "#ffffff", "#257de0"])
 # A gap cell whose CI covers 0 is flat light grey, its number in muted ink.
-GAP_COVERS_ZERO_FILL = "#f4f4f4"
+GAP_COVERS_ZERO_FILL = "#e6e6e6"
 # A cell with no rows stays white.
 MISSING_CELL_FILL = "#ffffff"
 # Fills darker than this (relative luminance) take light ink.
@@ -133,6 +137,37 @@ TOP_PLAY_PALE_SHARE = 0.3
 TOP_PLAY_FULL_SHARE = 0.8
 TOP_PLAY_PALEST = 0.15
 TOP_PLAY_FIGURE_SIZE = (18, 10)
+
+# N2 card timing. A hand starts with this many cards, so own cards left runs 13 down to 1.
+HAND_SIZE = 13
+# Heatmap columns, left to right: own cards left from a full hand down to the last card (time runs right).
+CARDS_LEFT_COLUMNS = list(range(HAND_SIZE, 0, -1))
+# One colour per agent in the dot plot, with a marker shape each as the second cue (the palette's
+# orange-green pair sits in the colourblind 6-8 band, legal only with a second encoding).
+AGENT_COLOURS = {NET_W1024: "#257de0", HEURISTIC: "#f47230", SITE_ALL: "#2a9d6f", SITE_WITHOUT_TOP: "#8c6bb1"}
+AGENT_MARKERS = {NET_W1024: "o", HEURISTIC: "s", SITE_ALL: "^", SITE_WITHOUT_TOP: "D"}
+# Agents sit side by side around each rank in the dot plot, this far apart.
+DOT_OFFSET = 0.18
+DOT_SIZE = 8
+# Heatmap cells are a rank's share at k cards left minus all ranks' share at k (the agent's own
+# average), drawn on GAP_COLOURS: white = usual timing, blue = this rank leaves more often then,
+# red = less often.
+# Cells print their gap only from this size up, so the panels stay readable.
+MIN_PRINTED_TIMING_GAP = 0.02
+# A rank row with fewer cards than this is marked thin (some site ranks).
+THIN_RANK_CARDS = 300
+TIMING_CELL_FONT_SIZE = 6
+# N2 pressure view: one situation figure per rank group, the share of choices spending a card in it.
+# Pattern names carry a "ranks " prefix so they never clash with a play.
+RANK_GROUP_PREFIX = "ranks "
+RANK_GROUP_COLOUR = "#b8336a"
+# Gap summary: how many of the largest gaps (CI clear of 0) it lists, and its size per row.
+GAP_SUMMARY_COUNT = 40
+GAP_SUMMARY_ROW_HEIGHT = 0.28
+GAP_SUMMARY_WIDTH = 12
+# The seed of every bootstrap in one run of main, so a rerun gives the same CIs.
+STYLE_BOOTSTRAP_SEED = 22
+CARD_TIMING_FIGURE_SIZE = (18, 11)
 
 
 def read_choice_rows(table_path):
@@ -372,79 +407,116 @@ def measure_name(side, pattern):
     return f"{side} {pattern}"
 
 
-def situation_share_table(groups, rng):
+def situation_measure_rows(groups, side, counts_toward_share, pattern, rng):
     """
-    The numbers behind the situation figures: for each side (lead, follow) and play in PATTERN_ORDER,
-    the play's share of that side's choices on the 12-cell grid of own cards (OWN_CARDS_BINS) by the
-    nearest rival's cards (OPPONENT_DANGER_BINS), per group, plus the paired net - heuristic gap.
-    groups: {group name: choice rows}, from load_style_groups. rng: a numpy Generator.
+    The rows of one situation measure (e.g. "follow pass"): for every group, the share of the side's
+    choices that count, on the 12-cell grid of own cards (OWN_CARDS_BINS) by the nearest rival's cards
+    (OPPONENT_DANGER_BINS), plus the paired net - heuristic gap on their shared dev deals.
+    groups: {group name: choice rows}. side: LEAD or FOLLOW. counts_toward_share: row -> True if it
+    counts. pattern: the name the rows carry (a play from PATTERN_ORDER, or a rank group name from
+    rank_group_name). rng: a Generator.
     Returns a list of dicts with measure, side, pattern, group, own_bin, danger_bin, n, n_other, value,
     low, high, ci_covers_zero; n_other (the heuristic's n) and ci_covers_zero are filled on gap rows only.
+    """
+    cell_readers = {LEAD: lead_cell, FOLLOW: follow_cell}
+    cell_of_row = cell_readers[side]
+    measure = measure_name(side, pattern)
+    rows_out = []
+    for group_name, rows in groups.items():
+        shares = share_with_bootstrap_ci(rows, cell_of_row, counts_toward_share, rng)
+        for _own_low, _own_high, own_label in OWN_CARDS_BINS:
+            for _danger_low, _danger_high, danger_label in OPPONENT_DANGER_BINS:
+                cell = (own_label, danger_label)
+                if cell not in shares:
+                    continue
+                n, share, low, high = shares[cell]
+                rows_out.append({
+                    "measure": measure, "side": side, "pattern": pattern, "group": group_name,
+                    "own_bin": own_label, "danger_bin": danger_label, "n": n, "n_other": "",
+                    "value": share, "low": low, "high": high, "ci_covers_zero": "",
+                })
+
+    # The paired gap, net minus heuristic, on their shared dev deals.
+    differences = share_difference_with_bootstrap_ci(
+        groups[NET_W1024], groups[HEURISTIC], cell_of_row, counts_toward_share, rng
+    )
+    for _own_low, _own_high, own_label in OWN_CARDS_BINS:
+        for _danger_low, _danger_high, danger_label in OPPONENT_DANGER_BINS:
+            cell = (own_label, danger_label)
+            if cell not in differences:
+                continue
+            n_net, n_heuristic, difference, low, high = differences[cell]
+            rows_out.append({
+                "measure": measure, "side": side, "pattern": pattern, "group": NET_MINUS_HEURISTIC,
+                "own_bin": own_label, "danger_bin": danger_label, "n": n_net, "n_other": n_heuristic,
+                "value": difference, "low": low, "high": high, "ci_covers_zero": low <= 0 <= high,
+            })
+    return rows_out
+
+
+def situation_share_table(groups, rng):
+    """
+    The numbers behind the situation figures: situation_measure_rows for each side (lead, follow) and
+    play in PATTERN_ORDER. groups: {group name: choice rows}, from load_style_groups. rng: a Generator.
     Raises ValueError if a group's cell n's do not add to its lead (or follow) count, or if the plays'
     shares in one cell do not add to 1.
     """
     cell_readers = {LEAD: lead_cell, FOLLOW: follow_cell}
     table = []
     for side in SITUATION_SIDES:
-        cell_of_row = cell_readers[side]
-
-        # Each play's share per group and cell, summed per cell to check they add to 1.
         share_totals = {}
         for pattern in PATTERN_ORDER:
             counts_as_pattern = functools.partial(row_has_pattern, pattern)
-            measure = measure_name(side, pattern)
-            for group_name, rows in groups.items():
-                shares = share_with_bootstrap_ci(rows, cell_of_row, counts_as_pattern, rng)
+            measure_rows = situation_measure_rows(groups, side, counts_as_pattern, pattern, rng)
+            table.extend(measure_rows)
 
-                # Every row of the side lands in exactly one cell, so the cell n's add to that count
-                # (the n's are the same for every play, so the first play checks them).
-                if pattern == PATTERN_ORDER[0]:
+            # Every row of the side lands in exactly one cell, so a group's cell n's add to that count
+            # (the n's are the same for every play, so the first play checks them).
+            if pattern == PATTERN_ORDER[0]:
+                for group_name, rows in groups.items():
                     rows_read = 0
                     for row in rows:
-                        if cell_of_row(row) is not None:
+                        if cell_readers[side](row) is not None:
                             rows_read += 1
                     cell_total = 0
-                    for n, _share, _low, _high in shares.values():
-                        cell_total += n
+                    for measure_row in measure_rows:
+                        if measure_row["group"] == group_name:
+                            cell_total += measure_row["n"]
                     if cell_total != rows_read:
                         raise ValueError(f"{side} {group_name}: cells hold {cell_total} of {rows_read} rows")
 
-                for _own_low, _own_high, own_label in OWN_CARDS_BINS:
-                    for _danger_low, _danger_high, danger_label in OPPONENT_DANGER_BINS:
-                        cell = (own_label, danger_label)
-                        if cell not in shares:
-                            continue
-                        n, share, low, high = shares[cell]
-                        table.append({
-                            "measure": measure, "side": side, "pattern": pattern, "group": group_name,
-                            "own_bin": own_label, "danger_bin": danger_label, "n": n, "n_other": "",
-                            "value": share, "low": low, "high": high, "ci_covers_zero": "",
-                        })
-                        total_key = (group_name, cell)
-                        if total_key not in share_totals:
-                            share_totals[total_key] = 0
-                        share_totals[total_key] += share
-
-            # The paired gap, net minus heuristic, on their shared dev deals.
-            differences = share_difference_with_bootstrap_ci(
-                groups[NET_W1024], groups[HEURISTIC], cell_of_row, counts_as_pattern, rng
-            )
-            for _own_low, _own_high, own_label in OWN_CARDS_BINS:
-                for _danger_low, _danger_high, danger_label in OPPONENT_DANGER_BINS:
-                    cell = (own_label, danger_label)
-                    if cell not in differences:
-                        continue
-                    n_net, n_heuristic, difference, low, high = differences[cell]
-                    table.append({
-                        "measure": measure, "side": side, "pattern": pattern, "group": NET_MINUS_HEURISTIC,
-                        "own_bin": own_label, "danger_bin": danger_label, "n": n_net, "n_other": n_heuristic,
-                        "value": difference, "low": low, "high": high, "ci_covers_zero": low <= 0 <= high,
-                    })
+            for measure_row in measure_rows:
+                if measure_row["group"] == NET_MINUS_HEURISTIC:
+                    continue
+                total_key = (measure_row["group"], measure_row["own_bin"], measure_row["danger_bin"])
+                if total_key not in share_totals:
+                    share_totals[total_key] = 0
+                share_totals[total_key] += measure_row["value"]
 
         # Every choice has exactly one play, so a cell's play shares must add to 1.
-        for (group_name, cell), share_total in share_totals.items():
+        for total_key, share_total in share_totals.items():
             if abs(share_total - 1) > SHARE_SUM_TOLERANCE:
-                raise ValueError(f"{side} {group_name} {cell}: play shares add to {share_total}")
+                raise ValueError(f"{side} {total_key}: play shares add to {share_total}")
+    return table
+
+
+def rank_group_name(lowest_rank_name, highest_rank_name):
+    """The pattern name of one rank group, e.g. "ranks 3-5"."""
+    return f"{RANK_GROUP_PREFIX}{lowest_rank_name}-{highest_rank_name}"
+
+
+def rank_group_table(groups, rng):
+    """
+    N2's pressure view: for each rank group in RANK_GROUPS, the share of choices that spend a card in
+    it (plays_rank_in), per side and situation, in the same rows as situation_share_table, for
+    write_play_figure. Shares across groups need not add to 1 (a pass spends none, a run several).
+    """
+    table = []
+    for lowest_rank_name, highest_rank_name in RANK_GROUPS:
+        counts_rank_group = functools.partial(plays_rank_in, lowest_rank_name, highest_rank_name)
+        pattern = rank_group_name(lowest_rank_name, highest_rank_name)
+        for side in SITUATION_SIDES:
+            table.extend(situation_measure_rows(groups, side, counts_rank_group, pattern, rng))
     return table
 
 
@@ -528,7 +600,8 @@ def style_situation_panel(panel, title, first_column, bottom_row):
 def write_play_figure(table, pattern, results_dir=RESULTS_DIR):
     """
     Writes situation_<pattern>.png: how often each agent makes this play in each situation.
-    table: the rows from situation_share_table. pattern: one of PATTERN_ORDER.
+    table: the rows from situation_share_table (or rank_group_table). pattern: one of PATTERN_ORDER, or
+    a rank group name (choices that spend a card of those ranks, N2's pressure view).
     Two rows of panels (lead, follow; follow only for pass) by SITUATION_COLUMNS. In each panel x is own cards left
     (shrinking to the right) and y the nearest rival's cards (danger rising downward); each cell
     prints its share and n. Agent panels run white to the play's colour, 0 to the largest share of
@@ -547,10 +620,19 @@ def write_play_figure(table, pattern, results_dir=RESULTS_DIR):
         else:
             largest_share = max(largest_share, row["value"])
 
+    # The ramp's full colour and how the colour bar names the measure.
     if pattern == PASS_LABEL:
         ramp_end = PASS_RAMP_END
+        bar_label = f"share of choices that are a {pattern}"
+        numbers_file = "situation_shares.csv"
+    elif pattern.startswith(RANK_GROUP_PREFIX):
+        ramp_end = RANK_GROUP_COLOUR
+        bar_label = f"share of choices that spend a card of {pattern}"
+        numbers_file = "situation_rank_groups.csv"
     else:
         ramp_end = PATTERN_COLOURS[pattern]
+        bar_label = f"share of choices that are a {pattern}"
+        numbers_file = "situation_shares.csv"
     share_colours = LinearSegmentedColormap.from_list(pattern, [WHITE, ramp_end])
     share_colours.set_bad(MISSING_CELL_FILL)
     gap_colours = GAP_COLOURS.copy()
@@ -611,11 +693,11 @@ def write_play_figure(table, pattern, results_dir=RESULTS_DIR):
                 gap_bar = figure.colorbar(image, ax=panel, fraction=0.05)
                 gap_bar.set_label("net minus heuristic (grey: 95% CI covers 0)")
     share_bar = figure.colorbar(share_axes[0].images[0], ax=share_axes, fraction=0.02)
-    share_bar.set_label(f"share of choices that are a {pattern}")
+    share_bar.set_label(bar_label)
 
     figure.suptitle(f"{pattern}: share of choices by situation (full colour = {largest_share:.0%}, the largest "
-                    f"here; dev deals, seed 22; site copy not evidence; 95% CIs in situation_shares.csv)")
-    png_path = results_dir / f"situation_{pattern}.png"
+                    f"here; dev deals, seed 22; site copy not evidence; 95% CIs in {numbers_file})")
+    png_path = results_dir / f"situation_{pattern.replace(' ', '_')}.png"
     figure.savefig(png_path, dpi=SAVE_DPI, bbox_inches="tight")
     plt.close(figure)
     return png_path
@@ -740,3 +822,266 @@ def write_situation_figures(table, results_dir=RESULTS_DIR):
         png_paths.append(write_play_figure(table, pattern, results_dir))
     png_paths.append(write_top_play_figure(table, results_dir))
     return png_paths
+
+
+def departure_rank(record):
+    """A card_departures record's group: its rank."""
+    return record["rank"]
+
+
+def departure_cards_left(record):
+    """The number averaged per rank: own cards left when the card was played."""
+    return record["own_cards_left"]
+
+
+def card_timing_table(groups, rng):
+    """
+    N2 card timing: when each rank leaves each agent's hand.
+    groups: {agent: choice rows}, from load_style_groups. rng: a numpy Generator for the CIs.
+    Returns one row per (agent, rank), ranks 3 up to 2: n cards played, the mean own cards left when
+    they were played with a 95% CI (whole deals resampled, as in N1), and left_<k> = how many of
+    them were played with k cards in hand (the heatmap's counts, k = 13 ... 1).
+    Raises ValueError if the cards counted differ from the num_cards summed over the plays.
+    """
+    table = []
+    for agent in SITUATION_AGENTS:
+        rows = groups[agent]
+        departures = card_departures(rows)
+
+        # Stage check: every card the table says was played is counted once, no more.
+        cards_in_table = 0
+        for row in rows:
+            cards_in_table += row["num_cards"]
+        if len(departures) != cards_in_table:
+            raise ValueError(f"{agent}: {len(departures)} cards counted, num_cards sums to {cards_in_table}")
+
+        # The mean cards left per rank is a ratio of sums over deals (sum of cards left / cards played),
+        # so the same deal bootstrap as the N1 shares gives its CI.
+        means = share_with_bootstrap_ci(departures, departure_rank, departure_cards_left, rng)
+
+        # Heatmap counts: rank x own cards left.
+        counts = np.zeros((len(RANK_NAMES), HAND_SIZE + 1), dtype=int)
+        for record in departures:
+            counts[record["rank"], record["own_cards_left"]] += 1
+
+        for rank, rank_name in enumerate(RANK_NAMES):
+            table_row = {"group": agent, "rank": rank_name}
+            if rank in means:
+                n, mean, low, high = means[rank]
+                table_row.update({"n": n, "mean_cards_left": mean, "low": low, "high": high})
+            else:
+                table_row.update({"n": 0, "mean_cards_left": np.nan, "low": np.nan, "high": np.nan})
+            for cards_left in CARDS_LEFT_COLUMNS:
+                table_row[f"left_{cards_left}"] = int(counts[rank, cards_left])
+            table.append(table_row)
+    return table
+
+
+def timing_grid(table, agent):
+    """
+    One agent's heatmap: [ranks, CARDS_LEFT_COLUMNS], each cell the rank's share of its cards played at
+    that many cards left minus the same share for all ranks pooled (the agent's own average timing).
+    Rows of shares each add to 1, so each gap row adds to 0; a rank never played stays 0.
+    Also returns the cards played per rank, [ranks].
+    """
+    counts = np.zeros((len(RANK_NAMES), len(CARDS_LEFT_COLUMNS)))
+    ns = np.zeros(len(RANK_NAMES), dtype=int)
+    for row in table:
+        if row["group"] != agent:
+            continue
+        rank = RANK_NAMES.index(row["rank"])
+        ns[rank] = row["n"]
+        for column, cards_left in enumerate(CARDS_LEFT_COLUMNS):
+            counts[rank, column] = row[f"left_{cards_left}"]
+
+    # The average timing: every card of the agent pooled, whatever its rank.
+    average_shares = counts.sum(axis=0) / counts.sum()
+
+    grid = np.zeros(counts.shape)
+    for rank in range(len(RANK_NAMES)):
+        if ns[rank] > 0:
+            grid[rank] = counts[rank] / ns[rank] - average_shares
+    return grid, ns
+
+
+def write_card_timing(table, results_dir=RESULTS_DIR):
+    """
+    Writes card_timing.csv (the table) and card_timing.png: top, one heatmap per agent (rank x own
+    cards left; each cell is the rank's share minus the agent's average share at that many cards left,
+    red-white-blue, one symmetric scale shared by all four); bottom, the mean own
+    cards left when each rank is played, with 95% CIs, all agents on one axis (higher = played earlier).
+    table: the rows from card_timing_table. Returns the PNG path.
+    """
+    results_dir.mkdir(parents=True, exist_ok=True)
+    with open(results_dir / "card_timing.csv", "w", newline="") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=list(table[0].keys()))
+        writer.writeheader()
+        for row in table:
+            writer.writerow(row)
+
+    # One symmetric scale for every heatmap, white at 0, out to the largest gap either way.
+    grids = {}
+    scale_top = MIN_SCALE_TOP
+    for agent in SITUATION_AGENTS:
+        grids[agent] = timing_grid(table, agent)
+        scale_top = max(scale_top, np.abs(grids[agent][0]).max())
+
+    figure = plt.figure(figsize=CARD_TIMING_FIGURE_SIZE)
+    layout = figure.add_gridspec(2, len(SITUATION_AGENTS), height_ratios=[1.3, 1], wspace=0.35)
+
+    # Top row: the heatmaps. Rank names carry each rank's card count, so thin site rows show.
+    for column, agent in enumerate(SITUATION_AGENTS):
+        grid, ns = grids[agent]
+        panel = figure.add_subplot(layout[0, column])
+        image = panel.imshow(grid, cmap=GAP_COLOURS, vmin=-scale_top, vmax=scale_top, aspect="auto")
+
+        # Print the larger gaps in points, so the main departures read without the colour bar.
+        for rank in range(grid.shape[0]):
+            for column in range(grid.shape[1]):
+                gap = grid[rank, column]
+                if abs(gap) < MIN_PRINTED_TIMING_GAP:
+                    continue
+                ink = ink_for_fill(GAP_COLOURS(image.norm(gap)))
+                panel.text(column, rank, f"{gap * 100:+.0f}", ha="center", va="center", color=ink,
+                           fontsize=TIMING_CELL_FONT_SIZE)
+        panel.set_xticks(range(len(CARDS_LEFT_COLUMNS)))
+        panel.set_xticklabels(CARDS_LEFT_COLUMNS, fontsize=PANEL_FONT_SIZE)
+        rank_labels = []
+        for rank, rank_name in enumerate(RANK_NAMES):
+            if ns[rank] < THIN_RANK_CARDS:
+                rank_labels.append(f"{rank_name}  n {ns[rank]:,} thin")
+            else:
+                rank_labels.append(f"{rank_name}  n {ns[rank]:,}")
+        panel.set_yticks(range(len(RANK_NAMES)))
+        panel.set_yticklabels(rank_labels, fontsize=PANEL_FONT_SIZE)
+        panel.tick_params(length=0)
+        panel.set_title(agent, fontsize=PANEL_FONT_SIZE + 2)
+        panel.set_xlabel("own cards left when played")
+        if column == 0:
+            panel.set_ylabel("rank of card played")
+    timing_bar = figure.colorbar(image, ax=figure.axes, fraction=0.015, location="right")
+    timing_bar.set_label("rank's share minus the agent's average share at that many cards left (pts in cells)")
+
+    # Bottom: the mean cards left per rank, agents side by side around each rank, CI as a line.
+    dots = figure.add_subplot(layout[1, :])
+    for agent_index, agent in enumerate(SITUATION_AGENTS):
+        offset = (agent_index - (len(SITUATION_AGENTS) - 1) / 2) * DOT_OFFSET
+        positions = []
+        means = []
+        below = []
+        above = []
+        for row in table:
+            if row["group"] != agent or row["n"] == 0:
+                continue
+            positions.append(RANK_NAMES.index(row["rank"]) + offset)
+            means.append(row["mean_cards_left"])
+            below.append(row["mean_cards_left"] - row["low"])
+            above.append(row["high"] - row["mean_cards_left"])
+        dots.errorbar(positions, means, yerr=[below, above], fmt=AGENT_MARKERS[agent], markersize=DOT_SIZE,
+                      color=AGENT_COLOURS[agent], label=agent, capsize=0, linewidth=2)
+    dots.set_xticks(range(len(RANK_NAMES)))
+    dots.set_xticklabels(RANK_NAMES)
+    dots.set_xlabel("rank of card played (low to high)")
+    dots.set_ylabel("mean own cards left when played")
+    dots.grid(axis="y", color="#e3e3e3")
+    dots.set_axisbelow(True)
+    for side in ["top", "right"]:
+        dots.spines[side].set_visible(False)
+    dots.legend(frameon=False, ncol=len(SITUATION_AGENTS), loc="upper right")
+
+    figure.suptitle("N2 card timing: when each rank leaves the hand (dev deals, seed 22; site copy not "
+                    "evidence; choices only; 95% CIs resample whole deals; numbers in card_timing.csv)")
+    png_path = results_dir / "card_timing.png"
+    figure.savefig(png_path, dpi=SAVE_DPI)
+    plt.close(figure)
+    return png_path
+
+
+def write_rank_group_figures(table, results_dir=RESULTS_DIR):
+    """
+    Writes situation_rank_groups.csv (the table, CIs included) and one situation_ranks_<group>.png per
+    rank group: the share of choices spending a card of that group, by situation.
+    table: the rows from rank_group_table. Returns the PNG paths.
+    """
+    results_dir.mkdir(parents=True, exist_ok=True)
+    with open(results_dir / "situation_rank_groups.csv", "w", newline="") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=list(table[0].keys()))
+        writer.writeheader()
+        for row in table:
+            writer.writerow(row)
+    png_paths = []
+    for lowest_rank_name, highest_rank_name in RANK_GROUPS:
+        png_paths.append(write_play_figure(table, rank_group_name(lowest_rank_name, highest_rank_name), results_dir))
+    return png_paths
+
+
+def largest_clear_gaps(table, count):
+    """
+    The net - heuristic gap rows whose 95% CI does not cover 0, largest size first (either sign),
+    at most count of them. table: situation-style rows (situation_share_table, rank_group_table).
+    """
+    clear_gaps = []
+    for row in table:
+        if row["group"] == NET_MINUS_HEURISTIC and not row["ci_covers_zero"]:
+            clear_gaps.append(row)
+    clear_gaps = sorted(clear_gaps, key=lambda gap_row: abs(gap_row["value"]), reverse=True)
+    return clear_gaps[:count]
+
+
+def write_gap_summary(table, results_dir=RESULTS_DIR):
+    """
+    Writes gap_summary.png: where the net plays most differently from the heuristic. The
+    GAP_SUMMARY_COUNT largest paired gaps whose CI clears 0, over every situation measure (plays and
+    rank groups), one dot with its 95% CI per row, largest at the top; blue = the net does it more.
+    table: situation_share_table rows plus rank_group_table rows. Returns the PNG path.
+    """
+    gaps = largest_clear_gaps(table, GAP_SUMMARY_COUNT)
+    figure, axes = plt.subplots(figsize=(GAP_SUMMARY_WIDTH, GAP_SUMMARY_ROW_HEIGHT * len(gaps) + 1.5))
+
+    # One row per gap, top to bottom; colour by sign on the gap scale's two ends.
+    labels = []
+    for position, gap_row in enumerate(gaps):
+        if gap_row["value"] > 0:
+            colour = GAP_COLOURS(1.0)
+        else:
+            colour = GAP_COLOURS(0.0)
+        axes.plot([gap_row["low"] * 100, gap_row["high"] * 100], [position, position], color=colour, linewidth=2)
+        axes.plot(gap_row["value"] * 100, position, "o", color=colour, markersize=DOT_SIZE)
+        labels.append(f"{gap_row['measure']} · own {gap_row['own_bin']} · rival {gap_row['danger_bin']}"
+                      f"  (n {gap_row['n']:,} / {gap_row['n_other']:,})")
+    axes.set_yticks(range(len(gaps)))
+    axes.set_yticklabels(labels, fontsize=PANEL_FONT_SIZE)
+    axes.invert_yaxis()
+    axes.axvline(0, color=MUTED_INK, linewidth=1)
+    axes.grid(axis="x", color="#e3e3e3")
+    axes.set_axisbelow(True)
+    for side in ["top", "right", "left"]:
+        axes.spines[side].set_visible(False)
+    axes.tick_params(axis="y", length=0)
+    axes.set_xlabel("net W1024 minus heuristic, points of share (95% CI, paired on dev deals)")
+    axes.set_title(f"The {len(gaps)} largest net - heuristic gaps whose CI clears 0, every situation measure "
+                   f"(blue: net does it more; dev deals, seed 22)", fontsize=PANEL_FONT_SIZE + 2)
+    png_path = results_dir / "gap_summary.png"
+    figure.savefig(png_path, dpi=SAVE_DPI, bbox_inches="tight")
+    plt.close(figure)
+    return png_path
+
+
+def main():
+    """Builds every N1 and N2 figure and table from the stage 1 tables, one seeded bootstrap stream."""
+    rng = np.random.default_rng(STYLE_BOOTSTRAP_SEED)
+    groups = load_style_groups()
+
+    print(write_pattern_shares(pattern_share_table(groups, rng)))
+    situation_table = situation_share_table(groups, rng)
+    for png_path in write_situation_figures(situation_table):
+        print(png_path)
+    rank_table = rank_group_table(groups, rng)
+    for png_path in write_rank_group_figures(rank_table):
+        print(png_path)
+    print(write_gap_summary(situation_table + rank_table))
+    print(write_card_timing(card_timing_table(groups, rng)))
+
+
+if __name__ == "__main__":
+    main()

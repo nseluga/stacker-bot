@@ -15,6 +15,8 @@ from plot_style_profiles import (
     NET_W1024,
     SITE_ALL,
     SITE_WITHOUT_TOP,
+    NET_MINUS_HEURISTIC,
+    largest_clear_gaps,
     load_style_groups,
     pattern_share_table,
     situation_share_table,
@@ -159,3 +161,17 @@ def test_cell_grid_puts_late_and_dangerous_bottom_right():
 def test_top_two_plays_most_common_first():
     top_two = top_two_plays({"pass": 0.1, "single": 0.6, "pair": 0.3})
     assert top_two == [("single", 0.6), ("pair", 0.3)]
+
+
+def gap_row(value, covers_zero):
+    """A gap row holding only the fields largest_clear_gaps reads."""
+    return {"group": NET_MINUS_HEURISTIC, "value": value, "ci_covers_zero": covers_zero}
+
+
+# catches: sorting by signed gap (big negatives dropped), or CI-covering gaps kept.
+def test_largest_clear_gaps_by_size_either_sign():
+    table = [gap_row(0.05, False), gap_row(-0.30, False), gap_row(0.50, True), gap_row(0.10, False)]
+    values = []
+    for row in largest_clear_gaps(table, 2):
+        values.append(row["value"])
+    assert values == [-0.30, 0.10]

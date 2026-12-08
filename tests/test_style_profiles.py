@@ -4,6 +4,8 @@ import numpy as np
 import pytest
 
 from stacker.style_profiles import (
+    card_departures,
+    plays_rank_in,
     pattern_label,
     phase_cells,
     ranks_played,
@@ -133,3 +135,31 @@ def test_difference_is_a_minus_b():
     _n_a, _n_b, difference, _low, _high = share_difference_with_bootstrap_ci(
         rows_a, rows_b, one_group, row_counts, np.random.default_rng(0))["all"]
     assert difference == 1
+
+
+# catches: a pair counted as one card (each card of the play must give a record).
+def test_a_pair_departs_as_two_cards():
+    row = {"deal": 3, "own_cards_left": 9, "action": "10♥ 10♠"}
+    records = card_departures([row])
+    assert records == [{"deal": 3, "rank": 7, "own_cards_left": 9},
+                       {"deal": 3, "rank": 7, "own_cards_left": 9}]
+
+
+def cards_left(row):
+    """The test rows carry the number to average."""
+    return row["cards_left"]
+
+
+# catches: averaging per-deal means (4 here) instead of the ratio of sums over deals (15 / 3 = 5).
+def test_numeric_counts_give_a_mean():
+    rows = [{"deal": 0, "cards_left": 10}, {"deal": 0, "cards_left": 4}, {"deal": 1, "cards_left": 1}]
+    n, mean, _low, _high = share_with_bootstrap_ci(rows, one_group, cards_left, np.random.default_rng(0))["all"]
+    assert (n, mean) == (3, 5)
+
+
+# catches: a band edge off by one rank, or only the first card written checked.
+def test_rank_band_includes_both_edges_and_every_card():
+    assert plays_rank_in("10", "J", {"action": "3♦ J♠"})
+    assert plays_rank_in("A", "2", {"action": "2♣"})
+    assert not plays_rank_in("Q", "K", {"action": "J♠"})
+    assert not plays_rank_in("Q", "K", {"action": "A♠"})

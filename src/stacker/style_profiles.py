@@ -45,6 +45,9 @@ OPPONENT_DANGER_BINS = [(9, 13, "9-13"), (4, 8, "4-8"), (2, 3, "2-3"), (1, 1, "1
 # forced (a lead always is), so a bin of its own would hold almost no choices.
 OWN_CARDS_BINS = [(9, 13, "9-13"), (4, 8, "4-8"), (1, 3, "1-3")]
 
+# N2 rank groups, lowest and highest rank name of each (RANK_NAMES runs 3 ... A, 2).
+RANK_GROUPS = [("3", "5"), ("6", "7"), ("8", "9"), ("10", "J"), ("Q", "K"), ("A", "2")]
+
 
 def pattern_label(row):
     """
@@ -133,6 +136,34 @@ def ranks_played(action_text):
 
 
 
+def card_departures(rows):
+    """
+    One record per card played, for N2 card timing: when each rank leaves the hand.
+    rows: decision-table dicts (deal, own_cards_left, action).
+    Returns a list of dicts with deal, rank (index into RANK_NAMES, 0 = 3, 12 = 2) and
+    own_cards_left (cards in hand before the play); a pass gives no records, a pair gives two.
+    """
+    records = []
+    for row in rows:
+        for rank in ranks_played(row["action"]):
+            records.append({"deal": row["deal"], "rank": rank, "own_cards_left": row["own_cards_left"]})
+    return records
+
+
+def plays_rank_in(lowest_rank_name, highest_rank_name, row):
+    """
+    True if the row's move spends at least one card ranked lowest_rank_name to highest_rank_name,
+    both included (N2 pressure view: when does an agent spend each band of ranks?). A pass spends
+    nothing. A play can count for more than one band (a run of 9-10-J counts for 8-9 and 10-J).
+    """
+    lowest_rank = RANK_NAMES.index(lowest_rank_name)
+    highest_rank = RANK_NAMES.index(highest_rank_name)
+    for rank in ranks_played(row["action"]):
+        if lowest_rank <= rank <= highest_rank:
+            return True
+    return False
+
+
 def number_grouped_rows(rows, group_of_row, counts_toward_share, deal_number, group_number):
     """
     Numbers deals and groups as they first appear, and lists each grouped row as numbers.
@@ -154,13 +185,16 @@ def number_grouped_rows(rows, group_of_row, counts_toward_share, deal_number, gr
 
 
 def per_deal_counts(grouped_rows, deal_count, group_count):
-    """Per deal and group: rows that count, and all rows. Returns two arrays, each [deals, groups]."""
+    """
+    Per deal and group: the sum of counts (rows that count, or a number's total), and all rows.
+    Returns two arrays, each [deals, groups].
+    """
     counting_rows = np.zeros((deal_count, group_count))
     all_rows = np.zeros((deal_count, group_count))
     for deal, group, counts in grouped_rows:
         all_rows[deal, group] += 1
-        if counts:
-            counting_rows[deal, group] += 1
+        # True adds 1 and False 0 (a share); a number adds itself (its mean, e.g. cards left).
+        counting_rows[deal, group] += counts
     return counting_rows, all_rows
 
 
@@ -190,7 +224,8 @@ def share_with_bootstrap_ci(rows, group_of_row, counts_toward_share, rng):
     The share of rows that count, per group, with a 95% CI from resampling whole deals.
     rows: decision-table dicts, each with a deal field (a hand, for the site).
     group_of_row: row -> the row's group (any hashable, e.g. a cell label), or None to skip it.
-    counts_toward_share: row -> True if the row counts toward its group's share (e.g. is a pass).
+    counts_toward_share: row -> True if the row counts toward its group's share (e.g. is a pass), or
+    a number, which makes the "share" that number's mean per group (e.g. cards left when played).
     rng: a numpy Generator, so a seed replays the CI.
     Returns {group: (n, share, low, high)}, groups in first-seen order; n is the group's row count.
 
