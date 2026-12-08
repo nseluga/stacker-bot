@@ -83,6 +83,6 @@ export function onHandOver({ hands, numDecks, isBot, matchWinner, scores }) {
   return out;
 }
 
-// A person thought too long, or their move was not the net's top pick.
+// A person thought too long, or their move was not the net's top pick (worst: the net's last pick of 3 or more).
 export const onSlow = () => [[ANY_BOT, "🥱", "once"]];
-export const onMistake = () => [[ANY_BOT, "statistically, that was a mistake", "once"]];
+export const onMistake = (worst = false) => (worst ? [[ANY_BOT, "nice one, idiot", "once"]] : [[ANY_BOT, "statistically, that was a mistake", "once"]]);

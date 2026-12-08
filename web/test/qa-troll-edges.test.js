@@ -332,7 +332,8 @@ test("troll edge: 🥱 for a person over 20 s; 'statistically…' when the net's
   const [slow, quick, bad, good] = [await drive(true, 25000), await drive(true, 0), await drive(false, 0), await drive(true, 0)];
   assert.ok(slow.includes("🥱"), "25 s moves");
   assert.ok(!quick.includes("🥱"), "instant moves");
-  assert.ok(bad.includes("statistically, that was a mistake"), "off-net moves");
-  assert.ok(!good.includes("statistically, that was a mistake"), "top-pick moves");
+  // reversed ranking: autoplay takes the net's worst pick, which is the rude line when there were 3+ options
+  assert.ok(bad.includes("nice one, idiot"), "worst-pick moves");
+  assert.ok(!good.includes("statistically, that was a mistake") && !good.includes("nice one, idiot"), "top-pick moves");
   assert.ok(!bad.includes("🥱"));
 });

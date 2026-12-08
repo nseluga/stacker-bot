@@ -410,7 +410,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         const taken = ranked.find((r) => actionKey(r.action) === mine);
         if (taken && typeof taken.value === "number" && typeof ranked[0].value === "number") {
           board.pick(pid, by, taken.value >= ranked[0].value);
-          if (taken.value < ranked[0].value) troll(l, onMistake());
+          // The net's worst option out of three or more gets the rude line.
+          if (taken.value < ranked[0].value) troll(l, onMistake(ranked.length >= 3 && taken === ranked.at(-1)));
         }
       })
       .catch((e) => console.error(`pick ${by}: ${e.message}`));

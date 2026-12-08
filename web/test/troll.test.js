@@ -65,6 +65,6 @@ test("troll: deal, hand over and match over", () => {
 test("troll: every line is a valid emote", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../server/troll.js", import.meta.url), "utf8");
   const lines = [...src.matchAll(/, "([^"]+)", "(?:once|end|always)"\]/g)].map((m) => m[1]);
-  assert.equal(lines.length, 21);
+  assert.equal(lines.length, 22);
   for (const l of lines) assert.ok(isEmote(l) || isCustom(l) || isText(l), l);
 });
