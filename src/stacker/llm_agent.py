@@ -9,10 +9,18 @@ The engine keeps the hand's history as one flat list of (seat, action). A human 
 also sees when a round ends (the table clears and the winner leads) and when a player goes out,
 so the history text marks both. Neither is stored, so render_history replays the engine's round
 rule (game.apply_action) on public facts only: card counts and passes.
+
+make_llm_agent wraps any text backend (complete(system_prompt, user_prompt) -> reply) as an
+ordinary agent. A model call cannot be replayed from a seed, so every new call is logged as one
+JSON line, and a later agent on the same log replays those replies instead of calling again.
 """
 
+import hashlib
 import json
+import time
+from pathlib import Path
 
+from stacker.agents import greedy_agent
 from stacker.game import PASS, POINTS_BY_PLACE
 
 # Names for finishing places, in finish order; the hand ends at the 2nd player out.
@@ -57,6 +65,9 @@ INDENT = "  "
 # (decision log 2026-12-07, reply format). The backend enforces this shape with a schema.
 REPLY_REASONING_FIELD = "reasoning"
 REPLY_MOVE_FIELD = "move"
+
+# Joins system and user prompt into the one text that is hashed.
+PROMPT_HASH_SEPARATOR = "\n"
 
 
 def cards_text(cards):
@@ -267,3 +278,71 @@ def parse_reply(reply_text, num_moves):
     if move < 0 or move >= num_moves:
         return None
     return move
+
+
+def make_llm_agent(complete, system_prompt, log_path):
+    """
+    An agent, agent(observation, actions, rng) -> one of actions, that asks an LLM for each move.
+    complete: function (system_prompt, user_prompt) -> reply str; the backend (Claude CLI, vLLM,
+    or a fake in tests). system_prompt: str, the home rules. log_path: the run's JSONL reply log,
+    one per run and backend, so one model's replies are never replayed for another.
+    Forced turns (one legal move) skip the model and are not logged. A reply parse_reply cannot
+    use plays greedy_agent's move, flagged as a fallback in the log.
+    """
+    log_path = Path(log_path)
+
+    # Replies already in the log, by prompt hash. A prompt seen before replays its logged reply,
+    # so a resumed or rerun hand makes the same moves without calling the model again.
+    logged_replies = {}
+    if log_path.exists():
+        with open(log_path, encoding="utf-8") as log_file:
+            for line in log_file:
+                record = json.loads(line)
+                logged_replies[record["prompt_hash"]] = record["reply"]
+
+    def llm_agent(observation, actions, rng):
+        # Only one legal move: nothing to decide, so no call.
+        if len(actions) == 1:
+            return actions[0]
+
+        # The prompt's fingerprint: the same system prompt and table text give the same hash.
+        user_prompt = render_observation(observation, actions)
+        prompt_text = system_prompt + PROMPT_HASH_SEPARATOR + user_prompt
+        prompt_hash = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
+
+        # Replay a logged reply, or call the model and time the call.
+        if prompt_hash in logged_replies:
+            reply = logged_replies[prompt_hash]
+            is_new_call = False
+        else:
+            call_start = time.perf_counter()
+            reply = complete(system_prompt, user_prompt)
+            latency_seconds = time.perf_counter() - call_start
+            logged_replies[prompt_hash] = reply
+            is_new_call = True
+
+        # The model's move, or greedy's when the reply cannot be used.
+        move = parse_reply(reply, len(actions))
+        if move is None:
+            chosen_action = greedy_agent(observation, actions, rng)
+        else:
+            chosen_action = actions[move]
+
+        # One line per new call, written in a single write so lines from parallel deals
+        # do not interleave.
+        if is_new_call:
+            record = {
+                "seat": observation.seat,
+                "turn": len(observation.history),
+                "prompt_hash": prompt_hash,
+                "reply": reply,
+                "move": move,
+                "fallback": move is None,
+                "latency_seconds": latency_seconds,
+            }
+            with open(log_path, "a", encoding="utf-8") as log_file:
+                log_file.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+        return chosen_action
+
+    return llm_agent

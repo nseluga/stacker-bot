@@ -7,12 +7,13 @@ render is checked against the engine rather than against hand-written expectatio
 Seeds start at 10: seeds 0-2 are kept for confirm runs.
 """
 
+import json
 import random
 
-from stacker.agents import random_agent
+from stacker.agents import greedy_agent, random_agent
 from stacker.cards import BAD_DECK, Card
 from stacker.game import PASS, Observation, new_hand, play_out
-from stacker.llm_agent import parse_reply, render_history, render_observation
+from stacker.llm_agent import make_llm_agent, parse_reply, render_history, render_observation
 from stacker.moves import Play
 from stacker.patterns import classify
 
@@ -222,3 +223,85 @@ def test_parse_reply_falls_back_instead_of_crashing():
     assert parse_reply("I play 12", MENU_SIZE) is None
     assert parse_reply("12", MENU_SIZE) is None
     assert parse_reply('{"reasoning": "x"}', MENU_SIZE) is None
+
+
+# Stand-in system prompt and log name for the make_llm_agent tests.
+TEST_SYSTEM_PROMPT = "home rules"
+LOG_NAME = "replies.jsonl"
+
+
+def a_real_choice():
+    """
+    The first recorded turn of seed 10 with at least 3 legal moves: (observation, actions), with
+    the moves in reverse order. The engine lists moves weakest first, so greedy always picks
+    actions[0]; reversed, greedy's move is no longer first, and the fallback test can tell
+    "plays greedy" apart from "plays the first move".
+    """
+    for observation, actions in recorded_turns(10):
+        if len(actions) >= 3:
+            reversed_actions = list(reversed(actions))
+            greedy_choice = greedy_agent(observation, reversed_actions, random.Random(0))
+            if greedy_choice != reversed_actions[0]:
+                return observation, reversed_actions
+    raise AssertionError("seed 10 has no turn with 3 legal moves and a non-first greedy move")
+
+
+def backend_that_must_not_be_called(system_prompt, user_prompt):
+    """A backend for turns that should never reach the model."""
+    raise AssertionError("the model was called")
+
+
+def read_log(log_path):
+    """Every record in a JSONL reply log, in order."""
+    records = []
+    with open(log_path, encoding="utf-8") as log_file:
+        for line in log_file:
+            records.append(json.loads(line))
+    return records
+
+
+def test_forced_turn_skips_the_model(tmp_path):
+    """catches: a forced turn (one legal move) calling the model or writing a log line."""
+    observation, actions = a_real_choice()
+    log_path = tmp_path / LOG_NAME
+    agent = make_llm_agent(backend_that_must_not_be_called, TEST_SYSTEM_PROMPT, log_path)
+    assert agent(observation, [actions[0]], random.Random(0)) == actions[0]
+    assert not log_path.exists()
+
+
+def test_unusable_reply_plays_greedy_and_is_flagged(tmp_path):
+    """catches: a fallback that is not greedy's move, or one not flagged in the log."""
+    observation, actions = a_real_choice()
+    log_path = tmp_path / LOG_NAME
+
+    def garbage_backend(system_prompt, user_prompt):
+        return "nonsense"
+
+    agent = make_llm_agent(garbage_backend, TEST_SYSTEM_PROMPT, log_path)
+    chosen = agent(observation, actions, random.Random(0))
+    assert chosen == greedy_agent(observation, actions, random.Random(0))
+
+    records = read_log(log_path)
+    assert len(records) == 1
+    assert records[0]["fallback"] is True
+    assert records[0]["move"] is None
+
+
+def test_logged_reply_is_replayed_not_recalled(tmp_path):
+    """
+    catches: move number i not mapping to actions[i]; a resumed agent calling the model again, or
+    replaying a different move.
+    """
+    observation, actions = a_real_choice()
+    log_path = tmp_path / LOG_NAME
+
+    def backend_choosing_move_1(system_prompt, user_prompt):
+        return '{"reasoning": "x", "move": 1}'
+
+    first_agent = make_llm_agent(backend_choosing_move_1, TEST_SYSTEM_PROMPT, log_path)
+    assert first_agent(observation, actions, random.Random(0)) == actions[1]
+
+    # A fresh agent on the same log, as after a crash: it must replay, not call.
+    resumed_agent = make_llm_agent(backend_that_must_not_be_called, TEST_SYSTEM_PROMPT, log_path)
+    assert resumed_agent(observation, actions, random.Random(0)) == actions[1]
+    assert len(read_log(log_path)) == 1
