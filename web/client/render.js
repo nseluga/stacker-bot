@@ -137,9 +137,9 @@ ${fr.sent.length ? `<h3 class="kick">Waiting on them</h3><ul class="flist">${fr.
 }
 // Add-friend control for table seat i, from the seat's leaderboard name (`lb`, set only for humans who have one).
 // Nothing for bots, you, or people without a name; their state if already friends or asked.
-function seatFriend(lobby, i, seat, fr) {
-  const lb = lobby.seats[i]?.lb;
-  if (!lb || i === seat || !fr?.name || lb === fr.name) return "";
+const seatFriend = (lobby, i, seat, fr) => (i === seat ? "" : friendBtn(lobby.seats[i]?.lb, fr));
+function friendBtn(lb, fr) {
+  if (!lb || !fr?.name || lb === fr.name) return "";
   if (fr.friends.some((f) => f.name === lb)) return `<span class="aside">Friends</span>`;
   if (fr.sent.includes(lb)) return `<span class="aside">Requested</span>`;
   return nameBtn("addFriend", lb, fr.incoming.includes(lb) ? "Accept" : "Add friend");
@@ -501,14 +501,14 @@ export function keepReview(old, fresh, key, mount) {
 }
 
 // Leaderboard: rows from the server, already sorted by rating. undefined = still loading.
-export function boardHtml(rows, all = false) {
+export function boardHtml(rows, all = false, friends) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
     : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tick Show everyone to see all players."}</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
-        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   return `<div class="narrow"><section class="panel"><div class="boardhead"><h2>Leaderboard</h2><a class="btn ghost" href="#ratings">How ratings work</a></div>
-<p class="aside">Tap a name to see their stats.${all ? "" : " Players with 5 or more ranked matches."}</p>
+<p class="aside">Tap a name to see their stats.${all ? "" : " Players with 5 or more ranked matches."}${friends && !friends.name ? ` <a href="#profile">Pick a leaderboard name</a> to add friends.` : ""}</p>
 <label class="boardall"><input type="checkbox" id="boardall"${all ? " checked" : ""}> Show everyone</label>
 ${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section></div>`;
 }

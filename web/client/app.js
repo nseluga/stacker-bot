@@ -528,7 +528,7 @@ function drawScreen() {
   const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
   if (r.board) {
     shown = null;
-    screen.innerHTML = boardHtml(S.board, S.boardAll);
+    screen.innerHTML = boardHtml(S.board, S.boardAll, S.friends);
     return;
   }
   if (r.profile) {
