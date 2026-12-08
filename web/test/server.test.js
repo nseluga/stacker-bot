@@ -101,6 +101,30 @@ const scenario3 = () => ({
   openingCard: null,
 });
 
+// catches: banter from a person's seat, a line the client can't show, the per-hand cap ignored (more than one
+// "once" line plus one "end" line per bot per hand, drop sack aside), or banter breaking the match.
+test("troll: a full match with banter on every chance: bots only, valid lines, capped per hand", async () => {
+  const { isCustom, isEmote, isText } = await import("../client/emote.js");
+  const server = await boot({ trollChance: 1, trollDelayMs: 0 });
+  const { host } = await makeLobby(server, { numPlayers: 4, target: 6, seats: ["greedy", "greedy", "greedy"] });
+  host.autoplay({ nextHands: true });
+  host.send({ type: "start" });
+  await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
+  await new Promise((r) => setTimeout(r, 50));
+  const emotes = host.msgs.filter((m) => m.type === "emote");
+  assert.ok(emotes.length > 0);
+  let perHand = new Map();
+  for (const m of host.msgs) {
+    if (m.type === "handOver") perHand = new Map();
+    if (m.type !== "emote") continue;
+    assert.notEqual(m.seat, 0);
+    assert.ok(isEmote(m.emoji) || isCustom(m.emoji) || isText(m.emoji), m.emoji);
+    if (m.emoji !== "drop-sack") perHand.set(m.seat, (perHand.get(m.seat) ?? 0) + 1);
+    assert.ok((perHand.get(m.seat) ?? 0) <= 2, `seat ${m.seat} over the cap`);
+  }
+  assert.deepEqual(host.msgs.filter((m) => m.type === "error"), []);
+});
+
 test("full match to target 6: one human + 3 greedy bots ends with a winner and no errors", async () => {
   const server = await boot();
   const { host } = await makeLobby(server, { numPlayers: 4, target: 6, seats: ["greedy", "greedy", "greedy"] });

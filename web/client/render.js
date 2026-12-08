@@ -173,7 +173,8 @@ function inviteBlock(friends, lobby, invited) {
   const here = new Set(lobby.seats.map((s) => s.name));
   const list = (friends?.friends ?? []).filter((f) => (isOn(f) || f.push) && f.code !== lobby.code && !here.has(f.name));
   if (!list.length) return friends?.name ? `<p class="aside">No friends online to invite right now.</p>` : "";
-  return `<h3 class="kick">Invite friends</h3><ul class="flist">${list.map((f) => `<li><span class="dot${isOn(f) ? " on" : ""}" aria-hidden="true"></span><span class="fn"><b>${esc(f.name)}</b><span class="aside">${isOn(f) ? esc(friendStatus(f)[0]) : "app closed · gets a notification"}</span></span><span class="fb">${invited.has(f.name) ? `<span class="aside">Invited</span>` : nameBtn("invite", f.name, "Invite")}</span></li>`).join("")}</ul>`;
+  const all = list.filter((f) => !invited.has(f.name)).length > 1 ? `<button type="button" class="btn ghost" data-act="inviteAll">Invite all</button>` : "";
+  return `<div class="kickbar"><h3 class="kick">Invite friends</h3>${all}</div><ul class="flist">${list.map((f) => `<li><span class="dot${isOn(f) ? " on" : ""}" aria-hidden="true"></span><span class="fn"><b>${esc(f.name)}</b><span class="aside">${isOn(f) ? esc(friendStatus(f)[0]) : "app closed · gets a notification"}</span></span><span class="fb">${invited.has(f.name) ? `<span class="aside">Invited</span>` : nameBtn("invite", f.name, "Invite")}</span></li>`).join("")}</ul>`;
 }
 const nameField = (id, name, err) =>
   `<label class="field"><span>Your name</span><input id="${id}" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>`;

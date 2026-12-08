@@ -279,3 +279,7 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 
 /* A player's bio under their name on a profile. */
 .bio { margin: -4px 0 14px; color: var(--ink); font-style: italic; opacity: .85; overflow-wrap: anywhere; }
+
+/* Lobby: "Invite friends" heading with Invite all at its right. */
+.kickbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kickbar .btn { padding: 4px 12px; font-size: .85rem; }

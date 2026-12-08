@@ -21,6 +21,7 @@ import { makePusher } from "./push.js";
 import { unsafeName, maskText } from "./names.js";
 import { netAgentsFromManifest } from "./netBot.js";
 import { handStrength, percentile } from "./strength.js";
+import { ANY_BOT, SLOW_MS, onDeal, onHandOver, onMistake, onMove, onSlow } from "./troll.js";
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ROOTS = { client: path.join(WEB, "client"), engine: path.join(WEB, "engine") };
@@ -132,7 +133,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700 } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
@@ -353,6 +354,25 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     }, ms);
   }
 
+  // Bot banter (troll.js): each rule names a bot seat or ANY_BOT. "once" lines fire at trollChance, at most one per bot
+  // per hand; "end" lines likewise, with their own cap; "always" (drop sack) every time. Sent a beat after the move lands.
+  const isBotAt = (l) => (s) => l.seats[s]?.kind === "bot";
+  function troll(l, lines) {
+    const g = l.game;
+    for (const [who, emoji, kind] of lines) {
+      const bots = l.seats.flatMap((s, i) => (s.kind === "bot" ? [i] : []));
+      const seat = who === ANY_BOT ? bots[Math.floor(Math.random() * bots.length)] : who;
+      const s = l.seats[seat];
+      if (s?.kind !== "bot" || l.scenario) continue;
+      const cap = kind === "end" ? "trolledEnd" : "trolled";
+      if (kind !== "always") {
+        if (s[cap] === l.handNumber || Math.random() >= trollChance) continue;
+        s[cap] = l.handNumber;
+      }
+      setTimeout(() => { if (!closed && !l.dead && l.game === g) broadcast(l, { type: "emote", seat, emoji }); }, trollDelayMs).unref();
+    }
+  }
+
   // Best-move tracker: a person's own move (not a timeout or away pass) at a normal deal, scored by the served
   // net for this table size, the one behind "What the bot would play". Forced moves (one legal action) are skipped.
   // The rank runs after the move is played, so the table never waits; a failed rank just goes unscored.
@@ -370,7 +390,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     withTimeout(Promise.resolve().then(() => agents[by].rank(obs, clone(actions))))
       .then((ranked) => {
         const taken = ranked.find((r) => actionKey(r.action) === mine);
-        if (taken && typeof taken.value === "number" && typeof ranked[0].value === "number") board.pick(pid, by, taken.value >= ranked[0].value);
+        if (taken && typeof taken.value === "number" && typeof ranked[0].value === "number") {
+          board.pick(pid, by, taken.value >= ranked[0].value);
+          if (taken.value < ranked[0].value) troll(l, onMistake());
+        }
       })
       .catch((e) => console.error(`pick ${by}: ${e.message}`));
   }
@@ -402,6 +425,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         history: [],
       },
     };
+    l.trick = [];
+    l.turnAt = now();
+    l.seats.forEach((s) => Object.assign(s, { passRun: 0, trickRun: 0 }));
+    troll(l, onDeal(state.turn, isBotAt(l)));
     sendLobby(l);
     sendStates(l);
     drive(l).catch(log);
@@ -409,10 +436,24 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   function play(l, action) {
     const g = l.game;
-    const entry = { seat: g.state.turn, action: wire(action) };
+    const seat = g.state.turn;
+    const entry = { seat, action: wire(action) };
+    const { table, tableSeat } = g.state;
+    const handBefore = g.state.hands[seat].length;
+    if (table === null) l.trick = [];
     applyAction(g.state, action);
     g.history.push(entry);
     g.record.history.push(entry);
+    l.turnAt = now();
+    // Banter bookkeeping: this trick's moves, each person's passes in a row, each bot's tricks won in a row.
+    l.trick.push({ seat, action });
+    l.seats[seat].passRun = action === PASS ? (l.seats[seat].passRun ?? 0) + 1 : 0;
+    const trickOver = table !== null && g.state.table === null;
+    if (trickOver) l.seats.forEach((s, i) => (s.trickRun = i === tableSeat ? (s.trickRun ?? 0) + 1 : 0));
+    troll(l, onMove({
+      seat, action, table: table?.pattern ?? null, tableSeat, handBefore, handAfter: g.state.hands[seat].length,
+      trickOver, winner: tableSeat, trick: l.trick, isBot: isBotAt(l), passRun: l.seats[seat].passRun, trickRun: l.seats[tableSeat]?.trickRun ?? 0,
+    }));
     // The top single 2♥: show it for a beat, then every seat without a bomb passes at once (no pass going round
     // the table). The sweep stops at a seat holding a bomb, which gets a normal turn to play it or pass.
     if (action !== PASS && isTopSingle(action.pattern) && g.state.turn !== null) {
@@ -438,6 +479,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const leaders = l.scores.flatMap((s, i) => (s === top ? [i] : []));
     const matchWinner = top >= l.target && leaders.length === 1 ? leaders[0] : null;
     l.phase = matchWinner === null ? "handOver" : "matchOver";
+    troll(l, onHandOver({ hands: g.state.hands, numDecks: g.state.numDecks, isBot: isBotAt(l), matchWinner, scores: l.scores }));
     l.lastOver = { type: "handOver", record: clone(g.record), points: pts, scores: [...l.scores], matchWinner };
     // Kept for review after the match ("Past games"), for any table with a person at it.
     if (l.seats.some((s) => s.kind === "human" && s.pid))
@@ -796,6 +838,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const key = wireKey(m.action === PASS ? PASS : [...m.action].sort((a, b) => a - b));
       const chosen = legalActions(l.game.state).find((a) => wireKey(wire(a)) === key);
       if (!chosen) return fail(ws, "illegal move");
+      if (now() - (l.turnAt ?? now()) > SLOW_MS) troll(l, onSlow());
       scorePick(l, seat, chosen);
       play(l, chosen);
       drive(l).catch(log);

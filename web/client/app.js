@@ -849,6 +849,12 @@ screen.addEventListener("click", (e) => {
     const msg = act === "rename" ? { type: "rename", name: val("pname"), pid } : act === "setBio" ? { type: "setBio", bio: val("pbio"), pid } : { type: "setCode", code: val("pcode"), pid };
     if (!net.send(msg)) S.error = "Not connected to the server. Wait a moment and try again.";
     render();
+  } else if (act === "inviteAll") {
+    // Every friend still showing an Invite button gets the same invite message, one each.
+    S.error = ""; S.errAt = null; S.lastAct = "invite";
+    for (const b of document.querySelectorAll('[data-act="invite"][data-name]'))
+      if (!net.send({ type: "invite", name: b.dataset.name, pid })) { S.error = "Not connected to the server. Wait a moment and try again."; break; }
+    render();
   } else if (act === "addFriend" || act === "dropFriend" || act === "invite") {
     const name = e.target.closest("[data-name]")?.dataset.name ?? val("fname");
     if (!name) { S.error = "Type their leaderboard name first."; S.errAt = "friend"; return render(); }
