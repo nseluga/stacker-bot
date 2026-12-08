@@ -1,224 +1,373 @@
-field,measure,view,side,cell,n,deals,value,low,high,flagged,agreement,lost_per_game
-self,runner-up - chosen,situation cell,lead,own 9-13 · rival 9-13,1828,993,-0.12472647702407003,-0.15864398225590534,-0.09135128599851866,False,,-0.228
-self,runner-up - chosen,situation cell,follow,own 9-13 · rival 9-13,6246,910,-0.07236631444124239,-0.08692821883340798,-0.057704704064369,False,,-0.452
-self,runner-up - chosen,situation cell,follow,own 9-13 · rival 4-8,5304,946,-0.07183257918552036,-0.08970285437081366,-0.05466768692286434,False,,-0.38099999999999995
-self,runner-up - chosen,situation cell,follow,own 4-8 · rival 9-13,837,514,-0.13978494623655913,-0.19493421889661094,-0.08428948337219294,False,,-0.11699999999999998
-self,runner-up - chosen,situation cell,lead,own 9-13 · rival 4-8,551,428,-0.05263157894736842,-0.1020426128197758,-0.0035971223021582736,False,,-0.029
-self,runner-up - chosen,situation cell,follow,own 4-8 · rival 4-8,2442,714,-0.1597051597051597,-0.18832576785545105,-0.13184451114318657,False,,-0.39
-self,runner-up - chosen,situation cell,lead,own 4-8 · rival 4-8,1364,693,-0.21994134897360704,-0.25799418604651164,-0.18289898079755695,False,,-0.3
-self,runner-up - chosen,situation cell,lead,own 1-3 · rival 4-8,546,430,-0.6721611721611722,-0.7433962264150943,-0.6017691419776838,False,,-0.36700000000000005
-self,runner-up - chosen,situation cell,follow,own 4-8 · rival 1,863,411,-0.25028968713789107,-0.2957750484705731,-0.20598303370875282,False,,-0.216
-self,runner-up - chosen,situation cell,follow,own 9-13 · rival 1,1066,455,-0.07317073170731707,-0.10961570543374642,-0.0362777174274503,False,,-0.078
-self,runner-up - chosen,situation cell,lead,own 4-8 · rival 1,636,315,-0.24213836477987422,-0.2972536964616415,-0.18918454537011245,False,,-0.154
-self,runner-up - chosen,situation cell,lead,own 1-3 · rival 1,304,212,-0.7072368421052632,-0.7932231638418079,-0.6229494397527184,False,,-0.215
-self,runner-up - chosen,situation cell,follow,own 1-3 · rival 1,288,186,-0.6284722222222222,-0.7218581400700607,-0.5387320979750557,False,,-0.181
-self,runner-up - chosen,situation cell,follow,own 9-13 · rival 2-3,1538,564,-0.07152145643693109,-0.10191082802547771,-0.040521338760847264,False,,-0.11000000000000001
-self,runner-up - chosen,situation cell,follow,own 4-8 · rival 2-3,953,468,-0.1825813221406086,-0.22147773733633488,-0.14410410443065996,False,,-0.174
-self,runner-up - chosen,situation cell,follow,own 1-3 · rival 4-8,555,408,-0.409009009009009,-0.471243575800226,-0.34806629834254144,False,,-0.227
-self,runner-up - chosen,situation cell,lead,own 4-8 · rival 9-13,893,549,-0.15565509518477044,-0.20389517712638763,-0.10672336197210855,False,,-0.139
-self,runner-up - chosen,situation cell,lead,own 1-3 · rival 2-3,217,184,-0.6543778801843319,-0.7489969135802469,-0.5555555555555556,False,,-0.142
-self,runner-up - chosen,situation cell,lead,own 4-8 · rival 2-3,475,281,-0.21473684210526317,-0.27672992540587976,-0.15401290077523638,False,,-0.102
-self,runner-up - chosen,situation cell,follow,own 1-3 · rival 2-3,302,190,-0.45695364238410596,-0.5487364620938628,-0.37058582449373195,False,,-0.138
-self,runner-up - chosen,situation cell,lead,own 1-3 · rival 9-13,256,221,-0.51171875,-0.6150631765956034,-0.4110169491525424,False,,-0.131
-self,runner-up - chosen,situation cell,lead,own 9-13 · rival 1,213,159,0.03286384976525822,-0.03211009174311927,0.09950361315593975,False,,0.007000000000000001
-self,runner-up - chosen,situation cell,follow,own 1-3 · rival 9-13,182,143,-0.3021978021978022,-0.40331491712707185,-0.20832731213872843,False,,-0.055
-self,runner-up - chosen,situation cell,lead,own 9-13 · rival 2-3,154,124,-0.05844155844155844,-0.13939746300211417,0.022225325884543717,False,,-0.009
-self,runner-up - chosen,pattern pair,lead,pair → single,1117,733,-0.4601611459265891,-0.5092764378478665,-0.4110782621469757,False,,-0.514
-self,runner-up - chosen,pattern pair,follow,pair → pass,1406,640,-0.23897581792318634,-0.2771429113786745,-0.2023968839128904,False,,-0.336
-self,runner-up - chosen,pattern pair,follow,pass → pair,1329,612,-0.12039127163280662,-0.16036308623298035,-0.08103972527591508,False,,-0.16
-self,runner-up - chosen,pattern pair,lead,single → single,2116,880,-0.09215500945179585,-0.11796566001365687,-0.06641721234798878,False,,-0.195
-self,runner-up - chosen,pattern pair,follow,single → single,5911,972,-0.049737777025883945,-0.06467405203749076,-0.034840811532718556,False,,-0.294
-self,runner-up - chosen,pattern pair,follow,pass → single,4177,928,-0.06272444338041656,-0.08237075285268056,-0.04364979911122962,False,,-0.262
-self,runner-up - chosen,pattern pair,follow,single → pass,3448,956,-0.25696055684454755,-0.2815951055055986,-0.23235535474890007,False,,-0.886
-self,runner-up - chosen,pattern pair,lead,run → run,1447,836,-0.22736696613683482,-0.2601795944160055,-0.19566652438844898,False,,-0.329
-self,runner-up - chosen,pattern pair,lead,pair → run,196,171,-0.17346938775510204,-0.27072110957642725,-0.0718232044198895,False,,-0.034
-self,runner-up - chosen,pattern pair,follow,pair → pair,1081,565,-0.09158186864014801,-0.13054861851109284,-0.05356978123352664,False,,-0.099
-self,runner-up - chosen,pattern pair,follow,run → run,1117,635,-0.023276633840644583,-0.04934938068486518,0.0018889788209901467,False,,-0.026
-self,runner-up - chosen,pattern pair,lead,run → single,701,534,-0.5763195435092725,-0.644719244097899,-0.5091414123481338,False,,-0.404
-self,runner-up - chosen,pattern pair,follow,pass → run,984,570,-0.12804878048780488,-0.17058295708900723,-0.08530713839597343,False,,-0.126
-self,runner-up - chosen,pattern pair,lead,single → run,240,212,-0.18333333333333332,-0.28185540795672953,-0.08942916450441103,False,,-0.044
-self,runner-up - chosen,pattern pair,follow,run → pass,643,446,-0.3545878693623639,-0.4153632782580151,-0.2931021460568809,False,,-0.228
-self,runner-up - chosen,pattern pair,lead,multi-run → run,45,45,-0.5555555555555556,-0.8571428571428571,-0.2571428571428571,False,,-0.025
-self,runner-up - chosen,pattern pair,lead,triple → single,198,192,-0.31313131313131315,-0.42500301932367146,-0.20190293296089415,False,,-0.062
-self,runner-up - chosen,pattern pair,follow,triple → triple,29,29,-0.1724137931034483,-0.36,-0.03225806451612903,False,,-0.005
-self,runner-up - chosen,pattern pair,lead,triple → run,72,69,-0.2777777777777778,-0.44,-0.11840170278637799,False,,-0.02
-self,runner-up - chosen,pattern pair,lead,run → pair,197,174,-0.3350253807106599,-0.45108695652173914,-0.2228253829691372,False,,-0.066
-self,runner-up - chosen,pattern pair,lead,single → pair,311,269,-0.12218649517684887,-0.20588454784899032,-0.039735099337748346,False,,-0.038
-self,runner-up - chosen,pattern pair,lead,pair → pair,426,332,-0.051643192488262914,-0.10900583895052836,0.004597701149425287,False,,-0.022
-self,runner-up - chosen,pattern pair,follow,bomb → pass,62,59,0.12903225806451613,-0.05406633906633906,0.32075471698113206,False,,0.008
-self,runner-up - chosen,pattern pair,lead,multi-run → single,21,21,-0.19047619047619047,-0.5416666666666666,0.1111111111111111,False,,-0.004
-self,runner-up - chosen,pattern pair,follow,multi-run → pass,6,6,-0.5,-1.0,0.0,False,,-0.003
-self,runner-up - chosen,pattern pair,lead,pair → triple,31,29,-0.06451612903225806,-0.25,0.10714285714285714,False,,-0.002
-self,runner-up - chosen,pattern pair,lead,run → triple,31,31,-0.0967741935483871,-0.4,0.18518518518518517,False,,-0.003
-self,runner-up - chosen,pattern pair,lead,multi-run → multi-run,19,18,-0.10526315789473684,-0.26666666666666666,0.0,False,,-0.002
-self,runner-up - chosen,pattern pair,lead,multi-run → pair,15,14,-0.26666666666666666,-0.5,-0.06666666666666667,False,,-0.004
-self,runner-up - chosen,pattern pair,follow,pass → triple,76,70,-0.2894736842105263,-0.47058823529411764,-0.10975192114934854,False,,-0.022
-self,runner-up - chosen,pattern pair,follow,triple → pass,155,123,-0.27741935483870966,-0.40540540540540543,-0.14465408805031446,False,,-0.043
-self,runner-up - chosen,pattern pair,lead,single → triple,52,49,-0.038461538461538464,-0.2653061224489796,0.19148936170212766,False,,-0.002
-self,runner-up - chosen,pattern pair,lead,triple → triple,20,20,0.05,0.0,0.16666666666666666,False,,0.001
-self,runner-up - chosen,pattern pair,lead,triple → pair,156,150,-0.23076923076923078,-0.35294117647058826,-0.11464488527357847,False,,-0.036
-self,runner-up - chosen,pattern pair,follow,multi-run → multi-run,5,5,0.0,0.0,0.0,False,,0.0
-self,runner-up - chosen,pattern pair,follow,pass → bomb,109,50,-0.26605504587155965,-0.5148667959579463,-0.009995098039215758,False,,-0.029
-self,runner-up - chosen,pattern pair,lead,single → multi-run,6,6,0.0,-0.5,0.5,False,,0.0
-self,runner-up - chosen,pattern pair,lead,bomb → single,7,7,0.0,0.0,0.0,False,,0.0
-self,runner-up - chosen,pattern pair,follow,pass → multi-run,7,6,-0.42857142857142855,-1.5,0.3333333333333333,False,,-0.003
-self,runner-up - chosen,pattern pair,lead,bomb → triple,5,5,-1.0,-2.0,0.0,False,,-0.005
-self,runner-up - chosen,pattern pair,follow,bomb → single,13,13,0.38461538461538464,0.0,0.8333333333333334,False,,0.005
-self,runner-up - chosen,pattern pair,follow,bomb → run,3,3,-0.3333333333333333,-1.0,0.0,False,,-0.001
-self,runner-up - chosen,pattern pair,follow,pair → bomb,5,5,-1.2,-2.0,0.0,False,,-0.006
-self,runner-up - chosen,pattern pair,lead,multi-run → triple,2,2,0.0,0.0,0.0,False,,0.0
-self,runner-up - chosen,pattern pair,follow,bomb → pair,4,4,-0.25,-1.0,0.0,False,,-0.001
-self,runner-up - chosen,pattern pair,follow,single → bomb,3,3,-0.3333333333333333,-1.0,0.0,False,,-0.001
-self,runner-up - chosen,pattern pair,lead,run → multi-run,1,1,1.0,1.0,1.0,False,,0.001
-self,runner-up - chosen,pattern pair,follow,bomb → triple,2,2,-0.5,-1.0,0.0,False,,-0.001
-self,runner-up - chosen,pattern pair,lead,pair → multi-run,1,1,0.0,0.0,0.0,False,,0.0
-self,runner-up - chosen,pattern pair,lead,multi-run → bomb,1,1,0.0,0.0,0.0,False,,0.0
-self,runner-up - chosen,pattern pair,lead,bomb → pair,1,1,0.0,0.0,0.0,False,,0.0
-self,runner-up - chosen,pattern pair,lead,triple → multi-run,1,1,0.0,0.0,0.0,False,,0.0
-self,runner-up - chosen,pattern pair,follow,run → bomb,1,1,0.0,0.0,0.0,False,,0.0
-self,runner-up - chosen,pattern pair,lead,run → bomb,1,1,0.0,0.0,0.0,False,,0.0
-self,pass - chosen play,situation cell,follow,own 9-13 · rival 9-13,4230,896,-0.18747044917257683,-0.21118162132653068,-0.16340935030105996,False,,-0.793
-self,pass - chosen play,situation cell,follow,own 9-13 · rival 4-8,3062,906,-0.1534944480731548,-0.17907692645717352,-0.1274664427401501,False,,-0.47
-self,pass - chosen play,situation cell,follow,own 4-8 · rival 9-13,670,445,-0.28059701492537314,-0.348534697742676,-0.2106782106782107,False,,-0.188
-self,pass - chosen play,situation cell,follow,own 4-8 · rival 4-8,1773,683,-0.2865200225606317,-0.32375036133076707,-0.2485581634898094,False,,-0.508
-self,pass - chosen play,situation cell,follow,own 4-8 · rival 1,649,354,-0.4083204930662558,-0.46296296296296297,-0.3545295151679657,False,,-0.265
-self,pass - chosen play,situation cell,follow,own 9-13 · rival 1,704,379,-0.17755681818181818,-0.2297888218482058,-0.12608634068235006,False,,-0.125
-self,pass - chosen play,situation cell,follow,own 1-3 · rival 1,240,167,-0.8083333333333333,-0.8991228070175439,-0.7191454193775277,False,,-0.194
-self,pass - chosen play,situation cell,follow,own 4-8 · rival 2-3,674,385,-0.3560830860534125,-0.410459587955626,-0.3031601502584787,False,,-0.24000000000000002
-self,pass - chosen play,situation cell,follow,own 1-3 · rival 4-8,517,389,-0.5087040618955513,-0.5765412252383619,-0.4399204901251377,False,,-0.263
-self,pass - chosen play,situation cell,follow,own 9-13 · rival 2-3,939,464,-0.16932907348242812,-0.21868531050955414,-0.12028516031400738,False,,-0.159
-self,pass - chosen play,situation cell,follow,own 1-3 · rival 2-3,262,184,-0.5763358778625954,-0.6720032786885246,-0.47692052980132454,False,,-0.151
-self,pass - chosen play,situation cell,follow,own 1-3 · rival 9-13,174,139,-0.42528735632183906,-0.5287356321839081,-0.3218390804597701,False,,-0.074
-self,pass - chosen play,pattern pair,follow,pair → pass,2492,751,-0.24959871589085073,-0.277845894211676,-0.22112702128027112,False,,-0.622
-self,pass - chosen play,pattern pair,follow,single → pass,9362,992,-0.24161503952146976,-0.25718324806906706,-0.22561956025760618,False,,-2.262
-self,pass - chosen play,pattern pair,follow,run → pass,1761,757,-0.28506530380465644,-0.31923333571649865,-0.2517973976613857,False,,-0.502
-self,pass - chosen play,pattern pair,follow,triple → pass,184,140,-0.266304347826087,-0.3815063807210075,-0.14598441507200632,False,,-0.049
-self,pass - chosen play,pattern pair,follow,bomb → pass,84,80,0.07142857142857142,-0.10714285714285714,0.24705882352941178,False,heuristic only,0.006
-self,pass - chosen play,pattern pair,follow,multi-run → pass,11,11,-0.09090909090909091,-0.5454545454545454,0.4444444444444444,False,,-0.001
-self,top play - pass,situation cell,follow,own 9-13 · rival 9-13,2016,816,-0.08432539682539683,-0.11507547658929569,-0.05357099387953819,False,,-0.17
-self,top play - pass,situation cell,follow,own 9-13 · rival 4-8,2242,815,-0.09455842997323818,-0.12335606756774005,-0.06583644294855658,False,,-0.212
-self,top play - pass,situation cell,follow,own 4-8 · rival 4-8,669,367,-0.10612855007473841,-0.1625615763546798,-0.05068457424004247,False,,-0.071
-self,top play - pass,situation cell,follow,own 9-13 · rival 1,362,238,-0.09116022099447514,-0.15406182821965997,-0.027619677267214728,False,,-0.033
-self,top play - pass,situation cell,follow,own 4-8 · rival 1,214,167,-0.13551401869158877,-0.22842639593908629,-0.047165779712949586,False,,-0.028999999999999998
-self,top play - pass,situation cell,follow,own 9-13 · rival 2-3,599,364,-0.0667779632721202,-0.1144215139904795,-0.019162099545102618,False,,-0.04
-self,top play - pass,situation cell,follow,own 4-8 · rival 2-3,279,210,-0.12186379928315412,-0.19247171858050519,-0.05333079847908749,False,,-0.034
-self,top play - pass,situation cell,follow,own 1-3 · rival 4-8,38,30,-0.13157894736842105,-0.3170731707317073,0.02631578947368421,False,,-0.005
-self,top play - pass,situation cell,follow,own 1-3 · rival 1,48,37,-0.020833333333333332,-0.1590909090909091,0.09523809523809523,False,,-0.001
-self,top play - pass,situation cell,follow,own 4-8 · rival 9-13,167,147,-0.03592814371257485,-0.14942528735632185,0.07692307692307693,False,,-0.006
-self,top play - pass,situation cell,follow,own 1-3 · rival 2-3,40,33,-0.05,-0.22580645161290322,0.11764705882352941,False,,-0.002
-self,top play - pass,situation cell,follow,own 1-3 · rival 9-13,8,8,0.125,0.0,0.4,False,,0.001
-self,top play - pass,pattern pair,follow,pass → pair,1329,612,-0.12039127163280662,-0.16023317433936818,-0.0812178099435943,False,,-0.16
-self,top play - pass,pattern pair,follow,pass → single,4177,928,-0.06272444338041656,-0.08148358239027689,-0.0431962446623088,False,,-0.262
-self,top play - pass,pattern pair,follow,pass → run,984,570,-0.12804878048780488,-0.17034179921709544,-0.08618725676788913,False,,-0.126
-self,top play - pass,pattern pair,follow,pass → triple,76,70,-0.2894736842105263,-0.47191011235955055,-0.109375,False,,-0.022
-self,top play - pass,pattern pair,follow,pass → bomb,109,50,-0.26605504587155965,-0.5189897574644893,-0.010416666666666666,False,,-0.029
-self,top play - pass,pattern pair,follow,pass → multi-run,7,6,-0.42857142857142855,-1.5,0.3333333333333333,False,,-0.003
-heuristic,runner-up - chosen,situation cell,lead,own 9-13 · rival 9-13,1266,496,-0.08214849921011058,-0.12231972418946646,-0.04132733945964661,False,,-0.052
-heuristic,runner-up - chosen,situation cell,follow,own 9-13 · rival 9-13,3600,477,-0.0575,-0.08793093918109172,-0.02821665835832979,False,,-0.1035
-heuristic,runner-up - chosen,situation cell,lead,own 4-8 · rival 9-13,870,367,-0.16436781609195403,-0.22341603880301167,-0.1058106501057083,False,,-0.0715
-heuristic,runner-up - chosen,situation cell,follow,own 4-8 · rival 4-8,1225,419,-0.1893877551020408,-0.24280973103905842,-0.1380878786786835,False,,-0.116
-heuristic,runner-up - chosen,situation cell,follow,own 9-13 · rival 4-8,2413,467,-0.043928719436386245,-0.08249423109609498,-0.0062499349229487725,False,,-0.053000000000000005
-heuristic,runner-up - chosen,situation cell,lead,own 4-8 · rival 4-8,1377,422,-0.1532316630355846,-0.19456366237482117,-0.11287985681708547,False,,-0.1055
-heuristic,runner-up - chosen,situation cell,lead,own 1-3 · rival 4-8,508,334,-0.59251968503937,-0.6686162710698315,-0.519378774251574,False,,-0.1505
-heuristic,runner-up - chosen,situation cell,follow,own 1-3 · rival 4-8,374,271,-0.35294117647058826,-0.42105263157894735,-0.2882597604259096,False,,-0.066
-heuristic,runner-up - chosen,situation cell,follow,own 4-8 · rival 9-13,448,250,-0.19196428571428573,-0.2689675697865353,-0.11470996986699922,False,,-0.043
-heuristic,runner-up - chosen,situation cell,lead,own 1-3 · rival 9-13,240,192,-0.7916666666666666,-0.909872211267061,-0.676595744680851,False,,-0.095
-heuristic,runner-up - chosen,situation cell,follow,own 9-13 · rival 2-3,329,163,-0.06990881458966565,-0.14765203923593187,0.01238390092879257,False,,-0.0115
-heuristic,runner-up - chosen,situation cell,lead,own 4-8 · rival 2-3,211,123,-0.0947867298578199,-0.18725722111553783,0.0,False,,-0.01
-heuristic,runner-up - chosen,situation cell,follow,own 4-8 · rival 2-3,238,149,-0.31932773109243695,-0.4260109183076623,-0.21838954976660144,False,,-0.038
-heuristic,runner-up - chosen,situation cell,lead,own 1-3 · rival 2-3,115,96,-0.6956521739130435,-0.8454545454545455,-0.5535670943134536,False,,-0.04
-heuristic,runner-up - chosen,situation cell,lead,own 9-13 · rival 4-8,588,319,-0.05952380952380952,-0.11652464762472967,-0.004974918454087183,False,,-0.0175
-heuristic,runner-up - chosen,situation cell,lead,own 9-13 · rival 2-3,70,55,-0.02857142857142857,-0.10714285714285714,0.05128205128205128,False,,-0.001
-heuristic,runner-up - chosen,situation cell,follow,own 1-3 · rival 9-13,114,94,-0.10526315789473684,-0.24793388429752067,0.03759753156476091,False,,-0.006
-heuristic,runner-up - chosen,situation cell,follow,own 1-3 · rival 2-3,166,129,-0.536144578313253,-0.6602594339622642,-0.4219630599710983,False,,-0.0445
-heuristic,runner-up - chosen,situation cell,follow,own 4-8 · rival 1,26,20,-0.3076923076923077,-0.5714285714285714,-0.11428571428571428,False,,-0.004
-heuristic,runner-up - chosen,situation cell,lead,own 1-3 · rival 1,18,15,-0.6111111111111112,-0.9643165024630542,-0.25,False,,-0.0055
-heuristic,runner-up - chosen,situation cell,follow,own 1-3 · rival 1,89,77,-0.7865168539325843,-0.8987341772151899,-0.6708860759493671,False,,-0.035
-heuristic,runner-up - chosen,situation cell,lead,own 4-8 · rival 1,25,14,-0.44,-0.6842105263157895,-0.16666666666666666,False,,-0.0055
-heuristic,runner-up - chosen,situation cell,follow,own 9-13 · rival 1,21,18,-0.2857142857142857,-0.5,-0.05263157894736842,False,,-0.003
-heuristic,runner-up - chosen,situation cell,lead,own 9-13 · rival 1,9,9,0.1111111111111111,0.0,0.375,False,,0.0005
-heuristic,runner-up - chosen,pattern pair,lead,pair → single,660,385,-0.3878787878787879,-0.46577380952380953,-0.3105021166979512,False,,-0.128
-heuristic,runner-up - chosen,pattern pair,follow,pair → pair,502,292,-0.08764940239043825,-0.14853614469008897,-0.02900985064507772,False,,-0.022
-heuristic,runner-up - chosen,pattern pair,lead,single → single,1789,465,-0.02738960313024036,-0.051558090637971205,-0.002815315315315315,False,,-0.0245
-heuristic,runner-up - chosen,pattern pair,follow,single → pass,1440,481,-0.30486111111111114,-0.35177753239439824,-0.2588938889157693,False,,-0.21950000000000003
-heuristic,runner-up - chosen,pattern pair,follow,pair → pass,601,325,-0.34941763727121466,-0.4234875444839858,-0.2777777777777778,False,,-0.105
-heuristic,runner-up - chosen,pattern pair,follow,pass → pair,550,305,-0.16545454545454547,-0.23741069536052267,-0.09547532068235919,False,,-0.0455
-heuristic,runner-up - chosen,pattern pair,follow,run → run,383,240,-0.013054830287206266,-0.06015185214344762,0.030690537084398978,False,,-0.0025
-heuristic,runner-up - chosen,pattern pair,lead,single → pair,219,174,-0.1689497716894977,-0.28444540229885057,-0.05194652046067143,False,,-0.0185
-heuristic,runner-up - chosen,pattern pair,lead,run → run,910,448,-0.3362637362637363,-0.38126520949587184,-0.29138321995464855,False,,-0.153
-heuristic,runner-up - chosen,pattern pair,follow,run → pass,244,195,-0.4385245901639344,-0.5569118555109601,-0.326271186440678,False,,-0.0535
-heuristic,runner-up - chosen,pattern pair,lead,run → single,512,343,-0.49609375,-0.5927521290042516,-0.3977049912518364,False,,-0.127
-heuristic,runner-up - chosen,pattern pair,follow,single → single,3252,496,-0.0495079950799508,-0.07449417535254445,-0.02364822845233294,False,,-0.0805
-heuristic,runner-up - chosen,pattern pair,follow,pass → single,1505,460,0.04451827242524917,-0.007275493862223484,0.09636325023277223,False,,0.0335
-heuristic,runner-up - chosen,pattern pair,lead,single → triple,33,32,-0.12121212121212122,-0.3235294117647059,0.038461538461538464,False,,-0.002
-heuristic,runner-up - chosen,pattern pair,lead,pair → run,148,128,-0.28378378378378377,-0.445859872611465,-0.11347517730496454,False,,-0.021
-heuristic,runner-up - chosen,pattern pair,follow,pass → run,365,237,-0.08493150684931507,-0.1679790026246719,-0.005649717514124294,False,,-0.0155
-heuristic,runner-up - chosen,pattern pair,lead,single → run,203,160,-0.4433497536945813,-0.5580383098006645,-0.32286995515695066,False,,-0.045
-heuristic,runner-up - chosen,pattern pair,lead,pair → pair,236,178,-0.046610169491525424,-0.11688442605781316,0.02024497218656394,False,,-0.0055
-heuristic,runner-up - chosen,pattern pair,lead,run → pair,144,123,-0.125,-0.2702702702702703,0.014814814814814815,False,,-0.009
-heuristic,runner-up - chosen,pattern pair,follow,triple → triple,10,10,0.0,0.0,0.0,False,,0.0
-heuristic,runner-up - chosen,pattern pair,lead,triple → run,47,47,-0.14893617021276595,-0.4,0.09523809523809523,False,,-0.0035
-heuristic,runner-up - chosen,pattern pair,lead,triple → single,135,125,-0.16296296296296298,-0.3185904835193023,-0.007090949955049464,False,,-0.011
-heuristic,runner-up - chosen,pattern pair,follow,triple → pass,65,53,-0.18461538461538463,-0.4107142857142857,0.03125,False,,-0.006
-heuristic,runner-up - chosen,pattern pair,follow,bomb → pass,32,31,0.28125,-0.06898556535685643,0.6060606060606061,False,,0.0045
-heuristic,runner-up - chosen,pattern pair,lead,multi-run → multi-run,17,17,-0.058823529411764705,-0.2,0.0,False,,-0.0005
-heuristic,runner-up - chosen,pattern pair,follow,multi-run → multi-run,5,5,0.0,0.0,0.0,False,,0.0
-heuristic,runner-up - chosen,pattern pair,lead,triple → pair,101,93,-0.039603960396039604,-0.21428571428571427,0.13592233009708737,False,,-0.002
-heuristic,runner-up - chosen,pattern pair,lead,multi-run → single,17,17,0.0,-0.36363636363636365,0.3888888888888889,False,,0.0
-heuristic,runner-up - chosen,pattern pair,follow,pass → triple,26,23,-0.34615384615384615,-0.8,0.125,False,,-0.0045
-heuristic,runner-up - chosen,pattern pair,lead,pair → triple,33,29,0.06060606060606061,-0.1935483870967742,0.3235294117647059,False,,0.001
-heuristic,runner-up - chosen,pattern pair,lead,triple → triple,17,17,0.23529411764705882,-0.08342391304347817,0.625,False,,0.002
-heuristic,runner-up - chosen,pattern pair,lead,run → triple,20,20,0.0,-0.2222222222222222,0.26666666666666666,False,,0.0
-heuristic,runner-up - chosen,pattern pair,lead,multi-run → run,17,17,-0.058823529411764705,-0.2,0.0,False,,-0.0005
-heuristic,runner-up - chosen,pattern pair,follow,pass → bomb,37,23,-0.43243243243243246,-0.717948717948718,-0.15623263888888914,False,,-0.008
-heuristic,runner-up - chosen,pattern pair,follow,single → bomb,3,3,0.0,0.0,0.0,False,,0.0
-heuristic,runner-up - chosen,pattern pair,lead,single → multi-run,4,4,-0.25,-1.0,0.0,False,,-0.0005
-heuristic,runner-up - chosen,pattern pair,lead,multi-run → pair,16,16,-0.5,-1.0625,0.07692307692307693,False,,-0.004
-heuristic,runner-up - chosen,pattern pair,lead,run → multi-run,2,2,-0.5,-2.0,1.0,False,,-0.0005
-heuristic,runner-up - chosen,pattern pair,lead,bomb → single,9,9,-0.3333333333333333,-0.8571428571428571,0.0,False,,-0.0015
-heuristic,runner-up - chosen,pattern pair,lead,triple → multi-run,2,2,0.0,0.0,0.0,False,,0.0
-heuristic,runner-up - chosen,pattern pair,follow,pass → multi-run,2,1,-0.5,-0.5,-0.5,False,,-0.0005
-heuristic,runner-up - chosen,pattern pair,lead,bomb → triple,2,2,1.0,0.0,2.0,False,,0.001
-heuristic,runner-up - chosen,pattern pair,follow,bomb → single,10,10,0.5,0.0,1.0833333333333333,False,,0.0025
-heuristic,runner-up - chosen,pattern pair,follow,multi-run → pass,4,4,-0.5,-1.0,0.0,False,,-0.001
-heuristic,runner-up - chosen,pattern pair,lead,multi-run → triple,2,2,0.0,0.0,0.0,False,,0.0
-heuristic,runner-up - chosen,pattern pair,follow,bomb → run,1,1,-1.0,-1.0,-1.0,False,,-0.0005
-heuristic,runner-up - chosen,pattern pair,follow,pair → bomb,5,4,0.2,0.0,1.0,False,,0.0005
-heuristic,runner-up - chosen,pattern pair,follow,bomb → pair,1,1,0.0,0.0,0.0,False,,0.0
-heuristic,runner-up - chosen,pattern pair,lead,pair → multi-run,2,2,0.0,0.0,0.0,False,,0.0
-heuristic,pass - chosen play,situation cell,follow,own 9-13 · rival 9-13,2448,467,-0.18218954248366012,-0.22163507481157435,-0.141804617303647,False,,-0.223
-heuristic,pass - chosen play,situation cell,follow,own 4-8 · rival 4-8,973,411,-0.40698869475847893,-0.4661362070514932,-0.349,False,,-0.198
-heuristic,pass - chosen play,situation cell,follow,own 9-13 · rival 4-8,1595,453,-0.2545454545454545,-0.30379012189857957,-0.20617809893586428,False,,-0.20299999999999996
-heuristic,pass - chosen play,situation cell,follow,own 1-3 · rival 4-8,355,263,-0.4422535211267606,-0.5164893617021277,-0.3685796510533081,False,,-0.0785
-heuristic,pass - chosen play,situation cell,follow,own 4-8 · rival 9-13,378,237,-0.328042328042328,-0.42328042328042326,-0.23076923076923078,False,,-0.062
-heuristic,pass - chosen play,situation cell,follow,own 9-13 · rival 2-3,229,136,-0.314410480349345,-0.40104236296791446,-0.22641261171797422,False,,-0.036
-heuristic,pass - chosen play,situation cell,follow,own 4-8 · rival 2-3,190,132,-0.46842105263157896,-0.5837837837837838,-0.355763888888889,False,,-0.0445
-heuristic,pass - chosen play,situation cell,follow,own 1-3 · rival 9-13,112,93,-0.20535714285714285,-0.34951456310679613,-0.05713704994192807,False,,-0.0115
-heuristic,pass - chosen play,situation cell,follow,own 1-3 · rival 2-3,153,121,-0.5359477124183006,-0.6564428885870838,-0.4176375370292003,False,,-0.041
-heuristic,pass - chosen play,situation cell,follow,own 4-8 · rival 1,22,18,-0.5909090909090909,-0.875,-0.3333333333333333,False,,-0.0065
-heuristic,pass - chosen play,situation cell,follow,own 1-3 · rival 1,88,77,-0.7613636363636364,-0.8701298701298701,-0.6568627450980392,False,,-0.0335
-heuristic,pass - chosen play,situation cell,follow,own 9-13 · rival 1,15,13,-0.3333333333333333,-0.6,0.0,False,,-0.0025
-heuristic,pass - chosen play,pattern pair,follow,pair → pass,1108,400,-0.3185920577617328,-0.37294357528854494,-0.2664828344135976,False,,-0.1765
-heuristic,pass - chosen play,pattern pair,follow,single → pass,4695,499,-0.28264110756123534,-0.31398291599327893,-0.2518769993030107,False,,-0.6635
-heuristic,pass - chosen play,pattern pair,follow,run → pass,627,334,-0.3157894736842105,-0.38961038961038963,-0.24153727714748785,False,,-0.099
-heuristic,pass - chosen play,pattern pair,follow,triple → pass,75,57,-0.18666666666666668,-0.379746835443038,0.013157894736842105,False,,-0.007
-heuristic,pass - chosen play,pattern pair,follow,bomb → pass,44,42,0.3181818181818182,0.04878048780487805,0.5833333333333334,True,heuristic only,0.007
-heuristic,pass - chosen play,pattern pair,follow,multi-run → pass,9,9,-0.2222222222222222,-0.5555555555555556,0.0,False,,-0.001
-heuristic,top play - pass,situation cell,follow,own 9-13 · rival 9-13,1152,433,-0.046875,-0.10196683956793952,0.0076990527262500415,False,,-0.027
-heuristic,top play - pass,situation cell,follow,own 9-13 · rival 4-8,818,358,0.044009779951100246,-0.026509617148798233,0.11209068010075567,False,,0.018
-heuristic,top play - pass,situation cell,follow,own 4-8 · rival 4-8,252,156,-0.11507936507936507,-0.2378859066363507,0.0035335689045936395,False,,-0.0145
-heuristic,top play - pass,situation cell,follow,own 9-13 · rival 2-3,100,73,0.05,-0.126318814277072,0.24705882352941178,False,,0.0025
-heuristic,top play - pass,situation cell,follow,own 1-3 · rival 2-3,13,11,-0.5384615384615384,-1.1428571428571428,0.0,False,,-0.0035
-heuristic,top play - pass,situation cell,follow,own 4-8 · rival 9-13,70,57,-0.2857142857142857,-0.5432325708061002,-0.030303030303030304,False,,-0.01
-heuristic,top play - pass,situation cell,follow,own 4-8 · rival 2-3,48,38,-0.1875,-0.44,0.04878048780487805,False,,-0.0045
-heuristic,top play - pass,situation cell,follow,own 1-3 · rival 4-8,19,15,0.0,-0.3333333333333333,0.3,False,,0.0
-heuristic,top play - pass,situation cell,follow,own 4-8 · rival 1,4,4,0.0,-1.0,1.0,False,,0.0
-heuristic,top play - pass,situation cell,follow,own 9-13 · rival 1,6,6,-0.6666666666666666,-1.0,-0.2,False,,-0.002
-heuristic,top play - pass,situation cell,follow,own 1-3 · rival 9-13,2,2,0.5,0.0,1.0,False,,0.0005
-heuristic,top play - pass,situation cell,follow,own 1-3 · rival 1,1,1,0.0,0.0,0.0,False,,0.0
-heuristic,top play - pass,pattern pair,follow,pass → pair,550,305,-0.16545454545454547,-0.237452944015444,-0.0944055944055944,False,,-0.0455
-heuristic,top play - pass,pattern pair,follow,pass → single,1505,460,0.04451827242524917,-0.007544970514615417,0.09575326757139799,False,,0.0335
-heuristic,top play - pass,pattern pair,follow,pass → run,365,237,-0.08493150684931507,-0.16880541036290292,-0.002769891798411414,False,,-0.0155
-heuristic,top play - pass,pattern pair,follow,pass → triple,26,23,-0.34615384615384615,-0.8,0.10716698841698806,False,,-0.0045
-heuristic,top play - pass,pattern pair,follow,pass → bomb,37,23,-0.43243243243243246,-0.7142857142857143,-0.14814814814814814,False,,-0.008
-heuristic,top play - pass,pattern pair,follow,pass → multi-run,2,1,-0.5,-0.5,-0.5,False,,-0.0005
+field,gap,side,own,rival,pattern,n,value,low,high,flag
+self,pass swap,follow,1-3,1,pair,54,-0.7407407407407407,-0.9512195121951219,-0.5230769230769231,
+self,pass swap,follow,1-3,1,pass,48,-0.020833333333333332,-0.15555555555555556,0.09615384615384616,
+self,pass swap,follow,1-3,1,run,6,-1.0,-1.5,-0.5,
+self,pass swap,follow,1-3,1,single,180,-0.8222222222222222,-0.9213503210272873,-0.7238082083662194,
+self,pass swap,follow,1-3,2-3,pair,31,-0.6129032258064516,-0.9333333333333333,-0.29411764705882354,
+self,pass swap,follow,1-3,2-3,pass,40,-0.05,-0.22580645161290322,0.11631326949384355,
+self,pass swap,follow,1-3,2-3,run,2,-1.0,-2.0,0.0,
+self,pass swap,follow,1-3,2-3,single,229,-0.5676855895196506,-0.6730769230769231,-0.46295751633986937,
+self,pass swap,follow,1-3,4-8,pair,51,-0.37254901960784315,-0.58,-0.16666666666666666,
+self,pass swap,follow,1-3,4-8,pass,38,-0.13157894736842105,-0.32003571428571426,0.027777777777777776,
+self,pass swap,follow,1-3,4-8,run,9,-1.4444444444444444,-1.8,-1.1111111111111112,
+self,pass swap,follow,1-3,4-8,single,457,-0.5054704595185996,-0.5783145828346499,-0.4331981624319419,
+self,pass swap,follow,1-3,9-13,pair,11,-0.6363636363636364,-1.1428571428571428,-0.18181818181818182,
+self,pass swap,follow,1-3,9-13,pass,8,0.125,0.0,0.40208333333333335,
+self,pass swap,follow,1-3,9-13,run,3,-0.3333333333333333,-1.0,0.0,
+self,pass swap,follow,1-3,9-13,single,160,-0.4125,-0.5223928743379874,-0.304957613031915,
+self,pass swap,follow,4-8,1,bomb,1,1.0,1.0,1.0,
+self,pass swap,follow,4-8,1,pair,150,-0.46,-0.5703716744913928,-0.35643100247524756,
+self,pass swap,follow,4-8,1,pass,214,-0.13551401869158877,-0.22800175438596493,-0.048458149779735685,
+self,pass swap,follow,4-8,1,run,93,-0.6989247311827957,-0.8372093023255814,-0.5684210526315789,
+self,pass swap,follow,4-8,1,single,400,-0.32,-0.3908635528125723,-0.2506264109405026,
+self,pass swap,follow,4-8,1,triple,5,-0.8,-1.6,0.0,
+self,pass swap,follow,4-8,2-3,bomb,5,-0.2,-0.6666666666666666,0.0,
+self,pass swap,follow,4-8,2-3,pair,126,-0.36507936507936506,-0.48717948717948717,-0.24626578645235364,
+self,pass swap,follow,4-8,2-3,pass,279,-0.12186379928315412,-0.192440581460553,-0.05395406751521863,
+self,pass swap,follow,4-8,2-3,run,64,-0.5625,-0.7391304347826086,-0.37735849056603776,
+self,pass swap,follow,4-8,2-3,single,474,-0.31856540084388185,-0.38181818181818183,-0.2570194384449244,
+self,pass swap,follow,4-8,2-3,triple,5,-1.2,-2.0,-0.4100000000000104,
+self,pass swap,follow,4-8,4-8,bomb,9,0.0,0.0,0.0,
+self,pass swap,follow,4-8,4-8,pair,251,-0.2868525896414343,-0.37809335748433653,-0.19565016845820635,
+self,pass swap,follow,4-8,4-8,pass,669,-0.10612855007473841,-0.16176527236472402,-0.04977297951770761,
+self,pass swap,follow,4-8,4-8,run,255,-0.40784313725490196,-0.5078755780527434,-0.3065056134723337,
+self,pass swap,follow,4-8,4-8,single,1249,-0.2634107285828663,-0.3081598894131998,-0.21996741428098684,
+self,pass swap,follow,4-8,4-8,triple,9,-0.3333333333333333,-0.75,0.16666666666666666,
+self,pass swap,follow,4-8,9-13,bomb,4,0.0,0.0,0.0,
+self,pass swap,follow,4-8,9-13,pair,91,-0.2967032967032967,-0.4666822429906542,-0.12902427339508155,
+self,pass swap,follow,4-8,9-13,pass,167,-0.03592814371257485,-0.14594898269055573,0.07821481456552463,
+self,pass swap,follow,4-8,9-13,run,57,-0.45614035087719296,-0.6852124183006536,-0.23332191780821934,
+self,pass swap,follow,4-8,9-13,single,518,-0.2606177606177606,-0.338055657795772,-0.17928144854390993,
+self,pass swap,follow,9-13,1,bomb,3,0.6666666666666666,0.0,1.0,
+self,pass swap,follow,9-13,1,multi-run,1,-1.0,-1.0,-1.0,
+self,pass swap,follow,9-13,1,pair,121,-0.1487603305785124,-0.29508587041373924,-0.009172226855713126,
+self,pass swap,follow,9-13,1,pass,362,-0.09116022099447514,-0.15449499623284305,-0.028131914710192836,
+self,pass swap,follow,9-13,1,run,150,-0.3,-0.4166666666666667,-0.18493150684931506,
+self,pass swap,follow,9-13,1,single,416,-0.1346153846153846,-0.2055460010155111,-0.06732748352998108,
+self,pass swap,follow,9-13,1,triple,13,-0.5384615384615384,-1.0,-0.2,
+self,pass swap,follow,9-13,2-3,bomb,9,0.0,-0.5714285714285714,0.5714285714285714,
+self,pass swap,follow,9-13,2-3,multi-run,3,-0.3333333333333333,-1.0,0.0,
+self,pass swap,follow,9-13,2-3,pair,134,-0.19402985074626866,-0.3055555555555556,-0.08916489738145798,
+self,pass swap,follow,9-13,2-3,pass,599,-0.0667779632721202,-0.11375346843879076,-0.020133385046035557,
+self,pass swap,follow,9-13,2-3,run,139,-0.16546762589928057,-0.30061564202668495,-0.03006957692739319,
+self,pass swap,follow,9-13,2-3,single,643,-0.16329704510108864,-0.2230655421968017,-0.10121475878243359,
+self,pass swap,follow,9-13,2-3,triple,11,-0.36363636363636365,-0.75,0.0,
+self,pass swap,follow,9-13,4-8,bomb,17,0.058823529411764705,-0.2857142857142857,0.421103238866396,
+self,pass swap,follow,9-13,4-8,multi-run,7,0.14285714285714285,-0.42857142857142855,0.8888888888888888,
+self,pass swap,follow,9-13,4-8,pair,453,-0.17880794701986755,-0.24498997035354506,-0.11529219948849108,
+self,pass swap,follow,9-13,4-8,pass,2242,-0.09455842997323818,-0.12408169717355028,-0.06578901660125303,
+self,pass swap,follow,9-13,4-8,run,541,-0.18484288354898337,-0.24667994225209675,-0.1243518714510533,
+self,pass swap,follow,9-13,4-8,single,1996,-0.13877755511022044,-0.17258236972474938,-0.10569502174601818,
+self,pass swap,follow,9-13,4-8,triple,48,-0.2916666666666667,-0.5227272727272727,-0.07894736842105263,
+self,pass swap,follow,9-13,9-13,bomb,36,0.08333333333333333,-0.23529411764705882,0.41025641025641024,
+self,pass swap,follow,9-13,9-13,pair,1019,-0.1943081452404318,-0.2407597269533745,-0.1496451119798094,
+self,pass swap,follow,9-13,9-13,pass,2016,-0.08432539682539683,-0.11480417427808613,-0.05385069464928327,
+self,pass swap,follow,9-13,9-13,run,442,-0.1832579185520362,-0.25229410890248044,-0.11682242990654206,
+self,pass swap,follow,9-13,9-13,single,2640,-0.19166666666666668,-0.22209949909570184,-0.1607056110845584,
+self,pass swap,follow,9-13,9-13,triple,93,-0.11827956989247312,-0.28,0.05102694924123486,
+self,rank 2 - rank 1,follow,1-3,1,pair,54,-0.7037037037037037,-0.9166666666666666,-0.48214285714285715,
+self,rank 2 - rank 1,follow,1-3,1,pass,48,-0.020833333333333332,-0.15555555555555556,0.09615384615384616,
+self,rank 2 - rank 1,follow,1-3,1,run,6,-1.0,-1.5,-0.5,
+self,rank 2 - rank 1,follow,1-3,1,single,180,-0.7555555555555555,-0.8561655027307726,-0.6577503778191118,
+self,rank 2 - rank 1,follow,1-3,2-3,pair,31,-0.6129032258064516,-0.9333333333333333,-0.29411764705882354,
+self,rank 2 - rank 1,follow,1-3,2-3,pass,40,-0.05,-0.22580645161290322,0.11631326949384355,
+self,rank 2 - rank 1,follow,1-3,2-3,run,2,-1.0,-2.0,0.0,
+self,rank 2 - rank 1,follow,1-3,2-3,single,229,-0.5021834061135371,-0.6040859748154581,-0.39800995024875624,
+self,rank 2 - rank 1,follow,1-3,4-8,pair,51,-0.37254901960784315,-0.58,-0.16666666666666666,
+self,rank 2 - rank 1,follow,1-3,4-8,pass,38,-0.13157894736842105,-0.32003571428571426,0.027777777777777776,
+self,rank 2 - rank 1,follow,1-3,4-8,run,9,-1.4444444444444444,-1.8,-1.1111111111111112,
+self,rank 2 - rank 1,follow,1-3,4-8,single,457,-0.41575492341356673,-0.483335308056872,-0.34934316244359914,
+self,rank 2 - rank 1,follow,1-3,9-13,pair,11,-0.6363636363636364,-1.1428571428571428,-0.18181818181818182,
+self,rank 2 - rank 1,follow,1-3,9-13,pass,8,0.125,0.0,0.40208333333333335,
+self,rank 2 - rank 1,follow,1-3,9-13,run,3,-0.3333333333333333,-1.0,0.0,
+self,rank 2 - rank 1,follow,1-3,9-13,single,160,-0.3,-0.40522875816993464,-0.19858156028368795,
+self,rank 2 - rank 1,follow,4-8,1,bomb,1,1.0,1.0,1.0,
+self,rank 2 - rank 1,follow,4-8,1,pair,150,-0.29333333333333333,-0.40441176470588236,-0.18382352941176472,
+self,rank 2 - rank 1,follow,4-8,1,pass,214,-0.13551401869158877,-0.22800175438596493,-0.048458149779735685,
+self,rank 2 - rank 1,follow,4-8,1,run,93,-0.5376344086021505,-0.6734747583243823,-0.4090909090909091,
+self,rank 2 - rank 1,follow,4-8,1,single,400,-0.225,-0.2883743291592129,-0.16350479713327942,
+self,rank 2 - rank 1,follow,4-8,1,triple,5,-0.8,-1.6,0.0,
+self,rank 2 - rank 1,follow,4-8,2-3,bomb,5,-0.4,-1.0,0.0,
+self,rank 2 - rank 1,follow,4-8,2-3,pair,126,-0.23015873015873015,-0.3377529116236584,-0.12396694214876033,
+self,rank 2 - rank 1,follow,4-8,2-3,pass,279,-0.12186379928315412,-0.192440581460553,-0.05395406751521863,
+self,rank 2 - rank 1,follow,4-8,2-3,run,64,-0.34375,-0.5,-0.17391304347826086,
+self,rank 2 - rank 1,follow,4-8,2-3,single,474,-0.1751054852320675,-0.22474598208256427,-0.12608649201040506,
+self,rank 2 - rank 1,follow,4-8,2-3,triple,5,-0.8,-1.5714285714285714,0.0,
+self,rank 2 - rank 1,follow,4-8,4-8,bomb,9,0.0,0.0,0.0,
+self,rank 2 - rank 1,follow,4-8,4-8,pair,251,-0.24701195219123506,-0.33211678832116787,-0.16422929972627742,
+self,rank 2 - rank 1,follow,4-8,4-8,pass,669,-0.10612855007473841,-0.16176527236472402,-0.04977297951770761,
+self,rank 2 - rank 1,follow,4-8,4-8,run,255,-0.2784313725490196,-0.3650810116577751,-0.19199910714285717,
+self,rank 2 - rank 1,follow,4-8,4-8,single,1249,-0.1465172137710168,-0.18243309382209147,-0.11129150458716773,
+self,rank 2 - rank 1,follow,4-8,4-8,triple,9,-0.3333333333333333,-0.75,0.16666666666666666,
+self,rank 2 - rank 1,follow,4-8,9-13,bomb,4,0.0,0.0,0.0,
+self,rank 2 - rank 1,follow,4-8,9-13,pair,91,-0.23076923076923078,-0.38271604938271603,-0.08601382488479274,
+self,rank 2 - rank 1,follow,4-8,9-13,pass,167,-0.03592814371257485,-0.14594898269055573,0.07821481456552463,
+self,rank 2 - rank 1,follow,4-8,9-13,run,57,-0.3157894736842105,-0.5111111111111111,-0.13793103448275862,
+self,rank 2 - rank 1,follow,4-8,9-13,single,518,-0.138996138996139,-0.2065444607622522,-0.07228856833584338,
+self,rank 2 - rank 1,follow,9-13,1,bomb,3,0.6666666666666666,0.0,1.0,
+self,rank 2 - rank 1,follow,9-13,1,multi-run,1,-1.0,-1.0,-1.0,
+self,rank 2 - rank 1,follow,9-13,1,pair,121,-0.024793388429752067,-0.15254237288135594,0.09376474056603752,
+self,rank 2 - rank 1,follow,9-13,1,pass,362,-0.09116022099447514,-0.15449499623284305,-0.028131914710192836,
+self,rank 2 - rank 1,follow,9-13,1,run,150,-0.10666666666666667,-0.1807909604519774,-0.034716235632184,
+self,rank 2 - rank 1,follow,9-13,1,single,416,-0.04807692307692308,-0.10893312127110732,0.010002525252525216,
+self,rank 2 - rank 1,follow,9-13,1,triple,13,-0.5384615384615384,-1.0,-0.2,
+self,rank 2 - rank 1,follow,9-13,2-3,bomb,9,-0.1111111111111111,-0.625,0.4,
+self,rank 2 - rank 1,follow,9-13,2-3,multi-run,3,-0.3333333333333333,-1.0,0.0,
+self,rank 2 - rank 1,follow,9-13,2-3,pair,134,-0.1044776119402985,-0.208955223880597,0.0,
+self,rank 2 - rank 1,follow,9-13,2-3,pass,599,-0.0667779632721202,-0.11375346843879076,-0.020133385046035557,
+self,rank 2 - rank 1,follow,9-13,2-3,run,139,-0.02877697841726619,-0.13013698630136986,0.07317479674796741,
+self,rank 2 - rank 1,follow,9-13,2-3,single,643,-0.07153965785381027,-0.12219137753478791,-0.018720019828830547,
+self,rank 2 - rank 1,follow,9-13,2-3,triple,11,-0.36363636363636365,-0.75,0.0,
+self,rank 2 - rank 1,follow,9-13,4-8,bomb,17,0.17647058823529413,-0.1,0.5,
+self,rank 2 - rank 1,follow,9-13,4-8,multi-run,7,-0.14285714285714285,-0.5,0.0,
+self,rank 2 - rank 1,follow,9-13,4-8,pair,453,-0.12362030905077263,-0.18958426896207584,-0.05803158068783075,
+self,rank 2 - rank 1,follow,9-13,4-8,pass,2242,-0.09455842997323818,-0.12408169717355028,-0.06578901660125303,
+self,rank 2 - rank 1,follow,9-13,4-8,run,541,-0.06099815157116451,-0.10606060606060606,-0.01717475463467831,
+self,rank 2 - rank 1,follow,9-13,4-8,single,1996,-0.034569138276553106,-0.06119526839854026,-0.0075557281112100284,
+self,rank 2 - rank 1,follow,9-13,4-8,triple,48,-0.2708333333333333,-0.5,-0.06060606060606061,
+self,rank 2 - rank 1,follow,9-13,9-13,bomb,36,0.19444444444444445,-0.0967741935483871,0.5,
+self,rank 2 - rank 1,follow,9-13,9-13,pair,1019,-0.12659470068694798,-0.1691425472451014,-0.08462240159221585,
+self,rank 2 - rank 1,follow,9-13,9-13,pass,2016,-0.08432539682539683,-0.11480417427808613,-0.05385069464928327,
+self,rank 2 - rank 1,follow,9-13,9-13,run,442,-0.04072398190045249,-0.0963302752293578,0.014258076876621707,
+self,rank 2 - rank 1,follow,9-13,9-13,single,2640,-0.048863636363636366,-0.07480634726350761,-0.022922153593546848,
+self,rank 2 - rank 1,follow,9-13,9-13,triple,93,-0.13978494623655913,-0.2946452067669173,0.021745102723363507,
+self,rank 2 - rank 1,lead,1-3,1,pair,120,-1.0333333333333334,-1.1612903225806452,-0.9075591347650172,
+self,rank 2 - rank 1,lead,1-3,1,run,43,-1.186046511627907,-1.380952380952381,-0.9803823529411766,
+self,rank 2 - rank 1,lead,1-3,1,single,140,-0.2714285714285714,-0.36551724137931035,-0.17829457364341086,
+self,rank 2 - rank 1,lead,1-3,1,triple,1,-2.0,-2.0,-2.0,
+self,rank 2 - rank 1,lead,1-3,2-3,pair,73,-0.9178082191780822,-1.0606060606060606,-0.7746478873239436,
+self,rank 2 - rank 1,lead,1-3,2-3,run,41,-1.1951219512195121,-1.3714285714285714,-1.0277777777777777,
+self,rank 2 - rank 1,lead,1-3,2-3,single,101,-0.22772277227722773,-0.35714285714285715,-0.10679611650485436,
+self,rank 2 - rank 1,lead,1-3,2-3,triple,2,-1.5,-2.0,-1.0,
+self,rank 2 - rank 1,lead,1-3,4-8,pair,166,-0.8313253012048193,-0.9515175953079179,-0.7094555311125079,
+self,rank 2 - rank 1,lead,1-3,4-8,run,133,-1.3082706766917294,-1.416121364653244,-1.2014925373134329,
+self,rank 2 - rank 1,lead,1-3,4-8,single,240,-0.2,-0.27631698564593304,-0.12440191387559808,
+self,rank 2 - rank 1,lead,1-3,4-8,triple,7,-1.0,-1.4444444444444444,-0.5714285714285714,
+self,rank 2 - rank 1,lead,1-3,9-13,pair,68,-0.7352941176470589,-0.9367088607594937,-0.5294117647058824,
+self,rank 2 - rank 1,lead,1-3,9-13,run,55,-1.1818181818181819,-1.4,-0.9508196721311475,
+self,rank 2 - rank 1,lead,1-3,9-13,single,130,-0.11538461538461539,-0.21875570255474452,-0.01625688434303703,
+self,rank 2 - rank 1,lead,1-3,9-13,triple,3,-0.3333333333333333,-1.0,0.0,
+self,rank 2 - rank 1,lead,4-8,1,multi-run,5,-0.6,-1.5,0.0,
+self,rank 2 - rank 1,lead,4-8,1,pair,181,-0.20441988950276244,-0.3050021186440678,-0.11428571428571428,
+self,rank 2 - rank 1,lead,4-8,1,run,247,-0.32793522267206476,-0.42400267857142854,-0.23651251246421567,
+self,rank 2 - rank 1,lead,4-8,1,single,157,-0.07643312101910828,-0.1641817697228145,0.012123059866962278,
+self,rank 2 - rank 1,lead,4-8,1,triple,46,-0.45652173913043476,-0.6538461538461539,-0.2692307692307692,
+self,rank 2 - rank 1,lead,4-8,2-3,multi-run,5,-0.6,-2.0,0.6,
+self,rank 2 - rank 1,lead,4-8,2-3,pair,102,-0.11764705882352941,-0.24210526315789474,0.0,
+self,rank 2 - rank 1,lead,4-8,2-3,run,175,-0.32,-0.43820224719101125,-0.20359281437125748,
+self,rank 2 - rank 1,lead,4-8,2-3,single,163,-0.12269938650306748,-0.20238095238095238,-0.04827586206896552,
+self,rank 2 - rank 1,lead,4-8,2-3,triple,30,-0.36666666666666664,-0.6206896551724138,-0.14285714285714285,
+self,rank 2 - rank 1,lead,4-8,4-8,bomb,2,0.0,0.0,0.0,
+self,rank 2 - rank 1,lead,4-8,4-8,multi-run,14,-0.6428571428571429,-1.0476190476190477,-0.26666666666666666,
+self,rank 2 - rank 1,lead,4-8,4-8,pair,231,-0.10822510822510822,-0.1982001397949674,-0.01951219512195122,
+self,rank 2 - rank 1,lead,4-8,4-8,run,479,-0.348643006263048,-0.4175607496137164,-0.28270042194092826,
+self,rank 2 - rank 1,lead,4-8,4-8,single,549,-0.12568306010928962,-0.17540766473144886,-0.07705748552522752,
+self,rank 2 - rank 1,lead,4-8,4-8,triple,89,-0.33707865168539325,-0.5,-0.1794871794871795,
+self,rank 2 - rank 1,lead,4-8,9-13,bomb,1,0.0,0.0,0.0,
+self,rank 2 - rank 1,lead,4-8,9-13,multi-run,6,-0.3333333333333333,-1.25,0.5,
+self,rank 2 - rank 1,lead,4-8,9-13,pair,150,-0.19333333333333333,-0.3109789972899729,-0.07894736842105263,
+self,rank 2 - rank 1,lead,4-8,9-13,run,255,-0.33725490196078434,-0.43416618224610454,-0.2395410485728057,
+self,rank 2 - rank 1,lead,4-8,9-13,single,437,-0.02745995423340961,-0.08992057124518613,0.03537735849056604,
+self,rank 2 - rank 1,lead,4-8,9-13,triple,44,-0.22727272727272727,-0.4666666666666667,0.0,
+self,rank 2 - rank 1,lead,9-13,1,multi-run,6,0.16666666666666666,-0.5,1.0,
+self,rank 2 - rank 1,lead,9-13,1,pair,60,0.06666666666666667,-0.08333333333333333,0.22916666666666666,
+self,rank 2 - rank 1,lead,9-13,1,run,74,0.0,-0.06666666666666667,0.0649421230942969,
+self,rank 2 - rank 1,lead,9-13,1,single,64,0.046875,-0.06666666666666667,0.1746031746031746,
+self,rank 2 - rank 1,lead,9-13,1,triple,9,-0.1111111111111111,-0.5,0.2857142857142857,
+self,rank 2 - rank 1,lead,9-13,2-3,multi-run,3,0.0,-1.0,1.0,
+self,rank 2 - rank 1,lead,9-13,2-3,pair,27,-0.1111111111111111,-0.32,0.0625,
+self,rank 2 - rank 1,lead,9-13,2-3,run,58,-0.08620689655172414,-0.2,0.01639344262295082,
+self,rank 2 - rank 1,lead,9-13,2-3,single,56,-0.017857142857142856,-0.18186456400742113,0.15151515151515152,
+self,rank 2 - rank 1,lead,9-13,2-3,triple,10,0.0,-0.3,0.3,
+self,rank 2 - rank 1,lead,9-13,4-8,multi-run,9,0.0,-0.3333333333333333,0.3333333333333333,
+self,rank 2 - rank 1,lead,9-13,4-8,pair,99,0.0,-0.14288740920096848,0.1414141414141414,
+self,rank 2 - rank 1,lead,9-13,4-8,run,205,-0.05365853658536585,-0.13526947463768116,0.02830188679245283,
+self,rank 2 - rank 1,lead,9-13,4-8,single,200,-0.09,-0.16591781874039938,-0.01723648119122264,
+self,rank 2 - rank 1,lead,9-13,4-8,triple,38,0.0,-0.16666666666666666,0.16666666666666666,
+self,rank 2 - rank 1,lead,9-13,9-13,bomb,10,-0.5,-1.0833333333333333,0.0,
+self,rank 2 - rank 1,lead,9-13,9-13,multi-run,55,-0.34545454545454546,-0.5483870967741935,-0.15,
+self,rank 2 - rank 1,lead,9-13,9-13,pair,494,-0.18421052631578946,-0.25971499952070554,-0.10943880210595824,
+self,rank 2 - rank 1,lead,9-13,9-13,run,613,-0.09135399673735727,-0.1390284757118928,-0.04375835942786112,
+self,rank 2 - rank 1,lead,9-13,9-13,single,488,-0.05327868852459016,-0.1183939301212863,0.012795928193135664,
+self,rank 2 - rank 1,lead,9-13,9-13,triple,168,-0.18452380952380953,-0.3067484662576687,-0.06790123456790123,
+heuristic,pass swap,follow,1-3,1,pair,5,-0.8,-1.0,-0.3333333333333333,
+heuristic,pass swap,follow,1-3,1,pass,1,0.0,0.0,0.0,
+heuristic,pass swap,follow,1-3,1,single,83,-0.7590361445783133,-0.8735632183908046,-0.6447368421052632,
+heuristic,pass swap,follow,1-3,2-3,pair,22,-1.0454545454545454,-1.35,-0.7407407407407407,
+heuristic,pass swap,follow,1-3,2-3,pass,13,-0.5384615384615384,-1.1428571428571428,0.0,
+heuristic,pass swap,follow,1-3,2-3,run,3,-0.6666666666666666,-1.0,0.0,
+heuristic,pass swap,follow,1-3,2-3,single,128,-0.4453125,-0.5769230769230769,-0.3125,
+heuristic,pass swap,follow,1-3,4-8,pair,39,-0.5641025641025641,-0.8157894736842105,-0.2972972972972973,
+heuristic,pass swap,follow,1-3,4-8,pass,19,0.0,-0.3333333333333333,0.29411764705882354,
+heuristic,pass swap,follow,1-3,4-8,run,3,-0.6666666666666666,-1.0,0.0,
+heuristic,pass swap,follow,1-3,4-8,single,313,-0.4249201277955272,-0.5016736873777644,-0.3484281509071249,
+heuristic,pass swap,follow,1-3,9-13,pair,7,-0.14285714285714285,-0.5,0.0,
+heuristic,pass swap,follow,1-3,9-13,pass,2,0.5,0.0,1.0,
+heuristic,pass swap,follow,1-3,9-13,single,105,-0.20952380952380953,-0.3619047619047619,-0.05263157894736842,
+heuristic,pass swap,follow,4-8,1,pair,9,-0.4444444444444444,-0.8,-0.1111111111111111,
+heuristic,pass swap,follow,4-8,1,pass,4,0.0,-1.0,1.0,
+heuristic,pass swap,follow,4-8,1,run,4,-1.25,-2.0,-1.0,
+heuristic,pass swap,follow,4-8,1,single,9,-0.4444444444444444,-0.8571428571428571,0.0,
+heuristic,pass swap,follow,4-8,2-3,bomb,1,0.0,0.0,0.0,
+heuristic,pass swap,follow,4-8,2-3,multi-run,1,-1.0,-1.0,-1.0,
+heuristic,pass swap,follow,4-8,2-3,pair,32,-0.5625,-0.8888888888888888,-0.23076923076923078,
+heuristic,pass swap,follow,4-8,2-3,pass,48,-0.1875,-0.4444444444444444,0.05,
+heuristic,pass swap,follow,4-8,2-3,run,46,-0.6956521739130435,-0.9777777777777777,-0.42,
+heuristic,pass swap,follow,4-8,2-3,single,109,-0.3486238532110092,-0.48598455347871233,-0.22321428571428573,
+heuristic,pass swap,follow,4-8,2-3,triple,1,0.0,0.0,0.0,
+heuristic,pass swap,follow,4-8,4-8,bomb,7,0.2857142857142857,0.0,0.6666666666666666,
+heuristic,pass swap,follow,4-8,4-8,pair,174,-0.4942528735632184,-0.6195652173913043,-0.36666230366492153,
+heuristic,pass swap,follow,4-8,4-8,pass,252,-0.11507936507936507,-0.2375042040358744,0.00843971250804547,
+heuristic,pass swap,follow,4-8,4-8,run,129,-0.43410852713178294,-0.5803571428571429,-0.2797187981510016,
+heuristic,pass swap,follow,4-8,4-8,single,660,-0.3893939393939394,-0.46165669734151327,-0.318883763704385,
+heuristic,pass swap,follow,4-8,4-8,triple,3,0.3333333333333333,0.0,1.0,
+heuristic,pass swap,follow,4-8,9-13,bomb,2,1.0,0.0,2.0,
+heuristic,pass swap,follow,4-8,9-13,pair,42,-0.23809523809523808,-0.4878048780487805,0.0,
+heuristic,pass swap,follow,4-8,9-13,pass,70,-0.2857142857142857,-0.5342524799244214,-0.026657894736842234,
+heuristic,pass swap,follow,4-8,9-13,run,22,-0.5909090909090909,-1.0,-0.15384615384615385,
+heuristic,pass swap,follow,4-8,9-13,single,309,-0.3333333333333333,-0.4406807537912578,-0.22758620689655173,
+heuristic,pass swap,follow,4-8,9-13,triple,3,0.0,0.0,0.0,
+heuristic,pass swap,follow,9-13,1,bomb,1,0.0,0.0,0.0,
+heuristic,pass swap,follow,9-13,1,pair,1,0.0,0.0,0.0,
+heuristic,pass swap,follow,9-13,1,pass,6,-0.6666666666666666,-1.0,-0.2,
+heuristic,pass swap,follow,9-13,1,run,7,-0.2857142857142857,-0.8333333333333334,0.3333333333333333,
+heuristic,pass swap,follow,9-13,1,single,5,-0.6,-1.0,0.0,
+heuristic,pass swap,follow,9-13,1,triple,1,0.0,0.0,0.0,
+heuristic,pass swap,follow,9-13,2-3,bomb,2,-0.5,-1.0,0.0,
+heuristic,pass swap,follow,9-13,2-3,multi-run,2,-0.5,-1.0,0.0,
+heuristic,pass swap,follow,9-13,2-3,pair,46,-0.2608695652173913,-0.4444444444444444,-0.06818181818181818,
+heuristic,pass swap,follow,9-13,2-3,pass,100,0.05,-0.12195799457994579,0.24742523221394302,
+heuristic,pass swap,follow,9-13,2-3,run,45,-0.3333333333333333,-0.5892971611721611,-0.05555555555555555,
+heuristic,pass swap,follow,9-13,2-3,single,129,-0.3333333333333333,-0.43609022556390975,-0.2222222222222222,
+heuristic,pass swap,follow,9-13,2-3,triple,5,0.0,0.0,0.0,
+heuristic,pass swap,follow,9-13,4-8,bomb,8,-0.125,-0.8571428571428571,0.5,
+heuristic,pass swap,follow,9-13,4-8,multi-run,6,0.0,0.0,0.0,
+heuristic,pass swap,follow,9-13,4-8,pair,178,-0.2696629213483146,-0.39215957101072474,-0.14534883720930233,
+heuristic,pass swap,follow,9-13,4-8,pass,818,0.044009779951100246,-0.02466131091151195,0.11097992916174734,
+heuristic,pass swap,follow,9-13,4-8,run,164,-0.25,-0.3741945378982783,-0.12578522200881256,
+heuristic,pass swap,follow,9-13,4-8,single,1222,-0.2561374795417349,-0.3134711328712007,-0.1976541954897473,
+heuristic,pass swap,follow,9-13,4-8,triple,17,-0.17647058823529413,-0.5,0.1,
+heuristic,pass swap,follow,9-13,9-13,bomb,23,0.5217391304347826,0.14285714285714285,0.8695652173913043,
+heuristic,pass swap,follow,9-13,9-13,pair,553,-0.22603978300180833,-0.29284688764993666,-0.1549033761901627,
+heuristic,pass swap,follow,9-13,9-13,pass,1152,-0.046875,-0.10120474050394336,0.007972542860655183,
+heuristic,pass swap,follow,9-13,9-13,run,204,-0.14705882352941177,-0.2681564245810056,-0.023658318425760435,
+heuristic,pass swap,follow,9-13,9-13,single,1623,-0.17929759704251386,-0.2289486845784843,-0.12898869232553234,
+heuristic,pass swap,follow,9-13,9-13,triple,45,-0.26666666666666666,-0.5641025641025641,0.044444444444444446,
+heuristic,rank 2 - rank 1,follow,1-3,1,pair,5,-0.8,-1.0,-0.3333333333333333,
+heuristic,rank 2 - rank 1,follow,1-3,1,pass,1,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,1-3,1,single,83,-0.7951807228915663,-0.9139784946236559,-0.6739073226544623,
+heuristic,rank 2 - rank 1,follow,1-3,2-3,pair,22,-1.0454545454545454,-1.35,-0.7407407407407407,
+heuristic,rank 2 - rank 1,follow,1-3,2-3,pass,13,-0.5384615384615384,-1.1428571428571428,0.0,
+heuristic,rank 2 - rank 1,follow,1-3,2-3,run,3,-0.6666666666666666,-1.0,0.0,
+heuristic,rank 2 - rank 1,follow,1-3,2-3,single,128,-0.4453125,-0.5593249970368614,-0.32786885245901637,
+heuristic,rank 2 - rank 1,follow,1-3,4-8,pair,39,-0.5641025641025641,-0.8157894736842105,-0.2972972972972973,
+heuristic,rank 2 - rank 1,follow,1-3,4-8,pass,19,0.0,-0.3333333333333333,0.29411764705882354,
+heuristic,rank 2 - rank 1,follow,1-3,4-8,run,3,-0.6666666666666666,-1.0,0.0,
+heuristic,rank 2 - rank 1,follow,1-3,4-8,single,313,-0.3450479233226837,-0.4173259008511786,-0.2753150774048428,
+heuristic,rank 2 - rank 1,follow,1-3,9-13,pair,7,-0.14285714285714285,-0.5,0.0,
+heuristic,rank 2 - rank 1,follow,1-3,9-13,pass,2,0.5,0.0,1.0,
+heuristic,rank 2 - rank 1,follow,1-3,9-13,single,105,-0.11428571428571428,-0.26595744680851063,0.045454545454545456,
+heuristic,rank 2 - rank 1,follow,4-8,1,pair,9,-0.2222222222222222,-0.5555555555555556,0.0,
+heuristic,rank 2 - rank 1,follow,4-8,1,pass,4,0.0,-1.0,1.0,
+heuristic,rank 2 - rank 1,follow,4-8,1,run,4,-1.0,-2.0,0.0,
+heuristic,rank 2 - rank 1,follow,4-8,1,single,9,-0.2222222222222222,-0.5,0.0,
+heuristic,rank 2 - rank 1,follow,4-8,2-3,bomb,1,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,4-8,2-3,multi-run,1,-1.0,-1.0,-1.0,
+heuristic,rank 2 - rank 1,follow,4-8,2-3,pair,32,-0.4375,-0.7619747899159662,-0.11428571428571428,
+heuristic,rank 2 - rank 1,follow,4-8,2-3,pass,48,-0.1875,-0.4444444444444444,0.05,
+heuristic,rank 2 - rank 1,follow,4-8,2-3,run,46,-0.6086956521739131,-0.8800238095238095,-0.3617021276595745,
+heuristic,rank 2 - rank 1,follow,4-8,2-3,single,109,-0.22018348623853212,-0.3410875512995896,-0.11224489795918367,
+heuristic,rank 2 - rank 1,follow,4-8,2-3,triple,1,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,4-8,4-8,bomb,7,0.2857142857142857,0.0,0.6666666666666666,
+heuristic,rank 2 - rank 1,follow,4-8,4-8,pair,174,-0.3735632183908046,-0.49171270718232046,-0.2569731329020878,
+heuristic,rank 2 - rank 1,follow,4-8,4-8,pass,252,-0.11507936507936507,-0.2375042040358744,0.00843971250804547,
+heuristic,rank 2 - rank 1,follow,4-8,4-8,run,129,-0.3488372093023256,-0.48508011413520635,-0.21138211382113822,
+heuristic,rank 2 - rank 1,follow,4-8,4-8,single,660,-0.14545454545454545,-0.2058404894804637,-0.08520179372197309,
+heuristic,rank 2 - rank 1,follow,4-8,4-8,triple,3,0.3333333333333333,0.0,1.0,
+heuristic,rank 2 - rank 1,follow,4-8,9-13,bomb,2,1.0,0.0,2.0,
+heuristic,rank 2 - rank 1,follow,4-8,9-13,pair,42,-0.19047619047619047,-0.4,0.0,
+heuristic,rank 2 - rank 1,follow,4-8,9-13,pass,70,-0.2857142857142857,-0.5342524799244214,-0.026657894736842234,
+heuristic,rank 2 - rank 1,follow,4-8,9-13,run,22,-0.36363636363636365,-0.7222222222222222,0.0,
+heuristic,rank 2 - rank 1,follow,4-8,9-13,single,309,-0.16828478964401294,-0.2559776998272447,-0.08389207620697121,
+heuristic,rank 2 - rank 1,follow,4-8,9-13,triple,3,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,1,bomb,1,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,1,pair,1,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,1,pass,6,-0.6666666666666666,-1.0,-0.2,
+heuristic,rank 2 - rank 1,follow,9-13,1,run,7,-0.14285714285714285,-0.6666666666666666,0.4,
+heuristic,rank 2 - rank 1,follow,9-13,1,single,5,-0.2,-0.6666666666666666,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,1,triple,1,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,2-3,bomb,2,-0.5,-1.0,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,2-3,multi-run,2,-0.5,-1.0,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,2-3,pair,46,-0.2391304347826087,-0.40816326530612246,-0.07142857142857142,
+heuristic,rank 2 - rank 1,follow,9-13,2-3,pass,100,0.05,-0.12195799457994579,0.24742523221394302,
+heuristic,rank 2 - rank 1,follow,9-13,2-3,run,45,-0.08888888888888889,-0.2,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,2-3,single,129,-0.08527131782945736,-0.18248175182481752,0.010206711550599582,
+heuristic,rank 2 - rank 1,follow,9-13,2-3,triple,5,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,4-8,bomb,8,-0.125,-0.8571428571428571,0.5,
+heuristic,rank 2 - rank 1,follow,9-13,4-8,multi-run,6,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,follow,9-13,4-8,pair,178,-0.2247191011235955,-0.3333333333333333,-0.12359550561797752,
+heuristic,rank 2 - rank 1,follow,9-13,4-8,pass,818,0.044009779951100246,-0.02466131091151195,0.11097992916174734,
+heuristic,rank 2 - rank 1,follow,9-13,4-8,run,164,-0.06097560975609756,-0.14583614864864866,0.02113050644291274,
+heuristic,rank 2 - rank 1,follow,9-13,4-8,single,1222,-0.07201309328968904,-0.11614549387928808,-0.027050788389832582,
+heuristic,rank 2 - rank 1,follow,9-13,4-8,triple,17,-0.17647058823529413,-0.5,0.1,
+heuristic,rank 2 - rank 1,follow,9-13,9-13,bomb,23,0.4782608695652174,0.05874183006535955,0.88,
+heuristic,rank 2 - rank 1,follow,9-13,9-13,pair,553,-0.11392405063291139,-0.17785558155286005,-0.048013888715262625,
+heuristic,rank 2 - rank 1,follow,9-13,9-13,pass,1152,-0.046875,-0.10120474050394336,0.007972542860655183,
+heuristic,rank 2 - rank 1,follow,9-13,9-13,run,204,-0.0392156862745098,-0.12637362637362637,0.04716981132075472,
+heuristic,rank 2 - rank 1,follow,9-13,9-13,single,1623,-0.051139864448552064,-0.08884574200269613,-0.012439913033763374,
+heuristic,rank 2 - rank 1,follow,9-13,9-13,triple,45,-0.2222222222222222,-0.5142857142857142,0.0784313725490196,
+heuristic,rank 2 - rank 1,lead,1-3,1,pair,8,-0.75,-1.0,-0.3333333333333333,
+heuristic,rank 2 - rank 1,lead,1-3,1,run,3,-1.6666666666666667,-2.0,-1.0,
+heuristic,rank 2 - rank 1,lead,1-3,1,single,7,0.0,-0.3333333333333333,0.5,
+heuristic,rank 2 - rank 1,lead,1-3,2-3,pair,37,-0.972972972972973,-1.2307692307692308,-0.6923076923076923,
+heuristic,rank 2 - rank 1,lead,1-3,2-3,run,30,-1.2666666666666666,-1.4666666666666666,-1.0789473684210527,
+heuristic,rank 2 - rank 1,lead,1-3,2-3,single,47,-0.1276595744680851,-0.2727272727272727,-0.02,
+heuristic,rank 2 - rank 1,lead,1-3,2-3,triple,1,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,lead,1-3,4-8,pair,128,-0.7265625,-0.8907630359836243,-0.559747254294565,
+heuristic,rank 2 - rank 1,lead,1-3,4-8,run,121,-1.537190082644628,-1.6369875697615424,-1.4351062064387654,
+heuristic,rank 2 - rank 1,lead,1-3,4-8,single,252,-0.051587301587301584,-0.10245901639344263,0.0,
+heuristic,rank 2 - rank 1,lead,1-3,4-8,triple,7,-1.2857142857142858,-1.8333333333333333,-0.6666666666666666,
+heuristic,rank 2 - rank 1,lead,1-3,9-13,pair,65,-1.0615384615384615,-1.3134328358208955,-0.8,
+heuristic,rank 2 - rank 1,lead,1-3,9-13,run,65,-1.4615384615384615,-1.6153846153846154,-1.303030303030303,
+heuristic,rank 2 - rank 1,lead,1-3,9-13,single,109,-0.23853211009174313,-0.35295385395537526,-0.1346153846153846,
+heuristic,rank 2 - rank 1,lead,1-3,9-13,triple,1,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,lead,4-8,1,pair,7,-0.14285714285714285,-0.6,0.0,
+heuristic,rank 2 - rank 1,lead,4-8,1,run,8,-0.625,-1.2,0.0,
+heuristic,rank 2 - rank 1,lead,4-8,1,single,8,-0.375,-0.8333333333333334,0.0,
+heuristic,rank 2 - rank 1,lead,4-8,1,triple,2,-1.0,-2.0,0.0,
+heuristic,rank 2 - rank 1,lead,4-8,2-3,multi-run,3,-0.6666666666666666,-2.0,0.0,
+heuristic,rank 2 - rank 1,lead,4-8,2-3,pair,30,0.03333333333333333,-0.15384615384615385,0.25,
+heuristic,rank 2 - rank 1,lead,4-8,2-3,run,78,-0.1794871794871795,-0.32051282051282054,-0.03894855144855163,
+heuristic,rank 2 - rank 1,lead,4-8,2-3,single,89,-0.12359550561797752,-0.22728711162255463,-0.029695690157251122,
+heuristic,rank 2 - rank 1,lead,4-8,2-3,triple,11,0.5454545454545454,-0.25,1.2857142857142858,
+heuristic,rank 2 - rank 1,lead,4-8,4-8,bomb,2,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,lead,4-8,4-8,multi-run,10,-0.5,-1.1428571428571428,0.1,
+heuristic,rank 2 - rank 1,lead,4-8,4-8,pair,233,-0.07725321888412018,-0.1913064281256501,0.03334388185653993,
+heuristic,rank 2 - rank 1,lead,4-8,4-8,run,366,-0.2978142076502732,-0.3870967741935484,-0.20977011494252873,
+heuristic,rank 2 - rank 1,lead,4-8,4-8,single,697,-0.08321377331420372,-0.12424308878256246,-0.041666666666666664,
+heuristic,rank 2 - rank 1,lead,4-8,4-8,triple,69,-0.30434782608695654,-0.5,-0.11764705882352941,
+heuristic,rank 2 - rank 1,lead,4-8,9-13,bomb,2,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,lead,4-8,9-13,multi-run,7,-0.2857142857142857,-1.0,0.3333333333333333,
+heuristic,rank 2 - rank 1,lead,4-8,9-13,pair,163,-0.18404907975460122,-0.32903225806451614,-0.045454545454545456,
+heuristic,rank 2 - rank 1,lead,4-8,9-13,run,258,-0.3333333333333333,-0.45902472344395573,-0.20973631750634292,
+heuristic,rank 2 - rank 1,lead,4-8,9-13,single,398,-0.052763819095477386,-0.1250072505800464,0.0214485209902295,
+heuristic,rank 2 - rank 1,lead,4-8,9-13,triple,42,-0.09523809523809523,-0.3333333333333333,0.13513513513513514,
+heuristic,rank 2 - rank 1,lead,9-13,1,pair,2,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,lead,9-13,1,run,2,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,lead,9-13,1,single,4,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,lead,9-13,1,triple,1,1.0,1.0,1.0,
+heuristic,rank 2 - rank 1,lead,9-13,2-3,pair,10,-0.2,-0.5,0.0,
+heuristic,rank 2 - rank 1,lead,9-13,2-3,run,27,0.037037037037037035,-0.08698849104859332,0.1724137931034483,
+heuristic,rank 2 - rank 1,lead,9-13,2-3,single,25,-0.04,-0.125,0.0,
+heuristic,rank 2 - rank 1,lead,9-13,2-3,triple,8,0.0,-0.4,0.4,
+heuristic,rank 2 - rank 1,lead,9-13,4-8,multi-run,14,0.0,0.0,0.0,
+heuristic,rank 2 - rank 1,lead,9-13,4-8,pair,92,0.010869565217391304,-0.1159504550050556,0.13793103448275862,
+heuristic,rank 2 - rank 1,lead,9-13,4-8,run,204,-0.08333333333333333,-0.16587677725118483,-0.005463738417676419,
+heuristic,rank 2 - rank 1,lead,9-13,4-8,single,236,-0.07627118644067797,-0.15600295358649788,0.0039223436410137065,
+heuristic,rank 2 - rank 1,lead,9-13,4-8,triple,42,-0.023809523809523808,-0.2857142857142857,0.2413793103448276,
+heuristic,rank 2 - rank 1,lead,9-13,9-13,bomb,7,-0.14285714285714285,-1.0,0.8,
+heuristic,rank 2 - rank 1,lead,9-13,9-13,multi-run,35,-0.02857142857142857,-0.23333333333333334,0.20689655172413793,
+heuristic,rank 2 - rank 1,lead,9-13,9-13,pair,304,-0.17763157894736842,-0.2770700636942675,-0.07911392405063292,
+heuristic,rank 2 - rank 1,lead,9-13,9-13,run,426,-0.05868544600938967,-0.11271071378191563,-0.00657822914272582,
+heuristic,rank 2 - rank 1,lead,9-13,9-13,single,376,-0.06382978723404255,-0.12626262626262627,-0.0025771539501232366,
+heuristic,rank 2 - rank 1,lead,9-13,9-13,triple,118,0.00847457627118644,-0.1452991452991453,0.16666666666666666,

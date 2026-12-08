@@ -2,8 +2,8 @@
 Value figures for the `specialist_analysis` stage: how honest the net's Q is, and how reliable its
 move ranking is.
 
-Stage plan `specialist_analysis`, stage 3 (N3 Q calibration; later A2 ranking reliability and A3
-systematic errors from the real-deal playouts). Diagnostic only: dev deals (seed 22), no claims
+Stage plan `specialist_analysis`, stage 3: N3 Q calibration, and the opening-strength add-on. A2 rank
+value and A3 error cells live in scripts/build_rank_value.py and build_error_cells.py. Diagnostic only: dev deals (seed 22), no claims
 about the confirm nets.
 
 N3 mechanism. Q is trained on the hand's final points for the seat (2 for first out, 1 for second,
@@ -15,8 +15,6 @@ with a 95% CI from resampling whole deals (style_profiles.share_with_bootstrap_c
 value), because one deal's decisions share its cards and its final points.
 Run from the repo root:
     PYTHONPATH=src .venv/bin/python scripts/plot_value_profiles.py --figure calibration
-    PYTHONPATH=src .venv/bin/python scripts/plot_value_profiles.py --figure rank-value
-    PYTHONPATH=src .venv/bin/python scripts/plot_value_profiles.py --figure error-cells
     PYTHONPATH=src .venv/bin/python scripts/plot_value_profiles.py --figure opening-strength
 """
 
@@ -34,7 +32,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from plot_style_profiles import LEGAL_MOVE_BINS, NET_W1024, W1024_SEED_TABLES
 
-from stacker.style_profiles import OPPONENT_DANGER_BINS, OWN_CARDS_BINS, PASS_LABEL, bin_label, phase_cells, share_with_bootstrap_ci
+from stacker.style_profiles import OWN_CARDS_BINS, bin_label, share_with_bootstrap_ci
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TABLES_DIR = REPO_ROOT / "runs" / "specialist_analysis"
@@ -56,49 +54,6 @@ FORCED_DECILES = "forced Q decile"
 SITUATION = "situation"
 LEGAL_MOVES = "legal moves"
 
-# A2 reads the real-deal playout tables (scripts/build_playout_values.py), one per opponent field.
-PLAYOUT_TABLES = {
-    "self": "playouts_self_dev_n1000_seed22.jsonl",
-    "heuristic": "playouts_heuristic_dev_n500_seed22.jsonl",
-}
-# The net's ranks shown one by one; every move ranked lower shares the last bin. Rank 1 holds only
-# moves tied with the chosen one at the top Q.
-LAST_SINGLE_RANK = 8
-LOWER_RANKS = "9+"
-# The A2 views: every choice together, then split by legal-move count.
-ALL_CHOICES = "all choices"
-# The A2 measures: the mean playout gap (move − chosen move), and the share of moves that scored
-# strictly more than the chosen move in their playout.
-GAP = "gap to chosen"
-BEATS_CHOSEN = "beats chosen"
-
-# A3 measures, each a paired playout gap (alternative − chosen move, points) where above 0 means the
-# alternative scored more: the net's runner-up (2nd-highest Q) against its pick, and on follows the
-# pass swap, split by which way the net went.
-RUNNER_UP = "runner-up - chosen"
-PLAYED_SHOULD_PASS = "pass - chosen play"
-PASSED_SHOULD_PLAY = "top play - pass"
-A3_MEASURES = [RUNNER_UP, PLAYED_SHOULD_PASS, PASSED_SHOULD_PLAY]
-# A3 cells: the stage 2 situation grid (own cards × nearest rival's cards), and the pattern pair
-# (what the net played → the alternative it passed over); both split by lead and follow.
-SITUATION_CELL = "situation cell"
-PATTERN_PAIR = "pattern pair"
-# Agreement label when every field flags the same cell.
-ALL_FIELDS = "both"
-# A cell is flagged only with at least this many distinct deals: with few deals the deal bootstrap
-# redraws the same few hands and its CI comes out far too narrow (one deal gives a zero-width CI).
-# A rule of thumb, not a sourced cutoff (Nate, 2026-12-07).
-MIN_CELL_DEALS = 20
-# A3 figure: the situation panels drawn per field, as (measure, side); the gap colour scale in points
-# is fixed so panels compare (red: the alternative scored more, an error; blue: the net's pick did).
-A3_PANELS = [(RUNNER_UP, "lead"), (RUNNER_UP, "follow"), (PLAYED_SHOULD_PASS, "follow"), (PASSED_SHOULD_PLAY, "follow")]
-GAP_COLOUR_LIMIT = 0.5
-THIN_CELL_COLOUR = "#e8e6e3"
-FLAG_LINE_WIDTH = 2.5
-A3_PANEL_SIZE = (4.2, 4.2)
-# Gaps this far from 0 sit on a dark cell, so their text is drawn light.
-DARK_CELL_GAP = 0.3
-LIGHT_TEXT = "#ffffff"
 
 # Figure. The two nets take the dataviz categorical slots 1 and 2; each W1024 seed is a small light
 # dot in the pooled net's colour. Text stays in the charcoal ink.
@@ -112,12 +67,6 @@ GROUP_ROW_OFFSET = {DEV_NET: -0.15, NET_W1024: 0.15}
 FIGURE_SIZE = (16, 5.5)
 PANEL_FONT_SIZE = 9
 SAVE_DPI = 150
-# A2 figure: one colour per opponent field (categorical slots 1 and 2); the legal-move panels use one
-# hue, light (few moves) to dark (many), since the bins are ordered.
-FIELD_COLOURS = {"self": "#257de0", "heuristic": "#f47230"}
-LEGAL_RAMP_LIGHTEST = 0.35
-LEGAL_RAMP_DARKEST = 0.95
-RANK_VALUE_FIGURE_SIZE = (17, 5)
 # One bootstrap seed for the whole figure, so a rerun redraws the same CIs.
 CALIBRATION_BOOTSTRAP_SEED = 3
 
@@ -283,212 +232,6 @@ def calibration_table(groups, rng):
     return table
 
 
-def rank_bin(rank):
-    """The net's rank of a move as an A2 bin: "1" to "8", then LOWER_RANKS."""
-    if rank > LAST_SINGLE_RANK:
-        return LOWER_RANKS
-    else:
-        return str(rank)
-
-
-def rank_bin_names():
-    """The A2 rank bins in drawing order: "1" ... "8", "9+"."""
-    names = []
-    for rank in range(1, LAST_SINGLE_RANK + 1):
-        names.append(str(rank))
-    names.append(LOWER_RANKS)
-    return names
-
-
-def load_playout_rows(tables_dir=TABLES_DIR):
-    """Reads the playout tables written so far: {field: rows} (a run in progress gives its finished deals)."""
-    rows_by_field = {}
-    for field, table_name in PLAYOUT_TABLES.items():
-        rows_by_field[field] = read_all_rows(tables_dir / table_name)
-    return rows_by_field
-
-
-def move_gap_rows(choice_rows):
-    """
-    One row per move the net did not play: its deal, the choice's legal-move bin, the net's rank of
-    the move as a bin, its playout gap (move − chosen move, points) and whether that gap is above 0.
-    choice_rows: playout-table rows (net choices with net_rank, playout_values, chosen_index).
-    """
-    gap_rows = []
-    for row in choice_rows:
-        chosen_value = row["playout_values"][row["chosen_index"]]
-        for move_index in range(len(row["playout_values"])):
-            if move_index == row["chosen_index"]:
-                continue
-            gap = row["playout_values"][move_index] - chosen_value
-            gap_rows.append({"deal": row["deal"], "legal_bin": legal_move_bin(row),
-                             "rank_bin": rank_bin(row["net_rank"][move_index]), "gap": gap, "beats": gap > 0})
-    return gap_rows
-
-
-def rank_value_table(rows_by_field, rng):
-    """
-    A2: how much worse each move the net ranked lower really scored than the move it played.
-    rows_by_field: {field: playout-table rows}, as load_playout_rows returns them.
-    rng: a numpy Generator, so a seed replays the CIs.
-    Returns a list of dicts (field, view, bin, rank, measure, n, value, low, high): per field, for
-      all choices (bin ALL_CHOICES) and per legal-move bin, per rank bin, the mean GAP and the
-      BEATS_CHOSEN share, each with a 95% CI from resampling whole deals (all four rotations of a
-      heuristic-field deal go together).
-
-    Mechanism. Every legal move was played out from the same copy of the deal and rng, so a move's
-    gap to the chosen move is a paired comparison on one deal: noisy one by one, unbiased averaged.
-    The averages weight moves, not choices: a choice with many low-ranked moves adds each of them.
-    """
-    legal_names = view_bin_names()[LEGAL_MOVES]
-    rank_names = rank_bin_names()
-    measures = {GAP: lambda gap_row: gap_row["gap"], BEATS_CHOSEN: lambda gap_row: gap_row["beats"]}
-
-    table = []
-    for field, choice_rows in rows_by_field.items():
-        gap_rows = move_gap_rows(choice_rows)
-        for measure, value_of_row in measures.items():
-            # All choices: grouped by rank alone.
-            by_rank = share_with_bootstrap_ci(gap_rows, lambda gap_row: gap_row["rank_bin"], value_of_row, rng)
-            for rank in rank_names:
-                if rank in by_rank:
-                    n, value, low, high = by_rank[rank]
-                    table.append({"field": field, "view": ALL_CHOICES, "bin": ALL_CHOICES, "rank": rank,
-                                  "measure": measure, "n": n, "value": value, "low": low, "high": high})
-
-            # Per legal-move bin: grouped by (legal-move bin, rank), in one resampling stream.
-            by_cell = share_with_bootstrap_ci(
-                gap_rows, lambda gap_row: (gap_row["legal_bin"], gap_row["rank_bin"]), value_of_row, rng
-            )
-            for legal_name in legal_names:
-                for rank in rank_names:
-                    if (legal_name, rank) in by_cell:
-                        n, value, low, high = by_cell[(legal_name, rank)]
-                        table.append({"field": field, "view": LEGAL_MOVES, "bin": legal_name, "rank": rank,
-                                      "measure": measure, "n": n, "value": value, "low": low, "high": high})
-    return table
-
-
-def highest_q_index(q_values, skipped_index):
-    """The index of the highest Q, leaving out skipped_index (ties keep the first)."""
-    best_index = None
-    for index in range(len(q_values)):
-        if index == skipped_index:
-            continue
-        if best_index is None or q_values[index] > q_values[best_index]:
-            best_index = index
-    return best_index
-
-
-def choice_gap_rows(row):
-    """
-    The A3 gaps of one net choice, one dict per measure that applies: deal, measure, gap
-    (alternative − chosen, points), side ("lead" or "follow"), the situation cell
-    ("own 4-8 · rival 2-3") and the pattern pair ("single → pass").
-    row: a playout-table row (q_values, playout_values, chosen_index, move_patterns, phase fields).
-
-    The runner-up is the unchosen move with the highest Q, picked before any playout, so its mean
-    gap is not inflated by luck the way the best playout would be. The pass swap applies only to
-    follows where passing was legal: if the net played, the alternative is pass; if it passed, the
-    alternative is its top-Q play.
-    """
-    values = row["playout_values"]
-    patterns = row["move_patterns"]
-    chosen = row["chosen_index"]
-    if row["leading"]:
-        side = "lead"
-    else:
-        side = "follow"
-    own_bin, danger_bin = phase_cells(row)
-    situation = f"own {own_bin} · rival {danger_bin}"
-
-    # (measure, index of the alternative move) for each gap this choice has.
-    alternatives = [(RUNNER_UP, highest_q_index(row["q_values"], chosen))]
-    if side == "follow" and PASS_LABEL in patterns:
-        pass_index = patterns.index(PASS_LABEL)
-        if chosen == pass_index:
-            alternatives.append((PASSED_SHOULD_PLAY, highest_q_index(row["q_values"], pass_index)))
-        else:
-            alternatives.append((PLAYED_SHOULD_PASS, pass_index))
-
-    gap_rows = []
-    for measure, alternative in alternatives:
-        gap_rows.append({"deal": row["deal"], "measure": measure, "gap": values[alternative] - values[chosen],
-                         "side": side, SITUATION_CELL: situation,
-                         PATTERN_PAIR: patterns[chosen] + " → " + patterns[alternative]})
-    return gap_rows
-
-
-def cell_of(measure, view, gap_row):
-    """The A3 group of a gap row: (side, cell) for the given measure and view, None for other measures."""
-    if gap_row["measure"] != measure:
-        return None
-    return (gap_row["side"], gap_row[view])
-
-
-def error_cell_table(rows_by_field, rng):
-    """
-    A3: where the net's pick scores systematically worse than an alternative it had.
-    rows_by_field: {field: playout-table rows}, as load_playout_rows returns them.
-    rng: a numpy Generator, so a seed replays the CIs.
-    Returns a list of dicts (field, measure, view, side, cell, n, value, low, high, flagged,
-      agreement, lost_per_game): per field, per A3 measure, per view (SITUATION_CELL, PATTERN_PAIR),
-      per (side, cell), the mean gap with a 95% CI from resampling whole deals.
-      deals: the distinct deals in the cell.
-      flagged: the CI's low end is above 0 (the alternative really scored more on average) and the
-        cell holds at least MIN_CELL_DEALS deals.
-      agreement: ALL_FIELDS if every field flags this cell, "<field> only" if one does, "" if none.
-      lost_per_game: mean gap × the cell's choices ÷ games played, so a common small error and a
-        rare large one compare in points a fix would win back per game.
-    """
-    table = []
-    for field, choice_rows in rows_by_field.items():
-        # Gap rows of every choice, and the games they came from (a heuristic-field deal is 4 games).
-        gap_rows = []
-        games = set()
-        for row in choice_rows:
-            games.add((row["deal"], row["rotation"]))
-            gap_rows.extend(choice_gap_rows(row))
-
-        for measure in A3_MEASURES:
-            for view in [SITUATION_CELL, PATTERN_PAIR]:
-                group_of_row = functools.partial(cell_of, measure, view)
-                by_cell = share_with_bootstrap_ci(gap_rows, group_of_row, lambda gap_row: gap_row["gap"], rng)
-
-                # The distinct deals in each cell, for the MIN_CELL_DEALS rule.
-                deals_in_cell = {}
-                for gap_row in gap_rows:
-                    key = group_of_row(gap_row)
-                    if key is None:
-                        continue
-                    if key not in deals_in_cell:
-                        deals_in_cell[key] = set()
-                    deals_in_cell[key].add(gap_row["deal"])
-
-                for (side, cell), (n, value, low, high) in by_cell.items():
-                    deals = len(deals_in_cell[(side, cell)])
-                    flagged = low > 0 and deals >= MIN_CELL_DEALS
-                    table.append({"field": field, "measure": measure, "view": view, "side": side, "cell": cell,
-                                  "n": n, "deals": deals, "value": value, "low": low, "high": high,
-                                  "flagged": flagged, "agreement": "", "lost_per_game": value * n / len(games)})
-
-    # Which fields flag each cell.
-    flagging_fields = {}
-    for table_row in table:
-        key = (table_row["measure"], table_row["view"], table_row["side"], table_row["cell"])
-        if key not in flagging_fields:
-            flagging_fields[key] = []
-        if table_row["flagged"]:
-            flagging_fields[key].append(table_row["field"])
-    for table_row in table:
-        fields = flagging_fields[(table_row["measure"], table_row["view"], table_row["side"], table_row["cell"])]
-        if len(fields) == len(rows_by_field) and len(fields) > 1:
-            table_row["agreement"] = ALL_FIELDS
-        elif len(fields) == 1:
-            table_row["agreement"] = fields[0] + " only"
-    return table
-
-
 # Add-on (Nate, 2026-12-07): how much the dealt hand decides the result. Points for going out first.
 WIN_POINTS = 2
 EXPLAINED_SHARE = "explained share"
@@ -557,126 +300,6 @@ def opening_strength_table(rows, rng):
     table.append({"bin": "all", "measure": EXPLAINED_SHARE, "n": len(opening_rows),
                   "value": float(between_squares / total_squares), "low": "", "high": ""})
     return table
-
-
-def situation_grid(table, field, measure, side):
-    """
-    One A3 situation panel as arrays laid out like stage 2's: rows are the nearest rival's cards
-    (9-13 at the top, 1 at the bottom), columns own cards (9-13 left, 1-3 right).
-    Returns values, deals and flagged, each [4, 3]; cells with no choices hold nan, 0, False.
-    """
-    danger_labels = []
-    for _low, _high, label in OPPONENT_DANGER_BINS:
-        danger_labels.append(label)
-    own_labels = []
-    for _low, _high, label in OWN_CARDS_BINS:
-        own_labels.append(label)
-
-    # The cell text choice_gap_rows writes, mapped to its (row, column).
-    position_of_cell = {}
-    for row_index, danger_label in enumerate(danger_labels):
-        for column_index, own_label in enumerate(own_labels):
-            position_of_cell[f"own {own_label} · rival {danger_label}"] = (row_index, column_index)
-
-    values = np.full((len(danger_labels), len(own_labels)), np.nan)
-    deals = np.zeros((len(danger_labels), len(own_labels)), dtype=int)
-    flagged = np.zeros((len(danger_labels), len(own_labels)), dtype=bool)
-    for row in table:
-        if (row["field"], row["measure"], row["view"], row["side"]) != (field, measure, SITUATION_CELL, side):
-            continue
-        position = position_of_cell[row["cell"]]
-        values[position] = row["value"]
-        deals[position] = row["deals"]
-        flagged[position] = row["flagged"]
-    return values, deals, flagged
-
-
-def write_error_cells(table, results_dir=RESULTS_DIR):
-    """
-    Writes A3: error_cells.csv (every cell), error_cells_ranked.csv (flagged cells only, most points
-    lost per game first) and error_cells.png: per field, a heat map of each gap over the situation
-    grid. Red means the alternative scored more (an error), blue that the net's pick did; cells under
-    MIN_CELL_DEALS deals are grey with no colour, and flagged cells get a dark border.
-    Returns (the PNG's path, the ranked rows).
-    """
-    results_dir.mkdir(parents=True, exist_ok=True)
-    fieldnames = list(table[0].keys())
-    with open(results_dir / "error_cells.csv", "w", newline="") as csv_file:
-        writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in table:
-            writer.writerow(row)
-
-    # Ranked list: the flagged cells of both views, largest points lost per game first.
-    flagged_rows = []
-    for row in table:
-        if row["flagged"]:
-            flagged_rows.append(row)
-    ranked = sorted(flagged_rows, key=lambda row: row["lost_per_game"], reverse=True)
-    with open(results_dir / "error_cells_ranked.csv", "w", newline="") as csv_file:
-        writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in ranked:
-            writer.writerow(row)
-
-    fields = []
-    for row in table:
-        if row["field"] not in fields:
-            fields.append(row["field"])
-
-    figure, axes = plt.subplots(len(fields), len(A3_PANELS), squeeze=False, layout="constrained",
-                                figsize=(A3_PANEL_SIZE[0] * len(A3_PANELS), A3_PANEL_SIZE[1] * len(fields)))
-    colour_map = plt.get_cmap("RdBu_r").copy()
-    colour_map.set_bad(THIN_CELL_COLOUR)
-    image = None
-    for field_index, field in enumerate(fields):
-        for panel_index, (measure, side) in enumerate(A3_PANELS):
-            panel = axes[field_index, panel_index]
-            values, deals, flagged = situation_grid(table, field, measure, side)
-
-            # Cells under the deal minimum (or empty) get no colour.
-            thin = deals < MIN_CELL_DEALS
-            image = panel.imshow(np.ma.masked_where(thin, values), cmap=colour_map,
-                                 vmin=-GAP_COLOUR_LIMIT, vmax=GAP_COLOUR_LIMIT)
-
-            # Each cell: its gap and deal count; a dark border where the CI clears 0.
-            for row_index in range(values.shape[0]):
-                for column_index in range(values.shape[1]):
-                    if deals[row_index, column_index] == 0:
-                        continue
-                    # Light text on a dark cell, ink elsewhere (thin cells are grey, so always ink).
-                    text_colour = INK
-                    if not thin[row_index, column_index] and abs(values[row_index, column_index]) > DARK_CELL_GAP:
-                        text_colour = LIGHT_TEXT
-                    panel.text(column_index, row_index,
-                               f"{values[row_index, column_index]:+.2f}\n{deals[row_index, column_index]} deals",
-                               ha="center", va="center", fontsize=PANEL_FONT_SIZE - 1, color=text_colour)
-                    if flagged[row_index, column_index]:
-                        panel.add_patch(plt.Rectangle((column_index - 0.5, row_index - 0.5), 1, 1, fill=False,
-                                                      edgecolor=INK, linewidth=FLAG_LINE_WIDTH))
-
-            own_labels = []
-            for _low, _high, label in OWN_CARDS_BINS:
-                own_labels.append(label)
-            danger_labels = []
-            for _low, _high, label in OPPONENT_DANGER_BINS:
-                danger_labels.append(label)
-            panel.set_xticks(range(len(own_labels)))
-            panel.set_xticklabels(own_labels)
-            panel.set_yticks(range(len(danger_labels)))
-            panel.set_yticklabels(danger_labels)
-            panel.set_xlabel("own cards", color=INK)
-            panel.set_ylabel("nearest rival's cards", color=INK)
-            panel.set_title(f"{field} field · {side}\n{measure}", color=INK, fontsize=PANEL_FONT_SIZE + 1)
-
-    figure.colorbar(image, ax=axes, shrink=0.6, label="mean playout gap, alternative − chosen (points)")
-    figure.suptitle(f"A3: where an alternative beat the net's pick on average. Real-deal playouts, dev deals "
-                    f"(seed 22); border = 95% CI above 0 with ≥ {MIN_CELL_DEALS} deals; grey = fewer deals",
-                    color=INK, fontsize=PANEL_FONT_SIZE + 2)
-    png_path = results_dir / "error_cells.png"
-    figure.savefig(png_path, dpi=SAVE_DPI, bbox_inches="tight")
-    plt.close(figure)
-    return png_path, ranked
 
 
 def view_rows(table, view, group, seed, measure):
@@ -798,85 +421,6 @@ def write_calibration(table, groups, results_dir=RESULTS_DIR):
     return png_path
 
 
-def rank_gap_line(table, field, view, bin_name):
-    """One line of the A2 figure: x positions, mean gaps and CI half-widths for the ranks present."""
-    positions = []
-    gaps = []
-    error_below = []
-    error_above = []
-    rank_names = rank_bin_names()
-    for row in table:
-        if (row["field"], row["view"], row["bin"], row["measure"]) != (field, view, bin_name, GAP):
-            continue
-        positions.append(rank_names.index(row["rank"]))
-        gaps.append(row["value"])
-        error_below.append(row["value"] - row["low"])
-        error_above.append(row["high"] - row["value"])
-    return positions, gaps, [error_below, error_above]
-
-
-def write_rank_value(table, results_dir=RESULTS_DIR):
-    """
-    Writes A2: rank_value.csv (every row of the table) and rank_value.png, three panels of mean
-    playout gap (move − chosen move) by the net's rank of the move: both fields over all choices,
-    then each field split by legal-move count. A line below 0 everywhere means the net's order is
-    right on average; a rank near or above 0 marks where the net cannot tell moves apart.
-    Returns the PNG's path.
-    """
-    results_dir.mkdir(parents=True, exist_ok=True)
-    with open(results_dir / "rank_value.csv", "w", newline="") as csv_file:
-        writer = csv.DictWriter(csv_file, fieldnames=list(table[0].keys()))
-        writer.writeheader()
-        for row in table:
-            writer.writerow(row)
-
-    # The fields in the table, and how many choices and deals each one's lines rest on.
-    fields = []
-    for row in table:
-        if row["field"] not in fields:
-            fields.append(row["field"])
-
-    figure, axes = plt.subplots(1, 1 + len(fields), figsize=RANK_VALUE_FIGURE_SIZE, sharey=True)
-    rank_names = rank_bin_names()
-
-    # Left: every choice, one line per field.
-    for field in fields:
-        positions, gaps, errors = rank_gap_line(table, field, ALL_CHOICES, ALL_CHOICES)
-        axes[0].errorbar(positions, gaps, yerr=errors, fmt="o-", linewidth=1, markersize=GROUP_DOT_SIZE,
-                         color=FIELD_COLOURS[field], label=field)
-    axes[0].set_title("all choices", color=INK, fontsize=PANEL_FONT_SIZE + 1)
-    axes[0].set_ylabel("mean playout gap to the chosen move (points)", color=INK)
-
-    # Then one panel per field, one line per legal-move bin, light to dark as the bins grow.
-    legal_names = view_bin_names()[LEGAL_MOVES]
-    ramp = plt.get_cmap("Blues")
-    for panel_index, field in enumerate(fields):
-        panel = axes[1 + panel_index]
-        for legal_index, legal_name in enumerate(legal_names):
-            positions, gaps, errors = rank_gap_line(table, field, LEGAL_MOVES, legal_name)
-            if len(positions) == 0:
-                continue
-            shade = LEGAL_RAMP_LIGHTEST + (LEGAL_RAMP_DARKEST - LEGAL_RAMP_LIGHTEST) * legal_index / (len(legal_names) - 1)
-            panel.errorbar(positions, gaps, yerr=errors, fmt="o-", linewidth=1, markersize=GROUP_DOT_SIZE - 1,
-                           color=ramp(shade), label=legal_name + " legal moves")
-        panel.set_title(field + " field, by legal moves", color=INK, fontsize=PANEL_FONT_SIZE + 1)
-
-    for panel in axes:
-        panel.axhline(0, linestyle="--", linewidth=1, color=INK)
-        panel.set_xticks(range(len(rank_names)))
-        panel.set_xticklabels(rank_names)
-        panel.set_xlabel("net's rank of the move (1 = top Q)", color=INK)
-        panel.legend(frameon=False, fontsize=PANEL_FONT_SIZE)
-    figure.suptitle("A2: how much worse does a lower-ranked move really score? Real-deal playouts, dev net, "
-                    "dev deals (seed 22), 95% CI by deal; averaged over moves", color=INK,
-                    fontsize=PANEL_FONT_SIZE + 2)
-    figure.tight_layout(rect=(0, 0, 1, 0.93))
-    png_path = results_dir / "rank_value.png"
-    figure.savefig(png_path, dpi=SAVE_DPI)
-    plt.close(figure)
-    return png_path
-
-
 # Chance lines for one seat of four: 3 points per hand (2 + 1) shared by 4 seats, and 1 winner in 4.
 MEAN_POINTS_PER_SEAT = 3 / 4
 CHANCE_WIN_SHARE = 1 / 4
@@ -953,17 +497,15 @@ def write_opening_strength(table, results_dir=RESULTS_DIR):
     return png_path
 
 
-# The figures main can build: N3 and the add-on from the stage 1 tables, A2 and A3 from the playouts.
+# The figures main can build, both from the stage 1 tables: N3 and the add-on.
 CALIBRATION = "calibration"
-RANK_VALUE = "rank-value"
-ERROR_CELLS = "error-cells"
 OPENING_STRENGTH = "opening-strength"
 
 
 def main():
     """Builds one figure (--figure, see the choices) with one seeded bootstrap stream."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--figure", choices=[CALIBRATION, RANK_VALUE, ERROR_CELLS, OPENING_STRENGTH],
+    parser.add_argument("--figure", choices=[CALIBRATION, OPENING_STRENGTH],
                         default=CALIBRATION)
     figure = parser.parse_args().figure
     rng = np.random.default_rng(CALIBRATION_BOOTSTRAP_SEED)
@@ -971,17 +513,8 @@ def main():
     if figure == CALIBRATION:
         groups = load_value_groups()
         print(write_calibration(calibration_table(groups, rng), groups))
-    elif figure == RANK_VALUE:
-        print(write_rank_value(rank_value_table(load_playout_rows(), rng)))
-    elif figure == OPENING_STRENGTH:
-        print(write_opening_strength(opening_strength_table(read_all_rows(TABLES_DIR / DEV_NET_TABLE), rng)))
     else:
-        png_path, ranked = write_error_cells(error_cell_table(load_playout_rows(), rng))
-        print(png_path)
-        for row in ranked:
-            print(f"{row['field']} | {row['measure']} | {row['side']} {row['cell']} | {row['value']:+.2f} "
-                  f"[{row['low']:+.2f}, {row['high']:+.2f}] | {row['deals']} deals | "
-                  f"{row['lost_per_game']:.3f} per game | {row['agreement']}")
+        print(write_opening_strength(opening_strength_table(read_all_rows(TABLES_DIR / DEV_NET_TABLE), rng)))
 
 
 if __name__ == "__main__":

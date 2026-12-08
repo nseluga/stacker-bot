@@ -1,0 +1,8 @@
+{
+  "playout_files": [
+    "playouts_self_dev_n1000_seed22.jsonl",
+    "playouts_heuristic_dev_n500_seed22.jsonl"
+  ],
+  "git_commit": "d383e66502511772d7fc9bd727c1af393ffbd5ad",
+  "uncommitted_code": true
+}
