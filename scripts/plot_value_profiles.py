@@ -499,6 +499,18 @@ def went_out_first(row):
     return row["final_points"] == WIN_POINTS
 
 
+def opening_decisions(rows):
+    """Each (deal, seat)'s first decision of the deal (lowest turn_index): one row per hand dealt."""
+    opening_by_seat = {}
+    for row in rows:
+        key = (row["deal"], row["seat"])
+        if key not in opening_by_seat:
+            opening_by_seat[key] = row
+        elif row["turn_index"] < opening_by_seat[key]["turn_index"]:
+            opening_by_seat[key] = row
+    return list(opening_by_seat.values())
+
+
 def opening_strength_table(rows, rng):
     """
     Add-on: how much the hand a seat is dealt decides its points, in dev-net self-play.
@@ -515,15 +527,7 @@ def opening_strength_table(rows, rng):
     tells nothing. Limits: the measure is the net's judgment, so a blind spot in the net is a blind
     spot here; a seat that acts after others has already seen up to 3 plays.
     """
-    # Each seat's first decision of each deal.
-    opening_by_seat = {}
-    for row in rows:
-        key = (row["deal"], row["seat"])
-        if key not in opening_by_seat:
-            opening_by_seat[key] = row
-        elif row["turn_index"] < opening_by_seat[key]["turn_index"]:
-            opening_by_seat[key] = row
-    opening_rows = list(opening_by_seat.values())
+    opening_rows = opening_decisions(rows)
 
     # Equal-count deciles of the opening Q (the same edges and bin names as N3).
     bin_of_row = functools.partial(q_decile, decile_edges(opening_rows))

@@ -1,0 +1,9 @@
+{
+  "net": "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4",
+  "field": "heuristic",
+  "deals": 1000,
+  "seed": 22,
+  "play_seconds": 1979.6019953750074,
+  "git_commit": "27b36fb13bbe514cfc0593bee5b2a92a6cae8d50",
+  "uncommitted_code": true
+}
