@@ -91,6 +91,15 @@ def deal_games(field, deal_index, net_agent, field_agents):
     return games
 
 
+def styles_field_agents():
+    """The styles table's 3 agents in table order: the 60M seed-20 net beside the two scripted styles."""
+    styles_run_dir = slug_runs_dir(STYLES_NET_SLUG) / STYLES_NET_RUN
+    styles_config = json.loads((styles_run_dir / "config.json").read_text())
+    styles_net, styles_window = load_checkpoint_net(styles_run_dir / STYLES_NET_CHECKPOINT, styles_config)
+    styles_net_agent = functools.partial(checkpoint_agent, styles_net, styles_window)
+    return mixed_table_field(STYLES_TABLE, styles_net_agent, [])
+
+
 def chosen_playout_matches(rows):
     """How many rows' chosen-move playout equals the game's final points. Returns (matching, rows)."""
     matching = 0
@@ -123,11 +132,7 @@ def main(argv=None):
     # The styles field seats the styles table's own net beside the two scripted styles.
     field_agents = []
     if args.field == STYLES:
-        styles_run_dir = slug_runs_dir(STYLES_NET_SLUG) / STYLES_NET_RUN
-        styles_config = json.loads((styles_run_dir / "config.json").read_text())
-        styles_net, styles_window = load_checkpoint_net(styles_run_dir / STYLES_NET_CHECKPOINT, styles_config)
-        styles_net_agent = functools.partial(checkpoint_agent, styles_net, styles_window)
-        field_agents = mixed_table_field(STYLES_TABLE, styles_net_agent, [])
+        field_agents = styles_field_agents()
 
     run_name = f"playouts_{args.field}_dev_n{args.deals}_seed{args.seed}"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
