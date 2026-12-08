@@ -166,7 +166,7 @@ test("friends QA: presence transitions", async () => {
   Object.values(cl).forEach((c) => c.ws.close());
 });
 
-// catches: bad input crashing or being accepted; ex-friend resurrecting; rename not reflected; push storms.
+// catches: bad input crashing or being accepted; ex-friend resurrecting; a second name in a season accepted; push storms.
 test("friends QA: input edges, rename, restart-free idempotence, quiet when nothing changes", async () => {
   const { cl } = await world("ABC");
   const { A, B, C } = cl;
@@ -183,13 +183,13 @@ test("friends QA: input edges, rename, restart-free idempotence, quiet when noth
   // Dropping a stranger or unknown name is harmless.
   assert.deepEqual((await A.ask({ type: "dropFriend", pid: P.A, name: "Carol" })).sent, ["Bobby"]);
   assert.equal((await A.ask({ type: "dropFriend", pid: P.A, name: "nobody" })).type, "friends");
-  // Accept, then B renames: A sees the new name.
+  // Accept, then B tries a second name: one name a season, so it is refused and A still sees Bobby.
   await B.ask({ type: "addFriend", pid: P.B, name: "Alice" });
-  await B.ask({ type: "rename", pid: P.B, name: "Robert" }, "profile");
-  f = await A.next((m) => m.type === "friends" && m.friends.some((x) => x.name === "Robert"), 4000);
+  assert.equal((await B.ask({ type: "rename", pid: P.B, name: "Robert" }, "profile")).message, "your name is locked until next season");
+  f = await A.next((m) => m.type === "friends" && m.friends.some((x) => x.name === "Bobby"), 4000);
   assert.equal(f.friends.length, 1);
   // Remove then the other side adds again: it's a fresh request, not auto-friends.
-  await A.ask({ type: "dropFriend", pid: P.A, name: "Robert" });
+  await A.ask({ type: "dropFriend", pid: P.A, name: "Bobby" });
   f = await B.ask({ type: "addFriend", pid: P.B, name: "Alice" });
   assert.deepEqual([f.friends, f.sent], [[], ["Alice"]]);
   // Quiet: with nothing changing, an identified idle socket gets no pushes.

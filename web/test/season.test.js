@@ -1,0 +1,123 @@
+// Seasons: the reset line, fixed-points ratings, ranks, and the 14-day roll (leaderboard.js, client/ranks.js).
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+import { rankOf } from "../client/ranks.js";
+import { SEASON_DAYS, openLeaderboard, rateMatch } from "../server/leaderboard.js";
+
+const DAY = 86400000;
+const tmp = () => path.join(mkdtempSync(path.join(tmpdir(), "season-")), "results.jsonl");
+const players = ["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase(), bot: false }));
+const match = (scores) => ({ rated: true, numPlayers: 4, target: 6, players, scores });
+const lines = (file) => readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+
+// catches: ratings or board rows surviving the reset, profile history wiped with them, names kept, a second
+// season line (a second reset) on the next start.
+test("season reset: a season-1 file opens as season 2 with an empty board, every rating 1000 and profiles kept; reopening resets nothing", () => {
+  const file = tmp();
+  const old = [{ type: "name", name: "Ann", id: "a" }, { type: "name", name: "Bo", id: "b" },
+    ...[[6, 4, 2, 0], [6, 0, 3, 1], [2, 6, 5, 1], [6, 5, 5, 5], [0, 6, 2, 4], [6, 1, 1, 3]].map((scores, i) => ({ type: "match", t: 1000 + i, ...match(scores) }))];
+  writeFileSync(file, old.map((l) => JSON.stringify(l)).join("\n") + "\n");
+
+  const one = openLeaderboard(file);
+  assert.deepEqual([one.season, one.seasonEnds], [1, null]);
+  assert.equal(one.top(null).length, 4);
+  assert.ok(one.top(null).every((r) => r.rating !== 1000));
+  const before = one.profile("a");
+  assert.deepEqual([before.name, before.rated.matches, before.recent.length], ["Ann", 6, 6]);
+  assert.equal(lines(file).length, old.length); // season 1 writes no line
+
+  const two = openLeaderboard(file, [], {}, 2, () => 5000);
+  assert.deepEqual([two.season, two.seasonEnds], [2, 5000 + SEASON_DAYS * DAY]);
+  assert.deepEqual(two.top(null), []);
+  const p = two.profile("a");
+  assert.deepEqual([p.rating, p.best, p.rank, p.ranked, p.rated], [null, null, null, 0, { matches: 0, wins: 0 }]);
+  assert.deepEqual([p.name, p.named, two.nameOf("a")], [null, false, null]);
+  assert.deepEqual([p.recent, p.played, p.won, p.matches], [before.recent, before.played, before.won, before.matches]);
+  // Every rating is 1000 again: the first match of the season moves each seat from there.
+  two.record(match([6, 4, 2, 0]));
+  assert.deepEqual(two.top(null).map((r) => r.rating), [1006, 1002, 998, 994]);
+  assert.equal(two.profile("a").recent.length, 7);
+
+  const again = openLeaderboard(file, [], {}, 2, () => 6000);
+  assert.equal(again.season, 2);
+  assert.deepEqual(lines(file).filter((l) => l.type === "season"), [{ type: "season", n: 2, t: 5000 }]);
+  assert.deepEqual(again.top(null).map((r) => r.rating), [1006, 1002, 998, 994]);
+});
+
+// catches: the opponents' ratings moving the result again (Elo), a change that isn't zero-sum, K changed.
+test("fixed points: 6-4-2-0 moves about +6, +2, -2, -6 whatever the four ratings are, and sums to zero", () => {
+  const change = (start) => {
+    const r = new Map(players.map((p, i) => [p.id, start[i]]));
+    rateMatch(r, players, [6, 4, 2, 0]);
+    return players.map((p, i) => r.get(p.id) - start[i]);
+  };
+  const even = change([1000, 1000, 1000, 1000]);
+  [6, 2, -2, -6].forEach((want, i) => assert.ok(Math.abs(even[i] - want) <= 0.6, `seat ${i}: ${even[i]}`));
+  assert.ok(Math.abs(even.reduce((a, b) => a + b)) < 1e-9);
+  for (const start of [[1500, 900, 1200, 700], [700, 1200, 900, 1500], [1000, 2000, 1000, 400]]) {
+    change(start).forEach((d, i) => assert.ok(Math.abs(d - even[i]) < 1e-9, `${start}: seat ${i} ${d} vs ${even[i]}`));
+  }
+  // A tie shares the places; still zero-sum.
+  const r = new Map();
+  rateMatch(r, players, [6, 5, 5, 5]);
+  const tie = players.map((p) => r.get(p.id) - 1000);
+  assert.ok(tie[0] > 0 && tie[1] === tie[2] && tie[2] === tie[3] && Math.abs(tie.reduce((a, b) => a + b)) < 1e-9, String(tie));
+});
+
+// catches: a threshold off by one, divisions not thirds, Master given a division, a rank before 5 rated matches.
+test("ranks: tier boundaries, divisions in thirds, Unranked under 5 rated matches", () => {
+  const name = (r, m = 5) => { const k = rankOf(r, m); return k.name ?? k; };
+  assert.deepEqual([949, 950, 1049, 1050, 1149, 1150, 1299, 1300, 1499, 1500].map((r) => name(r)),
+    ["Bronze I", "Silver III", "Silver I", "Gold III", "Gold I", "Platinum III", "Platinum I", "Diamond III", "Diamond I", "Master"]);
+  assert.equal(name(1000), "Silver II"); // where everyone starts
+  assert.deepEqual([983, 984, 1016, 1017].map((r) => name(r)), ["Silver III", "Silver II", "Silver II", "Silver I"]);
+  assert.deepEqual([1199, 1200, 1249, 1250].map((r) => name(r)), ["Platinum III", "Platinum II", "Platinum II", "Platinum I"]);
+  assert.deepEqual([100, 849, 883, 884, 917].map((r) => name(r)), ["Bronze III", "Bronze III", "Bronze III", "Bronze II", "Bronze I"]);
+  assert.deepEqual(rankOf(1700, 40), { tier: "Master", div: null, name: "Master" });
+  assert.deepEqual(rankOf(1100, 5), { tier: "Gold", div: "II", name: "Gold II" });
+  for (const [r, m] of [[1500, 4], [1000, 0], [1000, undefined], [null, 9], [undefined, 9]]) assert.equal(rankOf(r, m), "Unranked", `${r}, ${m}`);
+});
+
+// catches: a season that never ends, one that ends early, a roll that keeps ratings or names, bot names freed,
+// a match finished after the deadline rated in the old season, a second name inside one season.
+test("season roll: 14 days after the season line the next season starts (at open, on roll(), before a match is recorded); names free up, one a season", () => {
+  const file = tmp();
+  let t = 1_000_000;
+  const now = () => t;
+  const lb = openLeaderboard(file, ["stackerbot"], {}, 2, now);
+  assert.deepEqual([lb.season, lb.seasonEnds], [2, t + 14 * DAY]);
+  assert.equal(lb.claim("Ann", "a"), true);
+  assert.equal(lb.claim("Annie", "a"), false); // one name a season
+  assert.equal(lb.claim("ann", "b"), false); // taken
+  lb.record(match([6, 4, 2, 0]));
+  t += 14 * DAY - 1;
+  lb.roll();
+  assert.equal(lb.season, 2);
+  assert.deepEqual([lb.nameOf("a"), lb.top(null).length], ["Ann", 4]);
+
+  t += 1; // the deadline: the match that ends now is the first of season 3
+  lb.record(match([0, 2, 4, 6]));
+  assert.deepEqual([lb.season, lb.seasonEnds], [3, t + 14 * DAY]);
+  assert.deepEqual(lb.top(null).map((r) => r.rating), [1006, 1002, 998, 994]); // from 1000, not from season 2's ratings
+  assert.deepEqual(lb.top(null).map((r) => r.matches), [1, 1, 1, 1]);
+  assert.equal(lb.nameOf("a"), null);
+  assert.equal(lb.claim("Ann", "b"), true); // first come, first served
+  assert.equal(lb.claim("Ann", "a"), false);
+  assert.equal(lb.claim("Annie", "a"), true);
+  assert.ok(lb.isBotName("stackerbot") && !lb.claim("Stackerbot", "c")); // reserved names stay reserved
+  assert.deepEqual(lines(file).map((l) => l.type), ["season", "name", "match", "season", "match", "name", "name"]);
+
+  t += 14 * DAY; // and at open
+  const next = openLeaderboard(file, ["stackerbot"], {}, 2, now);
+  assert.deepEqual([next.season, next.top(null), next.nameOf("b")], [4, [], null]);
+  assert.deepEqual(lines(file).filter((l) => l.type === "season").map((l) => [l.n, l.t]), [[2, 1_000_000], [3, 1_000_000 + 14 * DAY], [4, t]]);
+
+  // A board with no season line (season 1, as in tests) never rolls.
+  const plain = openLeaderboard(null, [], {}, 1, () => 1e15);
+  plain.record(match([6, 4, 2, 0]));
+  assert.deepEqual([plain.season, plain.seasonEnds, plain.top(null).length], [1, null, 4]);
+});

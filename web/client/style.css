@@ -10,6 +10,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+html { touch-action: manipulation; } /* no double-tap zoom (the iOS app could not zoom back out) */
 html, body { margin: 0; overflow-x: clip; } /* clip, not hidden: hidden makes body a scroll box and breaks position: sticky */
 body { min-height: 100vh; padding-bottom: 16px; color: var(--ink); font: 15px/1.45 "Archivo", system-ui, sans-serif; -webkit-font-smoothing: antialiased; background-color: var(--bg); }
 button, input, select { font: inherit; color: inherit; }

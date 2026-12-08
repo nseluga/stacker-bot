@@ -125,10 +125,17 @@ test("friends: edges survive a reload from the results file", () => {
   one.claim("Bob", B);
   one.follow(A, "Bob", true);
   one.follow(B, "Alice", true);
-  one.claim("Bobby", B); // a rename keeps the friendship
+  assert.equal(one.claim("Bobby", B), false); // one name a season
   const two = openLeaderboard(file);
-  assert.deepEqual(two.friendsOf(A), { friends: [{ id: B, name: "Bobby" }], incoming: [], sent: [] });
+  assert.deepEqual(two.friendsOf(A), { friends: [{ id: B, name: "Bob" }], incoming: [], sent: [] });
   assert.ok(two.isFriend(B, A));
+  // A new season frees every name; friends stay, shown by their last name until they pick a new one.
+  const three = openLeaderboard(file, [], {}, 2);
+  assert.equal(three.nameOf(B), null);
+  assert.deepEqual(three.friendsOf(A), { friends: [{ id: B, name: "Bob" }], incoming: [], sent: [] });
+  assert.ok(three.claim("Bobby", B));
+  assert.deepEqual(three.friendsOf(A), { friends: [{ id: B, name: "Bobby" }], incoming: [], sent: [] });
+  assert.ok(three.isFriend(B, A));
 });
 
 // Seats carry the human's leaderboard name (`lb`), so Add friend at a table adds the right person even when the
@@ -139,7 +146,7 @@ test("lobby seats expose lb: the leaderboard name, null for unnamed or bots", as
   await a.ask({ type: "rename", pid: A, name: "Alice" }, "profile");
   a.send({ type: "create", name: "Table Alice", pid: A, numPlayers: 3 });
   const code = (await a.next((m) => m.type === "lobby")).code;
-  b.send({ type: "join", code, name: "Guest", pid: B });
+  b.send({ type: "join", code, name: "Guest" }); // no player code: a guest needs no season name
   const lobby = await a.next((m) => m.type === "lobby" && m.seats[1].kind === "human");
   assert.deepEqual(lobby.seats.map((x) => x.lb), ["Alice", null, null]);
   assert.ok(!JSON.stringify(lobby).includes(A) && !JSON.stringify(lobby).includes(B));

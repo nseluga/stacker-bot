@@ -47,6 +47,8 @@ async function client(server) {
 }
 
 const PID = (n) => `qa-pid-${n}-xxxxxxxx`;
+// A player code picks its season name before its first table.
+const pick = async (c, n, name) => assert.equal((await c.ask({ type: "rename", pid: PID(n), name }, "profile")).name, name);
 
 test("setCode: trims, uppercases, enforces 3-8 alnum, rejects non-strings and bad pids", async () => {
   const s = await boot();
@@ -75,6 +77,7 @@ test("setCode: unique across players, case-insensitive, re-saving your own is fi
 test("random first code is stable, 4 letters, and never equals another player's custom code", async () => {
   const s = await boot();
   const a = await client(s);
+  await pick(a, 3, "QaA");
   a.send({ type: "create", name: "QaA", pid: PID(3), numPlayers: 3 });
   const j = await (async () => { for (;;) { const m = a.msgs.find((x) => x.type === "joined"); if (m) return m; await new Promise((r) => setTimeout(r, 10)); } })();
   assert.match(j.code, /^[A-Z]{4}$/);
@@ -90,6 +93,8 @@ test("a host with a custom code opens at it; a second table while the first is l
   const s = await boot();
   const a = await client(s);
   await a.ask({ type: "setCode", pid: PID(5), code: "qa5code" }, "profile");
+  await pick(a, 5, "QaFive");
+  await pick(a, 6, "QaGuest");
   assert.equal((await a.ask({ type: "create", name: "QaFive", pid: PID(5), numPlayers: 3 }, "joined")).code, "QA5CODE");
   const g = await client(s);
   assert.equal((await g.ask({ type: "join", code: "QA5CODE", name: "QaGuest", pid: PID(6) }, "joined")).code, "QA5CODE");
@@ -103,6 +108,7 @@ test("a host with a custom code opens at it; a second table while the first is l
 test("a code held by a live random table can still be saved (documents current behaviour: next table then gets a random code)", async () => {
   const s = await boot();
   const a = await client(s);
+  await pick(a, 7, "QaSix");
   const live = (await a.ask({ type: "create", name: "QaSix", pid: PID(7), numPlayers: 3 }, "joined")).code;
   const b = await client(s);
   const r = await b.ask({ type: "setCode", pid: PID(8), code: live }, "profile");
@@ -110,15 +116,15 @@ test("a code held by a live random table can still be saved (documents current b
   [a, b].forEach((x) => x.close());
 });
 
-test("rename: shows on profile + leaderboard row, refuses taken (any case), bot name, unsafe, long, empty; own name re-save ok", async () => {
+test("rename: the season name shows on the profile; refuses taken (any case), bot name, unsafe, long, empty; one name a season", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "qa-")), "r.jsonl");
   const s = await boot({ resultsFile: file });
   const c = await client(s);
+  const LOCKED = "your name is locked until next season";
   assert.equal((await c.ask({ type: "rename", pid: PID(10), name: "Old Name" }, "profile")).name, "Old Name");
-  assert.equal((await c.ask({ type: "rename", pid: PID(10), name: "New Name" }, "profile")).name, "New Name");
-  assert.equal((await c.ask({ type: "rename", pid: PID(10), name: "NEW NAME" }, "profile")).name, "NEW NAME", "case change of own name");
-  assert.equal((await c.ask({ type: "rename", pid: PID(11), name: "new name" }, "profile")).message, "that name is taken");
-  assert.equal((await c.ask({ type: "rename", pid: PID(11), name: "Old Name" }, "profile")).name, "Old Name", "old name freed");
+  assert.equal((await c.ask({ type: "rename", pid: PID(10), name: "New Name" }, "profile")).message, LOCKED);
+  assert.equal((await c.ask({ type: "rename", pid: PID(10), name: "OLD NAME" }, "profile")).message, LOCKED, "not even a case change");
+  assert.equal((await c.ask({ type: "rename", pid: PID(11), name: "old name" }, "profile")).message, "that name is taken");
   assert.equal((await c.ask({ type: "rename", pid: PID(11), name: "stackerbot" }, "profile")).message, "that name is taken");
   assert.equal((await c.ask({ type: "rename", pid: PID(11), name: "greedy" }, "profile")).message, "that name is taken");
   assert.equal((await c.ask({ type: "rename", pid: PID(11), name: "x".repeat(25) }, "profile")).message, "name must be 1 to 24 characters");
@@ -127,17 +133,20 @@ test("rename: shows on profile + leaderboard row, refuses taken (any case), bot 
   assert.match((await c.ask({ type: "rename", pid: PID(11), name: "fuck" }, "profile")).message, /isn't allowed/);
   assert.equal((await c.ask({ type: "rename", name: "NoPid" }, "profile")).message, "bad pid");
   assert.equal((await c.ask({ type: "rename", pid: "short", name: "NoPid" }, "profile")).message, "bad pid");
-  assert.equal((await c.ask({ type: "rename", pid: PID(11), name: "  Padded  " }, "profile")).name, "Padded", "trimmed");
+  // None of the refusals used up PID(11)'s one pick.
+  const p = await c.ask({ type: "rename", pid: PID(11), name: "  Padded  " }, "profile");
+  assert.deepEqual([p.name, p.named], ["Padded", true], "trimmed");
   assert.equal((await c.ask({ type: "profile", pid: PID(11) }, "profile")).name, "Padded");
+  assert.equal((await c.ask({ type: "profile", pid: PID(10) }, "profile")).name, "Old Name");
   c.close();
 });
 
-test("rename reaches the leaderboard row and the player lookup after a rated match", async () => {
+test("the season name is the leaderboard row and the player lookup after a rated match, whatever the table name", async () => {
   const s = await boot({ rankedBots: { greedy: "stackerbot v0.1" } });
   const h = await client(s);
   h.autoplay();
-  await h.ask({ type: "rename", pid: PID(20), name: "BeforeRN" }, "profile");
-  h.send({ type: "create", name: "BeforeRN", pid: PID(20), numPlayers: 4, target: 6, moveSecs: 30 });
+  await h.ask({ type: "rename", pid: PID(20), name: "SeasonRN" }, "profile");
+  h.send({ type: "create", name: "TableRN", pid: PID(20), numPlayers: 4, target: 6, moveSecs: 30 });
   for (let i = 0; i < 300 && !h.msgs.some((m) => m.type === "joined"); i++) await new Promise((r) => setTimeout(r, 10));
   for (let i = 1; i <= 3; i++) h.send({ type: "setSeat", seat: i, agent: "greedy" });
   h.send({ type: "start" });
@@ -147,14 +156,12 @@ test("rename reaches the leaderboard row and the player lookup after a rated mat
   }
   assert.ok(h.msgs.some((m) => m.type === "handOver" && m.matchWinner !== null), "match finished");
   const q = await client(s);
+  assert.equal((await q.ask({ type: "rename", pid: PID(20), name: "AfterRN" }, "profile")).message, "your name is locked until next season");
   const rows = (await q.ask({ type: "leaderboard", pid: PID(20), all: true }, "leaderboard")).rows;
-  console.log("rows before rename:", rows.map((r) => r.name));
-  await q.ask({ type: "rename", pid: PID(20), name: "AfterRN" }, "profile");
-  const rows2 = (await q.ask({ type: "leaderboard", pid: PID(20), all: true }, "leaderboard")).rows;
-  assert.ok(rows2.some((r) => r.name === "AfterRN" && r.me), "leaderboard shows the new name");
-  assert.ok(!rows2.some((r) => r.name === "BeforeRN"), "old name gone");
-  assert.equal((await q.ask({ type: "player", name: "AfterRN" }, "player")).name, "AfterRN");
-  assert.equal((await q.ask({ type: "player", name: "BeforeRN" }, "player")).missing, true);
+  assert.ok(rows.some((r) => r.name === "SeasonRN" && r.me), "leaderboard shows the season name");
+  assert.ok(!rows.some((r) => r.name === "TableRN" || r.name === "AfterRN"), JSON.stringify(rows.map((r) => r.name)));
+  assert.equal((await q.ask({ type: "player", name: "SeasonRN" }, "player")).name, "SeasonRN");
+  assert.equal((await q.ask({ type: "player", name: "TableRN" }, "player")).missing, true);
   [h, q].forEach((x) => x.close());
 });
 

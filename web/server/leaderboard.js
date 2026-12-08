@@ -5,21 +5,27 @@
 //   { type: "code",  code, id }                     a browser id takes a personal table code (and frees its old one)
 //   { type: "pick",  id, agent, best }              one of a person's moves, scored by agent: was it the top move?
 //   { type: "friend", id, other, on }               id adds (on) or drops (!on) other; friends = both directions on
+//   { type: "season", n, t }                        season n starts: every rating back to START, the board empties,
+//                                                   and every person's name is free again (bot names stay reserved)
 // Every finished normal match is kept for profiles; only rated ones (rated missing = rated) move ratings.
+// Profiles (played, wins, recent) are all-time; ratings, best, the board and names are this season's.
+// A name is picked once a season and holds until the next one. A season lasts SEASON_DAYS, then the next starts by itself.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const START = 1000;
 const K = 16;
 const RECENT = 10;
+export const SEASON_DAYS = 14;
+const SEASON_MS = SEASON_DAYS * 86400000;
 const key = (name) => name.trim().toLowerCase();
 
-// Elo by place and points. A seat's result is half its place result and half its points result; change =
-// K × (result − expected), where expected is the mean pairwise Elo chance vs each opponent.
-// Place: 4 players (the only rated setup) use 1, 0.5625, 0.25, 0.1875, summing to n/2 like expectations do; other
-// sizes an even spread from 1 to 0. Tied scores share their places' results.
+// Fixed points (season 2 on): every match scores as if all seats were rated the same, so change =
+// K × (result − 0.5) whoever you played. A seat's result is half its place result and half its points result.
+// Place: 4 players (the only rated setup) use 1, 0.5625, 0.25, 0.1875, summing to n/2; other sizes an even
+// spread from 1 to 0. Tied scores share their places' results.
 // Points: vs each opponent, your share of the two seats' points (0.5 if both scored none), averaged. Each pair's
-// shares sum to 1, so this half is zero-sum too. At equal ratings 6-4-2-0 gives about +6, +2, −2, −6, and a close
+// shares sum to 1, so the whole thing is zero-sum. 6-4-2-0 gives about +6, +2, −2, −6, and a close
 // 6-5-5-5 about +4, −1.5, −1.5, −1.5: a near miss costs less than a blowout.
 export const placeResults = (n) =>
   n === 4 ? [1, 0.5625, 0.25, 0.1875] : Array.from({ length: n }, (_, p) => (n - 1 - p) / (n - 1));
@@ -28,13 +34,12 @@ export function rateMatch(ratings, players, scores) {
   const r = players.map((p) => ratings.get(p.id) ?? START);
   const S = placeResults(n);
   const order = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
-  const delta = r.map((ri, i) => {
+  const delta = r.map((_, i) => {
     const places = order.flatMap((j, p) => (scores[j] === scores[i] ? [p] : []));
     const byPlace = places.reduce((a, p) => a + S[p], 0) / places.length;
     const byPoints = scores.reduce((a, sj, j) => (j === i ? a : a + (scores[i] + sj > 0 ? scores[i] / (scores[i] + sj) : 0.5)), 0) / (n - 1);
     const got = (byPlace + byPoints) / 2;
-    const expect = r.reduce((a, rj, j) => (j === i ? a : a + 1 / (1 + 10 ** ((rj - ri) / 400))), 0) / (n - 1);
-    return K * (got - expect);
+    return K * (got - 0.5);
   });
   // Sum per id: a bot in two seats gets both seats' changes (its games against itself cancel out).
   const start = new Map(players.map((p, i) => [p.id, r[i]]));
@@ -44,9 +49,12 @@ export function rateMatch(ratings, players, scores) {
 
 // file: where lines go (null keeps everything in memory, as in tests). reserved: names nobody can claim.
 // botNames: bot id → the name it shows now, also over matches recorded under an older name.
-export function openLeaderboard(file, reserved = [], botNames = {}) {
+// season: the lowest season this server runs; a file on an older one gets a season line (a reset) once, at open.
+// now: the clock (tests inject one to roll seasons).
+export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, now = Date.now) {
   const owner = new Map(reserved.map((n) => [key(n), "bot:" + n])); // name → id
-  const nameOf = new Map(); // id → the one name it holds
+  const nameOf = new Map(); // id → the name it picked this season
+  const was = new Map(); // id → its last name in any season: what friends see until it picks again
   const codeOwner = new Map(); // personal table code → id
   const codeOf = new Map(); // id → its personal table code
   const ratings = new Map();
@@ -57,6 +65,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
   const picks = new Map(); // id → { moves, best }
   const pushTokens = new Map(), MAX_DEVICES = 5;
   const pushOf = (id) => pushTokens.get(id) ?? new Set();
+  let seasonNow = 1, seasonT = null; // seasonT: when this season started; null for a file with no season line (never rolls)
   const follows = new Map(); // id → Set of ids it added as a friend (one direction; mutual = friends)
   const followsOf = (id) => follows.get(id) ?? new Set();
 
@@ -70,6 +79,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       if (old && key(old) !== key(line.name)) owner.delete(key(old));
       owner.set(key(line.name), line.id);
       nameOf.set(line.id, line.name);
+      was.set(line.id, line.name);
       return;
     }
     if (line.type === "code") {
@@ -92,6 +102,16 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       if (line.on) set.add(line.other);
       else set.delete(line.other);
       follows.set(line.id, set);
+      return;
+    }
+    if (line.type === "season") {
+      seasonNow = line.n;
+      seasonT = line.t;
+      for (const [k, id] of owner) if (!id.startsWith("bot:")) owner.delete(k);
+      nameOf.clear();
+      ratings.clear();
+      best.clear();
+      rows.clear();
       return;
     }
     if (line.type === "pick") {
@@ -154,6 +174,10 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
           if (s) apply(JSON.parse(s));
         } catch {} // a torn last line from a crash is skipped
   }
+  if (seasonNow < season) write({ type: "season", n: season, t: now() });
+  // The next season starts SEASON_DAYS after this one did. Called at open, hourly by the server, and before a match is recorded.
+  const roll = () => seasonT !== null && now() - seasonT >= SEASON_MS && write({ type: "season", n: seasonNow + 1, t: now() });
+  roll();
 
   // Sorted by rating. `mine` marks the asking browser's row; ids never leave the server (an id is the login).
   // minMatches: the board's default hides players with fewer rated matches (filtered before the limit, so a
@@ -165,14 +189,20 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       .slice(0, limit);
 
   return {
-    // True if this id may use the name; takes it, freeing the id's old one. No id (an old client) gets only unclaimed names.
-    // A rename is a claim: the leaderboard and profile show an id's latest claimed name.
+    get season() { return seasonNow; },
+    get seasonEnds() { return seasonT === null ? null : seasonT + SEASON_MS; },
+    roll,
+    // True if this id may use the name, and takes it. One name a season: an id that already picked one is refused
+    // (nameOf says so; the caller words it). No id (an old client) gets only unclaimed names.
     claim(name, id) {
       const o = owner.get(key(name));
       if (o && o !== id) return false;
-      if (id && nameOf.get(id) !== name.trim()) write({ type: "name", name: name.trim(), id });
+      if (!id) return true;
+      if (nameOf.has(id)) return false;
+      write({ type: "name", name: name.trim(), id });
       return true;
     },
+    // The name this id picked this season, or null: it must pick one before it sits at a table.
     nameOf: (id) => nameOf.get(id) ?? null,
     // Bot names stay off-limits at the table too, so a person can't pass as a bot.
     isBotName: (name) => !!owner.get(key(name))?.startsWith("bot:"),
@@ -185,7 +215,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       return true;
     },
     record(match) {
-      write({ type: "match", t: Date.now(), ...match });
+      roll();
+      write({ type: "match", t: now(), ...match });
     },
     // ponytail: one line per scored move (~100 B) grows results.jsonl ~20x faster than matches alone; write
     // per-hand totals instead if replay time or deploy.sh's backup copy gets slow.
@@ -198,7 +229,9 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
     // as Remove, Ignore and Cancel alike, and an ex-friend never reappears as a request. Returns an error or null.
     follow(id, name, on) {
       if (!nameOf.has(id)) return "set your name first";
-      const other = owner.get(key(name));
+      // ponytail: someone who hasn't picked a name this season is found by their last name; if someone new took
+      // that name first, the new holder is the one found, until the old one picks again.
+      const other = owner.get(key(name)) ?? [...was].find(([o, n]) => !nameOf.has(o) && key(n) === key(name))?.[0];
       if (on && (!other || other.startsWith("bot:"))) return "no player has that name";
       if (other === id) return "that's you";
       if (!other) return null;
@@ -220,8 +253,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
     friendsOf(id) {
       const mine = followsOf(id);
       const friends = [], incoming = [], sent = [];
-      for (const o of mine) (followsOf(o).has(id) ? friends : sent).push({ id: o, name: nameOf.get(o) ?? "Player" });
-      for (const [o, set] of follows) if (set.has(id) && !mine.has(o) && nameOf.has(o)) incoming.push(nameOf.get(o));
+      for (const o of mine) (followsOf(o).has(id) ? friends : sent).push({ id: o, name: nameOf.get(o) ?? was.get(o) ?? "Player" });
+      for (const [o, set] of follows) if (set.has(id) && !mine.has(o) && was.has(o)) incoming.push(nameOf.get(o) ?? was.get(o));
       const byName = (a, b) => a.name.localeCompare(b.name);
       return { friends: friends.sort(byName), incoming: incoming.sort(), sent: sent.sort(byName).map((f) => f.name) };
     },
@@ -237,6 +270,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
       const row = rows.get(id);
       return {
         name: nameOf.get(id) ?? (rows.has(id) && (owner.get(key(rows.get(id).name)) ?? id) === id ? rows.get(id).name : null),
+        named: nameOf.has(id), // picked a name this season: it is locked until the next
         bot: !!rows.get(id)?.bot,
         code: codeOf.get(id) ?? null,
         rating: row ? Math.round(ratings.get(id)) : null,
@@ -252,6 +286,5 @@ export function openLeaderboard(file, reserved = [], botNames = {}) {
         picks: picks.get(id) ?? { moves: 0, best: 0 },
       };
     },
-
   };
 }

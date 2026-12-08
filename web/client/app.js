@@ -4,9 +4,9 @@ import { legalPlays } from "/engine/moves.js";
 import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
-import { isEmote, lastEmote, PHRASES } from "./emote.js";
+import { CUSTOM, emoteMs, isEmote, isSaid, isText, PHRASES } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, saveSession, serverOrigin, unlive } from "./net.js";
-import { GUIDES, TABS, esc, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, tableHtml } from "./render.js";
+import { GUIDES, TABS, esc, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -15,7 +15,12 @@ const LAND_MS = 700; // a play slides from its seat onto the pile
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
   boardAll: pref.get("boardAll") === "1", // leaderboard: everyone, not only players with 5+ matches
-  emotes: new Map(), // seat → { emoji, at }: shown over that seat for EMOTE_MS
+  emotes: new Map(), // seat → { emoji, at }: shown over that seat for emoteMs
+  muted: new Set((() => { try { return JSON.parse(pref.get("muted")) ?? []; } catch { return []; } })()), // leaderboard (else table) names whose messages you hide
+  menu: null, // the seat whose name menu (Mute / Report) is open
+  reported: new Set(), // "CODE:seat" you reported, so the button says so
+  gate: null, // a blocking screen: { kind: "update" } or { kind: "name", retry, name, err, pending }
+  retry: null, // the last create / join sent, replayed once this season's name is picked
   agents: [], models: [], handScores: new Map(), // your dealt hands' strength this match: hand key → score 0-100
   joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
   autoPass: pref.get("autopass") !== "0", combos: new Map([["1", "runs"], ["runs", "runs"], ["sets", "sets"]]).get(pref.get("combos")) ?? false, autoKey: null, howto: 0,
@@ -95,25 +100,61 @@ skinBtn?.addEventListener("click", () => {
 });
 if (skinBtn) showSkin();
 
-// Emoji picker (the 😀 in the table ring): the phone's own emoji keyboard types into one field and the first
-// emoji typed is sent, so anything you can text works. Your last 8 stay as one-tap buttons.
+// Emote picker (the 😀 in the table ring): the phone's own keyboard types into one field. An emoji on its own is
+// sent at once, so anything you can text works; a short message is sent on Enter / Send. Your last 8 emoji stay
+// as one-tap buttons, after the fixed phrases and pictures.
 const emotePop = $("emotepop"), emoteIn = $("emotein");
 const recentEmotes = () => { try { return (JSON.parse(pref.get("emoteRecent")) ?? []).filter(isEmote); } catch { return []; } };
 function emotePicker(open) {
   emotePop.hidden = !open;
   if (!open) return emoteIn.blur();
   emoteIn.value = "";
-  $("emoterecent").innerHTML = PHRASES.map((p) => `<button type="button" class="phrase" data-emoji="${esc(p)}">${esc(p)}</button>`).join("") + recentEmotes().map((e) => `<button type="button" data-emoji="${esc(e)}">${esc(e)}</button>`).join("");
+  $("emoterecent").innerHTML = PHRASES.map((p) => `<button type="button" class="phrase" data-emoji="${esc(p)}">${esc(p)}</button>`).join("") +
+    Object.entries(CUSTOM).map(([k, src]) => `<button type="button" class="pic" data-emoji="${k}" aria-label="${k.replace("-", " ")}"><img src="${src}" alt=""></button>`).join("") + recentEmotes().map((e) => `<button type="button" data-emoji="${esc(e)}">${esc(e)}</button>`).join("");
   emoteIn.focus(); // inside the tap, so iOS raises the keyboard
 }
 function sendEmote(emoji) {
   net.send({ type: "emote", emoji });
-  pref.set("emoteRecent", JSON.stringify([emoji, ...recentEmotes().filter((e) => e !== emoji)].slice(0, 8)));
+  if (isEmote(emoji)) pref.set("emoteRecent", JSON.stringify([emoji, ...recentEmotes().filter((e) => e !== emoji)].slice(0, 8)));
   emotePicker(false);
 }
-emoteIn.addEventListener("input", () => { const e = lastEmote(emoteIn.value); if (e) sendEmote(e); });
+emoteIn.addEventListener("input", () => { const e = emoteIn.value.trim(); if (isEmote(e)) sendEmote(e); });
+$("emoteform").addEventListener("submit", (e) => { e.preventDefault(); const t = emoteIn.value.trim(); if (isText(t)) sendEmote(t); });
 emotePop.addEventListener("click", (e) => { const b = e.target.closest("[data-emoji]"); if (b) sendEmote(b.dataset.emoji); });
 addEventListener("keydown", (e) => e.key === "Escape" && !emotePop.hidden && emotePicker(false));
+// Seat menu: a click anywhere else, or Escape, closes it.
+const closeMenu = () => S.menu !== null && ((S.menu = null), render());
+addEventListener("click", (e) => !e.target.closest?.('.seatmenu, [data-act="seatMenu"]') && closeMenu());
+addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
+// Mute is kept by leaderboard name, so it follows the person from table to table (their table name when they have none).
+const muteKey = (seat) => { const s = S.lobby?.seats[seat]; return s ? s.lb ?? s.name : null; };
+
+// Blocking screens, drawn over everything else. Redrawn only when they change, so a half-typed name survives.
+const gateEl = $("gate");
+let gateShown = "";
+function drawGate() {
+  const g = S.gate;
+  const html = !g ? "" : g.kind === "update" ? updateHtml(inApp()) : seasonNameHtml({ season: S.profile?.season, seasonEnds: S.profile?.seasonEnds, name: g.name, err: g.err, pending: g.pending });
+  if (html === gateShown) return;
+  const typed = $("sname")?.value;
+  gateShown = html; gateEl.hidden = !g; gateEl.innerHTML = html;
+  if ($("sname")) { if (typed !== undefined) $("sname").value = typed; $("sname").focus(); }
+}
+function saveSeasonName() {
+  const g = S.gate, name = $("sname").value.trim();
+  Object.assign(g, { name, err: "", pending: true });
+  S.lastAct = "seasonName";
+  if (!net.send({ type: "rename", name, pid })) Object.assign(g, { pending: false, err: "Not connected to the server. Wait a moment and try again." });
+  render();
+}
+gateEl.addEventListener("click", (e) => {
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "reload") location.reload();
+  else if (act === "gateBack") { S.gate = null; render(); }
+  else if (act === "seasonName") saveSeasonName();
+});
+gateEl.addEventListener("keydown", (e) => e.key === "Enter" && e.target.id === "sname" && saveSeasonName());
+const once = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* ignore */ } } };
 addEventListener("pointerdown", (e) => !emotePop.hidden && !emotePop.contains(e.target) && !e.target.closest('[data-act="emote"]') && emotePicker(false));
 const CONTENT = ".brand, #status, #error, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
 // Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
@@ -171,6 +212,10 @@ const FRIENDLY = {
   "you can only invite friends": "You can only invite people who are your friends.",
   "they're not online": "They just went offline.",
   "server error": "Something went wrong on our side. Try that again.",
+  "pick your season name first": "Pick your leaderboard name for this season first. Open your Profile to set it.",
+  "your name is locked until next season": "Your leaderboard name is locked until the next season starts.",
+  "that isn't an emoji or a short message": "Messages are one line, up to 60 characters.",
+  "wait a few seconds before you report again": "You just sent a report. Wait a few seconds before the next one.",
 };
 const friendly = (msg) =>
   FRIENDLY[msg] ?? (msg.startsWith("bad scenario") ? `This position can't be played: ${msg.replace(/^bad scenario:?\s*/, "") || "it isn't valid"}.` : `Something went wrong (${msg}). Try again.`);
@@ -201,9 +246,10 @@ const net = createNet({
   },
   onMessage(m) {
     // Before pending is cleared: someone's emoji must not re-enable a button you just pressed.
-    if (m.type === "emote") return void (S.emotes.set(m.seat, { emoji: m.emoji, at: performance.now() }), setTimeout(render, EMOTE_MS + 50), render());
+    if (m.type === "emote") return void (S.emotes.set(m.seat, { emoji: m.emoji, at: performance.now() }), setTimeout(render, emoteMs(m.emoji) + 50), render());
     S.pending = false;
     if (m.type === "hello") {
+      once.set("reloaded", null);
       if (String(S.agents) !== String(m.agents)) shown = null; // remount the editor so its bot picker gets the list
       S.agents = m.agents;
       S.models = m.models ?? [];
@@ -252,6 +298,14 @@ const net = createNet({
         if (!m.lobby || m.lobby.phase === "matchOver") { clearSession(); S.seated = null; } else S.seated = m.lobby;
       }
       if (m.code === route().lobbyCode) S.peek = m.lobby && { ...m.lobby, yours: m.yours };
+    } else if (m.type === "error" && m.message === "pick your season name first") {
+      // Not an error to read: show the name screen, then send the same create / join again.
+      S.gate = { kind: "name", retry: S.retry, name: S.retry?.name ?? "", err: "", pending: false };
+      net.send({ type: "profile", pid }); // which season it is and when it ends
+    } else if (m.type === "error" && S.gate?.kind === "name" && S.lastAct === "seasonName") {
+      Object.assign(S.gate, { err: friendly(m.message), pending: false });
+    } else if (m.type === "reported") {
+      S.reported.add(`${S.lobby?.code}:${m.seat}`);
     } else if (m.type === "error") {
       S.error = friendly(m.message);
       S.errAt = S.lastAct === "addFriend" ? "friend" : S.lastAct === "rename" || S.lastAct === "setCode" ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
@@ -268,12 +322,14 @@ const net = createNet({
       S.invited.add(m.name);
     } else if (m.type === "leaderboard") {
       S.board = m.rows;
+      S.season = { season: m.season, seasonEnds: m.seasonEnds };
     } else if (m.type === "player") {
       S.player = m;
     } else if (m.type === "profile") {
       if (S.friends && S.friends.name !== m.name) net.send({ type: "friends", pid }); // a new name: friends can find you now
       S.profile = m;
       if (S.lastAct === "rename" || S.lastAct === "setCode") { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
+      if (S.gate?.kind === "name" && m.named) { const { retry } = S.gate; S.gate = null; S.lastAct = null; if (retry) return send(retry); }
     } else if (m.type === "games") {
       S.pastList = m.list;
     } else if (m.type === "game") {
@@ -290,8 +346,9 @@ const net = createNet({
       if (route().lobbyCode) { window.addEventListener("hashchange", why, { once: true }); location.hash = ""; } else { peekAll(); why(); }
     } else if (m.type === "outdated") {
       S.status = "Update needed";
-      S.error = inApp() ? "This version of Stacker is too old to play. Update it from the App Store." : "This page is out of date. Reload it to keep playing.";
-      S.errAt = null;
+      // A browser only needs the new page: reload once. The guard (cleared on hello) stops a loop when the reload is still too old.
+      if (!inApp() && !once.get("reloaded")) { once.set("reloaded", "1"); return location.reload(); }
+      S.gate = { kind: "update" };
     } else if (m.type === "rejoinFailed") {
       Object.assign(S, { rejoining: false, joined: null, lobby: null, st: null, seated: null, error: friendly("unknown lobby or token"), errAt: null });
     }
@@ -508,16 +565,22 @@ function draw() {
   const f = document.activeElement?.dataset;
   const key = f?.act ? `[data-act="${f.act}"]${f.seat ? `[data-seat="${f.seat}"]` : ""}` : null;
   drawScreen();
+  drawGate();
   if (!emotePop.hidden && !document.querySelector(".emotebtn")) emotePicker(false); // left the table
   if (key && document.activeElement === document.body) document.querySelector(key)?.focus();
 }
 // Emotes still floating, as { seat: { emoji, el } } for the pods.
-const EMOTE_MS = 2500;
+// A muted seat's messages (anything in a speech bubble) are left out; its emoji still show.
 function liveEmotes() {
   const now = performance.now(), live = {};
-  for (const [seat, e] of S.emotes) now - e.at < EMOTE_MS ? (live[seat] = { emoji: e.emoji, el: now - e.at }) : S.emotes.delete(seat);
+  for (const [seat, e] of S.emotes) {
+    if (now - e.at >= emoteMs(e.emoji)) S.emotes.delete(seat);
+    else if (!(isSaid(e.emoji) && S.muted.has(muteKey(seat)))) live[seat] = { emoji: e.emoji, el: now - e.at };
+  }
   return live;
 }
+// The open seat menu for the pods: null, or { seat, muted, report (a watcher can't), reported }.
+const seatMenu = (mySeat) => (S.menu === null || !S.lobby?.seats[S.menu] ? null : { seat: S.menu, muted: S.muted.has(muteKey(S.menu)), report: mySeat !== null, reported: S.reported.has(`${S.lobby.code}:${S.menu}`) });
 
 function drawScreen() {
   bar();
@@ -528,7 +591,7 @@ function drawScreen() {
   const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
   if (r.board) {
     shown = null;
-    screen.innerHTML = boardHtml(S.board, S.boardAll, S.friends);
+    screen.innerHTML = boardHtml(S.board, S.boardAll, S.friends, S.season);
     return;
   }
   if (r.profile) {
@@ -577,7 +640,8 @@ function drawScreen() {
       onPlay(sc) {
         if (code) { S.error = oneTable(code); S.errAt = null; return bar(); }
         S.pending = true; S.lastAct = "create";
-        if (!net.send({ type: "create", name: store.get() || `Player ${pid.slice(0, 4)}`, pid, target: 6, scenario: sc })) { S.pending = false; S.error = "Not connected to the server. Wait a moment and try again."; bar(); }
+        S.retry = { type: "create", name: store.get() || `Player ${pid.slice(0, 4)}`, pid, target: 6, scenario: sc };
+        if (!net.send(S.retry)) { S.pending = false; S.error = "Not connected to the server. Wait a moment and try again."; bar(); }
       },
     }, "mountScenarioEditor");
     return;
@@ -591,7 +655,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
+      screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review");
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
@@ -601,7 +665,7 @@ function drawScreen() {
       const ending = (phase === "handOver" || phase === "matchOver") && S.final;
       const dealt = performance.now() - (S.dealAt ?? -1e9);
       const was = cardSpots();
-      slideMarker(() => (screen.innerHTML = tableHtml({ emotes: liveEmotes(),
+      slideMarker(() => (screen.innerHTML = tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat),
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
         pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
@@ -627,6 +691,7 @@ function drawScreen() {
 function send(msg) {
   S.error = ""; S.errAt = null;
   S.pending = true; S.lastAct = msg.type;
+  if (msg.type === "create" || msg.type === "join") S.retry = msg;
   if (!net.send(msg)) { S.pending = false; S.error = "Not connected to the server. Wait a moment and try again."; }
   render();
 }
@@ -732,6 +797,13 @@ screen.addEventListener("click", (e) => {
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
   if (act === "emote") return emotePicker(emotePop.hidden);
+  if (act === "seatMenu" || act === "mute" || act === "report") {
+    const seat = Number(e.target.closest("[data-seat]").dataset.seat), k = muteKey(seat);
+    if (act === "seatMenu") S.menu = S.menu === seat ? null : seat;
+    else if (act === "report") net.send({ type: "report", seat }); // the menu stays open to say "Reported"
+    else { S.muted.has(k) ? S.muted.delete(k) : S.muted.add(k); pref.set("muted", JSON.stringify([...S.muted])); S.menu = null; }
+    return render();
+  }
   const val = (id) => $(id)?.value.trim() ?? "";
   if (act === "create" || act === "join") {
     const name = val(act === "join" && $("jname") ? "jname" : "name");

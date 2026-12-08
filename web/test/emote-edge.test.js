@@ -42,7 +42,7 @@ test("emote edge: spectator receives, cannot send; stranger cannot send; limit r
   spec.send({ type: "emote", emoji: "😀" });
   await spec.until((m) => m.type === "error");
   assert.equal(host.msgs.filter((m) => m.type === "emote").length, 0);
-  host.send({ type: "emote", emoji: "nope" }); // rejected: must not start the 1 s window
+  host.send({ type: "emote", emoji: "no\npe" }); // rejected: must not start the 1 s window
   await host.until((m) => m.type === "error");
   host.send({ type: "emote", emoji: "🔥" });
   for (const c of [host, spec]) assert.deepEqual(await c.until((m) => m.type === "emote"), { type: "emote", seat: 0, emoji: "🔥" });

@@ -73,6 +73,14 @@ class Client {
   }
 }
 
+// A player code picks its season name before its first table (create and join are refused without one).
+async function pick(server, pid, name) {
+  const c = await Client.make(server);
+  c.send({ type: "rename", pid, name });
+  await c.waitFor((m) => m.type === "profile" || m.type === "error"); // an error: it already picked
+  c.close();
+}
+
 async function makeLobby(server, { numPlayers, numDecks, target = 6, scenario, seats }) {
   const host = await Client.make(server);
   host.send({ type: "create", name: "host", numPlayers, numDecks, target, ...(scenario && { scenario }) });
@@ -436,6 +444,7 @@ test("lobby: with the host away, a guest can free a dropped seat, fill it and de
 test("player code: another device of yours takes your seat back mid-game; peek says which seat; not after forfeit", async () => {
   const server = await boot({ botDelayMs: 1000 });
   const pid = "pid-laptop-and-phone";
+  await pick(server, pid, "Me");
   const laptop = await Client.make(server);
   laptop.send({ type: "create", name: "me", pid, numPlayers: 3, scenario: scenario3() });
   const { code, token } = await laptop.type("joined");
@@ -471,6 +480,7 @@ test("player code: another device of yours takes your seat back mid-game; peek s
 test("player code edge cases: still-connected device is replaced; frozen all-human table resumes; open lobby join; bad pids refused", async () => {
   const server = await boot({ botDelayMs: 1000 });
   const pids = ["pid-aaaaaaaa", "pid-bbbbbbbb", "pid-cccccccc"];
+  for (const [i, pid] of pids.entries()) await pick(server, pid, "Player " + i);
   const hosts = await Client.make(server);
   hosts.send({ type: "create", name: "a", pid: pids[0], numPlayers: 3, scenario: scenario3() });
   const { code, token } = await hosts.type("joined");
@@ -746,19 +756,20 @@ function seeded(seed) {
   return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
 }
 
-test("leaderboard: Elo by place and points is zero-sum; at even ratings 6-4-2-0 moves +6, +2, -2, -6", () => {
+test("leaderboard: fixed points by place and points are zero-sum; 6-4-2-0 moves +6, +2, -2, -6 at any ratings", () => {
   const r = new Map();
   rateMatch(r, [{ id: "a" }, { id: "b" }, { id: "c" }], [2, 1, 0]);
   assert.deepEqual([r.get("a"), r.get("b"), r.get("c")].map(Math.round), [1007, 1001, 992]);
+  const before = [r.get("a"), r.get("c")];
   rateMatch(r, [{ id: "a" }, { id: "c" }], [3, 3]);
-  assert.ok(r.get("a") < 1006.6 && r.get("c") > 992, "a draw moves the favourite down and the underdog up");
+  assert.deepEqual([r.get("a"), r.get("c")], before, "a draw moves nobody, whatever the ratings");
   const four = new Map();
   rateMatch(four, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 4, 2, 0]);
   const d = ["w", "x", "y", "z"].map((id) => four.get(id) - 1000);
   assert.deepEqual(d.map(Math.round), [6, 2, -2, -6], "4 players at even ratings");
   const under = new Map([["w", 1000], ["x", 1200], ["y", 1200], ["z", 1200]]);
   rateMatch(under, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 4, 2, 0]);
-  assert.equal(Math.round(under.get("w") - 1000), 10, "an underdog's win pays more");
+  ["w", "x", "y", "z"].forEach((id, i) => assert.ok(Math.abs(under.get(id) - [1000, 1200, 1200, 1200][i] - d[i]) < 1e-9, "an underdog's win pays the same"));
   assert.ok(Math.abs(d.reduce((a, b) => a + b)) < 1e-9, "zero-sum");
   const tie = new Map();
   rateMatch(tie, ["w", "x", "y", "z"].map((id) => ({ id })), [6, 2, 2, 0]);
@@ -779,6 +790,8 @@ test("leaderboard: Elo by place and points is zero-sum; at even ratings 6-4-2-0 
 test("leaderboard: a finished match with a ranked bot is recorded, names are unique, the file replays", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "lb-")), "results.jsonl");
   const server = await boot({ resultsFile: file, rankedBots: { greedy: "stackerbot v0.1" } });
+  await pick(server, "pid-ana-1", "Ana");
+  await pick(server, "pid-bob-1", "Bob");
   const host = await Client.make(server);
   host.send({ type: "create", name: "Ana", pid: "pid-ana-1", numPlayers: 4, target: 6, moveSecs: 30 });
   await host.type("joined");
@@ -837,6 +850,7 @@ test("leaderboard: matches shorter than 6 don't count; /status counts matches mi
 // catches: practice positions ("Play from here") counting once bots are ranked.
 test("leaderboard: a practice position with ranked bots never counts", async () => {
   const server = await boot({ rankedBots: { greedy: "stackerbot v0.1" } });
+  await pick(server, "pid-pia-1", "Pia");
   const host = await Client.make(server);
   host.send({ type: "create", name: "Pia", pid: "pid-pia-1", target: 6, scenario: scenario3() });
   await host.type("joined");
@@ -846,8 +860,9 @@ test("leaderboard: a practice position with ranked bots never counts", async () 
   host.close();
 });
 
-test("profile: casual matches show in a profile without a rating; taking a new name frees the old one", async () => {
+test("profile: casual matches show in a profile without a rating", async () => {
   const server = await boot();
+  await pick(server, "pid-kit-1", "Kit");
   const host = await Client.make(server);
   host.send({ type: "create", name: "Kit", pid: "pid-kit-1", numPlayers: 3, target: 2 });
   await host.type("joined");
@@ -868,13 +883,7 @@ test("profile: casual matches show in a profile without a rating; taking a new n
   assert.equal(p.recent[0].rated, false);
   c.send({ type: "leaderboard", all: true });
   assert.deepEqual((await c.type("leaderboard")).rows, [], "casual matches stay off the leaderboard");
-
-  c.send({ type: "create", name: "Kitty", pid: "pid-kit-1", numPlayers: 3 }); // same browser renames itself
-  await c.type("joined");
-  const d = await Client.make(server);
-  d.send({ type: "create", name: "kit", pid: "pid-other-1", numPlayers: 3 });
-  await d.type("joined");
-  [host, c, d].forEach((x) => x.close());
+  [host, c].forEach((x) => x.close());
 });
 
 // A fake grader for the best-move tracker: rates the first legal action best (or worst), and logs how many
@@ -909,6 +918,7 @@ test("profile: best-move tracker scores each of a person's own choices against t
     const resultsFile = path.join(dir, `results-${firstIsBest}.jsonl`);
     const server = await boot({ ...options, resultsFile });
     const pid = `pid-judge-${firstIsBest}`;
+    await pick(server, pid, `Jo${firstIsBest}`);
     const host = await Client.make(server);
     host.send({ type: "create", name: `Jo${firstIsBest}`, pid, numPlayers: 3, target: 2 });
     await host.type("joined");
@@ -932,6 +942,7 @@ test("profile: best-move tracker scores each of a person's own choices against t
 test("profile: best-move tracker skips practice positions", async () => {
   const { seen, options } = judgeAgent(true);
   const server = await boot(options);
+  await pick(server, "pid-pip-0001", "Pip");
   const host = await Client.make(server);
   host.send({ type: "create", name: "Pip", pid: "pid-pip-0001", target: 6, scenario: scenario3() });
   await host.type("joined");
@@ -991,7 +1002,8 @@ test("profile: a bot's stats count per seat, its matches once, with the even-pla
 // unknown names erroring instead of saying so.
 test("player: a leaderboard name opens that person's (or bot's) stats, never their id", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "pl-")), "results.jsonl");
-  writeFileSync(file, JSON.stringify({ type: "match", t: 1, rated: true, numPlayers: 4, target: 6, scores: [6, 2, 1, 0],
+  // This season's line first, so the match below is on this season's board.
+  writeFileSync(file, JSON.stringify({ type: "season", n: 2, t: Date.now() }) + "\n" + JSON.stringify({ type: "match", t: 1, rated: true, numPlayers: 4, target: 6, scores: [6, 2, 1, 0],
     players: [{ id: "pid-secret-aaaa", name: "Ana", bot: false }, { id: "bot:x", name: "stackerbot v0.1", bot: true }, { id: "bot:x", name: "stackerbot v0.1", bot: true }, { id: "pid-secret-cccc", name: "Cy", bot: false }] }) + "\n");
   const server = await boot({ resultsFile: file });
   const c = await Client.make(server);
@@ -1154,6 +1166,7 @@ test("served nets: a manifest entry becomes an agent only when its .onnx and the
 test("past games: finished hands are kept per match, found by your history or the table code, and replay", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "pg-")), "games.jsonl");
   const server = await boot({ gamesFile: file });
+  await pick(server, "pid-pam-1", "Pam");
   const host = await Client.make(server);
   host.send({ type: "create", name: "Pam", pid: "pid-pam-1", numPlayers: 3, target: 2 });
   const { code } = await host.type("joined");
@@ -1208,6 +1221,7 @@ test("move clock: a person who runs out of time passes or leads their lowest; ra
   host.close();
 
   // Ranked is exactly 4 players, first to 6, 30s: the same table at 60s is casual.
+  await pick(server, "pid-clock-1", "Ranked");
   const r = await Client.make(server);
   for (const [moveSecs, rated] of [[60, false], [30, true]]) {
     r.send({ type: "create", name: "Ranked", pid: "pid-clock-1", numPlayers: 4, target: 6, moveSecs });
@@ -1223,10 +1237,11 @@ test("move clock: a person who runs out of time passes or leads their lowest; ra
 });
 
 // catches: a host getting a fresh random code each time, a custom code not used, two players sharing a code,
-// a rename not reaching the leaderboard/profile, or either change lost when the file replays.
-test("profile: personal table codes are stable, customizable and unique; renames stick; both replay", async () => {
+// the season name not reaching the profile or changed a second time, or either lost when the file replays.
+test("profile: personal table codes are stable, customizable and unique; the season name sticks; both replay", async () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "lb-")), "results.jsonl");
   const server = await boot({ resultsFile: file });
+  await pick(server, "pid-ana-code", "Ana B");
   const ana = await Client.make(server);
   ana.send({ type: "create", name: "Ana", pid: "pid-ana-code", numPlayers: 4, target: 6 });
   const first = (await ana.type("joined")).code;
@@ -1246,8 +1261,10 @@ test("profile: personal table codes are stable, customizable and unique; renames
   assert.equal((await c.type("error")).message, "that table code is taken");
   c.send({ type: "setCode", pid: "pid-bo-code", code: "a!" });
   assert.equal((await c.waitFor((m) => m.type === "error", { from: c.msgs.length })).message, "table code must be 3 to 8 letters or digits");
-  c.send({ type: "rename", pid: "pid-ana-code", name: "Ana B" });
+  c.send({ type: "profile", pid: "pid-ana-code" });
   assert.equal((await c.waitFor((m) => m.type === "profile" && m.name === "Ana B")).code, "PATIO7");
+  c.send({ type: "rename", pid: "pid-ana-code", name: "Ana C" });
+  assert.equal((await c.waitFor((m) => m.type === "error", { from: c.msgs.length })).message, "your name is locked until next season");
   c.send({ type: "rename", pid: "pid-bo-code", name: "ana b" });
   assert.equal((await c.waitFor((m) => m.type === "error", { from: c.msgs.length })).message, "that name is taken");
   c.ws.close();
@@ -1265,6 +1282,7 @@ test("profile: personal table codes are stable, customizable and unique; renames
 test("personal code: a new table closes your own stale one at that code, never one where someone else is connected", async () => {
   const server = await boot();
   const hostAt = async (pid, name) => {
+    await pick(server, pid, name);
     const c = await Client.make(server);
     c.send({ type: "create", name, pid, numPlayers: 4, target: 6 });
     return { c, code: (await c.type("joined")).code };
@@ -1286,6 +1304,7 @@ test("personal code: a new table closes your own stale one at that code, never o
 
   // Someone else is still connected at your old table: it stays, you get a random code.
   const b = await hostAt("pid-reclaim-b", "Bea");
+  await pick(server, "pid-reclaim-g", "Gus");
   const guest = await Client.make(server);
   guest.send({ type: "join", code: b.code, name: "Gus", pid: "pid-reclaim-g" });
   await guest.type("joined");
@@ -1324,13 +1343,16 @@ test("table name and leaderboard name are independent: Play sets the table name,
   assert.equal(lobby.seats[0].name, "Table Name", "the table shows the Play name");
   c.send({ type: "profile", pid: "pid-indep-1" });
   assert.equal((await c.waitFor((m) => m.type === "profile", { from: c.msgs.length })).name, "Board Name", "joining a table leaves the leaderboard name alone");
-  // A second player may use the first one's leaderboard name at a table...
+  // A second player can't claim the first one's leaderboard name as their own...
   const d = await Client.make(server);
-  d.send({ type: "create", name: "board name", pid: "pid-indep-2", numPlayers: 4 });
-  assert.ok(await d.type("joined"));
-  // ...but not claim it as their own leaderboard name.
   d.send({ type: "rename", pid: "pid-indep-2", name: "Board Name" });
   assert.equal((await d.waitFor((m) => m.type === "error")).message, "that name is taken");
+  d.send({ type: "rename", pid: "pid-indep-2", name: "Second" });
+  assert.equal((await d.type("profile")).name, "Second");
+  // ...but may use it at a table.
+  d.send({ type: "create", name: "board name", pid: "pid-indep-2", numPlayers: 4 });
+  assert.ok(await d.type("joined"));
+  [c, d].forEach((x) => x.close());
 });
 
 test("2♥ single: everyone else auto-passes after a short hold, and moves are refused during it", async () => {

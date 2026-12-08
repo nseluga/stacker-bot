@@ -1,4 +1,4 @@
-// Emotes: one emoji (or a fixed phrase, below), anything the phone's emoji keyboard can type (skin tones, families, flags).
+// Emotes: one emoji (or a fixed phrase, picture or short typed message, below), anything the phone's emoji keyboard can type (skin tones, families, flags).
 // Shared by the server (validates what it relays) and the browser (picks the emoji out of the input).
 const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|⃣/u; // keycaps (#️⃣ 1️⃣): a plain character + U+20E3
 const ONLY = /^[\p{Extended_Pictographic}\p{Emoji_Component}‍️⃣]+$/u;
@@ -11,5 +11,17 @@ export const isEmote = (s) =>
 export const lastEmote = (text) => { const g = graphemes(String(text ?? "")).pop(); return isEmote(g) ? g : null; };
 
 // Fixed phrases sent the same way as an emoji, shown as a speech bubble. The picker shows each as a button.
-export const PHRASES = ["Keep it calm"];
+export const PHRASES = ["Keep it calm", "Go high"];
 export const isPhrase = (s) => PHRASES.includes(s);
+
+// Picture emotes: a token on the wire, an image (under client/) on screen. A client from before a token shows its text.
+export const CUSTOM = { "drop-sack": "emotes/drop-sack.svg" };
+export const isCustom = (s) => typeof s === "string" && Object.hasOwn(CUSTOM, s);
+
+// A typed message: 1 to 60 characters after trimming, one line, no control characters. Shown as a speech bubble.
+export const TEXT_MAX = 60;
+export const isText = (s) => typeof s === "string" && !/\p{Cc}/u.test(s) && s.trim().length >= 1 && [...s.trim()].length <= TEXT_MAX;
+// Anything that shows as a speech bubble, not a floating emoji or picture.
+export const isSaid = (s) => !isEmote(s) && !isCustom(s);
+// How long one floats over the seat: a typed message stays longer, there is more to read.
+export const emoteMs = (s) => (isSaid(s) && !isPhrase(s) ? 4000 : 2500);

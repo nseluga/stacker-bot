@@ -3,7 +3,8 @@ import { DECK_CHOICE } from "/engine/cards.js";
 import { classify } from "/engine/patterns.js";
 import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
-import { isPhrase } from "./emote.js";
+import { CUSTOM, isCustom, isPhrase, isSaid } from "./emote.js";
+import { rankOf } from "./ranks.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 export { describePlay };
 
@@ -24,11 +25,28 @@ const angle = (d, n) => 90 + (d * 360) / n; // display slot d; slot 0 (you) at t
 const pos = (d, n) => { const a = (angle(d, n) * Math.PI) / 180; return [50 + 44 * Math.cos(a), 50 + 44 * Math.sin(a)]; };
 
 // emote: { emoji, el } (el = ms since it was sent; a negative delay keeps the float steady across re-renders).
-function pod({ i, d, n, name, sub, status, cls, control = "", emote = null }) {
-  const [x, y] = pos(d, n);
-  return `<div class="pod ${cls}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="av" aria-hidden="true">${plaque(i)}</div>` +
-    `<span class="nm">${esc(name)}</span>${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${emote ? `<span class="emote${isPhrase(emote.emoji) ? " say" : ""}" style="animation-delay:-${Math.round(emote.el)}ms">${esc(emote.emoji)}</span>` : ""}</div>`;
+// An emoji floats big, a picture token (CUSTOM) as its image, anything else as a speech bubble (typed text wraps, and
+// leans inward at a side seat so it stays on screen).
+function emoteHtml(e, x) {
+  const at = `style="animation-delay:-${Math.round(e.el)}ms"`;
+  if (isCustom(e.emoji)) return `<img class="emote" src="${CUSTOM[e.emoji]}" alt="${esc(e.emoji.replace("-", " "))}" ${at}>`;
+  if (!isSaid(e.emoji)) return `<span class="emote" ${at}>${esc(e.emoji)}</span>`;
+  return `<span class="emote say${isPhrase(e.emoji) ? "" : ` typed${x < 35 ? " l" : x > 65 ? " r" : ""}`}" ${at}>${esc(e.emoji)}</span>`;
 }
+// menu: null, or { muted, report, reported } for the open seat menu. tap: the name opens that menu (another person's seat).
+const seatMenu = (i, m) => `<div class="seatmenu"><button type="button" data-act="mute" data-seat="${i}">${m.muted ? "Unmute messages" : "Mute messages"}</button>` +
+  (m.report ? `<button type="button" data-act="report" data-seat="${i}"${m.reported ? " disabled" : ""}>${m.reported ? "Reported" : "Report"}</button>` : "") + `</div>`;
+function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap = false, menu = null }) {
+  const [x, y] = pos(d, n);
+  const nm = tap ? `<button type="button" class="nm" data-act="seatMenu" data-seat="${i}" aria-haspopup="menu">${esc(name)}</button>` : `<span class="nm">${esc(name)}</span>`;
+  return `<div class="pod ${cls}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="av" aria-hidden="true">${plaque(i)}</div>` +
+    `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
+}
+// A rating's rank as a chip: tier colour, "Gold II". Unranked under 5 rated matches.
+const tierChip = (rating, matches) => { const r = rankOf(rating, matches); return `<span class="rank ${(r.tier ?? r).toLowerCase()}">${r.name ?? r}</span>`; };
+const day = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+// "Season 2 · ends Dec 21"; nothing until the server has said which season it is.
+const seasonLine = (s) => (s?.season ? `Season ${s.season}${s.seasonEnds ? ` · ends ${day(s.seasonEnds)}` : ""}` : "");
 
 // Small deterministic jitter so the pile looks thrown, not stacked, and stays still across re-renders.
 function jitter(seed) {
@@ -167,7 +185,7 @@ function statsHtml(p, you = true) {
   const chance = p.chance == null ? "" : `${Math.round(100 * p.chance)}%`;
   const even = chance ? ` Even players at the same tables would win about ${chance}.` : "";
   const note = !p.played ? "" : `<p class="aside">${seats ? `Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win. ` : ""}Wins are matches finished in first place.${even}</p>`;
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `of ${p.ranked}` : "Rank")}${stat(p.best ?? "—", "Best")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(p.best ?? "—", "Best")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
 }
 // Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
 function picksHtml(k, you = true) {
@@ -243,8 +261,8 @@ ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `
   const ok = (what) => (saved === what ? ` <span class="aside">Saved</span>` : "");
   const edit = `
 <section class="panel"><h2>Name and table</h2>
-<label class="field" for="pname"><span>Leaderboard name</span></label><div class="linkrow"><input id="pname" class="link" maxlength="24" autocomplete="nickname" value="${esc(p?.name ?? "")}">${btn("rename", "Save", { cls: "ghost" })}</div>${ok("rename")}
-<p class="aside">What the leaderboard shows. The name you use at a table is set on the Play page.</p>
+<label class="field" for="pname"><span>Leaderboard name</span></label><div class="linkrow"><input id="pname" class="link" maxlength="24" autocomplete="nickname" value="${esc(p?.name ?? "")}"${p?.named ? " disabled" : ""}>${p?.named ? "" : btn("rename", "Save", { cls: "ghost" })}</div>${ok("rename")}
+<p class="aside">${p?.named ? `Locked until Season ${(p.season ?? 0) + 1}${p.seasonEnds ? ` (${day(p.seasonEnds)})` : ""}.` : `Your name for ${p?.season ? `Season ${p.season}` : "this season"}. Once you save it, it is locked until the season ends.`} The name you use at a table is set on the Play page.</p>
 <label class="field" for="pcode"><span>Your table code</span></label><div class="linkrow"><input id="pcode" class="link" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="Picked when you first host" value="${esc(p?.code ?? "")}">${btn("setCode", "Save", { cls: "ghost" })}</div>${ok("setCode")}
 <p class="aside">Every table you start opens at this code, so your group can keep the same link. 3 to 8 letters or digits, and nobody else can take it.</p></section>`;
   return panel + edit + `
@@ -287,8 +305,10 @@ export const HOWTO = [
 ];
 const place = (rows) => `<table class="standings"><tbody>${rows.map(([p, d]) => `<tr><td>${p}</td><td class="num"><b>${d}</b></td></tr>`).join("")}</tbody></table>`;
 export const RATINGS = [
-  ["Which matches count", `<p>A ranked match is 4 players, first to 6 points, with 30 seconds a move. Every seat has to be a real person or the strongest bot.</p><p>Everyone starts at <b>1000</b>.</p>`],
-  ["Place and points", `<p>Half your result is your final place. The other half is your points: against each opponent, your share of the points you two scored. A close loss costs less than a blowout, and a big win pays more than a narrow one.</p><p>Against opponents rated the same as you, a 6–4–2–0 finish moves:</p>${place([["1st · 6", "about +6"], ["2nd · 4", "+2"], ["3rd · 2", "−2"], ["4th · 0", "−6"]])}<p>Doing well against higher-rated players earns more. Doing badly against lower-rated players costs more.</p>`],
+  ["Which matches count", `<p>A ranked match is 4 players, first to 6 points, with 30 seconds a move. Every seat has to be a real person or the strongest bot.</p><p>Everyone starts each season at <b>1000</b>.</p>`],
+  ["Place and points", `<p>Half your result is your final place. The other half is your points: against each opponent, your share of the points you two scored. A close loss costs less than a blowout, and a big win pays more than a narrow one.</p><p>A match is worth the same whoever you play. A 6–4–2–0 finish moves:</p>${place([["1st · 6", "about +6"], ["2nd · 4", "+2"], ["3rd · 2", "−2"], ["4th · 0", "−6"]])}<p>The four changes always add up to zero.</p>`],
+  ["Ranks", `<p>Your rating puts you in a rank. Each rank but Master has three divisions, III up to I. You are <b>Unranked</b> until you finish 5 ranked matches.</p>${place([["Master", "1500 and up"], ["Diamond", "1300 to 1499"], ["Platinum", "1150 to 1299"], ["Gold", "1050 to 1149"], ["Silver", "950 to 1049"], ["Bronze", "under 950"]])}<p>Everyone starts in Silver II.</p>`],
+  ["Seasons", `<p>A season lasts 14 days. When a new one starts, every rating goes back to 1000 and the leaderboard empties. Your profile keeps your matches and wins from every season.</p><p>You pick your leaderboard name before your first table of a season. It is locked until the season ends. Then every name is free again, first come, first served.</p>`],
   ["If you leave", `<p>If you disconnect, you auto-pass until you rejoin.</p><p>If everyone leaves, the match pauses. It ends without counting after 2 minutes.</p>`],
 ];
 // Step-by-step guides: kicker, steps, where the first Back goes, and where the last step goes.
@@ -329,7 +349,7 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
   return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
 }
 
-export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set(), emotes = {} }) {
+export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set(), emotes = {}, menu = null }) {
   const n = lobby.seats.length;
   const isHost = lobby.host === seat || (seat !== null && !lobby.seats[lobby.host].connected); // the host away: anyone runs the lobby
   const offered = offeredBots(agents, models, lobby.numPlayers);
@@ -348,7 +368,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
     }
     control += seatFriend(lobby, i, seat, friends);
     const cls = [s.kind === "bot" && "bot", s.kind === "open" && "open", me && "me"].filter(Boolean).join(" ");
-    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control, emote: emotes[i] });
+    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control, emote: emotes[i], tap: s.kind === "human" && !me, menu: menu?.seat === i ? menu : null });
   }).join("");
   const filled = lobby.seats.filter((s) => s.kind !== "open").length;
   const full = filled === n;
@@ -390,7 +410,7 @@ export function roundStarts(history, cardsLeft) {
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
 // ending: ms since the hand ended (its last play is on the table), else null.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premove = null, passAll = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null, emotes = {} }) {
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premove = null, passAll = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null, emotes = {}, menu = null }) {
   // watch (spectate): { view: the seat drawn at the bottom with its hand open, you: your own seat or null }.
   const n = lobby.seats.length;
   const me = watch ? watch.view : st.seat;
@@ -412,7 +432,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
       : turn ? (i === you ? "your turn" : st.thinking === i ? "thinking…" : "to play") : "";
     const cls = [s.kind === "bot" && "bot", away && "away", turn && "turn", place >= 0 && "out", st.passed[i] && "passed", i === you && "me"].filter(Boolean).join(" ");
     const left = st.cardsLeft[i];
-    return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls, emote: emotes[i] });
+    return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls, emote: emotes[i], tap: s.kind === "human" && i !== you, menu: menu?.seat === i ? menu : null });
   }).join("");
   const plays = st.table ? (pile.length ? pile : [{ seat: st.tableSeat, cards: st.table.cards }]) : [];
   const what = st.table ? describePlay(st.table.cards, st.table.pattern) : "";
@@ -501,14 +521,28 @@ export function keepReview(old, fresh, key, mount) {
 }
 
 // Leaderboard: rows from the server, already sorted by rating. undefined = still loading.
-export function boardHtml(rows, all = false, friends) {
+export function boardHtml(rows, all = false, friends, season = null) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
     : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tick Show everyone to see all players."}</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
-        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</td><td class="num">${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</td><td class="num">${tierChip(r.rating, r.matches)}${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   return `<div class="narrow"><section class="panel"><div class="boardhead"><h2>Leaderboard</h2><a class="btn ghost" href="#ratings">How ratings work</a></div>
+${seasonLine(season) ? `<p class="seasonline">${seasonLine(season)}</p>` : ""}
 <p class="aside">Tap a name to see their stats.${all ? "" : " Players with 5 or more ranked matches."}${friends && !friends.name ? ` <a href="#profile">Pick a leaderboard name</a> to add friends.` : ""}</p>
 <label class="boardall"><input type="checkbox" id="boardall"${all ? " checked" : ""}> Show everyone</label>
 ${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section></div>`;
 }
+
+// Blocking screens (app.js draws them over everything).
+// The server refused this client as too old: the app updates from the App Store, a browser reloads.
+export const APP_STORE = "itms-apps://apps.apple.com/app/id6843182837";
+export const updateHtml = (app) => `<section class="panel" role="alertdialog" aria-label="Update needed"><h2>${app ? "Update Stacker to keep playing" : "This page is out of date"}</h2>
+<p>${app ? "This version of the app is too old for the tables. Get the new one from the App Store, then open Stacker again." : "Reload it to get the new version and keep playing."}</p>
+<div class="actions start">${app ? `<a class="btn" href="${APP_STORE}">Update</a>` : btn("reload", "Reload")}</div></section>`;
+// This season's leaderboard name, picked once before the first table. err: why the last try was refused.
+export const seasonNameHtml = ({ season, seasonEnds, name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Pick your name"><h2>Pick your name for ${season ? `Season ${season}` : "this season"}</h2>
+<p>This is your name on the leaderboard. It is <b>locked until the season ends</b>${seasonEnds ? ` (${day(seasonEnds)})` : ""}, so pick one you like.</p>
+<label class="field" for="sname"><span>Leaderboard name</span></label><input id="sname" maxlength="24" autocomplete="nickname" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
+${err ? `<p class="ferr">${esc(err)}</p>` : ""}
+<div class="actions start">${btn("seasonName", "Save and play", { pending })}${btn("gateBack", "Not now", { cls: "ghost" })}</div></section>`;

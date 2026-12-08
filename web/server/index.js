@@ -2,7 +2,7 @@
 // The server is the only authority; every client message is validated; hidden hands stay hidden.
 
 import { randomUUID } from "node:crypto";
-import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -14,11 +14,11 @@ import { CONFIGS, DECK_CHOICE, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
-import { isEmote, isPhrase } from "../client/emote.js";
+import { isEmote, isPhrase, isCustom, isText } from "../client/emote.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
 import { makePusher } from "./push.js";
-import { unsafeName } from "./names.js";
+import { unsafeName, maskText } from "./names.js";
 import { netAgentsFromManifest } from "./netBot.js";
 import { handStrength, percentile } from "./strength.js";
 
@@ -39,6 +39,7 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
 // A match with nobody connected is frozen, then closed this long after the last person went (refresh-safe).
 const ABANDON_MS = 2 * 60 * 1000;
+const SAID_KEPT = 5; // typed messages kept per seat for a report
 // Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
 // and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
 // Bots whose matches count, as agent → leaderboard name. One row per model: a retrained net (new agent) gets
@@ -53,6 +54,10 @@ const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
 const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
 const GAMES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "games.jsonl") : null;
+const REPORTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "reports.jsonl") : null;
+// The season a fresh deploy starts: an older results file is reset to it once. Later seasons start by themselves
+// (leaderboard.js SEASON_DAYS), so this only moves for a reset by hand.
+const SEASON = 2;
 
 const wire = (action) => (action === PASS ? PASS : action.cards);
 const wireKey = (w) => (w === PASS ? PASS : w.join(","));
@@ -127,10 +132,16 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
-    Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])));
+    Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
+  const seasonTimer = setInterval(board.roll, 3600000);
+  seasonTimer.unref?.();
+  const seasonMsg = () => ({ season: board.season, seasonEnds: board.seasonEnds });
+  const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), ...seasonMsg() });
+  // One name a season, picked before the first table (PROTOCOL.md, "Season names"). No pid is never rated and needs none.
+  const NO_NAME = "pick your season name first";
   const lobbies = new Map();
   let closed = false;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -434,8 +445,6 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       });
     // Every finished normal match goes in the file for profiles; only rated ones move ratings.
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid)) {
-      // Someone who never set a leaderboard name in Profile gets their table name, if it's free.
-      for (const s of l.seats) if (s.kind === "human" && s.pid && !board.nameOf(s.pid)) board.claim(s.name, s.pid);
       board.record({
         rated: rated(l),
         numPlayers: l.numPlayers,
@@ -622,8 +631,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         return fail(ws, "numDecks must be 1 or 2, and only 5 to 8 player tables can change it");
       // Bounds memory and keeps free lobby codes plentiful.
       if (lobbies.size >= MAX_LOBBIES) return fail(ws, "server full, try again later");
-      // The table name is just for this table; the leaderboard name is set in Profile (rename).
+      // The table name is just for this table; the leaderboard name is the season name (rename).
       if (board.isBotName(m.name)) return fail(ws, "that name is taken");
+      if (m.pid && !board.nameOf(m.pid)) return fail(ws, NO_NAME);
       // Hosts always open at their personal code; the first table they host picks one for them.
       let mine = m.pid ? board.codeOf(m.pid) : null;
       if (m.pid && !mine) board.setCode(m.pid, (mine = freeCode()));
@@ -647,6 +657,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const mine = seatOf(l, m.pid);
       if (mine >= 0) return handlers.rejoin(ws, { code: m.code, token: l.seats[mine].token });
       if (l.phase !== "lobby") return fail(ws, "the game has already started");
+      if (m.pid && !board.nameOf(m.pid)) return fail(ws, NO_NAME);
       const seat = l.seats.findIndex((s) => s.kind === "open");
       if (seat < 0) return fail(ws, "lobby is full");
       if (board.isBotName(m.name)) return fail(ws, "that name is taken");
@@ -704,13 +715,30 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       seats.forEach((s, i) => s.ws?.binding && s.ws.binding.seat !== i && ((s.ws.binding.seat = i), sendTo(s.ws, { type: "joined", code: l.code, token: s.token, seat: i })));
       sendLobby(l);
     },
-    // emote: one emoji or a fixed phrase (PHRASES), shown over your seat to everyone at the table. One a second per seat; extras drop quietly.
+    // emote: one emoji, a fixed phrase (PHRASES), a picture token (CUSTOM) or a short typed message, shown over your
+    // seat to everyone at the table. Typed text is masked for slurs and profanity. One a second per seat; extras drop quietly.
     emote(ws, m, { l, seat }) {
-      if (!isEmote(m.emoji) && !isPhrase(m.emoji)) return fail(ws, "that isn't an emoji");
-      const s = l.seats[seat], now = Date.now();
-      if (now - (s.emoteAt ?? 0) < 1000) return;
-      s.emoteAt = now;
-      broadcast(l, { type: "emote", seat, emoji: m.emoji });
+      const fixed = isEmote(m.emoji) || isPhrase(m.emoji) || isCustom(m.emoji);
+      if (!fixed && !isText(m.emoji)) return fail(ws, "that isn't an emoji or a short message");
+      const s = l.seats[seat], t = Date.now();
+      if (t - (s.emoteAt ?? 0) < 1000) return;
+      s.emoteAt = t;
+      const emoji = fixed ? m.emoji : maskText(m.emoji.trim());
+      // The last few typed messages stay with the seat, for a report.
+      if (!fixed) s.said = [...(s.said ?? []), emoji].slice(-SAID_KEPT);
+      broadcast(l, { type: "emote", seat, emoji });
+    },
+    // report: a seated player flags another seat's messages. One line in reports.jsonl and in the journal; read by hand.
+    report(ws, m, { l, seat }) {
+      const s = Number.isInteger(m.seat) ? l.seats[m.seat] : null, me = l.seats[seat], t = Date.now();
+      if (!s || m.seat === seat || s.kind !== "human") return fail(ws, "no such player");
+      if (t - (me.reportAt ?? 0) < 10000) return fail(ws, "wait a few seconds before you report again"); // ponytail: one report per 10 s per seat bounds the file; no dedupe
+      me.reportAt = t;
+      const who = (x) => ({ name: x.name, lb: (x.pid && board.nameOf(x.pid)) || null });
+      const line = JSON.stringify({ t, code: l.code, by: who(me), about: who(s), messages: s.said ?? [] });
+      console.log("report:", line);
+      if (reportsFile) mkdirSync(path.dirname(reportsFile), { recursive: true }), appendFileSync(reportsFile, line + "\n");
+      sendTo(ws, { type: "reported", seat: m.seat });
     },
     start(ws, m, { l, seat }) {
       if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
@@ -890,14 +918,15 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           // pid: the browser's random leaderboard id. Optional; without one a player is never rated.
           if (m.pid !== undefined && (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64)) return fail(ws, "bad pid");
         }
-        if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", rows: board.top(typeof m.pid === "string" ? m.pid : null, 100, m.all === true ? 0 : BOARD_MIN_MATCHES) });
+        if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", ...seasonMsg(), rows: board.top(typeof m.pid === "string" ? m.pid : null, 100, m.all === true ? 0 : BOARD_MIN_MATCHES) });
         if (m.type === "player") return sendTo(ws, { type: "player", ask: m.name, ...((typeof m.name === "string" && board.player(m.name)) || { missing: true }) });
-        if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, { type: "profile", ...board.profile(m.pid) }) : fail(ws, "bad pid");
-        // Profile edits: your shown name and your personal table code. Both answer with the fresh profile.
+        if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, profileMsg(m.pid)) : fail(ws, "bad pid");
+        // Profile edits: your season name (once a season) and your personal table code. Both answer with the fresh profile.
         if (m.type === "rename") {
           if (typeof m.pid !== "string") return fail(ws, "bad pid");
+          if (board.nameOf(m.pid)) return fail(ws, "your name is locked until next season");
           if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
-          return sendTo(ws, { type: "profile", ...board.profile(m.pid) });
+          return sendTo(ws, profileMsg(m.pid));
         }
         if (m.type === "setCode") {
           if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64) return fail(ws, "bad pid");
@@ -905,7 +934,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (!CODE_RE.test(code)) return fail(ws, "table code must be 3 to 8 letters or digits");
           if (unsafeName(code)) return fail(ws, "that table code isn't allowed");
           if (!board.setCode(m.pid, code)) return fail(ws, "that table code is taken");
-          return sendTo(ws, { type: "profile", ...board.profile(m.pid) });
+          return sendTo(ws, profileMsg(m.pid));
         }
         if (["friends", "addFriend", "dropFriend", "invite", "pushToken"].includes(m.type)) return friendMessage(ws, m);
         if (m.type === "rank") return await rank(ws, m);
@@ -957,6 +986,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     port: http.address().port,
     close() {
       closed = true;
+      clearInterval(seasonTimer);
       for (const l of lobbies.values()) (l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer);
       wss.clients.forEach((c) => c.terminate());
       return new Promise((r) => (wss.close(), http.close(() => r()), http.closeAllConnections?.()));

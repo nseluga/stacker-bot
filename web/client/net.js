@@ -9,7 +9,7 @@ export const inApp = (loc = location) => !/^https?:$/.test(loc.protocol);
 export const serverOrigin = (loc = location) => (inApp(loc) ? SITE : loc.origin);
 // Sent as /ws?v=N. Bump when an older client would break against the new server (a changed message, a
 // rules change). The server's MIN_CLIENT_VERSION follows once the new app is live (README, "Releasing the app").
-export const CLIENT_VERSION = 1;
+export const CLIENT_VERSION = 2;
 export const wsUrl = (loc = location) => `${serverOrigin(loc).replace(/^http/, "ws")}/ws?v=${CLIENT_VERSION}`;
 
 const KEY = "session";

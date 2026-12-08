@@ -227,16 +227,44 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .emoterecent button:hover, .emoterecent button:focus-visible { background: var(--line); }
 .pod .emote { position: absolute; left: 50%; bottom: 100%; font-size: 34px; line-height: 1; pointer-events: none; animation: emote 2.5s ease-out both; }
 @keyframes emote {
-  0% { opacity: 0; transform: translate(-50%, 10px) scale(.5); }
-  12% { opacity: 1; transform: translate(-50%, 0) scale(1.15); }
-  20% { transform: translate(-50%, 0) scale(1); }
-  80% { opacity: 1; transform: translate(-50%, -12px); }
-  100% { opacity: 0; transform: translate(-50%, -22px); }
+  0% { opacity: 0; transform: translate(var(--tx, -50%), 10px) scale(.5); }
+  12% { opacity: 1; transform: translate(var(--tx, -50%), 0) scale(1.15); }
+  20% { transform: translate(var(--tx, -50%), 0) scale(1); }
+  80% { opacity: 1; transform: translate(var(--tx, -50%), -12px); }
+  100% { opacity: 0; transform: translate(var(--tx, -50%), -22px); }
 }
-@media (prefers-reduced-motion: reduce) { .pod .emote { animation-name: emote-calm; } @keyframes emote-calm { 0%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } } }
+@media (prefers-reduced-motion: reduce) { .pod .emote { animation-name: emote-calm; } @keyframes emote-calm { 0%, 85% { opacity: 1; transform: translate(var(--tx, -50%), 0); } 100% { opacity: 0; transform: translate(var(--tx, -50%), 0); } } }
 .boardall { display: inline-flex; align-items: center; gap: .4rem; margin: 0 0 .6rem; font-size: .85rem; cursor: pointer; }
 .lobbygrid .emotebtn { top: -42px; } /* the lobby ring is drawn smaller, so its top-right seat (8 players) reaches the corner; sit in the 48px margin above it */
 /* Phrase emotes ("Keep it calm"): a speech bubble with a tail pointing down at the seat, instead of a big emoji. */
 .pod .emote.say { font-size: 14px; font-weight: 600; white-space: nowrap; color: #111; background: #fff; padding: 6px 10px; border-radius: 14px; margin-bottom: 8px; box-shadow: 0 4px 12px #0006; }
 .pod .emote.say::after { content: ""; position: absolute; left: 50%; top: 100%; translate: -50% 0; border: 6px solid transparent; border-top-color: #fff; }
 .emoterecent button.phrase { width: auto; padding: 0 12px; font-size: 14px; font-weight: 600; border: 1px solid var(--line); border-radius: 18px; }
+
+/* Picture emotes (client/emote.js CUSTOM): the same float as an emoji, drawn from an image. */
+.pod img.emote { width: 46px; height: 46px; }
+.emoterecent button.pic img { width: 30px; height: 30px; display: block; margin: auto; }
+/* Typed messages: the phrase bubble, wrapping to a second line, for 4 s. Seats near a side edge (.l, .r) keep
+   the bubble on screen by growing inward from the seat instead of centred on it. */
+.pod .emote.say.typed { white-space: normal; width: max-content; max-width: min(220px, 56vw); line-height: 1.25; text-align: left; overflow-wrap: anywhere; animation-duration: 4s; }
+.pod .emote.say.l { left: 0; --tx: 0%; } .pod .emote.say.l::after { left: 22px; }
+.pod .emote.say.r { left: auto; right: 0; --tx: 0%; } .pod .emote.say.r::after { left: auto; right: 10px; }
+/* Seat menu (tap another person's name): mute their messages, report them. */
+.pod:has(.seatmenu) { z-index: 6; } /* each pod is its own layer: lift the one with the open menu over its neighbours */
+.pod button.nm { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .86rem; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+@media (max-width: 600px) { .pod button.nm { font-size: .74rem; } }
+.seatmenu { position: absolute; z-index: 6; left: 50%; top: 100%; translate: -50% 4px; display: grid; gap: 2px; padding: 4px; width: max-content; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px #0008; }
+.seatmenu button { padding: 8px 12px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: .85rem; text-align: left; cursor: pointer; }
+.seatmenu button:hover, .seatmenu button:focus-visible { background: var(--line); }
+.seatmenu button:disabled { opacity: .6; cursor: default; }
+/* Rank chips: tier colours on the leaderboard and profiles. */
+.rank { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: .72rem; font-weight: 600; white-space: nowrap; border: 1px solid currentColor; }
+.rank.bronze { color: #c98a5e; } .rank.silver { color: #b9c0c9; } .rank.gold { color: #e6b84a; } .rank.platinum { color: #7fd6c8; } .rank.diamond { color: #8fb8ff; } .rank.master { color: #e58bd8; } .rank.unranked { color: var(--mute); }
+.board td .rank { margin-right: 6px; }
+@media (max-width: 480px) { .board td .rank { display: block; width: max-content; margin: 0 0 2px auto; } }
+.seasonline { margin: -4px 0 8px; font-size: .85rem; color: var(--amber); }
+/* Blocking screens: an update the server asks for, and this season's name before the first table. */
+.gate { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 16px; overflow: auto; background: #0b0b0fe6; }
+.gate[hidden] { display: none; }
+.gate .panel { width: min(100%, 26rem); box-sizing: border-box; }
+.gate input { width: 100%; box-sizing: border-box; font-size: 16px; }

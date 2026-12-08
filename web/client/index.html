@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121318">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>Stacker</title>
@@ -18,7 +18,8 @@
 <p id="error" class="wrap" role="alert" hidden></p>
 <p id="notice" role="status" hidden></p>
 <main id="screen" class="wrap"></main>
-<div id="emotepop" class="emotepop" hidden><input id="emotein" aria-label="Type an emoji" placeholder="Type any emoji" autocomplete="off" autocorrect="off" enterkeyhint="send"><div id="emoterecent" class="emoterecent"></div></div>
+<div id="emotepop" class="emotepop" hidden><form id="emoteform"><input id="emotein" aria-label="Type an emoji or a short message" placeholder="Emoji, or a message and Send" maxlength="60" autocomplete="off" enterkeyhint="send"></form><div id="emoterecent" class="emoterecent"></div></div>
+<div id="gate" class="gate" hidden></div>
 <script type="module" src="/app.js"></script>
 <script type="module" src="/dropdown.js"></script>
 </body>

@@ -30,13 +30,14 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 ## Client → server (JSON, one object per message, all have `type`)
 | type | fields | notes |
 |---|---|---|
-| `create` | `name, numPlayers (3-8), numDecks? (1 or 2; only 5-8 players may change it from the table size's default; hand size is floor(52·decks / players)), target (int ≥1, default 6), scenario?` | creator takes seat 0 and is host. With `scenario`, hand 1 starts from it |
-| `join` | `code, name` | takes the lowest open seat |
+| `create` | `name, pid?, numPlayers (3-8), numDecks? (1 or 2; only 5-8 players may change it from the table size's default; hand size is floor(52·decks / players)), target (int ≥1, default 6), scenario?` | creator takes seat 0 and is host. With `scenario`, hand 1 starts from it. A `pid` with no season name gets `error` "pick your season name first" (see Seasons) |
+| `join` | `code, name, pid?` | takes the lowest open seat. A `pid` with no season name gets `error` "pick your season name first" (a `pid` that already holds a seat there gets it back, name or not) |
 | `rejoin` | `code, token` | reclaims the seat; server resends `joined`, `lobby`, `state` |
 | `setSeat` | `seat, agent` | host only, lobby phase. `agent` = agent name → bot seat; `null` → open seat |
 | `setSize` | `numPlayers` | host only, lobby phase, not a set-up position. 3 to 8. People keep their seats in order (anyone whose seat number moves gets a fresh `joined`); open and bot seats are dropped from the end first, and it fails if more people are seated than `numPlayers`. A bot that doesn't play the new size becomes an open seat. `numDecks` resets to the new size's house rule |
 | `start` | | host only; every seat must be a human or a bot |
-| `emote` | `emoji` | any seat, any phase. Exactly one emoji, anything an emoji keyboard types (skin tones, ZWJ sequences, flags, keycaps; `client/emote.js` `isEmote`), or exactly one of the fixed phrases in `PHRASES` ("Keep it calm"), else `error`. One per second per seat: extras inside the second are dropped with no reply |
+| `emote` | `emoji` | any seat, any phase. One of four things (`client/emote.js`), else `error`: exactly one emoji, anything an emoji keyboard types (skin tones, ZWJ sequences, flags, keycaps; `isEmote`); a fixed phrase in `PHRASES` ("Keep it calm", "Go high"); a picture token in `CUSTOM` (`drop-sack`); or a typed message (`isText`): trimmed, 1 to 60 characters, no control characters or newlines. The server masks profanity and slurs in a typed message with `*` before it goes out (`server/names.js` `maskText`). One per second per seat: extras inside the second are dropped with no reply |
+| `report` | `seat` | from your seat, about another person's seat (not yours, not a bot or open seat, else `error`). The server appends `{ t, code, by:{name, lb}, about:{name, lb}, messages }` (that seat's last 5 typed messages, as sent out) to `reports.jsonl` in `STATE_DIRECTORY` and logs it. Reply `reported`. One per 10 seconds per seat, else `error` |
 | `move` | `action` | must be the sender's turn and a legal action, else `error` and nothing changes |
 | `nextHand` | | "ready for the next hand", any seat, after `handOver`, when no one has reached target. The hand deals once `readyNeeded` (3/4 of connected people, rounded up; bots and absent seats don't count) are ready; someone leaving can tip it. With no human connected, the server deals on by itself |
 | `rank` | `id, scenario, agent` | reply `ranked`. Not tied to a lobby |
@@ -49,6 +50,9 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `dropFriend` | `pid, name` | removes the link in both directions (Remove, Ignore and Cancel). Reply `friends` |
 | `invite` | `pid, name` | from your seat at a table in its lobby, to a friend who is online (they get `invited`) or whose iOS app is closed but has a push token (they get a notification); you get `inviteSent` |
 | `pushToken` | `pid, token` (hex APNs device token), `on?` (false removes it) | iOS app: register this device for notifications (invites; "X is on Stacker" after 10+ min away, once an hour per friend). A token belongs to one pid at a time. Reply `friends`. Notification payload carries `open`: `#lobby=CODE` or `#friends` |
+| `leaderboard` | `pid?, all?` | reply `leaderboard`. `all: true` includes players under 5 rated matches |
+| `profile` | `pid` | reply `profile` |
+| `rename` | `pid, name` | picks this pid's leaderboard name for the season (see Seasons). Reply `profile`, or `error`: "that name is taken", "your name is locked until next season", or a name-rule error |
 | `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
 
 ## Connecting
@@ -60,7 +64,7 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
 | type | fields |
 |---|---|
 | `hello` | `agents:[names], models:[manifest]` — sent on connect |
-| `outdated` | `min:int` — sent instead of `hello`, then the socket closes: the client's version is below the server's `MIN_CLIENT_VERSION` |
+| `outdated` | `min:int` — sent instead of `hello`, then the socket closes: the client's version is below the server's `MIN_CLIENT_VERSION`. The client stops redialling and shows a blocking screen. In the iOS app: "Update Stacker to keep playing" with a button to the App Store (`itms-apps://apps.apple.com/app/id6843182837`). In a browser: it reloads once (a `sessionStorage` guard stops a loop); if still outdated, the same screen with a Reload button |
 | `joined` | `code, token, seat` |
 | `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, scenario:bool, target, host, seats:[{ kind:"open"|"human"|"bot", name, lb, connected }], scores:[int], handNumber, watchers:int, ready:[seat], readyNeeded:int` — sent to all on any change; `watchers` counts spectating sockets; `ready` lists connected seats ready for the next hand; `lb` is that human's leaderboard name or null (the client offers Add friend by `lb` via `addFriend`, since a table name can differ from the leaderboard one); `scenario` is true at a set-up position (its size is fixed) |
 | `state` | the seat's observation (engine `observe` for that seat: `seat, hand, numDecks, table:{cards,pattern}|null, tableSeat, passed, cardsLeft, finishOrder, openingCard, history:[{seat, action(wire)}]`) plus `turn` (seat or null) and `thinking` (seat of a bot whose move is being awaited, else null). Sent to every human seat after every action and when a bot starts thinking. A seat already in `finishOrder` also gets `hands:[[ids]]`, every seat's hand (spectate). A watcher gets `seat:null, hand:null, openingCard:null, hands` |
@@ -75,7 +79,10 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
 | `friends` | `name` (yours, or null: set one to use friends), `friends:[{ name, status:"offline"|"online"|"table", code?, phase?, open?, push? }]` (`push`: offline but invitable through their iOS app) (mutual only; `code/phase/open` when at a table, `open` = open seats in its lobby), `incoming:[name]`, `sent:[name]`. Never carries a pid. Pushed (debounced 1 s) when it changes |
 | `invited` | `from, code` — a friend invites you to their table |
 | `inviteSent` | `name` |
-| `emote` | `seat, emoji` — a seated player's emote, to everyone at the table (watchers too); the browser floats it over that seat for 2.5 s (a phrase as a speech bubble). Older clients ignore it |
+| `emote` | `seat, emoji` — a seated player's emote, to everyone at the table (watchers too). The browser floats it over that seat: an emoji or the `drop-sack` picture for 2.5 s, a phrase as a speech bubble for 2.5 s, a typed message as a speech bubble (up to 2 lines) for 4 s. A typed message is escaped on render, and hidden if the viewer muted that seat (mute is client-side, kept by leaderboard name). Version 1 clients (the 1.1 app) show `drop-sack` and typed messages as plain text for 2.5 s |
+| `reported` | `seat` — reply to `report` |
+| `leaderboard` | `season:int, seasonEnds:ms|null, rows:[{ name, bot, matches, wins, rating, me }]` — this season's board, by rating. Never carries a pid |
+| `profile` | `season, seasonEnds, name, named:bool, code, rating, best, rank, ranked, rated:{matches, wins}, played, won, matches, chance, recent, picks` — `named`: this pid picked its name this season, so it is locked. `rating/best/rank` are this season's; `played/won/matches/recent` are all-time |
 | `error` | `message` |
 
 ## Rules for the server
@@ -91,6 +98,13 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
   ties → play another hand).
 - Client stores `{code, token}` in localStorage (one table at a time) and shows the lobby at `/#lobby=CODE`.
   Scenario URLs are `/#scenario=<encodeScenario>`; review is client-side from `record`.
+
+## Seasons
+- A season lasts 14 days (`SEASON_DAYS` in `server/leaderboard.js`). The server starts the next one by itself: it checks at startup, every hour, and before it records a match. `seasonEnds` is the start time plus 14 days.
+- A new season sets every rating back to 1000, empties the board and frees every leaderboard name (bot names stay reserved). Profile history (`played`, `won`, `recent`, `picks`), table codes and friends stay.
+- Rating is fixed points: change = 16 × (result − 0.5), the same whoever you played. 6-4-2-0 gives about +6, +2, −2, −6.
+- Ranks are client-side (`client/ranks.js` `rankOf(rating, matches)`): Bronze < 950 ≤ Silver < 1050 ≤ Gold < 1150 ≤ Platinum < 1300 ≤ Diamond < 1500 ≤ Master, divisions III/II/I in equal thirds (Master has none), "Unranked" under 5 rated matches. No rank field on the wire.
+- Season name: a `pid` picks one leaderboard name a season with `rename`, before its first table. `create` and `join` with a `pid` that has no name this season get `error` "pick your season name first"; the client then shows a blocking "Pick your name for Season N" screen, sends `rename`, and repeats the create or join. A second `rename` in the same season gets "your name is locked until next season". A finished match never claims a name. No `pid` (a guest, never rated) needs no name. Version 1 clients show the error text; their Profile rename sets the name.
 
 ## Clarifications (as built)
 - `state.openingCard` is sent only to the seat whose turn it is; everyone else gets `null`.
