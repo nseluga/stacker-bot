@@ -23,6 +23,7 @@ import matplotlib
 # Draw to files only, no window (runs headless on teapot too).
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 
@@ -32,6 +33,7 @@ from stacker.style_profiles import (
     MULTI_RUN,
     OPPONENT_DANGER_BINS,
     OWN_CARDS_BINS,
+    bin_label,
     PAIR,
     PASS_LABEL,
     RUN,
@@ -1130,16 +1132,257 @@ def write_gap_summary(table, comparison=NET_VS_HEURISTIC, results_dir=RESULTS_DI
     return png_path
 
 
+# N5 seed agreement (--compare seeds). The table build_seed_agreement.py writes: the dev net chose
+# every move; each row holds every scorer's top move (top_<name>) and its top-1 minus top-2 Q margin.
+SEED_AGREEMENT_TABLE = "seed_agreement_dev_n1000_seed22.jsonl"
+SEEDS = "seeds"
+# The three confirm seeds against each other, then the dev net (seed 20) against each of them.
+SEED_PAIRS = [("seed0", "seed1"), ("seed0", "seed2"), ("seed1", "seed2")]
+DEV_PAIRS = [("dev", "seed0"), ("dev", "seed1"), ("dev", "seed2")]
+# The pair name of the chance rows: the share a random legal move would agree, the mean of 1/K.
+CHANCE = "chance"
+# Legal-move bins, (fewest, most, label) inclusive; the last has no real top.
+NO_UPPER_LIMIT = 10_000
+LEGAL_MOVE_BINS = [(2, 2, "2"), (3, 4, "3-4"), (5, 8, "5-8"), (9, 16, "9-16"), (17, NO_UPPER_LIMIT, "17+")]
+# The dev net's top-2 margin is cut into this many equal-count bins (quintiles).
+MARGIN_BIN_COUNT = 5
+# The grouping holding every choice in one bin (the figure's headline).
+ALL_CHOICES = "all choices"
+# Pair styles: seed pairs filled, one colour each (the dot plot's palette, a marker each as the second
+# cue); dev pairs hollow in one colour, the marker naming the seed.
+PAIR_COLOURS = {"seed0-seed1": "#257de0", "seed0-seed2": "#f47230", "seed1-seed2": "#2a9d6f",
+                "dev-seed0": "#8c6bb1", "dev-seed1": "#8c6bb1", "dev-seed2": "#8c6bb1"}
+PAIR_MARKERS = {"seed0-seed1": "o", "seed0-seed2": "s", "seed1-seed2": "^",
+                "dev-seed0": "o", "dev-seed1": "s", "dev-seed2": "^"}
+# The six pairs sit side by side in each bin, this far apart; the chance dash spans the bin.
+PAIR_OFFSET = 0.12
+CHANCE_HALF_WIDTH = 0.4
+SEED_AGREEMENT_FIGURE_SIZE = (16, 10)
+
+
+def pair_name(pair):
+    """'seed0-seed1' for ("seed0", "seed1")."""
+    return f"{pair[0]}-{pair[1]}"
+
+
+def tops_agree(first, second, row):
+    """True if the two scorers' top moves are the same move."""
+    return row[f"top_{first}"] == row[f"top_{second}"]
+
+
+def chance_of_agreeing(row):
+    """The chance two picks at random among the row's K legal moves agree: 1/K."""
+    return 1 / row["legal_moves"]
+
+
+def margin_bins(rows):
+    """
+    MARGIN_BIN_COUNT equal-count bins of the dev net's top-2 margin over the rows, as
+    (low, high, label) for bin_label; an edge value falls into the lower bin.
+    """
+    margins = []
+    for row in rows:
+        margins.append(row["margin_dev"])
+    edges = np.quantile(margins, np.linspace(0, 1, MARGIN_BIN_COUNT + 1))
+    bins = []
+    for index in range(MARGIN_BIN_COUNT):
+        low = float(edges[index])
+        high = float(edges[index + 1])
+        bins.append((low, high, f"{low:.3f}-{high:.3f}"))
+    return bins
+
+
+def seed_agreement_groupings(rows):
+    """
+    The four ways N5 splits the choices, plus one bin holding all of them, as a list of
+    (grouping name, row -> bin label, bin labels in drawing order).
+    """
+    legal_labels = []
+    for _low, _high, label in LEGAL_MOVE_BINS:
+        legal_labels.append(label)
+
+    # Phase: lead or follow, then own cards left, early to late.
+    phase_labels = []
+    for side in SITUATION_SIDES:
+        for _low, _high, own_label in OWN_CARDS_BINS:
+            phase_labels.append(f"{side} {own_label}")
+
+    def phase_of(row):
+        side, own_label = situation_of(row)
+        return f"{side} {own_label}"
+
+    bins_of_margin = margin_bins(rows)
+    margin_labels = []
+    for _low, _high, label in bins_of_margin:
+        margin_labels.append(label)
+
+    groupings = []
+    groupings.append((ALL_CHOICES, lambda row: ALL_CHOICES, [ALL_CHOICES]))
+    groupings.append(("legal moves", lambda row: bin_label(row["legal_moves"], LEGAL_MOVE_BINS), legal_labels))
+    groupings.append(("situation", phase_of, phase_labels))
+    groupings.append(("dev net's top-2 Q margin (quintiles)", lambda row: bin_label(row["margin_dev"], bins_of_margin),
+                      margin_labels))
+    groupings.append(("move the dev net played", pattern_label, PATTERN_ORDER))
+    return groupings
+
+
+def seed_agreement_table(rows, rng):
+    """
+    N5: how often two nets pick the same move, per pair and bin, with a 95% CI from resampling deals.
+    rows: choice rows (forced dropped) of the seed-agreement table; every scorer saw the position the
+    dev net chose in, so a pair's share is agreement on the same decisions.
+    rng: a numpy Generator, so a seed replays the CIs.
+    Returns a list of dicts: grouping, bin, pair (or CHANCE), n, share, low, high; bins in drawing
+    order. The chance row is the mean of 1/K over the bin's rows, not 1 over the mean K: a bin
+    mixing 2-move and 20-move turns has chance near 0.28, not 0.09.
+    Raises ValueError if a grouping's bins do not hold every row once (a row lost or doubled).
+    """
+    pairs = SEED_PAIRS + DEV_PAIRS
+    table = []
+    for grouping, group_of_row, bin_order in seed_agreement_groupings(rows):
+        # Each pair's share, then the chance share, each {bin: (n, share, low, high)}.
+        shares_by_pair = {}
+        for pair in pairs:
+            agree = functools.partial(tops_agree, pair[0], pair[1])
+            shares_by_pair[pair_name(pair)] = share_with_bootstrap_ci(rows, group_of_row, agree, rng)
+        shares_by_pair[CHANCE] = share_with_bootstrap_ci(rows, group_of_row, chance_of_agreeing, rng)
+
+        # Every row lands in exactly one bin of the grouping.
+        rows_in_bins = 0
+        for n, _share, _low, _high in shares_by_pair[CHANCE].values():
+            rows_in_bins += n
+        if rows_in_bins != len(rows):
+            raise ValueError(f"{grouping}: bins hold {rows_in_bins} rows, the table has {len(rows)}")
+
+        for bin_name in bin_order:
+            for name, shares in shares_by_pair.items():
+                if bin_name not in shares:
+                    continue
+                n, share, low, high = shares[bin_name]
+                table.append({"grouping": grouping, "bin": bin_name, "pair": name, "n": n,
+                              "share": share, "low": low, "high": high})
+    return table
+
+
+def draw_agreement_panel(panel, table, grouping):
+    """
+    One N5 panel: per bin, a dot with its 95% CI for each pair, and a dashed line at chance.
+    table: seed_agreement_table rows; grouping: which grouping's rows to draw.
+    """
+    bins = []
+    n_by_bin = {}
+    for row in table:
+        if row["grouping"] == grouping and row["bin"] not in n_by_bin:
+            bins.append(row["bin"])
+            n_by_bin[row["bin"]] = row["n"]
+    pair_names = []
+    for pair in SEED_PAIRS + DEV_PAIRS:
+        pair_names.append(pair_name(pair))
+
+    for row in table:
+        if row["grouping"] != grouping:
+            continue
+        x = bins.index(row["bin"])
+        if row["pair"] == CHANCE:
+            panel.plot([x - CHANCE_HALF_WIDTH, x + CHANCE_HALF_WIDTH], [row["share"], row["share"]],
+                       linestyle="--", color=MUTED_INK, linewidth=1.5)
+            continue
+        # Pairs side by side, centred on the bin.
+        position = pair_names.index(row["pair"])
+        x = x + (position - (len(pair_names) - 1) / 2) * PAIR_OFFSET
+        colour = PAIR_COLOURS[row["pair"]]
+        if row["pair"].startswith("dev"):
+            face = WHITE
+        else:
+            face = colour
+        panel.plot([x, x], [row["low"], row["high"]], color=colour, linewidth=1.5)
+        panel.plot(x, row["share"], PAIR_MARKERS[row["pair"]], color=colour, markerfacecolor=face,
+                   markersize=DOT_SIZE - 2)
+
+    labels = []
+    for bin_name in bins:
+        labels.append(f"{bin_name}\nn {n_by_bin[bin_name]:,}")
+    panel.set_xticks(range(len(bins)))
+    panel.set_xticklabels(labels, fontsize=PANEL_FONT_SIZE)
+    panel.set_ylim(0, 1)
+    panel.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
+    panel.grid(axis="y", color="#e3e3e3")
+    panel.set_axisbelow(True)
+    for side in ["top", "right"]:
+        panel.spines[side].set_visible(False)
+    panel.set_title(f"by {grouping}", fontsize=PANEL_FONT_SIZE + 2)
+
+
+def write_seed_agreement(table, results_dir=RESULTS_DIR):
+    """
+    Writes N5: seed_agreement.csv (every row of the table) and seed_agreement.png, a 2 x 2 grid, one
+    panel per grouping (legal moves, situation, dev margin, move played), the all-choices share in
+    the title. Returns the PNG's path.
+    """
+    results_dir.mkdir(parents=True, exist_ok=True)
+    with open(results_dir / "seed_agreement.csv", "w", newline="") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=list(table[0].keys()))
+        writer.writeheader()
+        for row in table:
+            writer.writerow(row)
+
+    # The panels: every grouping but the all-choices one, in table order.
+    groupings = []
+    for row in table:
+        if row["grouping"] != ALL_CHOICES and row["grouping"] not in groupings:
+            groupings.append(row["grouping"])
+    figure, axes = plt.subplots(2, 2, figsize=SEED_AGREEMENT_FIGURE_SIZE)
+    for index, grouping in enumerate(groupings):
+        draw_agreement_panel(axes[index // 2][index % 2], table, grouping)
+    for row_axes in axes:
+        row_axes[0].set_ylabel("share of choices where the two pick the same move")
+
+    # Headline: each pair's all-choices share, and chance.
+    headline = []
+    for row in table:
+        if row["grouping"] == ALL_CHOICES:
+            headline.append(f"{row['pair']} {row['share']:.1%}")
+    figure.suptitle("N5: do two nets pick the same move? The dev net plays; every net scores the same "
+                    f"positions (dev deals, seed 22, choices only, 95% CI by deal)\nall choices: "
+                    + ", ".join(headline), fontsize=PANEL_FONT_SIZE + 3)
+
+    # Legend: the six pairs, then chance.
+    handles = []
+    for pair in SEED_PAIRS + DEV_PAIRS:
+        name = pair_name(pair)
+        if name.startswith("dev"):
+            face = WHITE
+        else:
+            face = PAIR_COLOURS[name]
+        handles.append(plt.Line2D([], [], linestyle="", marker=PAIR_MARKERS[name], color=PAIR_COLOURS[name],
+                                  markerfacecolor=face, markersize=DOT_SIZE - 2, label=name))
+    handles.append(plt.Line2D([], [], linestyle="--", color=MUTED_INK, label="chance (mean of 1/K)"))
+    figure.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,
+                  fontsize=PANEL_FONT_SIZE + 1)
+    figure.tight_layout(rect=(0, 0.04, 1, 0.94))
+    png_path = results_dir / "seed_agreement.png"
+    figure.savefig(png_path, dpi=SAVE_DPI)
+    plt.close(figure)
+    return png_path
+
+
 def main():
     """
     Builds every N1 and N2 figure and table from the stage 1 tables, one seeded bootstrap stream.
     --compare heuristic (default): net W1024 vs heuristic and the site. --compare widths (N6): net
-    W1024 vs net W512, files prefixed width_.
+    W1024 vs net W512, files prefixed width_. --compare seeds (N5): seed_agreement.png and .csv only.
     """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compare", choices=list(COMPARISONS), default="heuristic")
-    comparison = COMPARISONS[parser.parse_args().compare]
+    parser.add_argument("--compare", choices=list(COMPARISONS) + [SEEDS], default="heuristic")
+    compare = parser.parse_args().compare
     rng = np.random.default_rng(STYLE_BOOTSTRAP_SEED)
+
+    # N5 reads its own table and writes only its own files.
+    if compare == SEEDS:
+        rows = read_choice_rows(TABLES_DIR / SEED_AGREEMENT_TABLE)
+        print(write_seed_agreement(seed_agreement_table(rows, rng)))
+        return
+    comparison = COMPARISONS[compare]
 
     # Only the comparison's agents, so every per-group table and figure draws just those.
     all_groups = load_style_groups()

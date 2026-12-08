@@ -177,3 +177,37 @@ def test_largest_clear_gaps_by_size_either_sign():
     for row in largest_clear_gaps(table, 2):
         values.append(row["value"])
     assert values == [-0.30, 0.10]
+
+
+def agreement_row(deal, legal_moves, tops):
+    """A seed-agreement choice row: a single led early in the hand, with each scorer's top move."""
+    row = decision(deal, True, "set", 1, 1)
+    row["legal_moves"] = legal_moves
+    row["margin_dev"] = float(deal)
+    for name, top in tops.items():
+        row[f"top_{name}"] = top
+    return row
+
+
+def agreement_share(table, grouping, bin_name, pair):
+    """One share from a seed_agreement_table result."""
+    for row in table:
+        if (row["grouping"], row["bin"], row["pair"]) == (grouping, bin_name, pair):
+            return row["share"]
+    raise KeyError((grouping, bin_name, pair))
+
+
+# catches: chance taken as 1 over the mean K (1/3 here) instead of the mean of 1/K (0.375); a pair
+# compared on the wrong columns (seed0 vs seed2 would read 1, not 0); a row put in the wrong K bin.
+def test_seed_agreement_known_shares_and_chance():
+    rows = [
+        agreement_row(0, 2, {"dev": 0, "seed0": 0, "seed1": 0, "seed2": 1}),
+        agreement_row(1, 4, {"dev": 1, "seed0": 1, "seed1": 1, "seed2": 0}),
+    ]
+    table = plot_style_profiles.seed_agreement_table(rows, np.random.default_rng(0))
+    everything = plot_style_profiles.ALL_CHOICES
+    assert agreement_share(table, everything, everything, "seed0-seed1") == 1
+    assert agreement_share(table, everything, everything, "seed0-seed2") == 0
+    assert agreement_share(table, everything, everything, "chance") == 0.375
+    assert agreement_share(table, "legal moves", "2", "chance") == 0.5
+    assert agreement_share(table, "legal moves", "3-4", "chance") == 0.25
