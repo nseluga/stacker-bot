@@ -584,7 +584,7 @@ function liveEmotes() {
   return live;
 }
 // The open seat menu for the pods: null, or { seat, muted, report (a watcher can't), reported }.
-const seatMenu = (mySeat) => (S.menu === null || !S.lobby?.seats[S.menu] ? null : { seat: S.menu, muted: S.muted.has(muteKey(S.menu)), report: mySeat !== null, reported: S.reported.has(`${S.lobby.code}:${S.menu}`) });
+const seatMenu = (mySeat) => (S.menu === null || !S.lobby?.seats[S.menu] ? null : { seat: S.menu, muted: S.muted.has(muteKey(S.menu)), report: mySeat !== null && S.lobby.seats[S.menu].kind === "human", reported: S.reported.has(`${S.lobby.code}:${S.menu}`) });
 
 function drawScreen() {
   bar();

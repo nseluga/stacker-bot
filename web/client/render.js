@@ -373,7 +373,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
     }
     control += seatFriend(lobby, i, seat, friends);
     const cls = [s.kind === "bot" && "bot", s.kind === "open" && "open", me && "me"].filter(Boolean).join(" ");
-    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control, emote: emotes[i], tap: s.kind === "human" && !me, menu: menu?.seat === i ? menu : null });
+    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control, emote: emotes[i], tap: s.kind !== "open" && !me, menu: menu?.seat === i ? menu : null });
   }).join("");
   const filled = lobby.seats.filter((s) => s.kind !== "open").length;
   const full = filled === n;
@@ -437,7 +437,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
       : turn ? (i === you ? "your turn" : st.thinking === i ? "thinking…" : "to play") : "";
     const cls = [s.kind === "bot" && "bot", away && "away", turn && "turn", place >= 0 && "out", st.passed[i] && "passed", i === you && "me"].filter(Boolean).join(" ");
     const left = st.cardsLeft[i];
-    return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls, emote: emotes[i], tap: s.kind === "human" && i !== you, menu: menu?.seat === i ? menu : null });
+    return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls, emote: emotes[i], tap: s.kind !== "open" && i !== you, menu: menu?.seat === i ? menu : null });
   }).join("");
   const plays = st.table ? (pile.length ? pile : [{ seat: st.tableSeat, cards: st.table.cards }]) : [];
   const what = st.table ? describePlay(st.table.cards, st.table.pattern) : "";
