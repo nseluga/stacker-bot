@@ -122,8 +122,8 @@ their last card.
 - Legal moves lists every move you may make now, numbered from 0. Choose only from this list.
 
 Your reply
-Reply with a JSON object with two fields: "reasoning", your thinking about the hand and your \
-choice, then "move", the number of the move you choose. Example: \
+Reply with a JSON object with two fields: "reasoning", a short explanation of why you chose \
+this move, then "move", the number of the move you choose. Example: \
 {"reasoning": "...", "move": 3}
 """
 
