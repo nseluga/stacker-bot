@@ -204,6 +204,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     },
     // The name this id picked this season, or null: it must pick one before it sits at a table.
     nameOf: (id) => nameOf.get(id) ?? null,
+    lastNameOf: (id) => nameOf.get(id) ?? was.get(id) ?? null, // what friends see: this season's name, else the last one
+
     // Bot names stay off-limits at the table too, so a person can't pass as a bot.
     isBotName: (name) => !!owner.get(key(name))?.startsWith("bot:"),
     // Personal table codes: one per id, unique. setCode is false if another id holds it.

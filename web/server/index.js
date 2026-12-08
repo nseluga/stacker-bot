@@ -136,7 +136,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
-  const seasonTimer = setInterval(board.roll, 3600000);
+  // A failed write here must not take the server (and every live table) down.
+  const seasonTimer = setInterval(() => { try { board.roll(); } catch (e) { console.error("season roll failed:", e); } }, 3600000);
+  const REPORTS_PER_MIN = 60;
+  let reportsFrom = 0, reportsIn = 0;
   seasonTimer.unref?.();
   const seasonMsg = () => ({ season: board.season, seasonEnds: board.seasonEnds });
   const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), ...seasonMsg() });
@@ -220,7 +223,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (push) for (const t of board.pushTokensOf(pid)) push(t, msg).then((r) => r === "gone" && !closed && board.setPushToken(pid, t, false));
   };
   function cameOnline(pid) {
-    const name = board.nameOf(pid);
+    const name = board.lastNameOf(pid);
     if (!push || !name || Date.now() - (lastSeen.get(pid) ?? startedAt) < awayMs) return;
     for (const { id } of board.friendsOf(pid).friends) {
       const k = `${id}>${pid}`;
@@ -290,7 +293,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (b.l.phase !== "lobby") return fail(ws, "the game has already started");
     const friend = board.friendsOf(m.pid).friends.find((f) => f.name.toLowerCase() === m.name.trim().toLowerCase());
     if (!friend) return fail(ws, "you can only invite friends");
-    const from = board.nameOf(m.pid), code = b.l.code;
+    const from = board.lastNameOf(m.pid), code = b.l.code;
     if (online.has(friend.id)) for (const w of online.get(friend.id)) sendTo(w, { type: "invited", from, code });
     else if (push && board.pushTokensOf(friend.id).length) notify(friend.id, { title: `${from} invited you to a game`, body: `Tap to join table ${code}.`, data: { open: `#lobby=${code}`, code } });
     else return fail(ws, "they're not online");
@@ -605,7 +608,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   // The seat a player code holds at a table, still reclaimable (not forfeited); -1 if none.
   const seatOf = (l, pid) => (typeof pid === "string" ? l.seats.findIndex((s) => s.kind === "human" && s.token && s.pid === pid) : -1);
-  const takeHuman = (s, name, pid) => Object.assign(s, { kind: "human", name, pid, token: randomUUID(), agent: null });
+  const takeHuman = (s, name, pid) => Object.assign(s, { kind: "human", name, pid, token: randomUUID(), agent: null, said: [], emoteAt: 0, reportAt: 0, reported: new Set() });
 
   const handlers = {
     create(ws, m) {
@@ -732,8 +735,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     report(ws, m, { l, seat }) {
       const s = Number.isInteger(m.seat) ? l.seats[m.seat] : null, me = l.seats[seat], t = Date.now();
       if (!s || m.seat === seat || s.kind !== "human") return fail(ws, "no such player");
-      if (t - (me.reportAt ?? 0) < 10000) return fail(ws, "wait a few seconds before you report again"); // ponytail: one report per 10 s per seat bounds the file; no dedupe
+      if (me.reported.has(s.token)) return sendTo(ws, { type: "reported", seat: m.seat }); // one line per reporter per player
+      if (t - (me.reportAt ?? 0) < 10000) return fail(ws, "wait a few seconds before you report again");
       me.reportAt = t;
+      me.reported.add(s.token);
+      // ponytail: at most REPORTS_PER_MIN lines a minute for the whole server bounds the file and the journal; extra ones are dropped
+      if (t - reportsFrom >= 60000) reportsFrom = t, reportsIn = 0;
+      if (++reportsIn > REPORTS_PER_MIN) { if (reportsIn === REPORTS_PER_MIN + 1) console.log("report: over the limit, dropping until the minute ends"); return sendTo(ws, { type: "reported", seat: m.seat }); }
       const who = (x) => ({ name: x.name, lb: (x.pid && board.nameOf(x.pid)) || null });
       const line = JSON.stringify({ t, code: l.code, by: who(me), about: who(s), messages: s.said ?? [] });
       console.log("report:", line);
@@ -904,6 +912,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     });
     ws.on("message", async (data) => {
       try {
+        board.roll(); // one comparison; the season turns on time, not at the next hourly tick
         let m;
         try {
           m = JSON.parse(data.toString());

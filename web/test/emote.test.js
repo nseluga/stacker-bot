@@ -26,7 +26,7 @@ test("emote: phrases, the picture token and typed text", () => {
   assert.ok(isCustom("drop-sack") && !isSaid("drop-sack"));
   for (const bad of ["drop-bag", "toString", "constructor", "", null]) assert.ok(!isCustom(bad), String(bad));
   for (const ok of ["gg", "nice hand!", "x".repeat(60), "  padded  ", "😀".repeat(60), "héllo wörld"]) assert.ok(isText(ok), ok);
-  for (const bad of ["", "   ", "x".repeat(61), "a\nb", "a\rb", "a\tb", "a\u0000b", "a\u007fb", "a\u0085b", 5, null, undefined, ["hi"]]) assert.ok(!isText(bad), JSON.stringify(bad));
+  for (const bad of ["", "   ", "x".repeat(61), "a\nb", "a\rb", "a\tb", "a\u0000b", "a\u007fb", "a\u0085b", "a\u2028b", "a\u2029b", "a\u202Eb", "a\u2066b", 5, null, undefined, ["hi"]]) assert.ok(!isText(bad), JSON.stringify(bad));
   assert.equal(emoteMs("😀"), 2500);
   assert.equal(emoteMs("Go high"), 2500);
   assert.equal(emoteMs("drop-sack"), 2500);
@@ -91,7 +91,7 @@ test("emote: relayed with the sender's seat; one a second per seat; phrases, the
 
 // catches: a report not written, written without the names or the reported seat's messages, or with a message the
 // filter should have masked; reporting yourself, a bot or an empty chair; report spam.
-test("report: appends both names, the reported seat's last messages and t to reports.jsonl; not yourself, not a bot; one per 10 s", async () => {
+test("report: appends both names, the reported seat's last messages and t to reports.jsonl; not yourself, not a bot; one per player; a new person in the chair starts clean", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "stacker-report-"));
   const reportsFile = path.join(dir, "state", "reports.jsonl");
   const server = await startServer({ botDelayMs: 0, reportsFile, resultsFile: path.join(dir, "results.jsonl") });
@@ -115,12 +115,25 @@ test("report: appends both names, the reported seat's last messages and t to rep
   const t0 = Date.now();
   host.send({ type: "report", seat: 1 });
   assert.deepEqual(await host.until((m) => m.type === "reported"), { type: "reported", seat: 1 });
-  host.send({ type: "report", seat: 1 }); // again inside 10 s: refused, nothing written
-  await host.until(() => host.msgs.filter((m) => m.type === "error").length === 6);
-  const lines = readFileSync(reportsFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
-  assert.equal(lines.length, 1);
-  const { t, ...rest } = lines[0];
+  host.send({ type: "report", seat: 1 }); // the same player again: answered, nothing more written
+  await host.until(() => host.msgs.filter((m) => m.type === "reported").length === 2);
+  const read = () => readFileSync(reportsFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(read().length, 1);
+  const { t, ...rest } = read()[0];
   assert.ok(t >= t0 && t <= Date.now());
   assert.deepEqual(rest, { code, by: { name: "host", lb: null }, about: { name: "guest", lb: "Gus" }, messages: ["**** play"] });
-  host.ws.close(); guest.ws.close();
+  // The chair changes hands: a report on the new person carries none of the old person's messages.
+  const third = client(server.port), next = client(server.port);
+  await Promise.all([third.open, next.open]);
+  third.send({ type: "join", code, name: "third" });
+  await third.until((m) => m.type === "joined");
+  guest.send({ type: "leave" });
+  await host.until((m) => m.type === "lobby" && m.seats[1].kind === "open");
+  next.send({ type: "join", code, name: "next" });
+  await next.until((m) => m.type === "joined");
+  third.send({ type: "report", seat: 1 });
+  await third.until((m) => m.type === "reported");
+  const { t: _, ...second } = read()[1];
+  assert.deepEqual(second, { code, by: { name: "third", lb: null }, about: { name: "next", lb: null }, messages: [] });
+  for (const c of [host, guest, third, next]) c.ws.close();
 });

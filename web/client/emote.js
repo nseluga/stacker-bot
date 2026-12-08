@@ -20,7 +20,7 @@ export const isCustom = (s) => typeof s === "string" && Object.hasOwn(CUSTOM, s)
 
 // A typed message: 1 to 60 characters after trimming, one line, no control characters. Shown as a speech bubble.
 export const TEXT_MAX = 60;
-export const isText = (s) => typeof s === "string" && !/\p{Cc}/u.test(s) && s.trim().length >= 1 && [...s.trim()].length <= TEXT_MAX;
+export const isText = (s) => typeof s === "string" && !/[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(s) && s.trim().length >= 1 && [...s.trim()].length <= TEXT_MAX;
 // Anything that shows as a speech bubble, not a floating emoji or picture.
 export const isSaid = (s) => !isEmote(s) && !isCustom(s);
 // How long one floats over the seat: a typed message stays longer, there is more to read.

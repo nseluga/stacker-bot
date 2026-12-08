@@ -304,6 +304,8 @@ const net = createNet({
       net.send({ type: "profile", pid }); // which season it is and when it ends
     } else if (m.type === "error" && S.gate?.kind === "name" && S.lastAct === "seasonName") {
       Object.assign(S.gate, { err: friendly(m.message), pending: false });
+      // Named on another device meanwhile: the profile reply says so, closes this screen and sends the retry.
+      if (m.message === "your name is locked until next season") net.send({ type: "profile", pid });
     } else if (m.type === "reported") {
       S.reported.add(`${S.lobby?.code}:${m.seat}`);
     } else if (m.type === "error") {
@@ -347,7 +349,7 @@ const net = createNet({
     } else if (m.type === "outdated") {
       S.status = "Update needed";
       // A browser only needs the new page: reload once. The guard (cleared on hello) stops a loop when the reload is still too old.
-      if (!inApp() && !once.get("reloaded")) { once.set("reloaded", "1"); return location.reload(); }
+      if (!inApp() && !once.get("reloaded")) { once.set("reloaded", "1"); if (once.get("reloaded")) return location.reload(); } // no storage, no guard: no reload
       S.gate = { kind: "update" };
     } else if (m.type === "rejoinFailed") {
       Object.assign(S, { rejoining: false, joined: null, lobby: null, st: null, seated: null, error: friendly("unknown lobby or token"), errAt: null });
@@ -599,7 +601,7 @@ function drawScreen() {
     // Typed, unsaved text survives re-renders; only the field just saved takes the server's value.
     const typed = { pname: $("pname")?.value, pcode: $("pcode")?.value };
     screen.innerHTML = profileHtml(S.profile, pid, S.codeErr, S.saved);
-    for (const [id, v] of Object.entries(typed)) if (v !== undefined && (id === "pname" ? "rename" : "setCode") !== S.justSaved) $(id).value = v;
+    for (const [id, v] of Object.entries(typed)) if (v !== undefined && !$(id).disabled && (id === "pname" ? "rename" : "setCode") !== S.justSaved) $(id).value = v;
     S.justSaved = null;
     return;
   }
