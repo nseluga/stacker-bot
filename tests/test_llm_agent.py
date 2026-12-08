@@ -23,6 +23,7 @@ from stacker.cards import BAD_DECK, Card
 from stacker.game import PASS, Observation, new_hand, play_out
 from stacker.llm_agent import (
     HOME_RULES_PROMPT,
+    QWEN_MAX_TOKENS,
     REPLY_MOVE_FIELD,
     REPLY_REASONING_FIELD,
     claude_cli_complete,
@@ -396,7 +397,8 @@ def start_fake_vllm(monkeypatch, status, reply_text):
 def test_vllm_backend_sends_thinking_off_and_schema(monkeypatch):
     """
     catches: Qwen left thinking (the frozen format has the reasoning field as its only reasoning),
-    the reply schema not sent (an unconstrained reply), or the reply text not extracted.
+    the reply schema not sent (an unconstrained reply), no cap on reply length (a runaway reply
+    hangs the run until it times out), or the reply text not extracted.
     """
     reply_text = '{"reasoning": "lowest single", "move": 0}'
     received_bodies = start_fake_vllm(monkeypatch, 200, reply_text)
@@ -406,6 +408,7 @@ def test_vllm_backend_sends_thinking_off_and_schema(monkeypatch):
     assert body["chat_template_kwargs"]["enable_thinking"] is False
     assert body["response_format"]["json_schema"]["schema"]["required"] == [REPLY_REASONING_FIELD, REPLY_MOVE_FIELD]
     assert body["messages"][0] == {"role": "system", "content": TEST_SYSTEM_PROMPT}
+    assert body["max_tokens"] == QWEN_MAX_TOKENS
 
 
 def test_vllm_backend_raises_on_server_error(monkeypatch):

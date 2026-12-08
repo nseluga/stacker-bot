@@ -168,6 +168,11 @@ QWEN_TEMPERATURE = 0.7
 QWEN_TOP_P = 0.8
 QWEN_TOP_K = 20
 
+# The most tokens one reply may use, about 4x the longest reply seen (859 characters). Without a
+# cap, a reply stuck repeating inside its reasoning text runs until the request times out and
+# stops the run; with it, the reply is cut off, fails to parse, and counts as a fallback.
+QWEN_MAX_TOKENS = 1024
+
 
 def cards_text(cards):
     """Cards as display text joined by spaces, e.g. "9♣ 9♦"; a bad copy keeps its ' mark."""
@@ -513,6 +518,7 @@ def vllm_complete(system_prompt, user_prompt):
         "temperature": QWEN_TEMPERATURE,
         "top_p": QWEN_TOP_P,
         "top_k": QWEN_TOP_K,
+        "max_tokens": QWEN_MAX_TOKENS,
         # Qwen3 thinks before answering unless its chat template is told not to.
         "chat_template_kwargs": {"enable_thinking": False},
         # vLLM constrains the output tokens so the reply always matches the schema.
