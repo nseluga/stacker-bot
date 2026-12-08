@@ -1,0 +1,197 @@
+"""
+Tests for the LLM agent's prompt text (stage plan llm_play, tracker step m46-s1-render).
+
+Real hands are played with random agents, and every observation is rendered. The engine knows
+exactly when a round ended (the seat to act leads, table is None) and who is out, so each
+render is checked against the engine rather than against hand-written expectations.
+Seeds start at 10: seeds 0-2 are kept for confirm runs.
+"""
+
+import random
+
+from stacker.agents import random_agent
+from stacker.cards import BAD_DECK, Card
+from stacker.game import PASS, Observation, new_hand, play_out
+from stacker.llm_agent import render_history, render_observation
+from stacker.moves import Play
+from stacker.patterns import classify
+
+# The config the LLM plays, and how many seeded hands to sweep.
+NUM_PLAYERS = 4
+SWEEP_SEEDS = range(10, 40)
+
+# Display names used only by these tests: absolute seat numbers, so a line names its seat.
+TEST_SEAT_NAMES = ("S0", "S1", "S2", "S3")
+
+# Markers that identify the two kinds of event line.
+ROUND_MARKER = "won the round"
+OUT_MARKER = " is out: "
+
+
+def recorded_turns(seed):
+    """
+    Plays one random 4-player hand. Returns every (observation, actions) pair the agents were
+    given, in play order.
+    """
+    rng = random.Random(seed)
+    state = new_hand(NUM_PLAYERS, rng)
+    turns = []
+
+    def recording_agent(observation, actions, agent_rng):
+        turns.append((observation, actions))
+        return random_agent(observation, actions, agent_rng)
+
+    agents = []
+    for _ in range(NUM_PLAYERS):
+        agents.append(recording_agent)
+    play_out(state, agents, rng)
+    return turns
+
+
+def test_round_breaks_match_the_engine():
+    """
+    catches: a round break in the wrong place (off by one move, or a winner who went out and
+    was given the lead). The last history line is a round break exactly when the engine has
+    the seat to act leading a new round.
+    """
+    for seed in SWEEP_SEEDS:
+        for observation, _actions in recorded_turns(seed):
+            # The hand's first turn has no history to check.
+            if len(observation.history) == 0:
+                continue
+            lines = render_history(observation, TEST_SEAT_NAMES)
+            last_line_is_break = ROUND_MARKER in lines[-1]
+            engine_says_leading = observation.table is None
+            assert last_line_is_break == engine_says_leading, (seed, lines)
+
+            # When a round just ended, the line names the seat the engine has to act: either the
+            # winner leads itself, or the winner went out and the named seat leads instead.
+            if engine_says_leading:
+                leader_name = TEST_SEAT_NAMES[observation.seat]
+                winner_leads = lines[-1] == "-- " + leader_name + " won the round and leads --"
+                other_leads = lines[-1].endswith("; " + leader_name + " leads --")
+                assert winner_leads or other_leads, (seed, lines)
+
+
+def test_out_lines_match_finish_order():
+    """
+    catches: a missing or wrong finish line (wrong seat, place or points). Every seat in the
+    engine's finish_order gets exactly one out line, in order, 1st scoring 2 points.
+    """
+    for seed in SWEEP_SEEDS:
+        for observation, _actions in recorded_turns(seed):
+            lines = render_history(observation, TEST_SEAT_NAMES)
+            out_lines = []
+            for line in lines:
+                if OUT_MARKER in line:
+                    out_lines.append(line)
+
+            expected = []
+            if len(observation.finish_order) > 0:
+                first_out = TEST_SEAT_NAMES[observation.finish_order[0]]
+                expected.append(first_out + " is out: 1st, 2 points")
+            assert out_lines == expected, (seed, lines)
+
+
+def relative_name(observation, seat):
+    """The name the spec gives a seat: You for the actor, else P + places after the actor."""
+    offset = (seat - observation.seat) % NUM_PLAYERS
+    if offset == 0:
+        return "You"
+    else:
+        return "P" + str(offset)
+
+
+def test_card_text_keeps_ten_and_bad_copy_mark():
+    """
+    catches: wrong card text: 10 written as "T", or the bad-copy mark dropped, in the hand and
+    in the move list.
+    """
+    ten_of_hearts = Card(7, 3)
+    bad_three_of_spades = Card(0, 0, BAD_DECK)
+    single_ten = Play((ten_of_hearts,), classify((ten_of_hearts,), 2, True))
+    observation = Observation(
+        seat=0,
+        hand=(ten_of_hearts, bad_three_of_spades),
+        num_decks=2,
+        table=None,
+        table_seat=None,
+        passed=(False, False, False, False),
+        cards_left=(2, 5, 5, 5),
+        finish_order=(),
+        opening_card=None,
+        history=(),
+    )
+    text = render_observation(observation, [single_ten])
+    assert "Your hand (2 cards): 3♠' 10♥" in text
+    assert "  0: 10♥" in text
+
+
+def test_seat_names_agree_across_sections():
+    """
+    catches: one section naming seats differently from another (absolute numbers, or an
+    offset in the wrong direction). On real turns the table, cards-left and history lines
+    all use the relative name of the seat they describe.
+    """
+    for seed in SWEEP_SEEDS:
+        for observation, actions in recorded_turns(seed):
+            text = render_observation(observation, actions)
+
+            if observation.table is not None:
+                table_name = relative_name(observation, observation.table_seat)
+                assert "played by " + table_name in text, (seed, text)
+
+            # Cards left, in turn order from the actor.
+            count_texts = []
+            for offset in range(NUM_PLAYERS):
+                seat = (observation.seat + offset) % NUM_PLAYERS
+                name = relative_name(observation, seat)
+                count_texts.append(name + " " + str(observation.cards_left[seat]))
+            assert "Cards left: " + ", ".join(count_texts) in text, (seed, text)
+
+            # The first history line is always a move by the hand's first seat to act.
+            if len(observation.history) > 0:
+                first_seat = observation.history[0][0]
+                first_line = "History, oldest first:\n  " + relative_name(observation, first_seat) + ": "
+                assert first_line in text, (seed, text)
+
+
+def test_move_numbers_match_actions():
+    """
+    catches: the numbered menu out of step with actions (sorted, PASS moved, or numbered from
+    1), so the model's reply would pick a different move than it read.
+    """
+    for seed in SWEEP_SEEDS:
+        for observation, actions in recorded_turns(seed):
+            text = render_observation(observation, actions)
+            menu = text.split("Legal moves:\n")[1].split("\n")
+            assert len(menu) == len(actions), (seed, text)
+            for index in range(len(actions)):
+                action = actions[index]
+                if action == PASS:
+                    expected = "pass"
+                else:
+                    card_texts = []
+                    for card in action.cards:
+                        card_texts.append(str(card))
+                    expected = " ".join(card_texts)
+                assert menu[index] == "  " + str(index) + ": " + expected, (seed, text)
+
+
+def test_history_keeps_every_pass():
+    """
+    catches: passes dropped from the history text. Each pass in the engine's history gets
+    exactly one pass line.
+    """
+    for seed in SWEEP_SEEDS:
+        for observation, _actions in recorded_turns(seed):
+            lines = render_history(observation, TEST_SEAT_NAMES)
+            pass_lines = 0
+            for line in lines:
+                if line.endswith(": pass"):
+                    pass_lines += 1
+            engine_passes = 0
+            for _seat, action in observation.history:
+                if action == PASS:
+                    engine_passes += 1
+            assert pass_lines == engine_passes, (seed, lines)
