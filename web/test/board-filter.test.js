@@ -31,5 +31,5 @@ test("board: rows offer Add friend to other people, with the friend state", asyn
   assert.match(html, />Dee<\/a>[^<]*<span class="aside">Requested</);
   assert.doesNotMatch(html, /data-name="(Bot|Me)"/);
   assert.doesNotMatch(boardHtml(rows, false, { ...fr, name: null }), /data-act="addFriend"/);
-  assert.match(boardHtml(rows, false, { ...fr, name: null }), /Pick a leaderboard name/);
+  assert.match(boardHtml(rows, false, { ...fr, name: null }), /Pick a name to add friends/);
 });

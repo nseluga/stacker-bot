@@ -910,8 +910,8 @@ const rankNotice = (e) => {
 };
 screen.addEventListener("input", rankNotice);
 screen.addEventListener("change", (e) => {
-  if (e.target.id !== "boardall") return;
-  S.boardAll = e.target.checked;
+  if (e.target.name !== "boardall") return;
+  S.boardAll = e.target.value === "all";
   pref.set("boardAll", S.boardAll ? "1" : "0");
   net.send({ type: "leaderboard", pid, all: S.boardAll });
 });

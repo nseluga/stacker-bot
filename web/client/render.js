@@ -43,10 +43,12 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
     `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
 }
 // A rating's rank as a chip: tier colour, "Gold II". Unranked under 5 rated matches.
-const tierChip = (rating, matches) => { const r = rankOf(rating, matches); return `<span class="rank ${(r.tier ?? r).toLowerCase()}">${r.name ?? r}</span>`; };
+const tierChip = (rating, matches) => { const r = rankOf(rating, matches); return `<span class="rank ${(r.tier ?? r).toLowerCase()}"><i aria-hidden="true"></i>${r.name ?? r}</span>`; };
 const day = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-// "Season 2 · ends Dec 21"; nothing until the server has said which season it is.
-const seasonLine = (s) => (s?.season ? `Season ${s.season}${s.seasonEnds ? ` · ends ${day(s.seasonEnds)}` : ""}` : "");
+// Shown season number: the server's season 2 (fixed points) is Season 1; the first one, before it, is Season 0.
+const sn = (n) => n - 1;
+// "Season 1 · ends Dec 21"; nothing until the server has said which season it is.
+const seasonLine = (s) => (s?.season ? `Season ${sn(s.season)}${s.seasonEnds ? ` · ends ${day(s.seasonEnds)}` : ""}` : "");
 
 // Small deterministic jitter so the pile looks thrown, not stacked, and stays still across re-renders.
 function jitter(seed) {
@@ -185,7 +187,7 @@ function statsHtml(p, you = true) {
   const chance = p.chance == null ? "" : `${Math.round(100 * p.chance)}%`;
   const even = chance ? ` Even players at the same tables would win about ${chance}.` : "";
   const note = !p.played ? "" : `<p class="aside">${seats ? `Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win. ` : ""}Wins are matches finished in first place.${even}</p>`;
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(p.best ?? "—", "Best")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(p.best ?? "—", "Best")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}${stat(p.finish ? "#" + p.finish.place : "—", p.finish ? `Best finish, S${sn(p.finish.season)}` : "Best finish")}${stat(p.streak ?? 0, "Best streak")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
 }
 // Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
 function picksHtml(k, you = true) {
@@ -262,7 +264,7 @@ ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `
   const edit = `
 <section class="panel"><h2>Name and table</h2>
 <label class="field" for="pname"><span>Leaderboard name</span></label><div class="linkrow"><input id="pname" class="link" maxlength="24" autocomplete="nickname" value="${esc(p?.name ?? "")}"${p?.named ? " disabled" : ""}>${p?.named ? "" : btn("rename", "Save", { cls: "ghost" })}</div>${ok("rename")}
-<p class="aside">${p?.named ? `Locked until Season ${(p.season ?? 0) + 1}${p.seasonEnds ? ` (${day(p.seasonEnds)})` : ""}.` : `Your name for ${p?.season ? `Season ${p.season}` : "this season"}. Once you save it, it is locked until the season ends.`} The name you use at a table is set on the Play page.</p>
+<p class="aside">${p?.named ? `Locked until Season ${p.season ?? 1}${p.seasonEnds ? ` (${day(p.seasonEnds)})` : ""}.` : `Your name for ${p?.season ? `Season ${sn(p.season)}` : "this season"}. Once you save it, it is locked until the season ends.`} The name you use at a table is set on the Play page.</p>
 <label class="field" for="pcode"><span>Your table code</span></label><div class="linkrow"><input id="pcode" class="link" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="Picked when you first host" value="${esc(p?.code ?? "")}">${btn("setCode", "Save", { cls: "ghost" })}</div>${ok("setCode")}
 <p class="aside">Every table you start opens at this code, so your group can keep the same link. 3 to 8 letters or digits, and nobody else can take it.</p></section>`;
   return panel + edit + `
@@ -524,13 +526,13 @@ export function keepReview(old, fresh, key, mount) {
 export function boardHtml(rows, all = false, friends, season = null) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
     : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tick Show everyone to see all players."}</p>`
-    : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
-        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</td><td class="num">${tierChip(r.rating, r.matches)}${r.rating}</td><td class="num">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+    : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th>Rank</th><th class="num">Rating</th><th class="num hm">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
-  return `<div class="narrow"><section class="panel"><div class="boardhead"><h2>Leaderboard</h2><a class="btn ghost" href="#ratings">How ratings work</a></div>
-${seasonLine(season) ? `<p class="seasonline">${seasonLine(season)}</p>` : ""}
-<p class="aside">Tap a name to see their stats.${all ? "" : " Players with 5 or more ranked matches."}${friends && !friends.name ? ` <a href="#profile">Pick a leaderboard name</a> to add friends.` : ""}</p>
-<label class="boardall"><input type="checkbox" id="boardall"${all ? " checked" : ""}> Show everyone</label>
+  const pick = (v, label, on) => `<label><input type="radio" name="boardall" value="${v}"${on ? " checked" : ""}><span>${label}</span></label>`;
+  return `<div class="narrow wideboard"><section class="panel"><div class="boardhead"><div>${seasonLine(season) ? `<span class="seasonline">${seasonLine(season)}</span>` : ""}<h2>Leaderboard</h2></div><a class="btn ghost" href="#ratings">How ratings work</a></div>
+<div class="boardbar"><div class="seg seg2" role="radiogroup" aria-label="Who to show">${pick("ranked", "Ranked", !all)}${pick("all", "Everyone", all)}</div>${friends && !friends.name ? `<a class="btn" href="#profile">Pick a name to add friends</a>` : ""}</div>
+<p class="aside">${all ? "Everyone with a ranked match." : "Players with 5 or more ranked matches."} Tap a name to see their stats.</p>
 ${body}<div class="actions start"><a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#profile">Profile</a></div></section></div>`;
 }
 
@@ -541,7 +543,7 @@ export const updateHtml = (app) => `<section class="panel" role="alertdialog" ar
 <p>${app ? "This version of the app is too old for the tables. Get the new one from the App Store, then open Stacker again." : "Reload it to get the new version and keep playing."}</p>
 <div class="actions start">${app ? `<a class="btn" href="${APP_STORE}">Update</a>` : btn("reload", "Reload")}</div></section>`;
 // This season's leaderboard name, picked once before the first table. err: why the last try was refused.
-export const seasonNameHtml = ({ season, seasonEnds, name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Pick your name"><h2>Pick your name for ${season ? `Season ${season}` : "this season"}</h2>
+export const seasonNameHtml = ({ season, seasonEnds, name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Pick your name"><h2>Pick your name for ${season ? `Season ${sn(season)}` : "this season"}</h2>
 <p>This is your name on the leaderboard. It is <b>locked until the season ends</b>${seasonEnds ? ` (${day(seasonEnds)})` : ""}, so pick one you like.</p>
 <label class="field" for="sname"><span>Leaderboard name</span></label><input id="sname" maxlength="24" autocomplete="nickname" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}

@@ -13,7 +13,7 @@ const addBtns = (h) => [...h.matchAll(/data-act="addFriend" data-name="([^"]*)"[
 test("board: friends still loading (undefined) -> no buttons and no name nag, no throw", () => {
   const h = boardHtml([row("Ann")], false, undefined);
   assert.deepEqual(addBtns(h), []);
-  assert.doesNotMatch(h, /Pick a leaderboard name/);
+  assert.doesNotMatch(h, /Pick a name to add friends/);
 });
 
 test("board: loading / empty rows with friends given do not throw", () => {
@@ -45,9 +45,9 @@ test("board: friend beats incoming/sent (Friends label wins); incoming+sent show
 });
 
 test("board: no name nag when you have a name; nag links to #profile when you don't", () => {
-  assert.doesNotMatch(boardHtml([row("Ann")], false, fr()), /Pick a leaderboard name/);
-  assert.match(boardHtml([row("Ann")], false, fr({ name: null })), /<a href="#profile">Pick a leaderboard name<\/a>/);
-  assert.match(boardHtml([row("Ann")], false, fr({ name: "" })), /Pick a leaderboard name/);
+  assert.doesNotMatch(boardHtml([row("Ann")], false, fr()), /Pick a name to add friends/);
+  assert.match(boardHtml([row("Ann")], false, fr({ name: null })), /<a class="btn" href="#profile">Pick a name to add friends<\/a>/);
+  assert.match(boardHtml([row("Ann")], false, fr({ name: "" })), /Pick a name to add friends/);
 });
 
 // Seat control (lobby) after the refactor: same rules as before.

@@ -63,6 +63,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
+  const finish = new Map(); // id → { place, of, season }: best final place on a finished season's board (5+ rated matches)
   const pushTokens = new Map(), MAX_DEVICES = 5;
   const pushOf = (id) => pushTokens.get(id) ?? new Set();
   let seasonNow = 1, seasonT = null; // seasonT: when this season started; null for a file with no season line (never rolls)
@@ -105,6 +106,9 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       return;
     }
     if (line.type === "season") {
+      // The ending season's final board (the default one: 5+ rated matches) sets each player's best finish.
+      const board = [...rows].filter(([, r]) => r.matches >= 5).sort(([a], [b]) => ratings.get(b) - ratings.get(a));
+      board.forEach(([id], i) => (finish.get(id)?.place ?? Infinity) > i && finish.set(id, { place: i + 1, of: board.length, season: seasonNow }));
       seasonNow = line.n;
       seasonT = line.t;
       for (const [k, id] of owner) if (!id.startsWith("bot:")) owner.delete(k);
@@ -141,7 +145,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         rows.set(p.id, row);
         best.set(p.id, Math.max(best.get(p.id) ?? START, ratings.get(p.id)));
       }
-      const me = people.get(p.id) ?? { played: 0, won: 0, chance: 0, matches: 0, recent: [] };
+      const me = people.get(p.id) ?? { played: 0, won: 0, chance: 0, matches: 0, recent: [], streak: 0, bestStreak: 0 };
       me.played++;
       if (won) me.won++;
       // A seat's chance of winning if everyone were equal: summed so the profile can show the baseline win rate.
@@ -149,6 +153,9 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       people.set(p.id, me);
       if (shown.get(p.id) !== i) return;
       me.matches++;
+      // Win streak per match (a bot's best seat), all-time.
+      me.streak = won ? (me.streak ?? 0) + 1 : 0;
+      me.bestStreak = Math.max(me.bestStreak ?? 0, me.streak);
       me.recent.unshift({
         t: line.t,
         rated,
@@ -286,6 +293,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         chance: me.played ? me.chance / me.played : null, // win rate an equal player would have in these seats
         recent: me.recent,
         picks: picks.get(id) ?? { moves: 0, best: 0 },
+        finish: finish.get(id) ?? null, // best final place in a finished season, or null
+        streak: me.bestStreak ?? 0, // longest run of matches won in a row, all-time
       };
     },
   };

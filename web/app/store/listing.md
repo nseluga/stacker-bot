@@ -1,4 +1,4 @@
-# Stacker: App Store listing (version 1.0)
+# Stacker: App Store listing (version 1.3)
 
 Everything to paste into App Store Connect. Screenshots are in `screenshots/6.3/` (1206 x 2622, the 6.3 inch size, which is what was uploaded). On the listing, in order: `2-table`, `4-review`, `6-ranks` (demo leaderboard data from a local server). The rest are spares, kept in the Asset Library.
 
@@ -36,6 +36,7 @@ PLAY TOGETHER
 • Tables for 3 to 8 players, with one or two decks
 • Play to the score you choose, with a move clock that keeps the game moving
 • Add friends by their leaderboard name, see who is online, and invite them to your table
+• React at the table with emotes, quick phrases or a short message
 • Optional notifications when a friend invites you to a table or comes online
 • Watch a table as a spectator
 • Drop out by accident? Open the app and take your seat back, even from another device
@@ -47,8 +48,8 @@ GET BETTER
 • Rules and a guide to every combination are built in
 
 KEEP SCORE
-• A rating and a leaderboard for ranked tables
-• Your past games, wins and win rate on your profile
+• Two-week seasons with a fresh leaderboard, ranks from Bronze to Master
+• Your past games, wins, win rate, best season finish and best win streak on your profile
 
 NO ACCOUNT NEEDED
 There is no sign-up, no email and no password. Stacker gives your device a private player code that holds your name and rating. Save the code to move to a new phone.
@@ -61,7 +62,10 @@ big two,big 2,deuces,pusoy dos,choi dai di,card game,multiplayer,friends,climbin
 
 ## What's New
 
-First release.
+• Seasons: ratings reset every two weeks, with ranks from Bronze to Master. Season 1 is underway.
+• A cleaner, wider leaderboard with a Ranked / Everyone switch.
+• Two new profile stats: best season finish and best win streak.
+• Send a short message at the table. Mute anyone, or report them from their seat.
 
 ## App Review notes
 
@@ -83,8 +87,13 @@ How to test:
 User-generated content: the only content players create is a short display name. Names pass a filter for abusive words
 on our server before they are accepted. Players can ignore a friend request or remove a friend, which cuts the link
 in both directions. Players can report a name or a player from Profile, Full profile, "Support and reporting a
-player" (https://stackerbot.org/support.html); we act on reports within 24 hours. There is no chat and no way to send
-free text, images or links to another player.
+player" (https://stackerbot.org/support.html); we act on reports within 24 hours.
+
+Table messages: seated players can send a short message (60 characters max, one line, one a second) that shows as a
+speech bubble over their seat for 4 seconds. Our server masks profanity and slurs before anyone sees it. Nothing is
+stored as a conversation and there is no private messaging. Tap a player's seat at the table to Mute them (their
+messages are hidden for you from then on) or Report them (the report and their last 5 messages go to us). No images
+or links can be sent.
 
 Data deletion: there is no account to delete. A player can ask us to delete their name, rating and game history; the
 steps are on the privacy page.
@@ -113,7 +122,7 @@ identity, but the code is a lasting ID.
 - Gambling: No. Simulated gambling: None (no betting, no chips to win or lose).
 - Contests: Frequent (Apple counts competing for rankings; ranked tables and the leaderboard qualify). Unrestricted web access: No.
 - User-generated content: Yes (display names only, filtered, with reporting and removal).
-- Messaging or chat: No.
+- Messaging or chat: Yes (short table messages, filtered, with mute and report; no private messaging).
 - Advertising: No.
 
 Result: 13+ (12+ in Vietnam and Korea). Answering Contests as None would give 4+.
@@ -130,5 +139,5 @@ WebSocket. No question should be asked at upload.
    `APNS_KEY_ID` and `APNS_TEAM_ID` on the droplet. Without them the app still works; pushes are just not sent.
 2. Make sure the address `nseluga@g.hmc.edu` receives mail, or change it in `web/client/privacy.html` and
    `web/client/support.html` and deploy again.
-3. Upload the build (`sh web/app/archive.sh`, then Xcode Organizer or Transporter), attach it to version 1.0.
+3. Upload the build (`sh web/app/archive.sh`, then Xcode Organizer or Transporter), attach it to the version.
 4. Paste the fields above, upload the screenshots, answer App Privacy and the age rating, then Submit.

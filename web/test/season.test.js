@@ -121,3 +121,22 @@ test("season roll: 14 days after the season line the next season starts (at open
   plain.record(match([6, 4, 2, 0]));
   assert.deepEqual([plain.season, plain.seasonEnds, plain.top(null).length], [1, null, 4]);
 });
+
+// catches: best finish taken from an unfinished season, a worse later finish overwriting a better one, players
+// under 5 rated matches placed, a win streak not reset by a loss.
+test("profile: best finish comes from a finished season's 5+ match board and keeps the best; best streak is the longest run of wins", () => {
+  let t = 0;
+  const lb = openLeaderboard(null, [], {}, 2, () => t);
+  for (const s of [[6, 4, 2, 0], [6, 4, 2, 0], [0, 6, 2, 4], [6, 4, 2, 0], [6, 4, 2, 0], [6, 4, 2, 0]]) lb.record(match(s));
+  assert.deepEqual([lb.profile("a").finish, lb.profile("a").streak, lb.profile("b").streak], [null, 3, 1]);
+  t = SEASON_DAYS * DAY; // season 3 starts at the next record
+  lb.record(match([0, 0, 0, 6]));
+  assert.deepEqual(lb.profile("a").finish, { place: 1, of: 4, season: 2 });
+  assert.deepEqual(lb.profile("d").finish, { place: 4, of: 4, season: 2 });
+  for (let i = 0; i < 5; i++) lb.record(match([0, 0, 0, 6]));
+  t = 2 * SEASON_DAYS * DAY;
+  lb.record(match([0, 0, 0, 6]));
+  assert.deepEqual([lb.profile("a").finish.season, lb.profile("d").finish], [2, { place: 1, of: 4, season: 3 }]);
+  assert.equal(lb.profile("d").streak, 7);
+  assert.deepEqual([openLeaderboard(null).profile("zz").finish, openLeaderboard(null).profile("zz").streak], [null, 0]);
+});
