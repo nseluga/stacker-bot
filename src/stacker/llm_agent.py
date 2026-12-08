@@ -15,7 +15,8 @@ ordinary agent. A model call cannot be replayed from a seed, so every new call i
 JSON line, and a later agent on the same log replays those replies instead of calling again.
 
 claude_cli_complete is the Claude backend: one `claude -p` call per turn on the subscription,
-run from an empty folder so only our two prompts reach the model.
+run from an empty folder so only our two prompts reach the model. vllm_complete is the open-model
+backend: one HTTP request per turn to a vLLM server running Qwen3-8B with thinking off.
 """
 
 import hashlib
@@ -23,6 +24,7 @@ import json
 import subprocess
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 from stacker.agents import greedy_agent
@@ -151,6 +153,20 @@ REPLY_SCHEMA = json.dumps({
 
 # Words in the CLI's error text when Anthropic's safety filter blocks a reply.
 SAFETY_BLOCK_MARKER = "safeguards"
+
+# The open-model backend: Qwen3-8B behind a vLLM server on teapot, through its OpenAI-style chat
+# endpoint (decision log 2026-12-07, stage 3). The run is launched on teapot, so the server is
+# local to it.
+VLLM_CHAT_URL = "http://localhost:8000/v1/chat/completions"
+QWEN_MODEL = "Qwen/Qwen3-8B"
+VLLM_TIMEOUT_SECONDS = 120
+VLLM_SCHEMA_NAME = "reply"
+
+# Qwen's recommended sampling with thinking off (its model card); greedy decoding, temperature 0,
+# can make it repeat itself. A rerun still reproduces through the reply log, not the sampler.
+QWEN_TEMPERATURE = 0.7
+QWEN_TOP_P = 0.8
+QWEN_TOP_K = 20
 
 
 def cards_text(cards):
@@ -478,3 +494,40 @@ def claude_cli_complete(system_prompt, user_prompt):
         raise RuntimeError("claude CLI exited " + str(finished.returncode) + ": " + finished.stderr)
 
     return wrapper["result"]
+
+
+def vllm_complete(system_prompt, user_prompt):
+    """
+    One Qwen3-8B reply from the vLLM server, as the text the model wrote.
+    Thinking is off, so the reply's reasoning field is the model's only reasoning, and vLLM's
+    guided decoding holds the reply to the same JSON schema Sonnet gets. A server error or an
+    unreachable server raises (urllib's HTTPError / URLError): a broken server must stop the run,
+    not quietly turn every move into greedy's.
+    """
+    request_body = {
+        "model": QWEN_MODEL,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": QWEN_TEMPERATURE,
+        "top_p": QWEN_TOP_P,
+        "top_k": QWEN_TOP_K,
+        # Qwen3 thinks before answering unless its chat template is told not to.
+        "chat_template_kwargs": {"enable_thinking": False},
+        # vLLM constrains the output tokens so the reply always matches the schema.
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": VLLM_SCHEMA_NAME, "schema": json.loads(REPLY_SCHEMA)},
+        },
+    }
+    request = urllib.request.Request(
+        VLLM_CHAT_URL,
+        data=json.dumps(request_body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=VLLM_TIMEOUT_SECONDS) as response:
+        answer = json.loads(response.read())
+
+    # The model's reply is the first (only) choice's message text.
+    return answer["choices"][0]["message"]["content"]

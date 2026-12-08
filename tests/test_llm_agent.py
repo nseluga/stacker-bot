@@ -10,8 +10,13 @@ Seeds start at 10: seeds 0-2 are kept for confirm runs.
 import json
 import os
 import random
+import threading
+import urllib.error
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+
+import stacker.llm_agent
 
 from stacker.agents import greedy_agent, random_agent
 from stacker.cards import BAD_DECK, Card
@@ -25,6 +30,7 @@ from stacker.llm_agent import (
     parse_reply,
     render_history,
     render_observation,
+    vllm_complete,
 )
 from stacker.moves import Play
 from stacker.patterns import classify
@@ -356,6 +362,57 @@ def test_claude_backend_safety_block_becomes_a_fallback(tmp_path, monkeypatch):
     install_fake_claude(tmp_path, monkeypatch, wrapper, 1)
     reply = claude_cli_complete(TEST_SYSTEM_PROMPT, "table")
     assert parse_reply(reply, MENU_SIZE) is None
+
+
+def start_fake_vllm(monkeypatch, status, reply_text):
+    """
+    Starts a local stand-in for the vLLM server on a free port and points vllm_complete at it.
+    It answers every request with the given HTTP status and a chat reply holding reply_text.
+    Returns the list where each request body it receives is appended (as parsed JSON).
+    """
+    received_bodies = []
+
+    class FakeVllmHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers["Content-Length"])
+            received_bodies.append(json.loads(self.rfile.read(length)))
+            answer = {"choices": [{"message": {"role": "assistant", "content": reply_text}}]}
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(answer).encode("utf-8"))
+
+        def log_message(self, format, *args):
+            pass
+
+    # Port 0 asks the OS for any free port; the server runs in a background thread.
+    server = HTTPServer(("localhost", 0), FakeVllmHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://localhost:" + str(server.server_port) + "/v1/chat/completions"
+    monkeypatch.setattr(stacker.llm_agent, "VLLM_CHAT_URL", url)
+    return received_bodies
+
+
+def test_vllm_backend_sends_thinking_off_and_schema(monkeypatch):
+    """
+    catches: Qwen left thinking (the frozen format has the reasoning field as its only reasoning),
+    the reply schema not sent (an unconstrained reply), or the reply text not extracted.
+    """
+    reply_text = '{"reasoning": "lowest single", "move": 0}'
+    received_bodies = start_fake_vllm(monkeypatch, 200, reply_text)
+
+    assert vllm_complete(TEST_SYSTEM_PROMPT, "table") == reply_text
+    body = received_bodies[0]
+    assert body["chat_template_kwargs"]["enable_thinking"] is False
+    assert body["response_format"]["json_schema"]["schema"]["required"] == [REPLY_REASONING_FIELD, REPLY_MOVE_FIELD]
+    assert body["messages"][0] == {"role": "system", "content": TEST_SYSTEM_PROMPT}
+
+
+def test_vllm_backend_raises_on_server_error(monkeypatch):
+    """catches: a server error read as a reply, which would turn a broken run into silent greedy."""
+    start_fake_vllm(monkeypatch, 500, '{"reasoning": "x", "move": 0}')
+    with pytest.raises(urllib.error.HTTPError):
+        vllm_complete(TEST_SYSTEM_PROMPT, "table")
 
 
 def test_rules_prompt_names_the_reply_fields():
