@@ -13,7 +13,15 @@ import random
 from stacker.agents import greedy_agent, random_agent
 from stacker.cards import BAD_DECK, Card
 from stacker.game import PASS, Observation, new_hand, play_out
-from stacker.llm_agent import make_llm_agent, parse_reply, render_history, render_observation
+from stacker.llm_agent import (
+    HOME_RULES_PROMPT,
+    REPLY_MOVE_FIELD,
+    REPLY_REASONING_FIELD,
+    make_llm_agent,
+    parse_reply,
+    render_history,
+    render_observation,
+)
 from stacker.moves import Play
 from stacker.patterns import classify
 
@@ -305,3 +313,9 @@ def test_logged_reply_is_replayed_not_recalled(tmp_path):
     resumed_agent = make_llm_agent(backend_that_must_not_be_called, TEST_SYSTEM_PROMPT, log_path)
     assert resumed_agent(observation, actions, random.Random(0)) == actions[1]
     assert len(read_log(log_path)) == 1
+
+
+def test_rules_prompt_names_the_reply_fields():
+    """catches: the system prompt asking for fields that parse_reply does not read."""
+    assert '"' + REPLY_REASONING_FIELD + '"' in HOME_RULES_PROMPT
+    assert '"' + REPLY_MOVE_FIELD + '"' in HOME_RULES_PROMPT

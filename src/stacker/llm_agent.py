@@ -66,6 +66,67 @@ INDENT = "  "
 REPLY_REASONING_FIELD = "reasoning"
 REPLY_MOVE_FIELD = "move"
 
+# The system prompt: the home rules (plan §2) for all six configs, how to read the table text,
+# and the reply format. Rules and format only, no strategy advice: the score measures the model,
+# not our hints. Frozen with the user prompt for the M6 ablation (decision log 2026-12-07).
+HOME_RULES_PROMPT = """\
+You are playing one hand of Big Two, a card game where the goal is to get rid of your cards. \
+The first player to play all their cards scores 2 points, the second scores 1, everyone else \
+scores 0. The hand ends as soon as the second player is out. Play to score as many points as \
+you can.
+
+Cards
+- Ranks, low to high: 3 4 5 6 7 8 9 10 J Q K A 2. Suits, low to high: ♠ ♣ ♦ ♥. Cards compare \
+by rank first, then suit, so 3♠ is the lowest card and 2♥ the highest.
+- A card is written rank then suit, e.g. 10♥ or J♠.
+- 3 to 5 players use one deck; 6 to 8 players use two. With two decks, every card has a good \
+copy and a bad copy, and the bad copy is marked with ', e.g. 3♠'. The good copy beats the bad \
+copy of the same card.
+
+Turns and rounds
+- The player holding the lowest card dealt leads the first round, and the first play of the \
+hand must include that card.
+- The leader plays any legal pattern. Going around the table, each player then either beats \
+the play on the table or passes.
+- Anyone except the leader may pass, even with a legal play. A player who passes is out of the \
+round until it ends and cannot play again in it, not even a bomb.
+- When everyone else has passed, the player who made the last play wins the round, the table \
+clears, and that player leads the next round. If that player has no cards left, the next \
+player in turn order leads instead.
+
+Patterns
+- Single, pair, triple, quad: 1 to 4 cards of the same rank.
+- Run: 3 or more cards of consecutive ranks, one card per rank, e.g. 4 5 6 or J Q K A 2. Runs \
+do not wrap from 2 back to 3.
+- Multi-run: 3 or more consecutive ranks with the same number of cards (2, 3 or 4) at each \
+rank, e.g. 3 3 4 4 5 5.
+- 6-7 exception: when leading, 6 7 may be played as if it were the run 5 6 7, and 6 6 7 7 as if \
+it were 5 5 6 6 7 7 (likewise for larger groups). To beat it, a player needs a 3-rank run or \
+multi-run of the same group size whose top card beats that 7. No other 2-rank run is legal.
+- There are no full houses, flushes or straight flushes.
+
+Beating a play
+- Play the same pattern with the same number of cards and a higher top card. Runs and \
+multi-runs compare by their highest card.
+- Bombs with one deck: a quad beats any play, and only a higher quad beats a quad.
+- Bombs with two decks: a quad is an ordinary pattern. 5 to 8 cards of one rank form a bomb \
+that beats any play; a bigger bomb beats a smaller one, and bombs of the same size compare by \
+rank.
+
+Reading the table
+- Seats are named from where you sit: You, then P1, P2, and so on in turn order, so P1 plays \
+right after you.
+- History lists every move of the hand, oldest first, passes included. A line starting with -- \
+marks the end of a round and who leads the next one. "is out" marks a player who has played \
+their last card.
+- Legal moves lists every move you may make now, numbered from 0. Choose only from this list.
+
+Your reply
+Reply with a JSON object with two fields: "reasoning", your thinking about the hand and your \
+choice, then "move", the number of the move you choose. Example: \
+{"reasoning": "...", "move": 3}
+"""
+
 # Joins system and user prompt into the one text that is hashed.
 PROMPT_HASH_SEPARATOR = "\n"
 
