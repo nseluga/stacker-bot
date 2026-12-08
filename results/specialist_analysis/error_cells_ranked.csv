@@ -1,0 +1,2 @@
+field,measure,view,side,cell,n,deals,value,low,high,flagged,agreement,lost_per_game
+heuristic,pass - chosen play,pattern pair,follow,bomb → pass,44,42,0.3181818181818182,0.04878048780487805,0.5833333333333334,True,heuristic only,0.007

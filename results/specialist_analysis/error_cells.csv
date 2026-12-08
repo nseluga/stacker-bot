@@ -1,0 +1,224 @@
+field,measure,view,side,cell,n,deals,value,low,high,flagged,agreement,lost_per_game
+self,runner-up - chosen,situation cell,lead,own 9-13 · rival 9-13,1828,993,-0.12472647702407003,-0.15864398225590534,-0.09135128599851866,False,,-0.228
+self,runner-up - chosen,situation cell,follow,own 9-13 · rival 9-13,6246,910,-0.07236631444124239,-0.08692821883340798,-0.057704704064369,False,,-0.452
+self,runner-up - chosen,situation cell,follow,own 9-13 · rival 4-8,5304,946,-0.07183257918552036,-0.08970285437081366,-0.05466768692286434,False,,-0.38099999999999995
+self,runner-up - chosen,situation cell,follow,own 4-8 · rival 9-13,837,514,-0.13978494623655913,-0.19493421889661094,-0.08428948337219294,False,,-0.11699999999999998
+self,runner-up - chosen,situation cell,lead,own 9-13 · rival 4-8,551,428,-0.05263157894736842,-0.1020426128197758,-0.0035971223021582736,False,,-0.029
+self,runner-up - chosen,situation cell,follow,own 4-8 · rival 4-8,2442,714,-0.1597051597051597,-0.18832576785545105,-0.13184451114318657,False,,-0.39
+self,runner-up - chosen,situation cell,lead,own 4-8 · rival 4-8,1364,693,-0.21994134897360704,-0.25799418604651164,-0.18289898079755695,False,,-0.3
+self,runner-up - chosen,situation cell,lead,own 1-3 · rival 4-8,546,430,-0.6721611721611722,-0.7433962264150943,-0.6017691419776838,False,,-0.36700000000000005
+self,runner-up - chosen,situation cell,follow,own 4-8 · rival 1,863,411,-0.25028968713789107,-0.2957750484705731,-0.20598303370875282,False,,-0.216
+self,runner-up - chosen,situation cell,follow,own 9-13 · rival 1,1066,455,-0.07317073170731707,-0.10961570543374642,-0.0362777174274503,False,,-0.078
+self,runner-up - chosen,situation cell,lead,own 4-8 · rival 1,636,315,-0.24213836477987422,-0.2972536964616415,-0.18918454537011245,False,,-0.154
+self,runner-up - chosen,situation cell,lead,own 1-3 · rival 1,304,212,-0.7072368421052632,-0.7932231638418079,-0.6229494397527184,False,,-0.215
+self,runner-up - chosen,situation cell,follow,own 1-3 · rival 1,288,186,-0.6284722222222222,-0.7218581400700607,-0.5387320979750557,False,,-0.181
+self,runner-up - chosen,situation cell,follow,own 9-13 · rival 2-3,1538,564,-0.07152145643693109,-0.10191082802547771,-0.040521338760847264,False,,-0.11000000000000001
+self,runner-up - chosen,situation cell,follow,own 4-8 · rival 2-3,953,468,-0.1825813221406086,-0.22147773733633488,-0.14410410443065996,False,,-0.174
+self,runner-up - chosen,situation cell,follow,own 1-3 · rival 4-8,555,408,-0.409009009009009,-0.471243575800226,-0.34806629834254144,False,,-0.227
+self,runner-up - chosen,situation cell,lead,own 4-8 · rival 9-13,893,549,-0.15565509518477044,-0.20389517712638763,-0.10672336197210855,False,,-0.139
+self,runner-up - chosen,situation cell,lead,own 1-3 · rival 2-3,217,184,-0.6543778801843319,-0.7489969135802469,-0.5555555555555556,False,,-0.142
+self,runner-up - chosen,situation cell,lead,own 4-8 · rival 2-3,475,281,-0.21473684210526317,-0.27672992540587976,-0.15401290077523638,False,,-0.102
+self,runner-up - chosen,situation cell,follow,own 1-3 · rival 2-3,302,190,-0.45695364238410596,-0.5487364620938628,-0.37058582449373195,False,,-0.138
+self,runner-up - chosen,situation cell,lead,own 1-3 · rival 9-13,256,221,-0.51171875,-0.6150631765956034,-0.4110169491525424,False,,-0.131
+self,runner-up - chosen,situation cell,lead,own 9-13 · rival 1,213,159,0.03286384976525822,-0.03211009174311927,0.09950361315593975,False,,0.007000000000000001
+self,runner-up - chosen,situation cell,follow,own 1-3 · rival 9-13,182,143,-0.3021978021978022,-0.40331491712707185,-0.20832731213872843,False,,-0.055
+self,runner-up - chosen,situation cell,lead,own 9-13 · rival 2-3,154,124,-0.05844155844155844,-0.13939746300211417,0.022225325884543717,False,,-0.009
+self,runner-up - chosen,pattern pair,lead,pair → single,1117,733,-0.4601611459265891,-0.5092764378478665,-0.4110782621469757,False,,-0.514
+self,runner-up - chosen,pattern pair,follow,pair → pass,1406,640,-0.23897581792318634,-0.2771429113786745,-0.2023968839128904,False,,-0.336
+self,runner-up - chosen,pattern pair,follow,pass → pair,1329,612,-0.12039127163280662,-0.16036308623298035,-0.08103972527591508,False,,-0.16
+self,runner-up - chosen,pattern pair,lead,single → single,2116,880,-0.09215500945179585,-0.11796566001365687,-0.06641721234798878,False,,-0.195
+self,runner-up - chosen,pattern pair,follow,single → single,5911,972,-0.049737777025883945,-0.06467405203749076,-0.034840811532718556,False,,-0.294
+self,runner-up - chosen,pattern pair,follow,pass → single,4177,928,-0.06272444338041656,-0.08237075285268056,-0.04364979911122962,False,,-0.262
+self,runner-up - chosen,pattern pair,follow,single → pass,3448,956,-0.25696055684454755,-0.2815951055055986,-0.23235535474890007,False,,-0.886
+self,runner-up - chosen,pattern pair,lead,run → run,1447,836,-0.22736696613683482,-0.2601795944160055,-0.19566652438844898,False,,-0.329
+self,runner-up - chosen,pattern pair,lead,pair → run,196,171,-0.17346938775510204,-0.27072110957642725,-0.0718232044198895,False,,-0.034
+self,runner-up - chosen,pattern pair,follow,pair → pair,1081,565,-0.09158186864014801,-0.13054861851109284,-0.05356978123352664,False,,-0.099
+self,runner-up - chosen,pattern pair,follow,run → run,1117,635,-0.023276633840644583,-0.04934938068486518,0.0018889788209901467,False,,-0.026
+self,runner-up - chosen,pattern pair,lead,run → single,701,534,-0.5763195435092725,-0.644719244097899,-0.5091414123481338,False,,-0.404
+self,runner-up - chosen,pattern pair,follow,pass → run,984,570,-0.12804878048780488,-0.17058295708900723,-0.08530713839597343,False,,-0.126
+self,runner-up - chosen,pattern pair,lead,single → run,240,212,-0.18333333333333332,-0.28185540795672953,-0.08942916450441103,False,,-0.044
+self,runner-up - chosen,pattern pair,follow,run → pass,643,446,-0.3545878693623639,-0.4153632782580151,-0.2931021460568809,False,,-0.228
+self,runner-up - chosen,pattern pair,lead,multi-run → run,45,45,-0.5555555555555556,-0.8571428571428571,-0.2571428571428571,False,,-0.025
+self,runner-up - chosen,pattern pair,lead,triple → single,198,192,-0.31313131313131315,-0.42500301932367146,-0.20190293296089415,False,,-0.062
+self,runner-up - chosen,pattern pair,follow,triple → triple,29,29,-0.1724137931034483,-0.36,-0.03225806451612903,False,,-0.005
+self,runner-up - chosen,pattern pair,lead,triple → run,72,69,-0.2777777777777778,-0.44,-0.11840170278637799,False,,-0.02
+self,runner-up - chosen,pattern pair,lead,run → pair,197,174,-0.3350253807106599,-0.45108695652173914,-0.2228253829691372,False,,-0.066
+self,runner-up - chosen,pattern pair,lead,single → pair,311,269,-0.12218649517684887,-0.20588454784899032,-0.039735099337748346,False,,-0.038
+self,runner-up - chosen,pattern pair,lead,pair → pair,426,332,-0.051643192488262914,-0.10900583895052836,0.004597701149425287,False,,-0.022
+self,runner-up - chosen,pattern pair,follow,bomb → pass,62,59,0.12903225806451613,-0.05406633906633906,0.32075471698113206,False,,0.008
+self,runner-up - chosen,pattern pair,lead,multi-run → single,21,21,-0.19047619047619047,-0.5416666666666666,0.1111111111111111,False,,-0.004
+self,runner-up - chosen,pattern pair,follow,multi-run → pass,6,6,-0.5,-1.0,0.0,False,,-0.003
+self,runner-up - chosen,pattern pair,lead,pair → triple,31,29,-0.06451612903225806,-0.25,0.10714285714285714,False,,-0.002
+self,runner-up - chosen,pattern pair,lead,run → triple,31,31,-0.0967741935483871,-0.4,0.18518518518518517,False,,-0.003
+self,runner-up - chosen,pattern pair,lead,multi-run → multi-run,19,18,-0.10526315789473684,-0.26666666666666666,0.0,False,,-0.002
+self,runner-up - chosen,pattern pair,lead,multi-run → pair,15,14,-0.26666666666666666,-0.5,-0.06666666666666667,False,,-0.004
+self,runner-up - chosen,pattern pair,follow,pass → triple,76,70,-0.2894736842105263,-0.47058823529411764,-0.10975192114934854,False,,-0.022
+self,runner-up - chosen,pattern pair,follow,triple → pass,155,123,-0.27741935483870966,-0.40540540540540543,-0.14465408805031446,False,,-0.043
+self,runner-up - chosen,pattern pair,lead,single → triple,52,49,-0.038461538461538464,-0.2653061224489796,0.19148936170212766,False,,-0.002
+self,runner-up - chosen,pattern pair,lead,triple → triple,20,20,0.05,0.0,0.16666666666666666,False,,0.001
+self,runner-up - chosen,pattern pair,lead,triple → pair,156,150,-0.23076923076923078,-0.35294117647058826,-0.11464488527357847,False,,-0.036
+self,runner-up - chosen,pattern pair,follow,multi-run → multi-run,5,5,0.0,0.0,0.0,False,,0.0
+self,runner-up - chosen,pattern pair,follow,pass → bomb,109,50,-0.26605504587155965,-0.5148667959579463,-0.009995098039215758,False,,-0.029
+self,runner-up - chosen,pattern pair,lead,single → multi-run,6,6,0.0,-0.5,0.5,False,,0.0
+self,runner-up - chosen,pattern pair,lead,bomb → single,7,7,0.0,0.0,0.0,False,,0.0
+self,runner-up - chosen,pattern pair,follow,pass → multi-run,7,6,-0.42857142857142855,-1.5,0.3333333333333333,False,,-0.003
+self,runner-up - chosen,pattern pair,lead,bomb → triple,5,5,-1.0,-2.0,0.0,False,,-0.005
+self,runner-up - chosen,pattern pair,follow,bomb → single,13,13,0.38461538461538464,0.0,0.8333333333333334,False,,0.005
+self,runner-up - chosen,pattern pair,follow,bomb → run,3,3,-0.3333333333333333,-1.0,0.0,False,,-0.001
+self,runner-up - chosen,pattern pair,follow,pair → bomb,5,5,-1.2,-2.0,0.0,False,,-0.006
+self,runner-up - chosen,pattern pair,lead,multi-run → triple,2,2,0.0,0.0,0.0,False,,0.0
+self,runner-up - chosen,pattern pair,follow,bomb → pair,4,4,-0.25,-1.0,0.0,False,,-0.001
+self,runner-up - chosen,pattern pair,follow,single → bomb,3,3,-0.3333333333333333,-1.0,0.0,False,,-0.001
+self,runner-up - chosen,pattern pair,lead,run → multi-run,1,1,1.0,1.0,1.0,False,,0.001
+self,runner-up - chosen,pattern pair,follow,bomb → triple,2,2,-0.5,-1.0,0.0,False,,-0.001
+self,runner-up - chosen,pattern pair,lead,pair → multi-run,1,1,0.0,0.0,0.0,False,,0.0
+self,runner-up - chosen,pattern pair,lead,multi-run → bomb,1,1,0.0,0.0,0.0,False,,0.0
+self,runner-up - chosen,pattern pair,lead,bomb → pair,1,1,0.0,0.0,0.0,False,,0.0
+self,runner-up - chosen,pattern pair,lead,triple → multi-run,1,1,0.0,0.0,0.0,False,,0.0
+self,runner-up - chosen,pattern pair,follow,run → bomb,1,1,0.0,0.0,0.0,False,,0.0
+self,runner-up - chosen,pattern pair,lead,run → bomb,1,1,0.0,0.0,0.0,False,,0.0
+self,pass - chosen play,situation cell,follow,own 9-13 · rival 9-13,4230,896,-0.18747044917257683,-0.21118162132653068,-0.16340935030105996,False,,-0.793
+self,pass - chosen play,situation cell,follow,own 9-13 · rival 4-8,3062,906,-0.1534944480731548,-0.17907692645717352,-0.1274664427401501,False,,-0.47
+self,pass - chosen play,situation cell,follow,own 4-8 · rival 9-13,670,445,-0.28059701492537314,-0.348534697742676,-0.2106782106782107,False,,-0.188
+self,pass - chosen play,situation cell,follow,own 4-8 · rival 4-8,1773,683,-0.2865200225606317,-0.32375036133076707,-0.2485581634898094,False,,-0.508
+self,pass - chosen play,situation cell,follow,own 4-8 · rival 1,649,354,-0.4083204930662558,-0.46296296296296297,-0.3545295151679657,False,,-0.265
+self,pass - chosen play,situation cell,follow,own 9-13 · rival 1,704,379,-0.17755681818181818,-0.2297888218482058,-0.12608634068235006,False,,-0.125
+self,pass - chosen play,situation cell,follow,own 1-3 · rival 1,240,167,-0.8083333333333333,-0.8991228070175439,-0.7191454193775277,False,,-0.194
+self,pass - chosen play,situation cell,follow,own 4-8 · rival 2-3,674,385,-0.3560830860534125,-0.410459587955626,-0.3031601502584787,False,,-0.24000000000000002
+self,pass - chosen play,situation cell,follow,own 1-3 · rival 4-8,517,389,-0.5087040618955513,-0.5765412252383619,-0.4399204901251377,False,,-0.263
+self,pass - chosen play,situation cell,follow,own 9-13 · rival 2-3,939,464,-0.16932907348242812,-0.21868531050955414,-0.12028516031400738,False,,-0.159
+self,pass - chosen play,situation cell,follow,own 1-3 · rival 2-3,262,184,-0.5763358778625954,-0.6720032786885246,-0.47692052980132454,False,,-0.151
+self,pass - chosen play,situation cell,follow,own 1-3 · rival 9-13,174,139,-0.42528735632183906,-0.5287356321839081,-0.3218390804597701,False,,-0.074
+self,pass - chosen play,pattern pair,follow,pair → pass,2492,751,-0.24959871589085073,-0.277845894211676,-0.22112702128027112,False,,-0.622
+self,pass - chosen play,pattern pair,follow,single → pass,9362,992,-0.24161503952146976,-0.25718324806906706,-0.22561956025760618,False,,-2.262
+self,pass - chosen play,pattern pair,follow,run → pass,1761,757,-0.28506530380465644,-0.31923333571649865,-0.2517973976613857,False,,-0.502
+self,pass - chosen play,pattern pair,follow,triple → pass,184,140,-0.266304347826087,-0.3815063807210075,-0.14598441507200632,False,,-0.049
+self,pass - chosen play,pattern pair,follow,bomb → pass,84,80,0.07142857142857142,-0.10714285714285714,0.24705882352941178,False,heuristic only,0.006
+self,pass - chosen play,pattern pair,follow,multi-run → pass,11,11,-0.09090909090909091,-0.5454545454545454,0.4444444444444444,False,,-0.001
+self,top play - pass,situation cell,follow,own 9-13 · rival 9-13,2016,816,-0.08432539682539683,-0.11507547658929569,-0.05357099387953819,False,,-0.17
+self,top play - pass,situation cell,follow,own 9-13 · rival 4-8,2242,815,-0.09455842997323818,-0.12335606756774005,-0.06583644294855658,False,,-0.212
+self,top play - pass,situation cell,follow,own 4-8 · rival 4-8,669,367,-0.10612855007473841,-0.1625615763546798,-0.05068457424004247,False,,-0.071
+self,top play - pass,situation cell,follow,own 9-13 · rival 1,362,238,-0.09116022099447514,-0.15406182821965997,-0.027619677267214728,False,,-0.033
+self,top play - pass,situation cell,follow,own 4-8 · rival 1,214,167,-0.13551401869158877,-0.22842639593908629,-0.047165779712949586,False,,-0.028999999999999998
+self,top play - pass,situation cell,follow,own 9-13 · rival 2-3,599,364,-0.0667779632721202,-0.1144215139904795,-0.019162099545102618,False,,-0.04
+self,top play - pass,situation cell,follow,own 4-8 · rival 2-3,279,210,-0.12186379928315412,-0.19247171858050519,-0.05333079847908749,False,,-0.034
+self,top play - pass,situation cell,follow,own 1-3 · rival 4-8,38,30,-0.13157894736842105,-0.3170731707317073,0.02631578947368421,False,,-0.005
+self,top play - pass,situation cell,follow,own 1-3 · rival 1,48,37,-0.020833333333333332,-0.1590909090909091,0.09523809523809523,False,,-0.001
+self,top play - pass,situation cell,follow,own 4-8 · rival 9-13,167,147,-0.03592814371257485,-0.14942528735632185,0.07692307692307693,False,,-0.006
+self,top play - pass,situation cell,follow,own 1-3 · rival 2-3,40,33,-0.05,-0.22580645161290322,0.11764705882352941,False,,-0.002
+self,top play - pass,situation cell,follow,own 1-3 · rival 9-13,8,8,0.125,0.0,0.4,False,,0.001
+self,top play - pass,pattern pair,follow,pass → pair,1329,612,-0.12039127163280662,-0.16023317433936818,-0.0812178099435943,False,,-0.16
+self,top play - pass,pattern pair,follow,pass → single,4177,928,-0.06272444338041656,-0.08148358239027689,-0.0431962446623088,False,,-0.262
+self,top play - pass,pattern pair,follow,pass → run,984,570,-0.12804878048780488,-0.17034179921709544,-0.08618725676788913,False,,-0.126
+self,top play - pass,pattern pair,follow,pass → triple,76,70,-0.2894736842105263,-0.47191011235955055,-0.109375,False,,-0.022
+self,top play - pass,pattern pair,follow,pass → bomb,109,50,-0.26605504587155965,-0.5189897574644893,-0.010416666666666666,False,,-0.029
+self,top play - pass,pattern pair,follow,pass → multi-run,7,6,-0.42857142857142855,-1.5,0.3333333333333333,False,,-0.003
+heuristic,runner-up - chosen,situation cell,lead,own 9-13 · rival 9-13,1266,496,-0.08214849921011058,-0.12231972418946646,-0.04132733945964661,False,,-0.052
+heuristic,runner-up - chosen,situation cell,follow,own 9-13 · rival 9-13,3600,477,-0.0575,-0.08793093918109172,-0.02821665835832979,False,,-0.1035
+heuristic,runner-up - chosen,situation cell,lead,own 4-8 · rival 9-13,870,367,-0.16436781609195403,-0.22341603880301167,-0.1058106501057083,False,,-0.0715
+heuristic,runner-up - chosen,situation cell,follow,own 4-8 · rival 4-8,1225,419,-0.1893877551020408,-0.24280973103905842,-0.1380878786786835,False,,-0.116
+heuristic,runner-up - chosen,situation cell,follow,own 9-13 · rival 4-8,2413,467,-0.043928719436386245,-0.08249423109609498,-0.0062499349229487725,False,,-0.053000000000000005
+heuristic,runner-up - chosen,situation cell,lead,own 4-8 · rival 4-8,1377,422,-0.1532316630355846,-0.19456366237482117,-0.11287985681708547,False,,-0.1055
+heuristic,runner-up - chosen,situation cell,lead,own 1-3 · rival 4-8,508,334,-0.59251968503937,-0.6686162710698315,-0.519378774251574,False,,-0.1505
+heuristic,runner-up - chosen,situation cell,follow,own 1-3 · rival 4-8,374,271,-0.35294117647058826,-0.42105263157894735,-0.2882597604259096,False,,-0.066
+heuristic,runner-up - chosen,situation cell,follow,own 4-8 · rival 9-13,448,250,-0.19196428571428573,-0.2689675697865353,-0.11470996986699922,False,,-0.043
+heuristic,runner-up - chosen,situation cell,lead,own 1-3 · rival 9-13,240,192,-0.7916666666666666,-0.909872211267061,-0.676595744680851,False,,-0.095
+heuristic,runner-up - chosen,situation cell,follow,own 9-13 · rival 2-3,329,163,-0.06990881458966565,-0.14765203923593187,0.01238390092879257,False,,-0.0115
+heuristic,runner-up - chosen,situation cell,lead,own 4-8 · rival 2-3,211,123,-0.0947867298578199,-0.18725722111553783,0.0,False,,-0.01
+heuristic,runner-up - chosen,situation cell,follow,own 4-8 · rival 2-3,238,149,-0.31932773109243695,-0.4260109183076623,-0.21838954976660144,False,,-0.038
+heuristic,runner-up - chosen,situation cell,lead,own 1-3 · rival 2-3,115,96,-0.6956521739130435,-0.8454545454545455,-0.5535670943134536,False,,-0.04
+heuristic,runner-up - chosen,situation cell,lead,own 9-13 · rival 4-8,588,319,-0.05952380952380952,-0.11652464762472967,-0.004974918454087183,False,,-0.0175
+heuristic,runner-up - chosen,situation cell,lead,own 9-13 · rival 2-3,70,55,-0.02857142857142857,-0.10714285714285714,0.05128205128205128,False,,-0.001
+heuristic,runner-up - chosen,situation cell,follow,own 1-3 · rival 9-13,114,94,-0.10526315789473684,-0.24793388429752067,0.03759753156476091,False,,-0.006
+heuristic,runner-up - chosen,situation cell,follow,own 1-3 · rival 2-3,166,129,-0.536144578313253,-0.6602594339622642,-0.4219630599710983,False,,-0.0445
+heuristic,runner-up - chosen,situation cell,follow,own 4-8 · rival 1,26,20,-0.3076923076923077,-0.5714285714285714,-0.11428571428571428,False,,-0.004
+heuristic,runner-up - chosen,situation cell,lead,own 1-3 · rival 1,18,15,-0.6111111111111112,-0.9643165024630542,-0.25,False,,-0.0055
+heuristic,runner-up - chosen,situation cell,follow,own 1-3 · rival 1,89,77,-0.7865168539325843,-0.8987341772151899,-0.6708860759493671,False,,-0.035
+heuristic,runner-up - chosen,situation cell,lead,own 4-8 · rival 1,25,14,-0.44,-0.6842105263157895,-0.16666666666666666,False,,-0.0055
+heuristic,runner-up - chosen,situation cell,follow,own 9-13 · rival 1,21,18,-0.2857142857142857,-0.5,-0.05263157894736842,False,,-0.003
+heuristic,runner-up - chosen,situation cell,lead,own 9-13 · rival 1,9,9,0.1111111111111111,0.0,0.375,False,,0.0005
+heuristic,runner-up - chosen,pattern pair,lead,pair → single,660,385,-0.3878787878787879,-0.46577380952380953,-0.3105021166979512,False,,-0.128
+heuristic,runner-up - chosen,pattern pair,follow,pair → pair,502,292,-0.08764940239043825,-0.14853614469008897,-0.02900985064507772,False,,-0.022
+heuristic,runner-up - chosen,pattern pair,lead,single → single,1789,465,-0.02738960313024036,-0.051558090637971205,-0.002815315315315315,False,,-0.0245
+heuristic,runner-up - chosen,pattern pair,follow,single → pass,1440,481,-0.30486111111111114,-0.35177753239439824,-0.2588938889157693,False,,-0.21950000000000003
+heuristic,runner-up - chosen,pattern pair,follow,pair → pass,601,325,-0.34941763727121466,-0.4234875444839858,-0.2777777777777778,False,,-0.105
+heuristic,runner-up - chosen,pattern pair,follow,pass → pair,550,305,-0.16545454545454547,-0.23741069536052267,-0.09547532068235919,False,,-0.0455
+heuristic,runner-up - chosen,pattern pair,follow,run → run,383,240,-0.013054830287206266,-0.06015185214344762,0.030690537084398978,False,,-0.0025
+heuristic,runner-up - chosen,pattern pair,lead,single → pair,219,174,-0.1689497716894977,-0.28444540229885057,-0.05194652046067143,False,,-0.0185
+heuristic,runner-up - chosen,pattern pair,lead,run → run,910,448,-0.3362637362637363,-0.38126520949587184,-0.29138321995464855,False,,-0.153
+heuristic,runner-up - chosen,pattern pair,follow,run → pass,244,195,-0.4385245901639344,-0.5569118555109601,-0.326271186440678,False,,-0.0535
+heuristic,runner-up - chosen,pattern pair,lead,run → single,512,343,-0.49609375,-0.5927521290042516,-0.3977049912518364,False,,-0.127
+heuristic,runner-up - chosen,pattern pair,follow,single → single,3252,496,-0.0495079950799508,-0.07449417535254445,-0.02364822845233294,False,,-0.0805
+heuristic,runner-up - chosen,pattern pair,follow,pass → single,1505,460,0.04451827242524917,-0.007275493862223484,0.09636325023277223,False,,0.0335
+heuristic,runner-up - chosen,pattern pair,lead,single → triple,33,32,-0.12121212121212122,-0.3235294117647059,0.038461538461538464,False,,-0.002
+heuristic,runner-up - chosen,pattern pair,lead,pair → run,148,128,-0.28378378378378377,-0.445859872611465,-0.11347517730496454,False,,-0.021
+heuristic,runner-up - chosen,pattern pair,follow,pass → run,365,237,-0.08493150684931507,-0.1679790026246719,-0.005649717514124294,False,,-0.0155
+heuristic,runner-up - chosen,pattern pair,lead,single → run,203,160,-0.4433497536945813,-0.5580383098006645,-0.32286995515695066,False,,-0.045
+heuristic,runner-up - chosen,pattern pair,lead,pair → pair,236,178,-0.046610169491525424,-0.11688442605781316,0.02024497218656394,False,,-0.0055
+heuristic,runner-up - chosen,pattern pair,lead,run → pair,144,123,-0.125,-0.2702702702702703,0.014814814814814815,False,,-0.009
+heuristic,runner-up - chosen,pattern pair,follow,triple → triple,10,10,0.0,0.0,0.0,False,,0.0
+heuristic,runner-up - chosen,pattern pair,lead,triple → run,47,47,-0.14893617021276595,-0.4,0.09523809523809523,False,,-0.0035
+heuristic,runner-up - chosen,pattern pair,lead,triple → single,135,125,-0.16296296296296298,-0.3185904835193023,-0.007090949955049464,False,,-0.011
+heuristic,runner-up - chosen,pattern pair,follow,triple → pass,65,53,-0.18461538461538463,-0.4107142857142857,0.03125,False,,-0.006
+heuristic,runner-up - chosen,pattern pair,follow,bomb → pass,32,31,0.28125,-0.06898556535685643,0.6060606060606061,False,,0.0045
+heuristic,runner-up - chosen,pattern pair,lead,multi-run → multi-run,17,17,-0.058823529411764705,-0.2,0.0,False,,-0.0005
+heuristic,runner-up - chosen,pattern pair,follow,multi-run → multi-run,5,5,0.0,0.0,0.0,False,,0.0
+heuristic,runner-up - chosen,pattern pair,lead,triple → pair,101,93,-0.039603960396039604,-0.21428571428571427,0.13592233009708737,False,,-0.002
+heuristic,runner-up - chosen,pattern pair,lead,multi-run → single,17,17,0.0,-0.36363636363636365,0.3888888888888889,False,,0.0
+heuristic,runner-up - chosen,pattern pair,follow,pass → triple,26,23,-0.34615384615384615,-0.8,0.125,False,,-0.0045
+heuristic,runner-up - chosen,pattern pair,lead,pair → triple,33,29,0.06060606060606061,-0.1935483870967742,0.3235294117647059,False,,0.001
+heuristic,runner-up - chosen,pattern pair,lead,triple → triple,17,17,0.23529411764705882,-0.08342391304347817,0.625,False,,0.002
+heuristic,runner-up - chosen,pattern pair,lead,run → triple,20,20,0.0,-0.2222222222222222,0.26666666666666666,False,,0.0
+heuristic,runner-up - chosen,pattern pair,lead,multi-run → run,17,17,-0.058823529411764705,-0.2,0.0,False,,-0.0005
+heuristic,runner-up - chosen,pattern pair,follow,pass → bomb,37,23,-0.43243243243243246,-0.717948717948718,-0.15623263888888914,False,,-0.008
+heuristic,runner-up - chosen,pattern pair,follow,single → bomb,3,3,0.0,0.0,0.0,False,,0.0
+heuristic,runner-up - chosen,pattern pair,lead,single → multi-run,4,4,-0.25,-1.0,0.0,False,,-0.0005
+heuristic,runner-up - chosen,pattern pair,lead,multi-run → pair,16,16,-0.5,-1.0625,0.07692307692307693,False,,-0.004
+heuristic,runner-up - chosen,pattern pair,lead,run → multi-run,2,2,-0.5,-2.0,1.0,False,,-0.0005
+heuristic,runner-up - chosen,pattern pair,lead,bomb → single,9,9,-0.3333333333333333,-0.8571428571428571,0.0,False,,-0.0015
+heuristic,runner-up - chosen,pattern pair,lead,triple → multi-run,2,2,0.0,0.0,0.0,False,,0.0
+heuristic,runner-up - chosen,pattern pair,follow,pass → multi-run,2,1,-0.5,-0.5,-0.5,False,,-0.0005
+heuristic,runner-up - chosen,pattern pair,lead,bomb → triple,2,2,1.0,0.0,2.0,False,,0.001
+heuristic,runner-up - chosen,pattern pair,follow,bomb → single,10,10,0.5,0.0,1.0833333333333333,False,,0.0025
+heuristic,runner-up - chosen,pattern pair,follow,multi-run → pass,4,4,-0.5,-1.0,0.0,False,,-0.001
+heuristic,runner-up - chosen,pattern pair,lead,multi-run → triple,2,2,0.0,0.0,0.0,False,,0.0
+heuristic,runner-up - chosen,pattern pair,follow,bomb → run,1,1,-1.0,-1.0,-1.0,False,,-0.0005
+heuristic,runner-up - chosen,pattern pair,follow,pair → bomb,5,4,0.2,0.0,1.0,False,,0.0005
+heuristic,runner-up - chosen,pattern pair,follow,bomb → pair,1,1,0.0,0.0,0.0,False,,0.0
+heuristic,runner-up - chosen,pattern pair,lead,pair → multi-run,2,2,0.0,0.0,0.0,False,,0.0
+heuristic,pass - chosen play,situation cell,follow,own 9-13 · rival 9-13,2448,467,-0.18218954248366012,-0.22163507481157435,-0.141804617303647,False,,-0.223
+heuristic,pass - chosen play,situation cell,follow,own 4-8 · rival 4-8,973,411,-0.40698869475847893,-0.4661362070514932,-0.349,False,,-0.198
+heuristic,pass - chosen play,situation cell,follow,own 9-13 · rival 4-8,1595,453,-0.2545454545454545,-0.30379012189857957,-0.20617809893586428,False,,-0.20299999999999996
+heuristic,pass - chosen play,situation cell,follow,own 1-3 · rival 4-8,355,263,-0.4422535211267606,-0.5164893617021277,-0.3685796510533081,False,,-0.0785
+heuristic,pass - chosen play,situation cell,follow,own 4-8 · rival 9-13,378,237,-0.328042328042328,-0.42328042328042326,-0.23076923076923078,False,,-0.062
+heuristic,pass - chosen play,situation cell,follow,own 9-13 · rival 2-3,229,136,-0.314410480349345,-0.40104236296791446,-0.22641261171797422,False,,-0.036
+heuristic,pass - chosen play,situation cell,follow,own 4-8 · rival 2-3,190,132,-0.46842105263157896,-0.5837837837837838,-0.355763888888889,False,,-0.0445
+heuristic,pass - chosen play,situation cell,follow,own 1-3 · rival 9-13,112,93,-0.20535714285714285,-0.34951456310679613,-0.05713704994192807,False,,-0.0115
+heuristic,pass - chosen play,situation cell,follow,own 1-3 · rival 2-3,153,121,-0.5359477124183006,-0.6564428885870838,-0.4176375370292003,False,,-0.041
+heuristic,pass - chosen play,situation cell,follow,own 4-8 · rival 1,22,18,-0.5909090909090909,-0.875,-0.3333333333333333,False,,-0.0065
+heuristic,pass - chosen play,situation cell,follow,own 1-3 · rival 1,88,77,-0.7613636363636364,-0.8701298701298701,-0.6568627450980392,False,,-0.0335
+heuristic,pass - chosen play,situation cell,follow,own 9-13 · rival 1,15,13,-0.3333333333333333,-0.6,0.0,False,,-0.0025
+heuristic,pass - chosen play,pattern pair,follow,pair → pass,1108,400,-0.3185920577617328,-0.37294357528854494,-0.2664828344135976,False,,-0.1765
+heuristic,pass - chosen play,pattern pair,follow,single → pass,4695,499,-0.28264110756123534,-0.31398291599327893,-0.2518769993030107,False,,-0.6635
+heuristic,pass - chosen play,pattern pair,follow,run → pass,627,334,-0.3157894736842105,-0.38961038961038963,-0.24153727714748785,False,,-0.099
+heuristic,pass - chosen play,pattern pair,follow,triple → pass,75,57,-0.18666666666666668,-0.379746835443038,0.013157894736842105,False,,-0.007
+heuristic,pass - chosen play,pattern pair,follow,bomb → pass,44,42,0.3181818181818182,0.04878048780487805,0.5833333333333334,True,heuristic only,0.007
+heuristic,pass - chosen play,pattern pair,follow,multi-run → pass,9,9,-0.2222222222222222,-0.5555555555555556,0.0,False,,-0.001
+heuristic,top play - pass,situation cell,follow,own 9-13 · rival 9-13,1152,433,-0.046875,-0.10196683956793952,0.0076990527262500415,False,,-0.027
+heuristic,top play - pass,situation cell,follow,own 9-13 · rival 4-8,818,358,0.044009779951100246,-0.026509617148798233,0.11209068010075567,False,,0.018
+heuristic,top play - pass,situation cell,follow,own 4-8 · rival 4-8,252,156,-0.11507936507936507,-0.2378859066363507,0.0035335689045936395,False,,-0.0145
+heuristic,top play - pass,situation cell,follow,own 9-13 · rival 2-3,100,73,0.05,-0.126318814277072,0.24705882352941178,False,,0.0025
+heuristic,top play - pass,situation cell,follow,own 1-3 · rival 2-3,13,11,-0.5384615384615384,-1.1428571428571428,0.0,False,,-0.0035
+heuristic,top play - pass,situation cell,follow,own 4-8 · rival 9-13,70,57,-0.2857142857142857,-0.5432325708061002,-0.030303030303030304,False,,-0.01
+heuristic,top play - pass,situation cell,follow,own 4-8 · rival 2-3,48,38,-0.1875,-0.44,0.04878048780487805,False,,-0.0045
+heuristic,top play - pass,situation cell,follow,own 1-3 · rival 4-8,19,15,0.0,-0.3333333333333333,0.3,False,,0.0
+heuristic,top play - pass,situation cell,follow,own 4-8 · rival 1,4,4,0.0,-1.0,1.0,False,,0.0
+heuristic,top play - pass,situation cell,follow,own 9-13 · rival 1,6,6,-0.6666666666666666,-1.0,-0.2,False,,-0.002
+heuristic,top play - pass,situation cell,follow,own 1-3 · rival 9-13,2,2,0.5,0.0,1.0,False,,0.0005
+heuristic,top play - pass,situation cell,follow,own 1-3 · rival 1,1,1,0.0,0.0,0.0,False,,0.0
+heuristic,top play - pass,pattern pair,follow,pass → pair,550,305,-0.16545454545454547,-0.237452944015444,-0.0944055944055944,False,,-0.0455
+heuristic,top play - pass,pattern pair,follow,pass → single,1505,460,0.04451827242524917,-0.007544970514615417,0.09575326757139799,False,,0.0335
+heuristic,top play - pass,pattern pair,follow,pass → run,365,237,-0.08493150684931507,-0.16880541036290292,-0.002769891798411414,False,,-0.0155
+heuristic,top play - pass,pattern pair,follow,pass → triple,26,23,-0.34615384615384615,-0.8,0.10716698841698806,False,,-0.0045
+heuristic,top play - pass,pattern pair,follow,pass → bomb,37,23,-0.43243243243243246,-0.7142857142857143,-0.14814814814814814,False,,-0.008
+heuristic,top play - pass,pattern pair,follow,pass → multi-run,2,1,-0.5,-0.5,-0.5,False,,-0.0005

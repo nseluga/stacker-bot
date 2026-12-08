@@ -12,6 +12,8 @@ from test_net import seeded_net
 from stacker.agents import random_agent
 from stacker.cards import Card, deal_from_order
 from stacker.decision_table import (
+    move_playout_values,
+    net_ranks,
     PASS_KIND,
     card_from_web,
     decision_row,
@@ -418,3 +420,34 @@ def test_build_script_writes_the_site_rows(tmp_path, monkeypatch):
     summary = json.loads(table_path.with_suffix(".json").read_text())
     assert summary["hands"] == 2
     assert summary["hands_skipped"] == 1
+
+
+def index_scorer(observation, actions):
+    """A stand-in q_scorer: Q is the move's index, so a test needs no net."""
+    q_values = []
+    for action_index in range(len(actions)):
+        q_values.append(float(action_index))
+    return q_values
+
+
+# catches: a branch that changes the real state, history or rng (or starts from the wrong one), so
+# the chosen move's playout is not the game that was played. The random agent draws every move from
+# the rng, so any leak between branches plays a different game. Also: per-move text out of line with
+# the moves (the chosen index would name another move).
+def test_chosen_move_playout_equals_the_game():
+    deck_orders = select_deals(FOUR_PLAYERS, 3, DEV_DEAL_SEED, confirm=False)
+    seat_agents = [random_agent] * FOUR_PLAYERS
+    for deal_index in range(len(deck_orders)):
+        rows, seat_points = move_playout_values(deck_orders[deal_index], deal_index, FOUR_PLAYERS,
+                                                seat_agents, range(FOUR_PLAYERS), index_scorer, RUN_SEED)
+        _trace, expected_points = play_with_evaluate_rng(deck_orders[deal_index], deal_index, random_agent)
+        assert tuple(seat_points) == tuple(expected_points)
+        assert len(rows) > 0
+        for row in rows:
+            assert row["playout_values"][row["chosen_index"]] == row["final_points"]
+            assert row["move_texts"][row["chosen_index"]] == row["action"]
+
+
+# catches: ranks counted from the wrong end (rank 1 = lowest Q), or ties split.
+def test_net_ranks_top_q_is_rank_one():
+    assert net_ranks([0.2, 0.9, 0.5, 0.9]) == [4, 1, 3, 1]

@@ -8,6 +8,7 @@ Later stages group and filter these rows (by phase, lead or follow, legal-move c
 to see what the nets like to play and how honest their Q is. Diagnostic only: dev deals, no claims.
 """
 
+import copy
 import random
 
 import torch
@@ -16,6 +17,7 @@ from stacker.cards import CONFIGS, Card, deal_from_order
 from stacker.encode import encode_decision
 from stacker.game import PASS, HandState, apply_action, legal_actions, observe, play_out, points
 from stacker.net import collate_decisions
+from stacker.style_profiles import pattern_label
 
 # The pattern kind written for a pass, so every row has a kind and passes can be counted with plays.
 PASS_KIND = "pass"
@@ -340,3 +342,109 @@ def site_hand_rows(site_hand, deal_index):
 def turn_index_of_row(row):
     """Sort key: a row's position in the hand's play order."""
     return row["turn_index"]
+
+
+def net_ranks(q_values):
+    """
+    The net's rank of each move: 1 for the highest Q, 2 for the next, ...; tied Q share a rank.
+    q_values: K floats. Returns K ints, entry i ranking move i.
+    """
+    ranks = []
+    for q_value in q_values:
+        higher = 0
+        for other_q in q_values:
+            if other_q > q_value:
+                higher += 1
+        ranks.append(higher + 1)
+    return ranks
+
+
+def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_seats, q_scorer, seed, rotation=0):
+    """
+    Plays one deal and, at every choice a net seat makes, plays out every legal move on the real deal
+    (stage plan `specialist_analysis`, stage 3, the A2/A3 oracle; decision log 2026-12-07).
+    deck_order, deal_index, num_players, seed: as play_deal_recording_decisions takes them.
+    seat_agents: list, seat_agents[seat] acts for that seat in the game and in every playout.
+    net_seats: the seats whose choices are branched (all seats for self-play, one for 1 vs 3).
+    q_scorer: q_scorer(observation, actions) -> one Q per action, the net in net_seats.
+    rotation: names the agent rng as evaluate.rotation_scores does, f"{seed}:{deal_index}:{rotation}",
+      so the game is the one evaluation plays for this rotation.
+    Returns (rows, seat_points): one row per net choice (2 or more legal moves), in play order:
+      decision_row's fields plus final_points, rotation, chosen_index, net_rank (K ints, 1 = top Q)
+      playout_values (K points, entry i what the seat scored after playing move i), move_texts and
+      move_patterns (each legal move as text and as its pattern_label).
+
+    Mechanism. At a net choice the agent picks first (as in the real game); then each legal move
+    is applied to a deep copy of the state, the public history and the agent rng as they stand,
+    and the hand is played to its end with every seat acting from its own observation. Every
+    branch starts from the same rng copy (common random numbers, Long et al. 2010), so moves
+    differ only by the move. A greedy agent makes one playout per move exact for this deal; the
+    values are read only as averages over many decisions, never one decision's verdict.
+    """
+    num_decks = CONFIGS[num_players].num_decks
+    dealt = deal_from_order(deck_order, num_players)
+    state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
+    agent_rng = random.Random(f"{seed}:{deal_index}:{rotation}")
+
+    # play_out restarts the history at empty, so a branch continues the hand with this loop instead,
+    # which carries the real history on (the net reads it).
+    def play_on(branch_state, branch_trace, branch_rng):
+        while branch_state.turn is not None:
+            branch_actions = legal_actions(branch_state)
+            branch_observation = observe(branch_state, branch_trace)
+            branch_action = seat_agents[branch_state.turn](branch_observation, branch_actions, branch_rng)
+            branch_trace.append((branch_state.turn, branch_action))
+            apply_action(branch_state, branch_action)
+        return points(branch_state)
+
+    rows = []
+    trace = []
+    while state.turn is not None:
+        acting_seat = state.turn
+        actions = legal_actions(state)
+        observation = observe(state, trace)
+        action = seat_agents[acting_seat](observation, actions, agent_rng)
+
+        # Branch only a net seat's real choices: a forced turn has one move and nothing to compare.
+        if acting_seat in net_seats and len(actions) >= 2:
+            q_values = q_scorer(observation, actions)
+            playout_values = []
+            for candidate in actions:
+                branch_state = copy.deepcopy(state)
+                branch_rng = copy.deepcopy(agent_rng)
+                branch_trace = list(trace)
+                branch_trace.append((acting_seat, candidate))
+                apply_action(branch_state, candidate)
+                playout_values.append(play_on(branch_state, branch_trace, branch_rng)[acting_seat])
+
+            chosen_index = actions.index(action)
+            row = decision_row(deal_index, observation, actions, chosen_index, q_values)
+            row["rotation"] = rotation
+            row["chosen_index"] = chosen_index
+            row["net_rank"] = net_ranks(q_values)
+            row["playout_values"] = playout_values
+
+            # Every legal move as text and as its pattern (pass, single, pair, ... bomb), so A3 can
+            # name the move the net passed over, not only the one it played.
+            move_texts = []
+            move_patterns = []
+            for candidate in actions:
+                move_texts.append(action_text(candidate))
+                if candidate == PASS:
+                    move_patterns.append(pattern_label({"kind": PASS_KIND, "group_size": None, "num_ranks": None}))
+                else:
+                    move_patterns.append(pattern_label({"kind": candidate.pattern.kind,
+                                                        "group_size": candidate.pattern.group_size,
+                                                        "num_ranks": candidate.pattern.num_ranks}))
+            row["move_texts"] = move_texts
+            row["move_patterns"] = move_patterns
+            rows.append(row)
+
+        # The real game goes on with the move the agent chose.
+        trace.append((acting_seat, action))
+        apply_action(state, action)
+
+    seat_points = points(state)
+    for row in rows:
+        row["final_points"] = seat_points[row["seat"]]
+    return rows, seat_points
