@@ -25,6 +25,16 @@ PASS_KIND = "pass"
 MIN_CHOICES_TO_CALL_AWAY = 3
 
 
+def action_text(action):
+    """An action as the table writes it: PASS, or its cards' names joined by spaces ("10♥ 10♠")."""
+    if action == PASS:
+        return PASS
+    card_names = []
+    for card in action.cards:
+        card_names.append(str(card))
+    return " ".join(card_names)
+
+
 def net_q_values(net, history_window, observation, actions):
     """
     The net's Q for every legal action of one decision: its predicted final points for the
@@ -82,17 +92,13 @@ def decision_row(deal_index, observation, actions, chosen_index, q_values=None):
 
     # The chosen action and its shape. A play already carries its Pattern from the engine, so
     # nothing is classified again; a pass is the PASS string and has no pattern.
+    row["action"] = action_text(chosen_action)
     if chosen_action == PASS:
-        row["action"] = PASS
         row["kind"] = PASS_KIND
         row["group_size"] = None
         row["num_ranks"] = None
         row["num_cards"] = 0
     else:
-        card_names = []
-        for card in chosen_action.cards:
-            card_names.append(str(card))
-        row["action"] = " ".join(card_names)
         row["kind"] = chosen_action.pattern.kind
         row["group_size"] = chosen_action.pattern.group_size
         row["num_ranks"] = chosen_action.pattern.num_ranks
@@ -157,6 +163,61 @@ def play_deal_recording_decisions(deck_order, deal_index, num_players, agent, q_
     for row in rows:
         row["final_points"] = seat_points[row["seat"]]
     return rows, seat_points
+
+
+def top_move_and_margin(q_values):
+    """
+    One scorer's verdict on one decision. q_values: K floats, one per legal action.
+    Returns (top index, margin): the index of the highest Q (the first one on a tie, as argmax
+    picks) and how far it beats the second highest; margin is None when K = 1.
+    """
+    top_index = 0
+    for action_index in range(1, len(q_values)):
+        if q_values[action_index] > q_values[top_index]:
+            top_index = action_index
+    if len(q_values) < 2:
+        return top_index, None
+    ranked_q = sorted(q_values, reverse=True)
+    return top_index, ranked_q[0] - ranked_q[1]
+
+
+def seed_agreement_rows(deck_order, deal_index, num_players, agent, scorers_by_name, seed):
+    """
+    Plays one deal with one chooser in every seat and asks several nets what they would play at
+    each decision the chooser faced (N5: do the confirm seeds pick the same move?).
+    deck_order, deal_index, num_players, seed: as play_deal_recording_decisions takes them.
+    agent: the chooser, agent(observation, actions, rng) -> one of actions; it alone decides.
+    scorers_by_name: {name: scorer(observation, actions) -> K Q values} (net_q_values, net bound).
+    Returns the decision rows in play order, each with, for every scorer: top_<name> (index into
+    the row's legal actions of its best move), top_action_<name> (that move, written as the row's
+    action is) and margin_<name> (its top-1 minus top-2 Q; None if forced). The rows' own q fields stay blank: the scorers' verdicts replace them.
+    One chooser fixes the path, so every scorer judges the exact same positions; scorers run after
+    the choice and never touch the agent rng, so the game is the one the chooser plays alone.
+    """
+    # One entry per decision, in the order play_deal_recording_decisions appends its rows.
+    verdicts_per_decision = []
+
+    # Stands in as the q_scorer: records every scorer's verdict on the position the chooser saw,
+    # and returns None so the rows' q fields stay blank.
+    def score_with_every_net(observation, actions):
+        verdicts = {}
+        for name, scorer in scorers_by_name.items():
+            top_index, margin = top_move_and_margin(scorer(observation, actions))
+            verdicts[name] = (top_index, action_text(actions[top_index]), margin)
+        verdicts_per_decision.append(verdicts)
+        return None
+
+    rows, _seat_points = play_deal_recording_decisions(
+        deck_order, deal_index, num_players, agent, score_with_every_net, seed
+    )
+
+    # Row i is decision i: both lists grow once per decision, in play order.
+    for row, verdicts in zip(rows, verdicts_per_decision):
+        for name, (top_index, top_action, margin) in verdicts.items():
+            row[f"top_{name}"] = top_index
+            row[f"top_action_{name}"] = top_action
+            row[f"margin_{name}"] = margin
+    return rows
 
 
 def card_from_web(web_card):

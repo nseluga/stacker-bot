@@ -17,6 +17,7 @@ from stacker.decision_table import (
     decision_row,
     net_q_values,
     play_deal_recording_decisions,
+    seed_agreement_rows,
     site_hand_rows,
 )
 from stacker.dmc import checkpoint_agent
@@ -26,6 +27,7 @@ from stacker.heuristic import heuristic_agent
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import build_decision_table  # noqa: E402
+import build_seed_agreement  # noqa: E402
 from evaluate_agents import select_deals  # noqa: E402
 
 FOUR_PLAYERS = 4
@@ -203,6 +205,39 @@ def test_build_script_writes_the_rows_play_deal_returns(tmp_path, monkeypatch):
     assert summary["rows"] == len(expected_rows)
 
 
+# catches: the replay drifting from stage 1's game (wrong deal, rng or chooser), or the scorers
+# shown a different position than the chooser decided on (one net in every role must agree with
+# itself on every choice).
+def test_seed_agreement_script_replays_the_stage_one_game(tmp_path, monkeypatch):
+    net = seeded_net()
+    monkeypatch.setattr(build_seed_agreement, "OUTPUT_DIR", tmp_path)
+    monkeypatch.setattr(build_seed_agreement, "load_net", lambda run_name: (net, SHORT_HISTORY_WINDOW))
+    table_path = build_seed_agreement.main(["--deals", "2"])
+
+    written_rows = []
+    for line in table_path.read_text().splitlines():
+        written_rows.append(json.loads(line))
+
+    agent = functools.partial(checkpoint_agent, net, SHORT_HISTORY_WINDOW)
+    expected_moves = []
+    deck_orders = select_deals(FOUR_PLAYERS, 2, DEV_DEAL_SEED, confirm=False)
+    for deal_index in range(len(deck_orders)):
+        rows, _seat_points = play_deal_recording_decisions(
+            deck_orders[deal_index], deal_index, FOUR_PLAYERS, agent, None, DEV_DEAL_SEED
+        )
+        for row in rows:
+            expected_moves.append((row["deal"], row["turn_index"], row["action"]))
+
+    written_moves = []
+    for row in written_rows:
+        written_moves.append((row["deal"], row["turn_index"], row["action"]))
+    assert written_moves == expected_moves
+
+    agreeing, choices = build_seed_agreement.self_agreement(written_rows)
+    assert choices > 0
+    assert agreeing == choices
+
+
 # Site-format helpers. The web card integer is rank * 8 + suit * 2 + deck (web/engine/cards.js),
 # written out here from that formula so the test does not reuse the code under test.
 WEB_RANK_STRIDE = 8
@@ -210,6 +245,44 @@ WEB_SUIT_STRIDE = 2
 # People ids for the synthetic hands: seats 0 and 2 human, 1 and 3 bots.
 SYNTHETIC_PEOPLE = [0, None, 7, None]
 DEAL_INDEX = 0
+
+
+def first_move_agent(observation, actions, rng):
+    """Always plays the first legal action."""
+    return actions[0]
+
+
+def forward_scorer(observation, actions):
+    """Ranks the first action best: Q falls with the action's index."""
+    q_values = []
+    for action_index in range(len(actions)):
+        q_values.append(-float(action_index))
+    return q_values
+
+
+def backward_scorer(observation, actions):
+    """Ranks the last action best: Q rises with the action's index."""
+    q_values = []
+    for action_index in range(len(actions)):
+        q_values.append(float(action_index))
+    return q_values
+
+
+# catches: a scorer's verdict attached to the wrong row or the wrong move index (an off-by-one
+# between the verdict list and the rows, or one scorer's result written under another's name).
+def test_seed_agreement_rows_attach_each_scorers_verdict_to_its_row():
+    deck_orders = select_deals(FOUR_PLAYERS, 1, DEV_DEAL_SEED, confirm=False)
+    scorers = {"forward": forward_scorer, "backward": backward_scorer}
+    rows = seed_agreement_rows(deck_orders[0], 0, FOUR_PLAYERS, first_move_agent, scorers, RUN_SEED)
+    assert len(rows) > 0
+    for row in rows:
+        assert row["top_forward"] == 0
+        assert row["top_backward"] == row["legal_moves"] - 1
+        assert row["top_action_forward"] == row["action"]
+        if row["forced"]:
+            assert row["margin_forward"] is None
+        else:
+            assert row["margin_forward"] == 1.0
 
 
 def web_card(card):
