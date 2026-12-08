@@ -292,3 +292,4 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .elostamp span { display: block; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .85; }
 @keyframes stampin { from { opacity: 0; transform: rotate(-20deg) scale(1.8); } }
 @media (prefers-reduced-motion: reduce) { .elostamp { animation: none; } }
+[data-skin="notebook"] .elostamp.up { color: #2f7d3a; } /* the dark-skin green is too pale on cream */

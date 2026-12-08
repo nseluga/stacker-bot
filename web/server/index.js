@@ -489,6 +489,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         record: l.lastOver.record, points: pts, scores: [...l.scores],
       });
     // Every finished normal match goes in the file for profiles; only rated ones move ratings.
+    if (matchWinner !== null) l.lastOver.ratings = null; // unrated unless the record below says otherwise
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid)) {
       l.lastOver.ratings = board.record({
         rated: rated(l),
