@@ -1,0 +1,22 @@
+{
+  "players": 4,
+  "test": "claude",
+  "field": "greedy",
+  "checkpoint": null,
+  "test_seats": [
+    0
+  ],
+  "deals": 144,
+  "seed": 10,
+  "source": "dev",
+  "mean": 0.5607638888888888,
+  "ci_low": 0.49826388888888895,
+  "ci_high": 0.6197916666666667,
+  "standard_deviation": 0.37426679811250446,
+  "fallback_rate": 0.0,
+  "bootstrap_resamples_seed": "10:bootstrap",
+  "workers": 4,
+  "git_commit": "5c6c4fa45fa1add224d7f695e6008b6e823a2e64",
+  "uncommitted_changes": false,
+  "play_seconds": 9075.32
+}
