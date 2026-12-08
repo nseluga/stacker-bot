@@ -498,13 +498,15 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const won = over.matchWinner !== null && over.matchWinner !== undefined;
   const tied = !won && over.scores.some((s) => s >= lobby.target);
   const title = won ? `${name(over.matchWinner)} ${over.matchWinner === seat ? "win" : "wins"} the match` : `${name(best)} ${best === seat ? "take" : "takes"} the hand`;
-  const avg = won && handScores.length ? `<p class="aside">Your average hand score: <b>${Math.round(handScores.reduce((a, b) => a + b, 0) / handScores.length)}</b>/100 over ${handScores.length} hand${handScores.length === 1 ? "" : "s"}.</p>` : "";
-  // A rated match's rating change for you, as a big tilted stamp beside the title.
+  const avgScore = handScores.length ? Math.round(handScores.reduce((a, b) => a + b, 0) / handScores.length) : 0;
+  const avg = won && handScores.length ? `<div class="avgstat"><span class="kick">Average hand score</span><b>${avgScore}</b><small>/100 over ${handScores.length} hand${handScores.length === 1 ? "" : "s"}</small></div>` : "";
+  // Your rating change, as a big tilted stamp beside the title; a casual match says so instead of showing nothing.
   const mine = won && seat !== null ? over.ratings?.[seat] : null;
-  const stamp = mine ? `<div class="elostamp ${mine.change > 0 ? "up" : mine.change < 0 ? "down" : ""}" role="status"><b>${signed(mine.change)}</b><span>rating ${mine.rating}</span></div>` : "";
-  const sub = won ? `First to ${lobby.target}. Good game.` : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`;
+  const stamp = mine ? `<div class="elostamp ${mine.change > 0 ? "up" : mine.change < 0 ? "down" : ""}" role="status"><b>${signed(mine.change)}</b><span>rating ${mine.rating}</span></div>`
+    : won && seat !== null && lobby.rated === false ? `<div class="elostamp casual" role="status"><b>Casual</b><span>not rated</span></div>` : "";
+  const sub = won ? "" : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`;
   const first = over.points.indexOf(2), second = over.points.indexOf(1);
-  const how = first < 0 ? "" : `<p class="aside scoring">${esc(name(first))} went out first (+2)${second >= 0 ? `, ${esc(name(second))} second (+1)` : ""}. Everyone else scores 0. The hand ends as soon as two players are out.</p>`;
+  const how = won || first < 0 ? "" : `<p class="aside scoring">${esc(name(first))} went out first (+2)${second >= 0 ? `, ${esc(name(second))} second (+1)` : ""}. Everyone else scores 0. The hand ends as soon as two players are out.</p>`;
   // The next hand deals once lobby.readyNeeded of the people here are ready (server rule: 3/4, rounded up).
   const readyTally = `${(lobby.ready ?? []).length}/${lobby.readyNeeded ?? 1} ready`;
   const next = !won
@@ -513,7 +515,7 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
       : btn("nextHand", `Ready for next hand (${readyTally})`, { pending })
     : btn("leave", "Back to home");
   return `${chips([`Table ${esc(lobby.code)}`])}<div class="overgrid reveal" style="--el:${Math.round(el)}ms"><section class="panel">
-${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span><p class="winner">${esc(title)}</p><p>${sub}</p>${avg}${how}
+${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span><p class="winner">${esc(title)}</p>${sub ? `<p>${sub}</p>` : ""}${avg}${how}
 <table class="standings"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Hand</th><th>To ${lobby.target}</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="actions start">${next}${btn("review", reviewing ? "Hide review" : "Review hand", { cls: "ghost" })}</div></section>
 <div id="review"></div></div>`;

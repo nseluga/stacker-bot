@@ -1470,3 +1470,13 @@ test("setSize: host resizes the lobby; people keep their seats in order", async 
   host.close();
   guest.close();
 });
+
+// catches: a deploy (a new server run) not telling open browser tabs to reload, or every connect looking like a new run.
+test("hello carries a build id: the same within one server run, new after a restart", async () => {
+  const a = await boot(), b = await boot();
+  const build = async (server) => { const c = new Client(server); const m = await c.type("hello"); c.ws.close(); return m.build; };
+  const first = await build(a);
+  assert.equal(typeof first, "string");
+  assert.equal(await build(a), first);
+  assert.notEqual(await build(b), first);
+});

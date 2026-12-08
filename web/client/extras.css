@@ -288,8 +288,13 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .elostamp { float: right; margin: 0 0 12px 16px; padding: 6px 14px 8px; border: 3px solid currentColor; border-radius: 10px; text-align: center; color: var(--mute);
   transform: rotate(-8deg); animation: stampin .35s cubic-bezier(.3,1.6,.5,1) calc(500ms - var(--el, 0ms)) backwards; }
 .elostamp.up { color: #8fc28a; } .elostamp.down { color: var(--error); }
-.elostamp b { display: block; font: 900 clamp(2.6rem, 9vw, 4rem)/1 var(--display); letter-spacing: -.02em; }
+.elostamp b { display: block; font: 900 clamp(3.2rem, 11vw, 5.5rem)/1 var(--display); letter-spacing: -.02em; }
+.elostamp.casual b { font-size: clamp(1.8rem, 6vw, 2.6rem); }
 .elostamp span { display: block; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .85; }
 @keyframes stampin { from { opacity: 0; transform: rotate(-20deg) scale(1.8); } }
 @media (prefers-reduced-motion: reduce) { .elostamp { animation: none; } }
+/* Average hand score at match end: a label over one big number, like the site's other stats. */
+.avgstat { margin: 10px 0 14px; } .avgstat .kick { margin: 0; }
+.avgstat b { font: 900 2.4rem/1 var(--display); color: var(--ink); }
+.avgstat small { margin-left: 6px; color: var(--mute); font-size: .9rem; }
 [data-skin="notebook"] .elostamp.up { color: #2f7d3a; } /* the dark-skin green is too pale on cream */

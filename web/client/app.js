@@ -252,6 +252,10 @@ const net = createNet({
     S.pending = false;
     if (m.type === "hello") {
       once.set("reloaded", null);
+      // A new server run means a deploy: an open browser tab reloads to get the new client. The app is updated
+      // over the air instead, and a reload there would only bring back its built-in copy.
+      if (S.build && S.build !== m.build && !inApp()) return void location.reload();
+      S.build = m.build;
       if (String(S.agents) !== String(m.agents)) shown = null; // remount the editor so its bot picker gets the list
       S.agents = m.agents;
       S.models = m.models ?? [];

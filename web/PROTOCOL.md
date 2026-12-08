@@ -64,7 +64,7 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
 ## Server → client
 | type | fields |
 |---|---|
-| `hello` | `agents:[names], models:[manifest]` — sent on connect |
+| `hello` | `agents:[names], models:[manifest], build` — sent on connect. `build`: an id for this server run (new on every restart, so every deploy); a browser that already saw a different `build` reloads to pick up the new client. The iOS app ignores it |
 | `outdated` | `min:int` — sent instead of `hello`, then the socket closes: the client's version is below the server's `MIN_CLIENT_VERSION`. The client stops redialling and shows a blocking screen. In the iOS app: "Update Stacker to keep playing" with a button to the App Store (`itms-apps://apps.apple.com/app/id6843182837`). In a browser: it reloads once (a `sessionStorage` guard stops a loop); if still outdated, the same screen with a Reload button |
 | `joined` | `code, token, seat` |
 | `lobby` | `code, phase:"lobby"|"hand"|"handOver"|"matchOver", numPlayers, numDecks, scenario:bool, target, host, seats:[{ kind:"open"|"human"|"bot", name, lb, connected }], scores:[int], handNumber, watchers:int, ready:[seat], readyNeeded:int` — sent to all on any change; `watchers` counts spectating sockets; `ready` lists connected seats ready for the next hand; `lb` is that human's leaderboard name or null (the client offers Add friend by `lb` via `addFriend`, since a table name can differ from the leaderboard one); `scenario` is true at a set-up position (its size is fixed) |

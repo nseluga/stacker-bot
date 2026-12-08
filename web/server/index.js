@@ -182,6 +182,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const readyNeeded = (l) => Math.max(1, Math.ceil(0.75 * l.seats.filter((s) => s.kind === "human" && s.ws).length));
   const dealIfReady = (l) => l.phase === "handOver" && present(l) && readyCount(l) >= readyNeeded(l) && (startHand(l, null), true);
   const closeLobby = (l) => ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code), pushFriends());
+  // Which run of the server this is: a deploy restarts it, so a browser that sees a new one reloads for the new client.
+  const BUILD = randomUUID();
   const http = createServer((req, res) =>
     req.url === "/status"
       ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ playing: playing() }))
@@ -963,7 +965,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const v = Number(new URL(req.url, "http://x").searchParams.get("v") ?? 1);
     if (!(v >= MIN_CLIENT_VERSION)) { sendTo(ws, { type: "outdated", min: MIN_CLIENT_VERSION }); return ws.close(); }
     ws.binding = null;
-    sendTo(ws, { type: "hello", agents: Object.keys(agents), models });
+    sendTo(ws, { type: "hello", agents: Object.keys(agents), models, build: BUILD });
     ws.on("error", () => {});
     ws.on("close", () => {
       unwatch(ws);

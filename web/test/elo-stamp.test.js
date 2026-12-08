@@ -18,3 +18,19 @@ test("match over: your rating change as a stamp, only on a rated match end", asy
   assert.doesNotMatch(html({ matchWinner: null, ratings: [{ change: 7, rating: 1007 }] }, 0), /elostamp/);
   assert.doesNotMatch(html({ ratings: [{ change: 7, rating: 1007 }] }, null), /elostamp/);
 });
+
+// catches: a casual match end showing nothing (players think the rating is missing), or the tidied panel still
+// carrying "First to N. Good game." and the scoring explainer, or the average hand score losing its number.
+test("match over: casual stamp on an unrated table, no filler lines, average hand score as a stat", async () => {
+  const seats = [0, 1, 2].map((i) => ({ kind: "human", name: `p${i}` }));
+  const over = { record: {}, points: [2, 1, 0], scores: [6, 3, 1], matchWinner: 0, ratings: null };
+  const casual = handOverHtml({ lobby: { code: "ABCD", target: 6, seats, rated: false }, over, seat: 1, handScores: [50, 68] });
+  assert.match(casual, /class="elostamp casual"[^>]*><b>Casual<\/b><span>not rated<\/span>/);
+  assert.doesNotMatch(casual, /Good game|went out first/);
+  assert.match(casual, /class="avgstat"><span class="kick">Average hand score<\/span><b>59<\/b><small>\/100 over 2 hands<\/small>/);
+  // A rated table whose ratings didn't arrive shows no stamp rather than a wrong "casual"; a hand end keeps its explainer.
+  assert.doesNotMatch(handOverHtml({ lobby: { code: "ABCD", target: 6, seats, rated: true }, over, seat: 1 }), /elostamp/);
+  const hand = handOverHtml({ lobby: { code: "ABCD", target: 6, seats, rated: false, ready: [], readyNeeded: 1 }, over: { ...over, matchWinner: null, scores: [2, 1, 0] }, seat: 1 });
+  assert.match(hand, /went out first \(\+2\)/);
+  assert.doesNotMatch(hand, /elostamp/);
+});
