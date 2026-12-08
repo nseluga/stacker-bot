@@ -107,7 +107,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     }
     if (line.type === "season") {
       // The ending season's final board (the default one: 5+ rated matches) sets each player's best finish.
-      const board = [...rows].filter(([, r]) => r.matches >= 5).sort(([a], [b]) => ratings.get(b) - ratings.get(a));
+      const board = [...rows].filter(([, r]) => r.matches >= 5).sort(([a], [b]) => Math.round(ratings.get(b)) - Math.round(ratings.get(a))); // rounded, as top() sorts
       board.forEach(([id], i) => (finish.get(id)?.place ?? Infinity) > i && finish.set(id, { place: i + 1, of: board.length, season: seasonNow }));
       seasonNow = line.n;
       seasonT = line.t;

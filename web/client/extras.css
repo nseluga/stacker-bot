@@ -263,6 +263,7 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .rank.bronze { color: #c98a5e; } .rank.silver { color: #c6ccd4; } .rank.gold { color: #e6b84a; } .rank.platinum { color: #7fd6c8; } .rank.diamond { color: #8fb8ff; } .rank.master { color: #e58bd8; }
 .rank.unranked { color: var(--mute); } .rank.unranked i { background: none; border: 1.5px solid currentColor; box-shadow: none; }
 .pstats .rank { font-size: 1.25rem; }
+.pstats b small { font-size: .55em; color: var(--mute); letter-spacing: .06em; }
 .seasonline { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border: 1px solid var(--amber); border-radius: 999px; font: 700 .78rem/1.2 var(--display); text-transform: uppercase; letter-spacing: .12em; color: var(--amber); }
 .narrow.wideboard { max-width: 46rem; }
 .boardbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 14px 0 6px; }
