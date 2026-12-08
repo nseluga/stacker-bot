@@ -1,0 +1,22 @@
+{
+  "players": 4,
+  "test": "qwen",
+  "field": "heuristic",
+  "checkpoint": null,
+  "test_seats": [
+    0
+  ],
+  "deals": 144,
+  "seed": 10,
+  "source": "dev",
+  "mean": -0.5381944444444444,
+  "ci_low": -0.5763888888888888,
+  "ci_high": -0.49826388888888895,
+  "standard_deviation": 0.2479275011834021,
+  "fallback_rate": 0.0,
+  "bootstrap_resamples_seed": "10:bootstrap",
+  "workers": 8,
+  "git_commit": "2075114a3135382d3369d25fc3f1b27e088b493a",
+  "uncommitted_changes": false,
+  "play_seconds": 395.01
+}
