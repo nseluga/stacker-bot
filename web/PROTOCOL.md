@@ -53,7 +53,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `leaderboard` | `pid?, all?` | reply `leaderboard`. `all: true` includes players under 5 rated matches |
 | `profile` | `pid` | reply `profile` |
 | `rename` | `pid, name` | picks this pid's leaderboard name for the season (see Seasons). Reply `profile`, or `error`: "that name is taken", "your name is locked until next season", or a name-rule error |
-| `setBio` | `pid, bio` | sets this pid's profile bio: trimmed, at most 120 characters, one line (no control characters, line/paragraph separators or text-direction controls), profanity masked with `*` (`maskText`). `""` clears it. Reply `profile`, or `error` "a bio is one line of plain text" / "a bio is at most 120 characters" / "bad pid". Kept across seasons |
+| `setBio` | `pid, bio` | sets this pid's profile bio: trimmed, at most 120 characters, one line (no control characters, line/paragraph separators, text-direction controls or direction marks LRM, RLM, ALM), profanity masked with `*` (`maskText`). `""` clears it. Reply `profile`, or `error` "a bio is one line of plain text" / "a bio is at most 120 characters" / "bad pid". Kept across seasons |
 | `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
 
 ## Connecting

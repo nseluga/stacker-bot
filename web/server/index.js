@@ -942,7 +942,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (m.type === "setBio") {
           if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64) return fail(ws, "bad pid");
           const bio = typeof m.bio === "string" ? m.bio.trim() : null;
-          if (bio === null || /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(bio)) return fail(ws, "a bio is one line of plain text");
+          if (bio === null || /[\p{Cc}\p{Zl}\p{Zp}\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/u.test(bio)) return fail(ws, "a bio is one line of plain text");
           if ([...bio].length > BIO_MAX) return fail(ws, `a bio is at most ${BIO_MAX} characters`);
           board.setBio(m.pid, bio && maskText(bio));
           return sendTo(ws, profileMsg(m.pid));

@@ -213,6 +213,8 @@ const FRIENDLY = {
   "they're not online": "They just went offline.",
   "server error": "Something went wrong on our side. Try that again.",
   "pick your season name first": "Pick your leaderboard name for this season first. Open your Profile to set it.",
+  "a bio is one line of plain text": "A bio is one line of plain text: no line breaks or special characters.",
+  "a bio is at most 120 characters": "A bio is at most 120 characters.",
   "your name is locked until next season": "Your leaderboard name is locked until the next season starts.",
   "that isn't an emoji or a short message": "Messages are one line, up to 60 characters.",
   "wait a few seconds before you report again": "You just sent a report. Wait a few seconds before the next one.",
@@ -599,7 +601,9 @@ function drawScreen() {
   if (r.profile) {
     shown = null;
     // Typed, unsaved text survives re-renders; only the field just saved takes the server's value.
-    const typed = { pname: $("pname")?.value, pcode: $("pcode")?.value, pbio: $("pbio")?.value };
+    // Only fields the player edited count as typed (value differs from what the last render put there).
+    const edited = (id) => { const el = $(id); return el && el.value !== el.defaultValue ? el.value : undefined; };
+    const typed = { pname: edited("pname"), pcode: edited("pcode"), pbio: edited("pbio") };
     const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
     screen.innerHTML = profileHtml(S.profile, pid, S.codeErr, S.saved);
     for (const [id, v] of Object.entries(typed)) if (v !== undefined && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
