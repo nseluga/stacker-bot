@@ -8,7 +8,10 @@ Seeds start at 10: seeds 0-2 are kept for confirm runs.
 """
 
 import json
+import os
 import random
+
+import pytest
 
 from stacker.agents import greedy_agent, random_agent
 from stacker.cards import BAD_DECK, Card
@@ -17,6 +20,7 @@ from stacker.llm_agent import (
     HOME_RULES_PROMPT,
     REPLY_MOVE_FIELD,
     REPLY_REASONING_FIELD,
+    claude_cli_complete,
     make_llm_agent,
     parse_reply,
     render_history,
@@ -313,6 +317,45 @@ def test_logged_reply_is_replayed_not_recalled(tmp_path):
     resumed_agent = make_llm_agent(backend_that_must_not_be_called, TEST_SYSTEM_PROMPT, log_path)
     assert resumed_agent(observation, actions, random.Random(0)) == actions[1]
     assert len(read_log(log_path)) == 1
+
+
+def install_fake_claude(tmp_path, monkeypatch, wrapper, exit_code):
+    """
+    Puts a fake `claude` first on PATH: it ignores its input, prints the given wrapper dict as
+    JSON and exits with exit_code, the way the real CLI reports one call.
+    """
+    wrapper_path = tmp_path / "wrapper.json"
+    wrapper_path.write_text(json.dumps(wrapper), encoding="utf-8")
+    fake_path = tmp_path / "claude"
+    fake_path.write_text("#!/bin/sh\ncat '" + str(wrapper_path) + "'\nexit " + str(exit_code) + "\n")
+    fake_path.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+
+
+def test_claude_backend_returns_the_model_reply(tmp_path, monkeypatch):
+    """catches: the reply cut from the wrong field of the CLI's wrapper."""
+    reply = '{"reasoning": "x", "move": 2}'
+    install_fake_claude(tmp_path, monkeypatch, {"is_error": False, "result": reply, "type": "result"}, 0)
+    assert claude_cli_complete(TEST_SYSTEM_PROMPT, "table") == reply
+
+
+def test_claude_backend_raises_on_usage_limit(tmp_path, monkeypatch):
+    """catches: a usage-limit failure returned as a reply, so a run quietly turns into greedy."""
+    wrapper = {"is_error": True, "result": "Claude usage limit reached", "type": "result"}
+    install_fake_claude(tmp_path, monkeypatch, wrapper, 1)
+    with pytest.raises(RuntimeError):
+        claude_cli_complete(TEST_SYSTEM_PROMPT, "table")
+
+
+def test_claude_backend_safety_block_becomes_a_fallback(tmp_path, monkeypatch):
+    """
+    catches: a safety-filter block that raises, which would stop a resumed run at the same turn
+    every time; it must come back as text that parse_reply rejects.
+    """
+    wrapper = {"is_error": True, "result": "API Error: Sonnet's safeguards flagged this message", "type": "result"}
+    install_fake_claude(tmp_path, monkeypatch, wrapper, 1)
+    reply = claude_cli_complete(TEST_SYSTEM_PROMPT, "table")
+    assert parse_reply(reply, MENU_SIZE) is None
 
 
 def test_rules_prompt_names_the_reply_fields():

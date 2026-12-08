@@ -13,10 +13,15 @@ rule (game.apply_action) on public facts only: card counts and passes.
 make_llm_agent wraps any text backend (complete(system_prompt, user_prompt) -> reply) as an
 ordinary agent. A model call cannot be replayed from a seed, so every new call is logged as one
 JSON line, and a later agent on the same log replays those replies instead of calling again.
+
+claude_cli_complete is the Claude backend: one `claude -p` call per turn on the subscription,
+run from an empty folder so only our two prompts reach the model.
 """
 
 import hashlib
 import json
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -129,6 +134,23 @@ this move, then "move", the number of the move you choose. Example: \
 
 # Joins system and user prompt into the one text that is hashed.
 PROMPT_HASH_SEPARATOR = "\n"
+
+# The Claude backend: the `claude` CLI in print mode on Nate's subscription ($0 path), with
+# Sonnet, no tools, and the reply shape enforced by a JSON schema.
+CLAUDE_EXECUTABLE = "claude"
+CLAUDE_MODEL = "sonnet"
+CLAUDE_TIMEOUT_SECONDS = 120
+REPLY_SCHEMA = json.dumps({
+    "type": "object",
+    "properties": {
+        REPLY_REASONING_FIELD: {"type": "string"},
+        REPLY_MOVE_FIELD: {"type": "integer"},
+    },
+    "required": [REPLY_REASONING_FIELD, REPLY_MOVE_FIELD],
+})
+
+# Words in the CLI's error text when Anthropic's safety filter blocks a reply.
+SAFETY_BLOCK_MARKER = "safeguards"
 
 
 def cards_text(cards):
@@ -407,3 +429,52 @@ def make_llm_agent(complete, system_prompt, log_path):
         return chosen_action
 
     return llm_agent
+
+
+def claude_cli_complete(system_prompt, user_prompt):
+    """
+    One Sonnet reply through the `claude` CLI, as the text the model wrote.
+    A reply the safety filter blocked comes back as its error text, which parse_reply rejects, so
+    that turn plays the greedy fallback. Every other failure (usage limit, login, timeout, crash)
+    raises: a run that hits its usage limit must stop, not quietly turn into greedy.
+    """
+    command = [
+        CLAUDE_EXECUTABLE, "-p",
+        "--setting-sources", "",
+        "--model", CLAUDE_MODEL,
+        "--system-prompt", system_prompt,
+        "--tools", "",
+        "--json-schema", REPLY_SCHEMA,
+        "--output-format", "json",
+        "--no-session-persistence",
+    ]
+
+    # Run from a fresh empty folder with no settings, so no CLAUDE.md, hooks or memory reach the
+    # model: it sees our two prompts only. A timeout raises subprocess.TimeoutExpired.
+    with tempfile.TemporaryDirectory() as empty_folder:
+        finished = subprocess.run(
+            command,
+            input=user_prompt,
+            capture_output=True,
+            text=True,
+            cwd=empty_folder,
+            timeout=CLAUDE_TIMEOUT_SECONDS,
+        )
+
+    # The CLI prints one JSON wrapper; the model's own reply is the text in its "result" field.
+    try:
+        wrapper = json.loads(finished.stdout)
+    except ValueError:
+        raise RuntimeError("claude CLI gave no JSON: " + finished.stdout + finished.stderr)
+
+    if wrapper["is_error"]:
+        # ponytail: matches the filter's wording; if the CLI rewords it, blocks raise instead,
+        # which stops the run loudly rather than skewing it.
+        if SAFETY_BLOCK_MARKER in wrapper["result"]:
+            return wrapper["result"]
+        else:
+            raise RuntimeError("claude CLI error: " + wrapper["result"])
+    if finished.returncode != 0:
+        raise RuntimeError("claude CLI exited " + str(finished.returncode) + ": " + finished.stderr)
+
+    return wrapper["result"]
