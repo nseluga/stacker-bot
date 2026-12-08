@@ -310,7 +310,7 @@ const net = createNet({
       S.reported.add(`${S.lobby?.code}:${m.seat}`);
     } else if (m.type === "error") {
       S.error = friendly(m.message);
-      S.errAt = S.lastAct === "addFriend" ? "friend" : S.lastAct === "rename" || S.lastAct === "setCode" ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
+      S.errAt = S.lastAct === "addFriend" ? "friend" : ["rename", "setCode", "setBio"].includes(S.lastAct) ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
       if (S.lastAct === "join") peekAll();
       if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
     } else if (m.type === "friends") {
@@ -330,7 +330,7 @@ const net = createNet({
     } else if (m.type === "profile") {
       if (S.friends && S.friends.name !== m.name) net.send({ type: "friends", pid }); // a new name: friends can find you now
       S.profile = m;
-      if (S.lastAct === "rename" || S.lastAct === "setCode") { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
+      if (["rename", "setCode", "setBio"].includes(S.lastAct)) { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
       if (S.gate?.kind === "name" && m.named) { const { retry } = S.gate; S.gate = null; S.lastAct = null; if (retry) return send(retry); }
     } else if (m.type === "games") {
       S.pastList = m.list;
@@ -599,9 +599,10 @@ function drawScreen() {
   if (r.profile) {
     shown = null;
     // Typed, unsaved text survives re-renders; only the field just saved takes the server's value.
-    const typed = { pname: $("pname")?.value, pcode: $("pcode")?.value };
+    const typed = { pname: $("pname")?.value, pcode: $("pcode")?.value, pbio: $("pbio")?.value };
+    const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
     screen.innerHTML = profileHtml(S.profile, pid, S.codeErr, S.saved);
-    for (const [id, v] of Object.entries(typed)) if (v !== undefined && !$(id).disabled && (id === "pname" ? "rename" : "setCode") !== S.justSaved) $(id).value = v;
+    for (const [id, v] of Object.entries(typed)) if (v !== undefined && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
     S.justSaved = null;
     return;
   }
@@ -839,9 +840,9 @@ screen.addEventListener("click", (e) => {
     if (v.length < 8 || v.length > 64) { S.codeErr = "That doesn't look like a player code. Paste the whole thing."; return render(); }
     pid = v; pref.set("pid", v); S.codeErr = ""; S.board = undefined;
     S.profile = undefined; S.friends = undefined; net.send({ type: "profile", pid }); net.send({ type: "friends", pid }); render();
-  } else if (act === "rename" || act === "setCode") {
+  } else if (act === "rename" || act === "setCode" || act === "setBio") {
     S.error = ""; S.saved = null; S.lastAct = act;
-    const msg = act === "rename" ? { type: "rename", name: val("pname"), pid } : { type: "setCode", code: val("pcode"), pid };
+    const msg = act === "rename" ? { type: "rename", name: val("pname"), pid } : act === "setBio" ? { type: "setBio", bio: val("pbio"), pid } : { type: "setCode", code: val("pcode"), pid };
     if (!net.send(msg)) S.error = "Not connected to the server. Wait a moment and try again.";
     render();
   } else if (act === "addFriend" || act === "dropFriend" || act === "invite") {

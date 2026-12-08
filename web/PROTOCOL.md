@@ -53,6 +53,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `leaderboard` | `pid?, all?` | reply `leaderboard`. `all: true` includes players under 5 rated matches |
 | `profile` | `pid` | reply `profile` |
 | `rename` | `pid, name` | picks this pid's leaderboard name for the season (see Seasons). Reply `profile`, or `error`: "that name is taken", "your name is locked until next season", or a name-rule error |
+| `setBio` | `pid, bio` | sets this pid's profile bio: trimmed, at most 120 characters, one line (no control characters, line/paragraph separators or text-direction controls), profanity masked with `*` (`maskText`). `""` clears it. Reply `profile`, or `error` "a bio is one line of plain text" / "a bio is at most 120 characters" / "bad pid". Kept across seasons |
 | `forfeit` | `code, token` | reply `forfeited {code}`. Gives the seat up for good: before the deal it opens; mid-match it auto-passes and the token stops working. A socket still on that seat gets `rejoinFailed`. Not tied to a lobby |
 
 ## Connecting
@@ -82,7 +83,7 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
 | `emote` | `seat, emoji` — a seated player's emote, to everyone at the table (watchers too). The browser floats it over that seat: an emoji or the `drop-sack` picture for 2.5 s, a phrase as a speech bubble for 2.5 s, a typed message as a wrapping speech bubble for 4 s. A typed message is escaped on render, and hidden if the viewer muted that seat (mute is client-side, kept by leaderboard name). Version 1 clients (the 1.1 app) show `drop-sack` and typed messages as plain text for 2.5 s |
 | `reported` | `seat` — reply to `report` |
 | `leaderboard` | `season:int, seasonEnds:ms|null, rows:[{ name, bot, matches, wins, rating, me }]` — this season's board, by rating. Never carries a pid |
-| `profile` | `season, seasonEnds, name, named:bool, code, rating, best, rank, ranked, rated:{matches, wins}, played, won, matches, chance, recent, picks, finish, streak` — `named`: this pid picked its name this season, so it is locked. `rating/best/rank` are this season's; `played/won/matches/recent` are all-time. `finish`: `{ place, of, season }`, the best final place on a finished season's board (5+ rated matches), or null. `streak`: the longest run of matches won in a row, all-time. Clients show server season n as Season n−1 (season 2 is "Season 1") |
+| `profile` | `season, seasonEnds, name, named:bool, code, rating, best, rank, ranked, rated:{matches, wins}, played, won, matches, chance, recent, picks, finish, streak, bio` — `bio`: the player's bio, `""` if none (also in `player` replies, so anyone opening the profile sees it). `named`: this pid picked its name this season, so it is locked. `rating/best/rank` are this season's; `played/won/matches/recent` are all-time. `finish`: `{ place, of, season }`, the best final place on a finished season's board (5+ rated matches), or null. `streak`: the longest run of matches won in a row, all-time. Clients show server season n as Season n−1 (season 2 is "Season 1") |
 | `error` | `message` |
 
 ## Rules for the server

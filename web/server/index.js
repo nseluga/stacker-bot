@@ -896,6 +896,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   // The leaderboard lists players with this many rated matches unless the browser asks for everyone (`all`).
   const BOARD_MIN_MATCHES = 5;
   const needsName = new Set(["create", "join", "rename"]);
+  const BIO_MAX = 120;
   const CODE_RE = /^[A-Z0-9]{3,8}$/;
   wss.on("connection", (ws, req) => {
     // /ws?v=N. No v is a client from before versions existed, which is version 1.
@@ -935,6 +936,15 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (typeof m.pid !== "string") return fail(ws, "bad pid");
           if (board.nameOf(m.pid)) return fail(ws, "your name is locked until next season");
           if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
+          return sendTo(ws, profileMsg(m.pid));
+        }
+        // A short bio on your profile, seen by anyone who opens it. "" clears it. Masked like a typed table message.
+        if (m.type === "setBio") {
+          if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64) return fail(ws, "bad pid");
+          const bio = typeof m.bio === "string" ? m.bio.trim() : null;
+          if (bio === null || /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(bio)) return fail(ws, "a bio is one line of plain text");
+          if ([...bio].length > BIO_MAX) return fail(ws, `a bio is at most ${BIO_MAX} characters`);
+          board.setBio(m.pid, bio && maskText(bio));
           return sendTo(ws, profileMsg(m.pid));
         }
         if (m.type === "setCode") {

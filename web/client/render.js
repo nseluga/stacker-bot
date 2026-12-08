@@ -253,7 +253,7 @@ export function profileHtml(p, pid, codeErr = "", saved = null) {
   const you = pid !== null;
   const body = p === undefined ? `<p class="aside">Loading…</p>`
     : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
-    : `<p class="pname">${esc(p.name ?? "") || "You"}${p.bot ? ` <span class="tag">bot</span>` : ""}</p>${statsHtml(p, you)}
+    : `<p class="pname">${esc(p.name ?? "") || "You"}${p.bot ? ` <span class="tag">bot</span>` : ""}</p>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}${statsHtml(p, you)}
 ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}`;
   const nav = you
     ? `<a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#games">Past games</a><a class="btn ghost" href="#leaderboard">Leaderboard</a>`
@@ -262,9 +262,11 @@ ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `
   if (!you) return panel + `</div>`;
   const ok = (what) => (saved === what ? ` <span class="aside">Saved</span>` : "");
   const edit = `
-<section class="panel"><h2>Name and table</h2>
+<section class="panel"><h2>Name, bio and table</h2>
 <label class="field" for="pname"><span>Leaderboard name</span></label><div class="linkrow"><input id="pname" class="link" maxlength="24" autocomplete="nickname" value="${esc(p?.name ?? "")}"${p?.named ? " disabled" : ""}>${p?.named ? "" : btn("rename", "Save", { cls: "ghost" })}</div>${ok("rename")}
 <p class="aside">${p?.named ? `Locked until Season ${p.season ?? 1}${p.seasonEnds ? ` (${day(p.seasonEnds)})` : ""}.` : `Your name for ${p?.season ? `Season ${sn(p.season)}` : "this season"}. Once you save it, it is locked until the season ends.`} The name you use at a table is set on the Play page.</p>
+<label class="field" for="pbio"><span>Bio</span></label><div class="linkrow"><input id="pbio" class="link" maxlength="120" autocomplete="off" placeholder="A line about you, for anyone who opens your profile" value="${esc(p?.bio ?? "")}">${btn("setBio", "Save", { cls: "ghost" })}</div>${ok("setBio")}
+<p class="aside">Up to 120 characters. Anyone can see it, so keep it friendly. Clear it and save to remove it.</p>
 <label class="field" for="pcode"><span>Your table code</span></label><div class="linkrow"><input id="pcode" class="link" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="Picked when you first host" value="${esc(p?.code ?? "")}">${btn("setCode", "Save", { cls: "ghost" })}</div>${ok("setCode")}
 <p class="aside">Every table you start opens at this code, so your group can keep the same link. 3 to 8 letters or digits, and nobody else can take it.</p></section>`;
   return panel + edit + `

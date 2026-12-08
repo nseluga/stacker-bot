@@ -5,6 +5,7 @@
 //   { type: "code",  code, id }                     a browser id takes a personal table code (and frees its old one)
 //   { type: "pick",  id, agent, best }              one of a person's moves, scored by agent: was it the top move?
 //   { type: "friend", id, other, on }               id adds (on) or drops (!on) other; friends = both directions on
+//   { type: "bio",   id, bio }                       a person's short bio (masked, ≤ BIO_MAX); "" clears it. Kept across seasons
 //   { type: "season", n, t }                        season n starts: every rating back to START, the board empties,
 //                                                   and every person's name is free again (bot names stay reserved)
 // Every finished normal match is kept for profiles; only rated ones (rated missing = rated) move ratings.
@@ -63,6 +64,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
+  const bios = new Map(); // id → bio
   const finish = new Map(); // id → { place, of, season }: best final place on a finished season's board (5+ rated matches)
   const pushTokens = new Map(), MAX_DEVICES = 5;
   const pushOf = (id) => pushTokens.get(id) ?? new Set();
@@ -96,6 +98,11 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       if (line.on) set.add(line.token);
       if (set.size > MAX_DEVICES) set.delete(set.values().next().value);
       pushTokens.set(line.id, set);
+      return;
+    }
+    if (line.type === "bio") {
+      if (line.bio) bios.set(line.id, line.bio);
+      else bios.delete(line.id);
       return;
     }
     if (line.type === "friend") {
@@ -256,6 +263,9 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       if (pushOf(id).has(token) !== on) write({ type: "push", id, token, on });
     },
     pushTokensOf: (id) => [...pushOf(id)],
+    setBio(id, bio) {
+      if ((bios.get(id) ?? "") !== bio) write({ type: "bio", id, bio });
+    },
     isFriend: (id, other) => followsOf(id).has(other) && followsOf(other).has(id),
     // friends: mutual (ids stay server-side; the caller adds status and strips them). incoming: they added you.
     // sent: you added them, not yet back.
@@ -295,6 +305,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         picks: picks.get(id) ?? { moves: 0, best: 0 },
         finish: finish.get(id) ?? null, // best final place in a finished season, or null
         streak: me.bestStreak ?? 0, // longest run of matches won in a row, all-time
+        bio: bios.get(id) ?? "",
       };
     },
   };

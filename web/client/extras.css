@@ -276,3 +276,6 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .gate[hidden] { display: none; }
 .gate .panel { width: min(100%, 26rem); box-sizing: border-box; }
 .gate input { width: 100%; box-sizing: border-box; font-size: 16px; }
+
+/* A player's bio under their name on a profile. */
+.bio { margin: -4px 0 14px; color: var(--ink); font-style: italic; opacity: .85; overflow-wrap: anywhere; }
