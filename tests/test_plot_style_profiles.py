@@ -39,6 +39,8 @@ def tiny_tables(tables_dir, site_rows):
     agent_rows = [{"deal": 0, "forced": True}, {"deal": 0, "forced": False}]
     for table_name in plot_style_profiles.W1024_SEED_TABLES.values():
         write_table(tables_dir / table_name, agent_rows)
+    for table_name in plot_style_profiles.W512_SEED_TABLES.values():
+        write_table(tables_dir / table_name, agent_rows)
     write_table(tables_dir / plot_style_profiles.HEURISTIC_TABLE, agent_rows)
     write_table(tables_dir / plot_style_profiles.SITE_TABLE, site_rows)
 
