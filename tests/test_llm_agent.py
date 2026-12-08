@@ -245,9 +245,9 @@ LOG_NAME = "replies.jsonl"
 def a_real_choice():
     """
     The first recorded turn of seed 10 with at least 3 legal moves: (observation, actions), with
-    the moves in reverse order. The engine lists moves weakest first, so greedy always picks
-    actions[0]; reversed, greedy's move is no longer first, and the fallback test can tell
-    "plays greedy" apart from "plays the first move".
+    the moves in reverse order. The engine lists moves weakest first, so greedy nearly always
+    picks actions[0] (all but 11 of 14,780 turns on seeds 10-209); reversed, greedy's move is no
+    longer first, and the fallback test can tell "plays greedy" apart from "plays the first move".
     """
     for observation, actions in recorded_turns(10):
         if len(actions) >= 3:
