@@ -140,6 +140,10 @@ def main():
 
     llm_agent = make_llm_agent(claude_cli_complete, HOME_RULES_PROMPT, log_path)
 
+    # The code state is read before play, not after: a run lasts hours, and a commit or edit made
+    # meanwhile must not be recorded as the code that ran.
+    commit, uncommitted_changes = git_state()
+
     start = time.perf_counter()
     differences = deal_differences(deck_orders, llm_agent, field_agent, args.seed, args.workers)
     play_seconds = time.perf_counter() - start
@@ -157,7 +161,6 @@ def main():
         rate = fallback_rate(log_path)
     else:
         rate = None
-    commit, uncommitted_changes = git_state()
 
     with open(out_dir / DEALS_CSV_NAME, "w", newline="") as file:
         writer = csv.writer(file)
