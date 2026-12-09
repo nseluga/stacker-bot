@@ -31,13 +31,16 @@ ALL_SPOTS = "all"
 QUAD_SIZE = 4
 
 # Row types: a rate (X of Y spots), a gap (points per spot), a difference of two groups' mean values
-# (T4: bias, points - Q), a difference of two groups' rates (T2: pass rate near - far), a T5 shift.
-# Only GAP and DIFFERENCE rows of the three fields reach the verdicts; a rate difference never does.
+# (T4: bias, points - Q), a difference of two groups' rates (T2: pass rate near - far), a T5 relative
+# Q error (BIAS: a move type's playout - Q minus the reference move's, not points lost) and a T5 shift.
+# Only GAP and DIFFERENCE rows of the three fields reach the verdicts; a rate difference never does,
+# and only GAP rows are pooled or get per-hand columns.
 RATE = "rate"
 GAP = "gap"
 DIFFERENCE = "difference"
 RATE_DIFFERENCE = "rate difference"
 SHIFT = "shift vs self"
+BIAS = "bias"
 # The field name of a gap row that pools every field's spots (verdicts, report).
 POOLED = "pooled"
 # The columns of behavior_tests.csv. The last five are filled on gap rows only (add_per_hand_columns):
@@ -187,8 +190,7 @@ def pooled_gap_rows(table_rows, rng):
     """
     spots_by_subset = {}
     for row in table_rows:
-        # T5 (pattern_bias) gap rows are Q-calibration rows (playout - Q), not points gaps: not pooled.
-        if row["type"] != GAP or row["field"] not in FIELDS or row["test"] == "pattern_bias":
+        if row["type"] != GAP or row["field"] not in FIELDS:
             continue
         key = (row["test"], row["subset"])
         if key not in spots_by_subset:

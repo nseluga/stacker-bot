@@ -18,8 +18,8 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 from build_headroom import RESULTS_DIR as ANALYSIS_RESULTS_DIR
-from error_tests.common import (DIFFERENCE, FIELDS, GAP, HEURISTIC, POOLED, RATE, RATE_DIFFERENCE, SELF, SHIFT, STYLES,
-                                TABLE_COLUMNS)
+from error_tests.common import (BIAS, DIFFERENCE, FIELDS, GAP, HEURISTIC, POOLED, RATE, RATE_DIFFERENCE, SELF, SHIFT,
+                                STYLES, TABLE_COLUMNS)
 
 # The behavior tests' results folder, one of the error tests' folders.
 RESULTS_DIR = ANALYSIS_RESULTS_DIR / "error_tests" / "behavior_tests"
@@ -40,6 +40,7 @@ AXIS_LABELS = {
     RATE_DIFFERENCE: "share difference, near rival minus far rival",
     DIFFERENCE: "bias difference, points - Q (with a bomb minus without)",
     SHIFT: "shift in Q ranking vs the self field",
+    BIAS: "relative Q error, points - Q vs the reference move (above 0 = Q underrates this move type)",
 }
 
 
@@ -58,7 +59,7 @@ def verdicts(table_rows):
     above_by_subset = {}
     pooled_by_subset = {}
     for row in table_rows:
-        if row["type"] not in (GAP, DIFFERENCE) or row["test"] == "pattern_bias":
+        if row["type"] not in (GAP, DIFFERENCE):
             continue
         if row["field"] not in FIELDS and row["field"] != POOLED:
             continue

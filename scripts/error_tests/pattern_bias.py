@@ -6,7 +6,7 @@ each move type's error (playout - Q) is taken relative to a reference move at th
 the decision's own luck cancels. The shift is a field's mean minus self's, paired over shared deals.
 """
 
-from error_tests.common import FIELDS, GAP, HEURISTIC, SELF, SHIFT, STYLES, top_move_index
+from error_tests.common import BIAS, FIELDS, HEURISTIC, SELF, SHIFT, STYLES, top_move_index
 
 from stacker.style_profiles import PASS_LABEL, SINGLE, share_difference_with_bootstrap_ci, share_with_bootstrap_ci
 
@@ -67,7 +67,7 @@ def pattern_bias_rows(joined_by_field, rng):
     for field in FIELDS:
         means = share_with_bootstrap_ci(records_by_field[field], group_of, value_of, rng)
         for group, (n, mean, low, high) in means.items():
-            table_rows.append({"test": "pattern_bias", "subset": f"{group[0]} {group[1]}", "field": field, "type": GAP,
+            table_rows.append({"test": "pattern_bias", "subset": f"{group[0]} {group[1]}", "field": field, "type": BIAS,
                                "x": None, "y": n, "mean": float(mean), "low": low, "high": high})
 
     for field in (HEURISTIC, STYLES):
