@@ -1,0 +1,12 @@
+{
+  "playout_files": [
+    "playouts_self_dev_n1000_seed22.jsonl",
+    "playouts_heuristic_dev_n500_seed22.jsonl",
+    "playouts_styles_dev_n1000_seed22.jsonl"
+  ],
+  "min_decisions": 100,
+  "rarity_field": "self",
+  "weakness": false,
+  "git_commit": "8d3470510e01e6d9e5fbfdb5f5eaa637cee39dfd",
+  "uncommitted_code": false
+}
