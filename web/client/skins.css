@@ -59,8 +59,7 @@
 [data-skin="beach"] .card .cf { fill: #fffaf0; stroke: #c7a98a; }
 [data-skin="beach"] .card .band { opacity: .16; }
 [data-skin="beach"] .card .rk, [data-skin="beach"] .card .face { font-family: "Archivo", system-ui, sans-serif; font-weight: 900; }
-[data-skin="beach"] .card.red :is(text, .band, .tab) { fill: #e2483d; } [data-skin="beach"] .card.black :is(text, .band, .tab) { fill: #1f3b57; }
-[data-skin="beach"] .card.bad-copy g text { fill: #fffaf0; }
+[data-skin="beach"] .card.red :is(text, .band) { fill: #e2483d; } [data-skin="beach"] .card.black :is(text, .band) { fill: #1f3b57; }
 [data-skin="beach"] .card.back .back-fill { fill: #2fb3a8; } [data-skin="beach"] .card.back .back-door { fill: #ffb04a; stroke: #fffaf0; stroke-width: 2; }
 [data-skin="beach"] .card.selected .cf { stroke: var(--amber); }
 
@@ -92,8 +91,7 @@
 [data-skin="alpine"] .card .cf { fill: #fbf7ee; stroke: #6b4426; }
 [data-skin="alpine"] .card .band { opacity: .12; }
 [data-skin="alpine"] .card .rk, [data-skin="alpine"] .card .face { font-family: "Fraunces", Georgia, serif; font-weight: 800; }
-[data-skin="alpine"] .card.red :is(text, .band, .tab) { fill: #b2392e; } [data-skin="alpine"] .card.black :is(text, .band, .tab) { fill: #1f3a2d; }
-[data-skin="alpine"] .card.bad-copy g text { fill: #fbf7ee; }
+[data-skin="alpine"] .card.red :is(text, .band) { fill: #b2392e; } [data-skin="alpine"] .card.black :is(text, .band) { fill: #1f3a2d; }
 [data-skin="alpine"] .card.back .back-fill { fill: #b2392e; } [data-skin="alpine"] .card.back .back-door { fill: #1f1a17; stroke: #fbf7ee; }
 [data-skin="alpine"] .card.selected .cf { stroke: var(--amber); }
 
@@ -127,8 +125,7 @@
 [data-skin="rooftop"] .card .cf { fill: #f7f3ff; stroke: #2a1d4a; }
 [data-skin="rooftop"] .card .band { opacity: .14; }
 [data-skin="rooftop"] .card .rk, [data-skin="rooftop"] .card .face { font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 600; }
-[data-skin="rooftop"] .card.red :is(text, .band, .tab) { fill: #e0217f; } [data-skin="rooftop"] .card.black :is(text, .band, .tab) { fill: #1a1238; }
-[data-skin="rooftop"] .card.bad-copy g text { fill: #f7f3ff; }
+[data-skin="rooftop"] .card.red :is(text, .band) { fill: #e0217f; } [data-skin="rooftop"] .card.black :is(text, .band) { fill: #1a1238; }
 [data-skin="rooftop"] .card.back .back-fill { fill: #1a1238; } [data-skin="rooftop"] .card.back .back-door { fill: none; stroke: #ff4fa3; stroke-width: 2; }
 [data-skin="rooftop"] .card.selected .cf { stroke: #3ff0ff; }
 [data-skin="rooftop"] .cbtn[aria-pressed="true"] .card { filter: drop-shadow(0 0 10px rgba(63, 240, 255, .8)); }
@@ -180,8 +177,7 @@
 [data-skin="notebook"] .card .band { opacity: 0; }
 [data-skin="notebook"] .card .rk { font-family: "Courier Prime", monospace; font-weight: 700; }
 [data-skin="notebook"] .card .face { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; }
-[data-skin="notebook"] .card.red :is(text, .tab) { fill: var(--amber); } [data-skin="notebook"] .card.black :is(text, .tab) { fill: #1d1b19; }
-[data-skin="notebook"] .card.bad-copy g text { fill: #fffdf7; }
+[data-skin="notebook"] .card.red text { fill: var(--amber); } [data-skin="notebook"] .card.black text { fill: #1d1b19; }
 [data-skin="notebook"] .card.back .back-fill { fill: #2f5fb3; } [data-skin="notebook"] .card.back .back-door { fill: #fffdf7; stroke: #1d1b19; }
 [data-skin="notebook"] .card.selected .cf { stroke: var(--amber); }
 [data-skin="notebook"] .cbtn[aria-pressed="true"] .card { filter: none; }

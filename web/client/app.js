@@ -225,6 +225,8 @@ const friendly = (msg) =>
 
 const oneTable = (code) => `You still have a seat at table ${code}. One table at a time: rejoin it above, or finish that game first.`;
 const tableCode = () => S.joined?.code ?? S.seated?.code;
+// Your table hasn't dealt and no one else is sitting at it: joining or starting another one leaves it for you.
+const aloneAt = (lobby) => lobby?.phase === "lobby" && lobby.seats.filter((s) => s.kind === "human").length <= 1;
 
 // Your dealt hand's blind strength (server-cached), kept for the match-over average. Set-up positions and watchers: none.
 function scoreMyHand(record) {
@@ -321,6 +323,10 @@ const net = createNet({
       if (S.lastAct === "join") peekAll();
       if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
     } else if (m.type === "friends") {
+      // Someone you asked has added you back: say so (only for a change seen live, not on the first list).
+      const sent = new Set(S.friends?.sent ?? []);
+      const back = m.friends.filter((f) => sent.has(f.name)).map((f) => f.name);
+      if (back.length) { notice(`${back.join(", ")} added you back. You're friends now.`); chime(); }
       S.friends = m;
       if (m.friends.length) askPush(); // once there's someone to hear from, ask to allow notifications
     } else if (m.type === "invited") {
@@ -833,7 +839,14 @@ screen.addEventListener("click", (e) => {
     if (act === "join" && !code) { S.error = "Enter the table code from your invite link."; S.errAt = "code"; return render(); }
     const mine = tableCode();
     if (mine && code === mine) return rejoin();
-    if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
+    if (mine && aloneAt(S.joined ? S.lobby : S.seated)) {
+      // This tab sits there: leave it. Saved in another tab or an earlier visit: give the seat up with its token.
+      const s = loadSession();
+      if (S.joined) net.send({ type: "leave" });
+      else if (s) net.send({ type: "forfeit", code: s.code, token: s.token });
+      clearSession();
+      Object.assign(S, { joined: null, lobby: null, st: null, over: null, final: null, reviewing: false, seated: null });
+    } else if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
     if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, numDecks: formValues().numDecks, target: Math.max(1, Number($("target").value) || 6), moveSecs: Number($("clock").value), botWait: $("botwait").value });
     else send({ type: "join", code, name, pid });
   } else if (act === "rejoin") rejoin();
@@ -916,6 +929,15 @@ screen.addEventListener("click", (e) => {
   }
 });
 
+// A short message at the bottom of the screen for 5 s.
+function notice(text) {
+  const n = $("notice");
+  n.textContent = text;
+  n.hidden = false;
+  clearTimeout(n.timer);
+  n.timer = setTimeout(() => (n.hidden = true), 5000);
+}
+
 // Moving the create form off the ranked setup (4 players, first to 6, 30s) pops a short notice, once per move off.
 let wasRanked = true;
 const rankNotice = (e) => {
@@ -923,11 +945,7 @@ const rankNotice = (e) => {
   const f = formValues();
   const ranked = isRankedSetup({ numPlayers: f.numPlayers, target: f.target, moveSecs: f.clock });
   if (wasRanked && !ranked) {
-    const n = $("notice");
-    n.textContent = "This setup won't count toward ranked. Ranked is 4 players, first to 6, 30 seconds a move.";
-    n.hidden = false;
-    clearTimeout(n.timer);
-    n.timer = setTimeout(() => (n.hidden = true), 5000);
+    notice("This setup won't count toward ranked. Ranked is 4 players, first to 6, 30 seconds a move.");
   }
   wasRanked = ranked;
 };
