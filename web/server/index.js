@@ -141,6 +141,7 @@ const AWAY_MS = 10 * 60_000, ONLINE_PUSH_GAP_MS = 60 * 60_000;
 // An agent that never answers must not freeze a lobby: after this long the bot plays its first
 // legal action (and a rank query answers "no list").
 const AGENT_TIMEOUT_MS = 60_000;
+const AWAY_LOSS_MS = 60_000; // away this long in total during a match: it counts as a loss (a bot played for them)
 const DROP_GRACE = 10; // bot-delay beats (10 s live) a dropped player gets before their turn auto-passes
 // Each "Keep it calm" emote at a table adds this to the chance that a bot there plays its lowest move
 // instead of asking its agent, up to CALM_MAX per move. Kept for the life of the lobby.
@@ -156,7 +157,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
@@ -518,6 +519,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       });
     // Every finished normal match goes in the file for profiles; only rated ones move ratings.
     if (matchWinner !== null) l.lastOver.ratings = null; // unrated unless the record below says otherwise
+    // Away 1+ minute in total this match: a loss, whatever the bot playing for them scored.
+    const lost = matchWinner === null ? [] : l.seats.flatMap((s, i) =>
+      s.kind === "human" && (s.awayTotal ?? 0) + (s.awayFrom ? Date.now() - s.awayFrom : 0) >= awayLossMs ? [i] : []);
+    if (lost.length) l.lastOver.lost = lost;
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid)) {
       l.lastOver.ratings = board.record({
         rated: rated(l),
@@ -525,12 +530,16 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         target: l.target,
         players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
         scores: [...l.scores],
+        ...(lost.length && { lost }),
       });
     }
     sendLobby(l);
     broadcast(l, l.lastOver);
   }
 
+
+  // Who plays for an away person: the ranked net, if it is served and sits at this table size.
+  const standIn = (l) => Object.keys(rankedBots).find((a) => Object.hasOwn(agents, a) && seatsAt(a, l.numPlayers)) ?? null;
 
   // A match counts when it is a normal deal in the ranked setup and every seat is a person (one seat per browser) or a ranked bot.
   function rated(l) {
@@ -564,16 +573,20 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           continue;
         }
         const bot = l.seats[seat];
-        // A person who left is skipped (pass, or their lowest play when leading) until they rejoin.
+        // A person who left gets stackerbot (the served net for this size) playing for them until they rejoin;
+        // with no net served, their turns pass (or play their lowest when leading).
         const away = () => bot.kind === "human" && !bot.ws;
         if (bot.kind !== "bot" && !away()) break;
+        const agent = bot.kind === "bot" ? bot.agent : standIn(l);
         if (away()) {
           // A dropped connection (app backgrounded, tab closed) gets DROP_GRACE beats to come back before its turn passes.
           await sleep(Math.max(botDelayMs, (bot.droppedAt ?? 0) + DROP_GRACE * botDelayMs - Date.now()));
           if (closed || l.dead || l.game !== g || !away() || g.state.turn !== seat) continue;
-          const actions = legalActions(g.state);
-          play(l, actions.find((a) => a === PASS) ?? actions[0]);
-          continue;
+          if (!agent) {
+            const actions = legalActions(g.state);
+            play(l, actions.find((a) => a === PASS) ?? actions[0]);
+            continue;
+          }
         }
         // Right after the deal, give people a beat to see their hand before the first bot plays.
         if (g.history.length === 0) {
@@ -589,12 +602,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (calmRandom() < (l.calm ?? 0)) chosen = lowestAction(actions);
         else try {
           const obs = clone(observe(g.state, g.history, seat));
-          const answer = await withTimeout(agents[bot.agent].act(obs, clone(actions), random));
+          const answer = await withTimeout(agents[agent].act(obs, clone(actions), random));
           const key = answer === PASS || answer?.cards ? wireKey(wire(answer)) : null;
           chosen = actions.find((a) => wireKey(wire(a)) === key) ?? chosen;
         } catch {}
         if (closed || l.dead || l.game !== g || !present(l)) break;
         l.thinking = null;
+        if (bot.kind === "human" && bot.ws) { sendStates(l); continue; } // they came back while it thought: their move
         play(l, chosen);
       }
     } finally {
@@ -608,6 +622,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   function away(l, seat, free = false, dropped = false) {
     if (free) Object.assign(l.seats[seat], { kind: "open", name: "", token: null, agent: null });
     Object.assign(l.seats[seat], { ws: null, droppedAt: dropped ? Date.now() : 0 });
+    if (l.phase !== "lobby" && !l.seats[seat].awayFrom) l.seats[seat].awayFrom = Date.now(); // for the away-loss rule
     // Fewer people here: the ones still waiting may now be enough.
     if (!dealIfReady(l)) sendLobby(l);
     if (l.phase === "hand") drive(l).catch(log);
@@ -638,7 +653,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       old.binding = null;
       sendTo(old, { type: "replaced", code: l.code }); // else that tab looks live but gets nothing
     }
-    l.seats[seat].ws = ws;
+    const s = l.seats[seat];
+    if (s.awayFrom) (s.awayTotal = (s.awayTotal ?? 0) + Date.now() - s.awayFrom), (s.awayFrom = 0);
+    s.ws = ws;
     ws.binding = { l, seat };
     clearTimeout(l.idleTimer);
     sendTo(ws, { type: "joined", code: l.code, token: l.seats[seat].token, seat });

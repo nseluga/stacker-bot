@@ -314,7 +314,7 @@ export const RATINGS = [
   ["Place and points", `<p>Half your result is your final place. The other half is your points: against each opponent, your share of the points you two scored. A close loss costs less than a blowout, and a big win pays more than a narrow one.</p><p>A match is worth the same whoever you play. A 6–4–2–0 finish moves:</p>${place([["1st · 6", "about +6"], ["2nd · 4", "+2"], ["3rd · 2", "−2"], ["4th · 0", "−6"]])}<p>The four changes always add up to zero.</p>`],
   ["Ranks", `<p>Your rating puts you in a rank. Each rank but Master has three divisions, III up to I. You are <b>Unranked</b> until you finish 5 ranked matches.</p>${place([["Master", "1500 and up"], ["Diamond", "1300 to 1499"], ["Platinum", "1150 to 1299"], ["Gold", "1050 to 1149"], ["Silver", "950 to 1049"], ["Bronze", "under 950"]])}<p>Everyone starts in Silver II.</p>`],
   ["Seasons", `<p>A season lasts 14 days. When a new one starts, every rating goes back to 1000 and the leaderboard empties. Your profile keeps your matches and wins from every season.</p><p>You pick your leaderboard name before your first table of a season. It is locked until the season ends. Then every name is free again, first come, first served.</p>`],
-  ["If you leave", `<p>If you disconnect, you auto-pass until you rejoin.</p><p>If everyone leaves, the match pauses. It ends without counting after 2 minutes.</p>`],
+  ["If you leave", `<p>If you leave or disconnect, stackerbot plays for you until you rejoin (after 10 seconds, if you just lost connection). Gone a minute or more in total, and the match counts as a loss for you, however the bot does.</p><p>If everyone leaves, the match pauses. It ends without counting after 2 minutes.</p>`],
 ];
 // Step-by-step guides: kicker, steps, where the first Back goes, and where the last step goes.
 export const GUIDES = {
@@ -434,7 +434,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     const turn = st.turn === i;
     const away = s.kind === "human" && !s.connected;
     const status = place >= 0 ? `out · ${ordinal(place)}` : st.passed[i] ? "passed"
-      : away ? (turn ? "away · auto-pass" : "away")
+      : away ? (turn ? "away · bot plays" : "away")
       : turn ? (i === you ? "your turn" : st.thinking === i ? "thinking…" : "to play") : "";
     const cls = [s.kind === "bot" && "bot", away && "away", turn && "turn", place >= 0 && "out", st.passed[i] && "passed", i === you && "me"].filter(Boolean).join(" ");
     const left = st.cardsLeft[i];
@@ -493,7 +493,7 @@ ${actions}</div>
 export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pending, el = 1e5, friends }) {
   const name = (i) => (i === seat ? "You" : seatName(lobby, i));
   const order = lobby.seats.map((_, i) => i).sort((a, b) => over.scores[b] - over.scores[a] || over.points[b] - over.points[a]);
-  const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td>${esc(name(i))}${lobby.seats[i]?.kind === "bot" ? " <small>(bot)</small>" : ""} ${seatFriend(lobby, i, seat, friends)}</td>` +
+  const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td>${esc(name(i))}${lobby.seats[i]?.kind === "bot" ? " <small>(bot)</small>" : ""}${over.lost?.includes(i) ? " <small>(away · counts as a loss)</small>" : ""} ${seatFriend(lobby, i, seat, friends)}</td>` +
     `<td class="num">${over.points[i] > 0 ? "+" : ""}${over.points[i]}</td><td class="barcell"><div class="bar${i === seat ? " me" : ""}"><i style="width:${pct(over.scores[i], lobby.target)}%;--from:${pct(over.scores[i] - over.points[i], lobby.target)}%"></i></div></td><td class="num"><b>${over.scores[i]}</b></td></tr>`).join("");
   const best = order.reduce((a, i) => (over.points[i] > over.points[a] ? i : a), order[0]);
   const won = over.matchWinner !== null && over.matchWinner !== undefined;

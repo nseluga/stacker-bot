@@ -30,15 +30,21 @@ const key = (name) => name.trim().toLowerCase();
 // 6-5-5-5 about +4, −1.5, −1.5, −1.5: a near miss costs less than a blowout.
 export const placeResults = (n) =>
   n === 4 ? [1, 0.5625, 0.25, 0.1875] : Array.from({ length: n }, (_, p) => (n - 1 - p) / (n - 1));
-export function rateMatch(ratings, players, scores) {
+// lost: seats whose player was away 1+ minute of the match (a bot played for them). They rank below every other
+// seat whatever their score, and among themselves by score.
+export const ahead = (scores, lost, j, i) => (lost.includes(j) === lost.includes(i) ? scores[j] > scores[i] : lost.includes(i));
+
+export function rateMatch(ratings, players, scores, lost = []) {
   const n = players.length;
   const r = players.map((p) => ratings.get(p.id) ?? START);
   const S = placeResults(n);
-  const order = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
   const delta = r.map((_, i) => {
-    const places = order.flatMap((j, p) => (scores[j] === scores[i] ? [p] : []));
-    const byPlace = places.reduce((a, p) => a + S[p], 0) / places.length;
-    const byPoints = scores.reduce((a, sj, j) => (j === i ? a : a + (scores[i] + sj > 0 ? scores[i] / (scores[i] + sj) : 0.5)), 0) / (n - 1);
+    // Tied seats share their places: from the count of seats ahead, one place per tied seat.
+    const above = scores.filter((_, j) => ahead(scores, lost, j, i)).length;
+    const ties = scores.filter((_, j) => !ahead(scores, lost, j, i) && !ahead(scores, lost, i, j)).length;
+    const byPlace = S.slice(above, above + ties).reduce((a, s) => a + s, 0) / ties;
+    const vs = (sj, j) => (lost.includes(i) !== lost.includes(j) ? (lost.includes(i) ? 0 : 1) : scores[i] + sj > 0 ? scores[i] / (scores[i] + sj) : 0.5);
+    const byPoints = scores.reduce((a, sj, j) => (j === i ? a : a + vs(sj, j)), 0) / (n - 1);
     const got = (byPlace + byPoints) / 2;
     return K * (got - 0.5);
   });
@@ -136,13 +142,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     const rated = line.rated !== false;
     const before = line.players.map((p) => ratings.get(p.id) ?? START);
     line = { ...line, players: line.players.map((p) => (botNames[p.id] ? { ...p, name: botNames[p.id] } : p)) };
-    if (rated) rateMatch(ratings, line.players, line.scores);
-    const top = Math.max(...line.scores);
+    const lost = line.lost ?? [];
+    if (rated) rateMatch(ratings, line.players, line.scores, lost);
     // A bot in several seats lists the match once in its recent history, at its best seat.
     const shown = new Map();
     line.players.forEach((p, i) => shown.has(p.id) && line.scores[shown.get(p.id)] >= line.scores[i] || shown.set(p.id, i));
     line.players.forEach((p, i) => {
-      const won = line.scores[i] === top;
+      const won = !lost.includes(i) && line.scores.every((_, j) => !ahead(line.scores, lost, j, i));
       // Counted per seat: a bot in three seats played three matches and won at most one, so its win rate
       // compares with a person's.
       // A deleted account ("deleted:" id) keeps its seat in the ratings math so the others' results stand, but gets no row.
@@ -167,7 +173,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         t: line.t,
         rated,
         target: line.target,
-        place: 1 + line.scores.filter((s) => s > line.scores[i]).length,
+        place: 1 + line.scores.filter((_, j) => ahead(line.scores, lost, j, i)).length,
         score: line.scores[i],
         opponents: line.players.filter((_, j) => j !== i).map((q) => q.name),
         change: rated ? Math.round(ratings.get(p.id) - before[i]) : null,
