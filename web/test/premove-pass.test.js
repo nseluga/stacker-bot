@@ -24,7 +24,7 @@ const hand = [c(2, 0), c(3, 1), c(6, 0), c(6, 1), c(10, 0)];
 const mk = (over = {}, st = {}) => {
   const sent = [];
   const S = {
-    joined: { code: "ABCD" }, lobby: { handNumber: 1 }, premove: null, selected: new Set(), error: "", passAll: false, autoPass: false, autoKey: null,
+    joined: { code: "ABCD" }, lobby: { handNumber: 1 }, premoves: [], selected: new Set(), error: "", passAll: false, autoPass: false, autoKey: null,
     st: { seat: 0, turn: 0, hand, numDecks: 1, openingCard: null, finishOrder: [], history: [{}], sweep: false,
       table: { cards: pair4, pattern: classify(pair4, 1, true) }, ...st },
     ...over,
@@ -33,23 +33,23 @@ const mk = (over = {}, st = {}) => {
 };
 
 test("(1) unplayable premove on a table: sends one pass, cards stay selected, no error, premove cleared", () => {
-  const { S, sent, run } = mk({ premove: [c(2, 0)] }); // a single 5 cannot beat a pair
+  const { S, sent, run } = mk({ premoves: [[c(2, 0)]] }); // a single 5 cannot beat a pair
   run();
   assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
   assert.deepEqual([...S.selected], [c(2, 0)]);
   assert.equal(S.error, "");
-  assert.equal(S.premove, null);
+  assert.deepEqual(S.premoves, []);
 });
 
 test("(1) multi-card premove that can't beat the table: whole premove stays selected, pass sent", () => {
-  const { S, sent, run } = mk({ premove: [c(6, 0), c(3, 1)] }); // not even a pattern as a play
+  const { S, sent, run } = mk({ premoves: [[c(6, 0), c(3, 1)]] }); // not even a pattern as a play
   run();
   assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
   assert.deepEqual([...S.selected].sort((a, b) => a - b), [c(3, 1), c(6, 0)]);
 });
 
 test("(1) premove cards no longer in hand are dropped from the selection, pass still sent", () => {
-  const { S, sent, run } = mk({ premove: [c(2, 0), c(12, 3)] }); // 2h not in hand
+  const { S, sent, run } = mk({ premoves: [[c(2, 0), c(12, 3)]] }); // 2h not in hand
   run();
   assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
   assert.deepEqual([...S.selected], [c(2, 0)]);
@@ -58,16 +58,16 @@ test("(1) premove cards no longer in hand are dropped from the selection, pass s
 
 test("(2) lead (table empty): unplayable premove keeps the old error, cards re-selected, nothing sent", () => {
   // first lead of a hand must hold the opening card (3 of spades); a pair of 9s does not
-  const { S, sent, run } = mk({ premove: [c(6, 0), c(6, 1)] }, { table: null, openingCard: c(0, 0), hand: [c(0, 0), ...hand] });
+  const { S, sent, run } = mk({ premoves: [[c(6, 0), c(6, 1)]] }, { table: null, openingCard: c(0, 0), hand: [c(0, 0), ...hand] });
   run();
   assert.deepEqual(sent, []);
   assert.match(S.error, /^Your premove can't be played now/);
   assert.deepEqual([...S.selected].sort((a, b) => a - b), [c(6, 0), c(6, 1)]);
-  assert.equal(S.premove, null);
+  assert.deepEqual(S.premoves, []);
 });
 
 test("(2) lead with premove cards gone from the hand: error, no move", () => {
-  const { S, sent, run } = mk({ premove: [c(12, 3)] }, { table: null });
+  const { S, sent, run } = mk({ premoves: [[c(12, 3)]] }, { table: null });
   run();
   assert.deepEqual(sent, []);
   assert.match(S.error, /premove can't be played/);
@@ -75,34 +75,34 @@ test("(2) lead with premove cards gone from the hand: error, no move", () => {
 });
 
 test("(3) playable premove still plays itself (cards, not a pass); nothing selected or errored", () => {
-  const { S, sent, run } = mk({ premove: [c(6, 0), c(6, 1)] });
+  const { S, sent, run } = mk({ premoves: [[c(6, 0), c(6, 1)]] });
   run();
   assert.deepEqual(sent, [{ type: "move", action: [c(6, 0), c(6, 1)] }]);
   assert.equal(S.error, "");
-  assert.equal(S.premove, null);
+  assert.deepEqual(S.premoves, []);
 });
 
 test("(3) playable premove on a lead plays", () => {
-  const { sent, run } = mk({ premove: [c(2, 0)] }, { table: null });
+  const { sent, run } = mk({ premoves: [[c(2, 0)]] }, { table: null });
   run();
   assert.deepEqual(sent, [{ type: "move", action: [c(2, 0)] }]);
 });
 
 test("edge: not your turn -> premove untouched, nothing sent", () => {
-  const { S, sent, run } = mk({ premove: [c(2, 0)] }, { turn: 1 });
+  const { S, sent, run } = mk({ premoves: [[c(2, 0)]] }, { turn: 1 });
   run();
   assert.deepEqual(sent, []);
-  assert.deepEqual(S.premove, [c(2, 0)]);
+  assert.deepEqual(S.premoves, [[c(2, 0)]]);
 });
 
 test("edge: running autoPass again after the pass (state resend) does not send a second pass", () => {
-  const { sent, run } = mk({ premove: [c(2, 0)] });
+  const { sent, run } = mk({ premoves: [[c(2, 0)]] });
   run(); run();
   assert.equal(sent.length, 1);
 });
 
 test("edge: during a 2-heart sweep (your turn, st.sweep) a premove is not passed from the client; old error path", () => {
-  const { S, sent, run } = mk({ premove: [c(2, 0)] }, { sweep: true });
+  const { S, sent, run } = mk({ premoves: [[c(2, 0)]] }, { sweep: true });
   run();
   assert.deepEqual(sent, []);
   assert.match(S.error, /premove can't be played/);
@@ -112,4 +112,26 @@ test("edge: no premove -> no move from the premove branch", () => {
   const { sent, run } = mk();
   run();
   assert.deepEqual(sent, []);
+});
+
+// catches: a queue that plays more than one premove a turn, drops later premoves after a pass, or keeps them after a
+// failed lead (whose cards would then stay hidden from the hand).
+test("queue: one premove per turn, in order; a failed one passes and keeps the rest; a failed lead clears all", () => {
+  const nines = [c(6, 0), c(6, 1)];
+  const q = mk({ premoves: [nines, [c(10, 0)]] });
+  q.run();
+  assert.deepEqual(q.sent, [{ type: "move", action: nines }]);
+  assert.deepEqual(q.S.premoves, [[c(10, 0)]], "the next one waits for the next turn");
+
+  const p = mk({ premoves: [[c(2, 0)], nines] }); // a single can't beat the pair
+  p.run();
+  assert.deepEqual(p.sent, [{ type: "move", action: "pass" }]);
+  assert.deepEqual(p.S.premoves, [nines]);
+  assert.deepEqual([...p.S.selected], [c(2, 0)]);
+
+  const l = mk({ premoves: [[c(2, 0)], nines] }, { table: null, openingCard: c(0, 0), hand: [c(0, 0), ...hand] });
+  l.run();
+  assert.deepEqual(l.sent, []);
+  assert.deepEqual(l.S.premoves, []);
+  assert.match(l.S.error, /premoves are back in your hand/);
 });

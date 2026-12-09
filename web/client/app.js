@@ -22,6 +22,7 @@ const S = {
   gate: null, // a blocking screen: { kind: "update" } or { kind: "name", retry, name, err, pending }
   retry: null, // the last create / join sent, replayed once this season's name is picked
   agents: [], models: [], handScores: new Map(), // your dealt hands' strength this match: hand key → score 0-100
+  premoves: [], // queued premoves, oldest first: each a sorted card list, held out of the hand until it plays
   joined: null, lobby: null, st: null, over: null, selected: new Set(), pile: [], landAt: -1e9,
   autoPass: pref.get("autopass") !== "0", combos: new Map([["1", "runs"], ["runs", "runs"], ["sets", "sets"]]).get(pref.get("combos")) ?? false, autoKey: null, howto: 0,
   error: "", errAt: null, lastAct: null, pending: false, status: "", reviewing: false, rejoining: isLive(),
@@ -275,7 +276,7 @@ const net = createNet({
       S.error = "";
     } else if (m.type === "state") {
       // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
-      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), (S.order = null), (S.premove = null), S.watch || (S.view = null);
+      if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), (S.order = null), (S.premoves = []), S.watch || (S.view = null);
       // A watcher opens on whoever is to act.
       if (S.watch && S.view === null) S.view = m.turn ?? 0;
       // A chime when the turn comes to you (not on every re-send of the same turn, nor a turn the server passes for you).
@@ -438,30 +439,30 @@ function legality(cards = S.selected) {
   if (!st || st.seat === null || st.turn !== st.seat || st.sweep) return { canPlay: false, canPass: false, stuck: false, ...premoveable() };
   const plays = legalPlays(st.hand, st.numDecks, st.table ? st.table.pattern : null, st.openingCard);
   const pick = [...cards].sort((a, b) => a - b).join(",");
-  return { canPlay: plays.some((p) => [...p.cards].sort((a, b) => a - b).join(",") === pick), canPass: st.table !== null, stuck: st.table !== null && plays.length === 0 };
+  return { canPlay: plays.some((p) => [...p.cards].sort((a, b) => a - b).join(",") === pick), canPass: st.table !== null, stuck: st.table !== null && plays.length === 0, premoves: S.premoves };
 }
 
-// Off your turn, a selection that makes a pattern can be locked in as a premove (a copy; the selection stays yours).
+// Off your turn, a selection that makes a pattern can be queued as a premove; its cards leave the hand until it plays.
 function premoveable() {
   const { st } = S;
   const live = st && st.seat !== null && st.turn !== null && st.turn !== st.seat && !st.finishOrder.includes(st.seat) && !S.watch;
-  return { canPremove: !!live && S.selected.size > 0 && !!classify([...S.selected], st.numDecks, true), premove: live ? S.premove : null };
+  return { canPremove: !!live && S.selected.size > 0 && !!classify([...S.selected], st.numDecks, true), premoves: S.watch ? [] : S.premoves };
 }
 
-// On your turn: a premove plays at once if it still beats the table, else you pass (cards stay selected);
-// on a lead (no pass allowed) it is dropped and left selected to adjust.
+// On your turn: the next premove plays at once if it still beats the table, else it goes back to the hand selected
+// and you pass (later premoves stay queued); on a lead (no pass allowed) every premove goes back to the hand.
 // Then auto-pass: "pass every turn" passes whenever a pass is allowed (not on a lead); otherwise only when nothing
 // in the hand beats the table. Both after a short beat, once per turn.
 function autoPass() {
   const { st } = S;
-  if (S.premove && S.joined && st.turn === st.seat) {
-    const cards = S.premove;
-    S.premove = null;
+  if (S.premoves.length && S.joined && st.turn === st.seat) {
+    const cards = S.premoves.shift();
     const can = legality(cards);
     if (can.canPlay) return send({ type: "move", action: cards });
     S.selected = new Set(cards.filter((c) => st.hand.includes(c)));
     if (can.canPass) return send({ type: "move", action: "pass" });
-    S.error = "Your premove can't be played now, so it's back in your hand to adjust.";
+    S.premoves = [];
+    S.error = "Your premove can't be played now, so your premoves are back in your hand to adjust.";
     return render();
   }
   const when = legality();
@@ -887,8 +888,8 @@ screen.addEventListener("click", (e) => {
   else if (act === "sortHand") { S.order = null; S.combos = { false: "runs", runs: "sets", sets: false }[S.combos]; pref.set("combos", S.combos || "0"); render(); } // rank → runs → sets
   else if (act === "play") send({ type: "move", action: [...S.selected].sort((a, b) => a - b) });
   else if (act === "pass") send({ type: "move", action: "pass" });
-  else if (act === "premove") { if (premoveable().canPremove) S.premove = [...S.selected].sort((a, b) => a - b); render(); }
-  else if (act === "unpremove") { S.premove = null; render(); }
+  else if (act === "premove") { if (premoveable().canPremove) S.premoves.push([...S.selected].sort((a, b) => a - b)), S.selected.clear(); render(); }
+  else if (act === "unpremove") { S.premoves = []; render(); }
   else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(GUIDES[route().howto].steps.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
   else if (act === "review") { S.reviewing = !S.reviewing; S.scrollReview = S.reviewing; render(); }
   else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode });

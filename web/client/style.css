@@ -449,3 +449,8 @@ body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), tr
 .invite .actions { display: flex; gap: 6px; }
 .invite .btn { min-height: 38px; padding: .4rem .9rem; font-size: .9rem; text-decoration: none; }
 .pod .btn, .standings .btn { padding: .15rem .5rem; font-size: .7rem; min-height: 0; }
+/* Queued premoves: held out of the hand, in play order, beside it. */
+.premoves { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin: .2rem 0 .4rem; opacity: .8; }
+.premoves .pm { display: inline-flex; align-items: center; gap: .3rem; }
+.premoves .pm small { font-size: .7rem; opacity: .7; }
+.premoves .mini { display: flex; --cws: 34px; } .premoves .mini .card + .card { margin-left: -14px; }

@@ -306,7 +306,7 @@ export const HOWTO = [
   ["Beat it or pass", `<p>To beat the table, play the same kind of hand with the same number of cards and a higher top card. A pair beats a lower pair. A three-card run beats a lower three-card run.</p>${show([c(7, 0), c(7, 3)], "10♥ is on top, so this beats a pair of 9s")}<p>If you can't or don't want to beat it, pass. After you pass, you sit out until the round ends. Once everyone else has passed, the last player who played leads a new round with anything.</p>`],
   ["Bombs", `<p>Four of a kind is a bomb. With two decks, a bomb is five or more of a kind. A bomb beats anything that isn't a bomb. Between two bombs, the one with more cards wins. If they have the same number of cards, the higher one wins.</p>${show([c(2, 0), c(2, 1), c(2, 2), c(2, 3)], "four 5s")}`],
   ["The first play", `<p>Whoever was dealt the lowest card leads the first round, and their play has to include that card. After that, the winner of each round leads the next one.</p>`],
-  ["At the table", `<p>Click cards to select them, or drag across several at once. Then press Play, or Pass.</p><p>To arrange your hand, hold a card for a moment, then drag it where you want it. <b>Sort</b> puts the hand back in order.</p><p>Not your turn? Select a play and press <b>Premove</b>. It plays the moment your turn comes, if it still beats the table. <b>Pass every turn</b> passes for you until the match ends (you still play when you lead).</p><p><b>Auto-pass</b> is on by default: the game passes for you whenever nothing in your hand beats the table. Untick it to pass by hand.</p><p>After each hand, <b>Review hand</b> steps through every move and shows what the bot would have played.</p>`],
+  ["At the table", `<p>Click cards to select them, or drag across several at once. Then press Play, or Pass.</p><p>To arrange your hand, hold a card for a moment, then drag it where you want it. <b>Sort</b> puts the hand back in order.</p><p>Not your turn? Select a play and press <b>Premove</b>. It moves to the side and plays the moment your turn comes, if it still beats the table; if not, you pass. You can queue more: each plays on your next turn after the one before. <b>Pass every turn</b> passes for you until the match ends (you still play when you lead).</p><p><b>Auto-pass</b> is on by default: the game passes for you whenever nothing in your hand beats the table. Untick it to pass by hand.</p><p>After each hand, <b>Review hand</b> steps through every move and shows what the bot would have played.</p>`],
 ];
 const place = (rows) => `<table class="standings"><tbody>${rows.map(([p, d]) => `<tr><td>${p}</td><td class="num"><b>${d}</b></td></tr>`).join("")}</tbody></table>`;
 export const RATINGS = [
@@ -415,14 +415,15 @@ export function roundStarts(history, cardsLeft) {
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
 // ending: ms since the hand ended (its last play is on the table), else null.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premove = null, passAll = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null, emotes = {}, menu = null }) {
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premoves = [], passAll = false, pending, pile = [], land = null, history = 24, dealt = null, ending = null, watch = null, emotes = {}, menu = null }) {
   // watch (spectate): { view: the seat drawn at the bottom with its hand open, you: your own seat or null }.
   const n = lobby.seats.length;
   const me = watch ? watch.view : st.seat;
   const you = watch ? watch.you : st.seat;
   const name = (i) => (i === you ? "You" : seatName(lobby, i));
   const mine = st.turn === you;
-  const shown = watch ? st.hands[watch.view] : st.hand;
+  const queued = new Set(watch ? [] : premoves.flat());
+  const shown = watch ? st.hands[watch.view] : st.hand.filter((c) => !queued.has(c));
   // combos: false (by rank), "runs" or "sets" first (hand-sort.js); each group after the first starts with a gap.
   // order: the player's own arrangement (dragged into place); it wins while it still covers the whole hand.
   const groups = !watch && order && shown.every((c) => order.includes(c)) ? [order.filter((c) => shown.includes(c))] : combos ? groupHand(shown, combos) : [shown];
@@ -471,18 +472,18 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     : out ? "You're out this hand. Sit back and watch it finish."
     : mine && stuck ? `Nothing in your hand beats the ${what}. Pass.`
     : mine ? st.openingCard != null ? `Your lead. Your play must include the ${cardName(st.openingCard)}.` : st.table ? `Your turn. Beat the ${what} or pass.` : "Your lead. Play anything."
-    : st.turn === null ? "" : `Waiting on ${name(st.turn)}…${premove ? ` Premove: ${describePlay(premove, classify(premove, st.numDecks, true))}.` : passAll ? " Passing every turn." : ""}`;
+    : st.turn === null ? "" : `Waiting on ${name(st.turn)}…${premoves.length ? ` Premove${premoves.length > 1 ? "s" : ""}: ${premoves.map((p) => describePlay(p, classify(p, st.numDecks, true))).join(", then ")}.` : passAll ? " Passing every turn." : ""}`;
 
   const auto = `<label class="autopass"><input type="checkbox" id="autopass"${autoPass ? " checked" : ""}> Auto-pass when I can't beat it</label><label class="autopass"><input type="checkbox" id="passall"${passAll ? " checked" : ""}> Pass every turn</label>`;
   // Spectate: a pill per seat opens that hand. An out player can open it and step back to their seat.
   const pills = lobby.seats.map((_, i) => `<button type="button" data-act="view" data-seat="${i}" aria-pressed="${i === me}">${esc(name(i))}<small>${st.finishOrder.includes(i) ? "out" : st.cardsLeft[i]}</small></button>`).join("");
   const watchbar = watch ? `<div class="watchbar">${pills}</div>` : "";
   const actions = watch ? "" : out && st.hands && ending === null ? `<div class="actions start">${btn("watchAll", "Watch everyone's cards")}</div>`
-    : `<div class="actions">${premove ? btn("unpremove", "Cancel premove", { cls: "ghost" }) : st.turn !== null && st.turn !== you && !out ? btn("premove", "Premove", { disabled: !canPremove }) : btn("play", "Play", { disabled: !canPlay, pending })}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${btn("sortHand", combos === "sets" ? "Sort: by rank" : combos ? "Sort: sets first" : "Sort: runs first", { cls: "ghost" })}${auto}</div>`;
+    : `<div class="actions">${st.turn !== null && st.turn !== you && !out ? btn("premove", premoves.length ? "Premove next" : "Premove", { disabled: !canPremove }) : btn("play", "Play", { disabled: !canPlay, pending })}${premoves.length ? btn("unpremove", premoves.length > 1 ? "Cancel premoves" : "Cancel premove", { cls: "ghost" }) : ""}${btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" })}${btn("sortHand", combos === "sets" ? "Sort: by rank" : combos ? "Sort: sets first" : "Sort: runs first", { cls: "ghost" })}${auto}</div>`;
   return `${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
 <div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, you !== null)}
 <p class="note" role="status">${esc(note)}${st.clockMs != null && st.turn !== null && ending === null ? ` <b class="turnclock${mine ? " mine" : ""}" id="turnclock"></b>` : ""}</p>
-${watchbar}<div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
+${watchbar}${queued.size ? `<div class="premoves" aria-label="Premoves, in order">${premoves.map((p, k) => `<span class="pm"><small>${k + 1}</small><span class="mini">${cardsHtml(p, { small: true })}</span></span>`).join("")}</div>` : ""}<div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
 ${actions}</div>
 <aside class="panel"><h3>Scores</h3>${scoresHtml(lobby, you)}
 <h3>Recent plays</h3>${log ? `<ol class="log">${log}</ol>` : `<p class="aside">No plays yet.</p>`}</aside></div>`;
