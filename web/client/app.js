@@ -448,7 +448,8 @@ function premoveable() {
   return { canPremove: !!live && S.selected.size > 0 && !!classify([...S.selected], st.numDecks, true), premove: live ? S.premove : null };
 }
 
-// On your turn: a premove plays at once if it still beats the table, else it is dropped and left selected to adjust.
+// On your turn: a premove plays at once if it still beats the table, else you pass (cards stay selected);
+// on a lead (no pass allowed) it is dropped and left selected to adjust.
 // Then auto-pass: "pass every turn" passes whenever a pass is allowed (not on a lead); otherwise only when nothing
 // in the hand beats the table. Both after a short beat, once per turn.
 function autoPass() {
@@ -456,8 +457,10 @@ function autoPass() {
   if (S.premove && S.joined && st.turn === st.seat) {
     const cards = S.premove;
     S.premove = null;
-    if (legality(cards).canPlay) return send({ type: "move", action: cards });
+    const can = legality(cards);
+    if (can.canPlay) return send({ type: "move", action: cards });
     S.selected = new Set(cards.filter((c) => st.hand.includes(c)));
+    if (can.canPass) return send({ type: "move", action: "pass" });
     S.error = "Your premove can't be played now, so it's back in your hand to adjust.";
     return render();
   }

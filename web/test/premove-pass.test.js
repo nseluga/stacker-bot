@@ -1,0 +1,115 @@
+// Premove that can't be played on your turn: pass if a pass is allowed (cards stay selected, no error),
+// keep the old error + re-select on a lead. autoPass() lives in client/app.js, which needs a browser, so the
+// legality/premoveable/autoPass block is cut out of the source and run against stubs and the real engine.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { register } from "node:module";
+import test from "node:test";
+
+register("./qa-ui-hooks.mjs", import.meta.url);
+const { legalPlays } = await import("../engine/moves.js");
+const { classify } = await import("../engine/patterns.js");
+const { card } = await import("../engine/cards.js");
+
+const src = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
+const block = src.slice(src.indexOf("// Legal plays for the selection"), src.indexOf("let shown = null;"));
+assert.ok(block.includes("function autoPass()") && block.includes("function legality("), "block cut failed");
+const load = (S, sent) => new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `${block}; return autoPass;`)(
+  S, (m) => sent.push(m), () => {}, legalPlays, classify, () => {});
+
+const c = (rank, suit = 0) => card(rank, suit);
+const pair4 = [c(1, 0), c(1, 1)];
+// hand: 5s, 6c, 9s, 9c, Ks. Table pair of 4s -> 9-pair beats it, a single 5 does not.
+const hand = [c(2, 0), c(3, 1), c(6, 0), c(6, 1), c(10, 0)];
+const mk = (over = {}, st = {}) => {
+  const sent = [];
+  const S = {
+    joined: { code: "ABCD" }, lobby: { handNumber: 1 }, premove: null, selected: new Set(), error: "", passAll: false, autoPass: false, autoKey: null,
+    st: { seat: 0, turn: 0, hand, numDecks: 1, openingCard: null, finishOrder: [], history: [{}], sweep: false,
+      table: { cards: pair4, pattern: classify(pair4, 1, true) }, ...st },
+    ...over,
+  };
+  return { S, sent, run: load(S, sent) };
+};
+
+test("(1) unplayable premove on a table: sends one pass, cards stay selected, no error, premove cleared", () => {
+  const { S, sent, run } = mk({ premove: [c(2, 0)] }); // a single 5 cannot beat a pair
+  run();
+  assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
+  assert.deepEqual([...S.selected], [c(2, 0)]);
+  assert.equal(S.error, "");
+  assert.equal(S.premove, null);
+});
+
+test("(1) multi-card premove that can't beat the table: whole premove stays selected, pass sent", () => {
+  const { S, sent, run } = mk({ premove: [c(6, 0), c(3, 1)] }); // not even a pattern as a play
+  run();
+  assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
+  assert.deepEqual([...S.selected].sort((a, b) => a - b), [c(3, 1), c(6, 0)]);
+});
+
+test("(1) premove cards no longer in hand are dropped from the selection, pass still sent", () => {
+  const { S, sent, run } = mk({ premove: [c(2, 0), c(12, 3)] }); // 2h not in hand
+  run();
+  assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
+  assert.deepEqual([...S.selected], [c(2, 0)]);
+  assert.equal(S.error, "");
+});
+
+test("(2) lead (table empty): unplayable premove keeps the old error, cards re-selected, nothing sent", () => {
+  // first lead of a hand must hold the opening card (3 of spades); a pair of 9s does not
+  const { S, sent, run } = mk({ premove: [c(6, 0), c(6, 1)] }, { table: null, openingCard: c(0, 0), hand: [c(0, 0), ...hand] });
+  run();
+  assert.deepEqual(sent, []);
+  assert.match(S.error, /^Your premove can't be played now/);
+  assert.deepEqual([...S.selected].sort((a, b) => a - b), [c(6, 0), c(6, 1)]);
+  assert.equal(S.premove, null);
+});
+
+test("(2) lead with premove cards gone from the hand: error, no move", () => {
+  const { S, sent, run } = mk({ premove: [c(12, 3)] }, { table: null });
+  run();
+  assert.deepEqual(sent, []);
+  assert.match(S.error, /premove can't be played/);
+  assert.equal(S.selected.size, 0);
+});
+
+test("(3) playable premove still plays itself (cards, not a pass); nothing selected or errored", () => {
+  const { S, sent, run } = mk({ premove: [c(6, 0), c(6, 1)] });
+  run();
+  assert.deepEqual(sent, [{ type: "move", action: [c(6, 0), c(6, 1)] }]);
+  assert.equal(S.error, "");
+  assert.equal(S.premove, null);
+});
+
+test("(3) playable premove on a lead plays", () => {
+  const { sent, run } = mk({ premove: [c(2, 0)] }, { table: null });
+  run();
+  assert.deepEqual(sent, [{ type: "move", action: [c(2, 0)] }]);
+});
+
+test("edge: not your turn -> premove untouched, nothing sent", () => {
+  const { S, sent, run } = mk({ premove: [c(2, 0)] }, { turn: 1 });
+  run();
+  assert.deepEqual(sent, []);
+  assert.deepEqual(S.premove, [c(2, 0)]);
+});
+
+test("edge: running autoPass again after the pass (state resend) does not send a second pass", () => {
+  const { sent, run } = mk({ premove: [c(2, 0)] });
+  run(); run();
+  assert.equal(sent.length, 1);
+});
+
+test("edge: during a 2-heart sweep (your turn, st.sweep) a premove is not passed from the client; old error path", () => {
+  const { S, sent, run } = mk({ premove: [c(2, 0)] }, { sweep: true });
+  run();
+  assert.deepEqual(sent, []);
+  assert.match(S.error, /premove can't be played/);
+});
+
+test("edge: no premove -> no move from the premove branch", () => {
+  const { sent, run } = mk();
+  run();
+  assert.deepEqual(sent, []);
+});
