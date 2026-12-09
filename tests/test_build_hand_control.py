@@ -9,8 +9,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from build_hand_control import (FOUR_PLAYERS, HAND_SIZE, card_interaction, control_table, hand_redeal_rows,
-                                redeal_orders)
+from build_hand_control import (FOUR_PLAYERS, HAND_SIZE, Z_95, card_interaction, control_table,
+                                correlation_with_bootstrap_ci, hand_redeal_rows, real_spread_share, redeal_orders)
 from evaluate_agents import select_deals
 
 from stacker.agents import random_agent
@@ -146,3 +146,33 @@ def test_own_cards_share_known_answers():
     swinging_share = card_interaction(swinging_rows, np.random.default_rng(0))["own_cards_share"][0]
     assert math.isclose(fixed_share, 1.0)
     assert math.isclose(swinging_share, -1 / 3)
+
+
+# catches: Spearman computed on raw values instead of ranks (it would equal Pearson here), or ranks
+# that break ties wrongly. y = x^3 rises steadily but not in a straight line: Spearman 1, Pearson < 1.
+def test_spearman_uses_ranks():
+    xs = []
+    ys = []
+    for step in range(-10, 11):
+        xs.append(float(step))
+        ys.append(float(step) ** 3)
+    result = correlation_with_bootstrap_ci(xs, ys, np.random.default_rng(0))
+    assert math.isclose(result["spearman"][0], 1.0)
+    assert result["pearson"][0] < 0.95
+    assert math.isclose(result["spearman"][1], 1.0)
+
+
+# catches: the noise term left in or squared twice, or the CI read as a half width of se.
+# Controls -1, 1, -1, 1 vary by 4/3 across hands. If each hand's se^2 is also 4/3, all the spread
+# is noise: share 0. With zero-width CIs, all of it is real: share 1.
+def test_real_spread_share_known_answers():
+    noisy_table = []
+    exact_table = []
+    half_width = Z_95 * math.sqrt(4 / 3)
+    for hand in range(4):
+        control = -1.0 + 2.0 * (hand % 2)
+        noisy_table.append({"control": control, "control_low": control - half_width,
+                            "control_high": control + half_width})
+        exact_table.append({"control": control, "control_low": control, "control_high": control})
+    assert math.isclose(real_spread_share(noisy_table), 0.0, abs_tol=1e-12)
+    assert math.isclose(real_spread_share(exact_table), 1.0)

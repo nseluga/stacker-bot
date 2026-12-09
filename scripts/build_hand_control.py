@@ -17,6 +17,8 @@ Run from the repo root, e.g. the 20-hand timing probe:
 Output: runs/specialist_analysis/hand_control_rows.jsonl (one row per re-deal, gitignored), and
 results/specialist_analysis/hand_control/hand_control.csv (one row per hand) plus hand_control.json
 (arguments, card-interaction measures, git commit, seconds).
+--plot redraws the figures from those two files with no games: hand_control_vs_strength.png and
+card_interaction.png, plus hand_control_vs_strength.json (correlations and the real-spread share).
 """
 
 import argparse
@@ -30,8 +32,14 @@ import statistics
 import time
 from pathlib import Path
 
+import matplotlib
 import numpy as np
 import torch
+
+# Agg draws to files only; the runs have no screen.
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
 from build_seed_agreement import DEV_NET_RUN, load_net
 from evaluate_agents import git_state, select_deals
 
@@ -40,6 +48,7 @@ from stacker.dmc import checkpoint_agent
 from stacker.decision_table import net_q_values
 from stacker.game import HandState, play_out
 from stacker.heuristic import heuristic_agent
+from stacker.evaluate import BOOTSTRAP_RESAMPLES
 from stacker.style_profiles import CI_HIGH_PERCENT, CI_LOW_PERCENT, draw_deals
 
 # The stage's dev deal seed (stage plan specialist_analysis), and the re-deals per hand Nate chose.
@@ -70,6 +79,12 @@ Z_95 = 1.96
 SEAT_FIT_TERMS = ["hand", "left", "across", "right"]
 # Percentiles run 0-100, as the site's hand strength does.
 PERCENT = 100
+# Figure size in inches and the look of the per-hand scatter: many hands, so faint marks.
+FIGURE_SIZE = (8, 5)
+INTERACTION_FIGURE_SIZE = (11, 4.5)
+DOT_SIZE = 8
+DOT_ALPHA = 0.5
+CI_BAR_ALPHA = 0.12
 
 
 def redeal_orders(deck_order, hand_index, redeals):
@@ -387,6 +402,186 @@ def card_interaction(rows, rng):
     }
 
 
+def average_ranks(values):
+    """
+    Ranks 1..n of values [n], ties sharing the average of the ranks they span (Spearman's rule).
+    Returns [n] float ranks. np.unique sorts the distinct values and counts each, so a value's
+    ranks run from (count of smaller values + 1) to (that + its own count).
+    """
+    _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)
+    last_rank = np.cumsum(counts)
+    first_rank = last_rank - counts + 1
+    return ((first_rank + last_rank) / 2)[inverse]
+
+
+def correlation_with_bootstrap_ci(xs, ys, rng):
+    """
+    Pearson and Spearman correlation of xs and ys [n] (one value per hand), each with a 95% CI from
+    resampling hands. rng: a numpy Generator. Returns {"pearson": (value, low, high), "spearman": ...}.
+    Spearman is Pearson on the ranks, so it measures any steady rise, not only a straight line.
+    A resample re-ranks its own draw, so repeated hands tie.
+    """
+    xs = np.asarray(xs, dtype=float)
+    ys = np.asarray(ys, dtype=float)
+    pearson = float(np.corrcoef(xs, ys)[0, 1])
+    spearman = float(np.corrcoef(average_ranks(xs), average_ranks(ys))[0, 1])
+
+    pearson_draws = []
+    spearman_draws = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        picked = rng.integers(0, len(xs), size=len(xs))
+        pearson_draws.append(np.corrcoef(xs[picked], ys[picked])[0, 1])
+        spearman_draws.append(np.corrcoef(average_ranks(xs[picked]), average_ranks(ys[picked]))[0, 1])
+
+    return {
+        "pearson": (pearson, float(np.percentile(pearson_draws, CI_LOW_PERCENT)),
+                    float(np.percentile(pearson_draws, CI_HIGH_PERCENT))),
+        "spearman": (spearman, float(np.percentile(spearman_draws, CI_LOW_PERCENT)),
+                     float(np.percentile(spearman_draws, CI_HIGH_PERCENT))),
+    }
+
+
+def real_spread_share(table):
+    """
+    The share of the spread in control across hands that is real, not re-deal noise.
+    table: control_table entries. Each hand's control is a K-re-deal mean, so even hands with the
+    same true control differ by noise of size se (the standard error, read back from the CI half
+    width / 1.96). The noise adds mean(se^2) to the variance across hands; taking it off leaves the
+    true spread. Returns (variance across hands - mean se^2) / variance across hands: 1 means every
+    difference is real, 0 means the differences are all noise.
+    """
+    controls = []
+    squared_errors = []
+    for entry in table:
+        controls.append(entry["control"])
+        standard_error = (entry["control_high"] - entry["control_low"]) / (2 * Z_95)
+        squared_errors.append(standard_error ** 2)
+    spread = statistics.variance(controls)
+    return (spread - statistics.mean(squared_errors)) / spread
+
+
+def read_control_table(csv_path):
+    """The per-hand table back from its CSV, numbers as numbers."""
+    table = []
+    with open(csv_path) as csv_file:
+        for row in csv.DictReader(csv_file):
+            entry = {}
+            for column in TABLE_COLUMNS:
+                entry[column] = float(row[column])
+            entry["hand"] = int(row["hand"])
+            entry["redeals"] = int(row["redeals"])
+            table.append(entry)
+    return table
+
+
+def write_control_vs_strength(table, summary, vs_strength, results_dir=RESULTS_DIR):
+    """
+    Scatter of each hand's control (with its 95% CI as a faint bar) against its strength percentile.
+    table: control_table entries; summary: the run json; vs_strength: correlations and real share.
+    Returns the png path.
+    """
+    percentiles = []
+    controls = []
+    lows = []
+    highs = []
+    for entry in table:
+        percentiles.append(entry["strength_percentile"])
+        controls.append(entry["control"])
+        lows.append(entry["control"] - entry["control_low"])
+        highs.append(entry["control_high"] - entry["control"])
+
+    figure, axis = plt.subplots(figsize=FIGURE_SIZE)
+    axis.errorbar(percentiles, controls, yerr=[lows, highs], fmt="none", ecolor="tab:blue", alpha=CI_BAR_ALPHA)
+    axis.scatter(percentiles, controls, s=DOT_SIZE, color="tab:blue", alpha=DOT_ALPHA)
+    axis.axhline(0, color="gray", linewidth=1)
+    pearson = vs_strength["pearson"]
+    spearman = vs_strength["spearman"]
+    axis.set_title(f"Control vs hand strength, {summary['hands']} dev hands, K={summary['redeals']}\n"
+                   f"Pearson {pearson[0]:+.2f} [{pearson[1]:+.2f}, {pearson[2]:+.2f}], "
+                   f"Spearman {spearman[0]:+.2f} [{spearman[1]:+.2f}, {spearman[2]:+.2f}], "
+                   f"real spread {vs_strength['real_spread_share']:.0%}", fontsize=10)
+    axis.set_xlabel("Hand strength percentile (opening Q, as on stackerbot.org)")
+    axis.set_ylabel("Control: net points - heuristic points")
+    figure.tight_layout()
+    png_path = results_dir / "hand_control_vs_strength.png"
+    figure.savefig(png_path)
+    plt.close(figure)
+    return png_path
+
+
+def write_card_interaction(summary, results_dir=RESULTS_DIR):
+    """
+    Two panels from the run json's card_interaction: left, the net's points variance split into own
+    cards and others' cards; right, the seat-fit and control-fit coefficients with 95% CIs.
+    Returns the png path.
+    """
+    interaction = summary["card_interaction"]
+    figure, (split_axis, fit_axis) = plt.subplots(1, 2, figsize=INTERACTION_FIGURE_SIZE,
+                                                  gridspec_kw={"width_ratios": [1, 3]})
+
+    # Variance split: one stacked bar, own cards below, the rest is others' cards.
+    own, own_low, own_high = interaction["own_cards_share"]
+    split_axis.bar([0], [own], color="tab:blue", label="own cards")
+    split_axis.bar([0], [1 - own], bottom=[own], color="tab:gray", label="others' cards")
+    split_axis.errorbar([0], [own], yerr=[[own - own_low], [own_high - own]], color="black", capsize=4)
+    split_axis.set_xticks([])
+    split_axis.set_ylim(0, 1)
+    split_axis.set_ylabel("Share of net points variance")
+    split_axis.set_title("Whose cards decide the points")
+    split_axis.legend(fontsize=8)
+
+    # Coefficients: the seat fit on net points, then the control fit on the opponents' summed Q.
+    labels = []
+    values = []
+    lows = []
+    highs = []
+    for term in SEAT_FIT_TERMS:
+        value, low, high = interaction["seat_fit"][term]
+        labels.append(f"points ~ {term} Q")
+        values.append(value)
+        lows.append(value - low)
+        highs.append(high - value)
+    value, low, high = interaction["control_fit"]["opponents"]
+    labels.append("control ~ opponents' Q")
+    values.append(value)
+    lows.append(value - low)
+    highs.append(high - value)
+    positions = list(range(len(labels)))
+    fit_axis.bar(positions, values, yerr=[lows, highs], capsize=4, color="tab:orange")
+    fit_axis.axhline(0, color="gray", linewidth=1)
+    fit_axis.set_xticks(positions)
+    fit_axis.set_xticklabels(labels, fontsize=8)
+    fit_axis.set_ylabel("Points per 1.0 of opening Q")
+    fit_axis.set_title("How each seat's cards move the hand's points")
+
+    figure.tight_layout()
+    png_path = results_dir / "card_interaction.png"
+    figure.savefig(png_path)
+    plt.close(figure)
+    return png_path
+
+
+def write_figures(results_dir=RESULTS_DIR):
+    """
+    Reads the per-hand csv and run json, computes control's link to strength, writes both figures
+    and hand_control_vs_strength.json. Returns the vs-strength dict.
+    """
+    table = read_control_table(results_dir / "hand_control.csv")
+    summary = json.loads((results_dir / "hand_control.json").read_text())
+    strengths = []
+    controls = []
+    for entry in table:
+        strengths.append(entry["strength_q"])
+        controls.append(entry["control"])
+    vs_strength = correlation_with_bootstrap_ci(strengths, controls, np.random.default_rng(BOOTSTRAP_SEED))
+    vs_strength["real_spread_share"] = real_spread_share(table)
+    vs_strength["hands"] = len(table)
+    (results_dir / "hand_control_vs_strength.json").write_text(json.dumps(vs_strength, indent=2) + "\n")
+    write_control_vs_strength(table, summary, vs_strength, results_dir)
+    write_card_interaction(summary, results_dir)
+    return vs_strength
+
+
 # Each worker process's agents, set once by load_worker so the net loads once per process.
 WORKER = {}
 
@@ -448,10 +643,18 @@ def main(argv=None):
     reads the real command line. Returns the summary dict.
     """
     parser = argparse.ArgumentParser(description="Per-hand control, dev net vs heuristic, dev deals.")
-    parser.add_argument("--hands", type=int, required=True, help="number of dev hands N (full run: 1000)")
+    parser.add_argument("--hands", type=int, help="number of dev hands N (full run: 1000)")
     parser.add_argument("--redeals", type=int, default=DEFAULT_REDEALS, help="re-deals per hand K")
     parser.add_argument("--processes", type=int, default=DEFAULT_PROCESSES, help="worker processes")
+    parser.add_argument("--plot", action="store_true", help="redraw the figures from the csv and json, no games")
     args = parser.parse_args(argv)
+
+    if args.plot:
+        vs_strength = write_figures()
+        print(f"vs strength: {vs_strength}")
+        return vs_strength
+    if args.hands is None:
+        parser.error("--hands is required unless --plot")
 
     start = time.perf_counter()
     rows = play_all_hands(args.hands, args.redeals, args.processes, ROWS_PATH)

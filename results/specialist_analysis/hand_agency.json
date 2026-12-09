@@ -3,7 +3,7 @@
   "field": "heuristic",
   "deals": 1000,
   "seed": 22,
-  "play_seconds": 1979.6019953750074,
-  "git_commit": "27b36fb13bbe514cfc0593bee5b2a92a6cae8d50",
-  "uncommitted_code": true
+  "play_seconds": 2084.068489458994,
+  "git_commit": "77cf526d5d32da6c77654a25f4231b4668fe1e83",
+  "uncommitted_code": false
 }
