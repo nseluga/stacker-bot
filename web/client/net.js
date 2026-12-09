@@ -20,7 +20,7 @@ export const clearSession = () => tryStore(() => { localStorage.removeItem(KEY);
 export const unlive = () => tryStore(() => sessionStorage.removeItem("live"));
 export const isLive = () => { const s = loadSession(); return !!s && tryStore(() => sessionStorage.getItem("live"), null) === s.code; };
 
-// onMessage(msg) gets every server message except `ranked` and `strength` (`outdated` is the last one it gets); a failed rejoin arrives as { type: "rejoinFailed" }.
+// onMessage(msg) gets every server message except `ranked`, `strength` and `control` (`outdated` is the last one it gets); a failed rejoin arrives as { type: "rejoinFailed" }.
 // onStatus("connected" | "reconnecting").
 export function createNet({ onMessage, onStatus }) {
   let ws = null;
@@ -62,6 +62,7 @@ export function createNet({ onMessage, onStatus }) {
       const m = JSON.parse(e.data);
       if (m.type === "outdated") { ws.onclose = null; onMessage(m); return; } // too old for this server: stop redialling
       if (m.type === "ranked") { ranks.get(m.id)?.(m.moves); ranks.delete(m.id); return; }
+      if (m.type === "control") { ranks.get(m.id)?.(m.score === null ? null : { prediction: m.prediction, score: m.score }); ranks.delete(m.id); return; }
       if (m.type === "strength") { ranks.get(m.id)?.(m.score === null ? null : { points: m.points, score: m.score }); ranks.delete(m.id); return; }
       if (m.type === "joined") rejoining = false;
       if (m.type === "error" && rejoining) { rejoining = false; clearSession(); onMessage({ type: "rejoinFailed" }); return; }
@@ -86,6 +87,14 @@ export function createNet({ onMessage, onStatus }) {
       if (!send({ type: "strength", id, numPlayers, hand, agent })) { ranks.delete(id); resolve(null); }
     });
 
+  // Resolves with { prediction, score } for a full 4-player deal from seat's view, or null (no model, busy, dropped).
+  const askControl = (hands, seat, agent) =>
+    new Promise((resolve) => {
+      const id = nextId++;
+      ranks.set(id, resolve);
+      if (!send({ type: "control", id, hands, seat, agent })) { ranks.delete(id); resolve(null); }
+    });
+
   open();
-  return { send, askRank, askStrength };
+  return { send, askRank, askStrength, askControl };
 }

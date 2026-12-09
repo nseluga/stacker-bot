@@ -609,7 +609,7 @@ function drawScreen() {
   bar();
   document.documentElement.classList.toggle("decks2", ((S.joined?.code ?? S.watch) === route().lobbyCode ? S.lobby?.numDecks : null) === 2);
   const r = route();
-  const { askRank, askStrength } = net;
+  const { askRank, askStrength, askControl } = net;
   const code = tableCode();
   const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
   if (r.board) {
@@ -641,7 +641,7 @@ function drawScreen() {
     if (shown === key) return;
     shown = key;
     screen.innerHTML = gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" });
-    if (match?.hands[hand]) mountExtra("review", $("review"), { record: match.hands[hand].record, names: match.names, agents: S.agents, askRank, askStrength, me: match.me }, "mountReview");
+    if (match?.hands[hand]) mountExtra("review", $("review"), { record: match.hands[hand].record, names: match.names, agents: S.agents, askRank, askStrength, askControl, me: match.me }, "mountReview");
     return;
   }
   if (r.howto) {
@@ -662,7 +662,7 @@ function drawScreen() {
     try { scenario = r.scenario ? decodeScenario(r.scenario) : null; } catch { S.error = "That position link is damaged or incomplete, so it can't be opened."; bar(); }
     screen.innerHTML = `${banner}<div id="extra"></div>`;
     mountExtra("scenario-editor", $("extra"), {
-      scenario, agents: S.agents, askRank, askStrength,
+      scenario, agents: S.agents, askRank, askStrength, askControl,
       onPlay(sc) {
         if (code) { S.error = oneTable(code); S.errAt = null; return bar(); }
         S.pending = true; S.lastAct = "create";
@@ -685,7 +685,7 @@ function drawScreen() {
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review");
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
-      if (S.reviewing) keepReview(open, $("review"), JSON.stringify(over.record), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
+      if (S.reviewing) keepReview(open, $("review"), JSON.stringify(over.record), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, askControl, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
         () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" }))));
     } else if (st) {
       const ending = (phase === "handOver" || phase === "matchOver") && S.final;

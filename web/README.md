@@ -53,6 +53,14 @@ node web/scripts/calibrate-strength.js      # from the repo root; ~3 min per age
 ```
 No ruler for an agent or table size means no score is shown.
 
+## Hand control
+A known 4-player deal also gets a 0-100 **control** score per seat (game review, and the position editor in
+"Deal them" mode once all four hands are placed): how much your play is expected to matter on this deal. A
+linear model from research (`control/control-4p.json`, copied from the `hand_control` branch) predicts the
+points gap between a strong net and a heuristic playing the seat, from the hand's strength `points`, seven
+card facts, and the net's opening Q at each opponent's seat; its 1,001-point ruler gives the percentile
+(`server/control.js`). 4 players, 1 deck only; `test/control.test.js` pins parity with the research numbers.
+
 ## Hosting
 Droplet `stackerbot-web` (DigitalOcean, 1 GB, SFO3, 146.190.149.92), Caddy in front for TLS, systemd unit `stackerbot`.
 - New box: `ssh root@HOST 'sh -s' < web/deploy/setup.sh`

@@ -21,6 +21,7 @@ import { makePusher } from "./push.js";
 import { unsafeName, maskText } from "./names.js";
 import { netAgentsFromManifest } from "./netBot.js";
 import { handStrength, percentile } from "./strength.js";
+import { controlPrediction, handFacts, opponentQs } from "./control.js";
 import { ANY_BOT, SLOW_MS, onDeal, onHandOver, onMistake, onMove, onSlow } from "./troll.js";
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -124,6 +125,15 @@ function readRulers() {
   return rulers;
 }
 
+// web/control/control-4p.json: the hand-control model (server/control.js). Missing or unreadable: no control.
+function readControl() {
+  try {
+    return JSON.parse(readFileSync(path.join(WEB, "control", "control-4p.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 function readModels() {
   try {
     return JSON.parse(readFileSync(path.join(WEB, "models.json"), "utf8"));
@@ -166,7 +176,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
@@ -990,26 +1000,50 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const model = models.find((e) => e.agent === agentName)?.model;
     if (typeof agent?.rank !== "function" || !seatsAt(agentName, numPlayers) || !ruler || (ruler.model && model && ruler.model !== model)) return null;
     const key = `${agentName}|${numPlayers}|${[...hand].sort((a, b) => a - b)}`;
-    let points = strengthCache.get(key);
-    if (points === undefined) {
-      if (strengthWaiting >= STRENGTH_QUEUE) return null;
-      const deadline = Date.now() + STRENGTH_MS;
-      strengthWaiting++;
-      // The timer also covers a sidecar call that never returns, so a stall cannot jam the queue.
-      let timer;
-      const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("strength timed out")), deadline - Date.now())));
-      const run = Promise.race([strengthTail.then(() => handStrength(agent, numPlayers, hand, { samples: ruler.samples, deadline })), late]).finally(() => clearTimeout(timer));
-      strengthTail = run.catch(() => {}).finally(() => strengthWaiting--);
-      try {
-        ({ points } = await run);
-      } catch (error) {
-        console.error(`strength ${agentName}: ${error.message}`);
-        return null;
-      }
-      if (strengthCache.size >= 10_000) strengthCache.clear();
-      strengthCache.set(key, points);
+    const points = await cachedNetJob(key, `strength ${agentName}`, async (deadline) => (await handStrength(agent, numPlayers, hand, { samples: ruler.samples, deadline })).points);
+    return points === null ? null : { points, score: percentile(points, ruler.values) };
+  }
+  // job(deadline)'s answer, cached under key; it waits its turn in the strength queue, with the same
+  // cap and deadline. Busy, failed or timed out: null.
+  async function cachedNetJob(key, label, job) {
+    if (strengthCache.has(key)) return strengthCache.get(key);
+    if (strengthWaiting >= STRENGTH_QUEUE) return null;
+    const deadline = Date.now() + STRENGTH_MS;
+    strengthWaiting++;
+    // The timer also covers a sidecar call that never returns, so a stall cannot jam the queue.
+    let timer;
+    const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${label} timed out`)), deadline - Date.now())));
+    const run = Promise.race([strengthTail.then(() => job(deadline)), late]).finally(() => clearTimeout(timer));
+    strengthTail = run.catch(() => {}).finally(() => strengthWaiting--);
+    let value;
+    try {
+      value = await run;
+    } catch (error) {
+      console.error(`${label}: ${error.message}`);
+      return null;
     }
-    return { points, score: percentile(points, ruler.values) };
+    if (strengthCache.size >= 10_000) strengthCache.clear();
+    strengthCache.set(key, value);
+    return value;
+  }
+
+  // control: how much your play is expected to matter on a known deal, 0-100 against the control
+  // model's ruler (server/control.js). 4 players only (the model's fit); needs the strength ruler too.
+  async function control(ws, m) {
+    if (typeof m.agent !== "string" || !Object.hasOwn(agents, m.agent)) return fail(ws, "unknown agent");
+    const deck = new Set(buildDeck(1));
+    const hands = m.hands;
+    const ok = Array.isArray(hands) && hands.length === 4 && hands.every((h) => Array.isArray(h) && h.length === 13) && Number.isInteger(m.seat) && m.seat >= 0 && m.seat < 4;
+    if (!ok || new Set(hands.flat()).size !== 52 || !hands.flat().every((c) => deck.has(c))) return fail(ws, "bad deal");
+    const reply = (r) => sendTo(ws, { type: "control", id: m.id, prediction: r?.prediction ?? null, score: r?.score ?? null });
+    if (!controlModel) return reply(null);
+    const strength = await scoreHand(m.agent, 4, hands[m.seat]);
+    if (!strength) return reply(null);
+    const sorted = hands.map((h) => [...h].sort((a, b) => a - b));
+    const opp = await cachedNetJob(`control|${m.agent}|${m.seat}|${sorted.join("/")}`, `control ${m.agent}`, (deadline) => opponentQs(agents[m.agent], sorted, m.seat, { deadline }));
+    if (!opp) return reply(null);
+    const prediction = controlPrediction({ intercept: 1, strength_q: strength.points, ...handFacts(hands[m.seat]), ...opp }, controlModel);
+    reply({ prediction, score: percentile(prediction, controlModel.ruler) });
   }
 
   // The oldest client (client/net.js CLIENT_VERSION) still let in. The iOS app carries its own copy of the client,
@@ -1080,6 +1114,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (["friends", "addFriend", "dropFriend", "invite", "pushToken"].includes(m.type)) return friendMessage(ws, m);
         if (m.type === "rank") return await rank(ws, m);
         if (m.type === "strength") return await strength(ws, m);
+        if (m.type === "control") return await control(ws, m);
         // Past games: your recent matches (by pid), or one match by id or table code. pid only marks your seat.
         const pidOf = typeof m.pid === "string" ? m.pid : null;
         if (m.type === "games") return pidOf ? sendTo(ws, { type: "games", list: games.mine(pidOf) }) : fail(ws, "bad pid");
