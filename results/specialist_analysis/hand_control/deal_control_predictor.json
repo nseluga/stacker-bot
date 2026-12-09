@@ -1,0 +1,128 @@
+{
+  "r2": {
+    "hand": [
+      0.02856492769439023,
+      0.02341225416587882,
+      0.033556645416645894
+    ],
+    "opponents": [
+      0.03371258076766814,
+      0.028529529271835476,
+      0.038740493853106496
+    ],
+    "interaction": [
+      0.03360260888761901,
+      0.028462619355541875,
+      0.038597350765103025
+    ]
+  },
+  "gains": {
+    "opponents": [
+      0.0051476530732779135,
+      0.0039414903207718125,
+      0.006366672185818649
+    ],
+    "interaction": [
+      -0.00010997188004913117,
+      -0.00024944187213791493,
+      3.778981746754279e-05
+    ]
+  },
+  "ships": {
+    "hand": true,
+    "opponents": true,
+    "interaction": false
+  },
+  "chosen": "opponents",
+  "weights": {
+    "hand": {
+      "intercept": 0.006388225926735613,
+      "strength_q": 0.17571679153774306,
+      "bombs": -0.057005348774510196,
+      "twos": 0.07618777919573176,
+      "aces": 0.04482007263129827,
+      "pairs": 0.00022470843619106686,
+      "triples": -0.0074996692954129454,
+      "longest_run": 0.003041581671805529,
+      "leads_first": -0.0009646459284657748
+    },
+    "opponents": {
+      "intercept": 0.30091280487063377,
+      "strength_q": 0.12444618106322455,
+      "bombs": -0.048427473064563305,
+      "twos": 0.05565214878980216,
+      "aces": 0.03674898777607095,
+      "pairs": -0.0006537201027152992,
+      "triples": -0.008127533407213585,
+      "longest_run": 0.006809807410848973,
+      "leads_first": -0.006481280430388253,
+      "left_q": -0.10236650702681034,
+      "across_q": -0.12155619322006933,
+      "right_q": -0.10452897041642757
+    },
+    "interaction": {
+      "intercept": 0.32834546535527936,
+      "strength_q": 0.08757030528903124,
+      "bombs": -0.04827602317706443,
+      "twos": 0.05551499043846836,
+      "aces": 0.03640634072192696,
+      "pairs": -0.00010939915146115686,
+      "triples": -0.006800084602178683,
+      "longest_run": 0.006675350740590485,
+      "leads_first": -0.007124705911614666,
+      "left_q": -0.11534209229831623,
+      "across_q": -0.13459382902230102,
+      "right_q": -0.11754672627665792,
+      "strength_x_opponents": 0.01861869425532833
+    }
+  },
+  "terms": {
+    "hand": [
+      "intercept",
+      "strength_q",
+      "bombs",
+      "twos",
+      "aces",
+      "pairs",
+      "triples",
+      "longest_run",
+      "leads_first"
+    ],
+    "opponents": [
+      "intercept",
+      "strength_q",
+      "bombs",
+      "twos",
+      "aces",
+      "pairs",
+      "triples",
+      "longest_run",
+      "leads_first",
+      "left_q",
+      "across_q",
+      "right_q"
+    ],
+    "interaction": [
+      "intercept",
+      "strength_q",
+      "bombs",
+      "twos",
+      "aces",
+      "pairs",
+      "triples",
+      "longest_run",
+      "leads_first",
+      "left_q",
+      "across_q",
+      "right_q",
+      "strength_x_opponents"
+    ]
+  },
+  "hands": 1000,
+  "deals": 100000,
+  "deals_skipped": 0,
+  "cv_folds": 5,
+  "bootstrap_resamples": 10000,
+  "git_commit": "503970ba4416a0601522456cfa70b2e2d2c87c8f",
+  "uncommitted_code": false
+}
