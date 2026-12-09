@@ -86,7 +86,7 @@ const seedOf = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0))
 
 // canEmote: a seated player gets the emoji button in the ring's empty top-right corner (the popover is in index.html).
 const ring = (inner, turnSlot, n, canEmote = false) =>
-  `<div class="ring">${canEmote ? `<button type="button" data-act="emote" class="emotebtn" aria-label="Send an emoji">😀</button>` : ""}<div class="disc"></div>${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
+  `<div class="ring" data-n="${n}">${canEmote ? `<button type="button" data-act="emote" class="emotebtn" aria-label="Send an emoji">😀</button>` : ""}<div class="disc"></div>${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
 
 const chips = (list, extra = "") => `<div class="topmeta">${list.map((c) => `<span class="chip">${c}</span>`).join("")}${extra}</div>`;
 
