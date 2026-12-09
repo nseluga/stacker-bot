@@ -300,4 +300,4 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 [data-skin="notebook"] .elostamp.up { color: #2f7d3a; } /* the dark-skin green is too pale on cream */
 /* iOS app: the emote button sits bottom right, just right of your own seat (the ring's bottom pod, at 50% / 94%). */
 .ios .emotebtn { top: 94%; right: auto; left: calc(50% + 50px); translate: 0 -50%; }
-.ios .lobbygrid .emotebtn { top: -42px; right: 0; left: auto; translate: none; } /* in the lobby, 6+ seats put a pod (and the host's dropdown) there, so it keeps the top-right spot */
+.ios .lobbygrid .emotebtn { top: -48px; right: 0; left: auto; translate: none; } /* in the lobby, 6+ seats put a pod (and the host's dropdown) there, so it keeps the top-right spot */
