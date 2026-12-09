@@ -182,7 +182,7 @@ test("hand over (no match winner): lost list absent, title is plain best-of-hand
 // ---- css ----
 test("css: lobby override comes after the in-hand rule, is more specific, and covers every property the in-hand rule moves", () => {
   const css = readFileSync(new URL("../client/extras.css", import.meta.url), "utf8");
-  const a = css.indexOf(".ios .emotebtn {"), b = css.indexOf(".ios .lobbygrid .emotebtn {");
+  const a = css.indexOf(".ios .emotebtn {"), b = css.indexOf(".ios .lobbygrid .emotebtn,"); // the lobby rule also outranks the 7-8 seat rule (.ring[data-n])
   assert.ok(a > 0 && b > a);
   const decl = (i) => css.slice(css.indexOf("{", i) + 1, css.indexOf("}", i));
   const props = (s) => s.split(";").map((x) => x.split(":")[0].trim()).filter(Boolean);

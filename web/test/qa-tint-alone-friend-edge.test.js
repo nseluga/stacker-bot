@@ -91,7 +91,7 @@ test("tint: .decks2 is set from the right place in every surface", () => {
 
 test("iOS emote css: lobby pins to the top right at -48px, in-hand bottom right of own seat", () => {
   const x = read("extras.css");
-  assert.match(x, /\.ios \.lobbygrid \.emotebtn \{ top: -48px; right: 0; left: auto; translate: none; \}/);
+  assert.match(x, /\.ios \.lobbygrid \.emotebtn, \.ios \.lobbygrid \.ring\[data-n\] \.emotebtn \{ top: -48px; right: 0; left: auto; translate: none; \}/);
   assert.match(x, /\.ios \.emotebtn \{ top: 94%; right: auto; left: calc\(50% \+ 50px\); translate: 0 -50%; \}/);
 });
 
