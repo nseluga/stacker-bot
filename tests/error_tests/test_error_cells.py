@@ -1,13 +1,13 @@
-"""Tests for scripts/build_error_cells.py (stage plan `specialist_analysis`, stage 3 piece 6)."""
+"""Tests for scripts/error_tests/error_cells.py (stage plan `specialist_analysis`, stage 3 piece 6)."""
 
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from build_error_cells import ERROR, MIN_DECISIONS, ONE_FIELD, PASS_SWAP, RUNNER_UP, error_cell_table, gap_rows
+from error_tests.error_cells import ERROR, MIN_DECISIONS, ONE_FIELD, PASS_SWAP, RUNNER_UP, error_cell_table, gap_rows
 
 
 def follow_row(field, deal, patterns, net_rank, chosen_index, playout_values, leading=False):

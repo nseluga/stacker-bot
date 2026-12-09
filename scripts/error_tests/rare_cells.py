@@ -22,8 +22,8 @@ error, so a pass is checked against the spread of final points before it is call
 
 Inputs: runs/specialist_analysis/playouts_<field>_dev_n<N>_seed22.jsonl (build_playout_values.py).
 Reads files on disk only (a minute or two on the laptop); run from the repo root:
-    PYTHONPATH=src:scripts .venv/bin/python scripts/build_rare_cells.py
-Output: results/specialist_analysis/rare_cells.{csv,png,json} (R1), rare_calibration.{csv,png,json} (R2).
+    PYTHONPATH=src:scripts .venv/bin/python scripts/error_tests/rare_cells.py
+Output: results/specialist_analysis/error_tests/rare_cells/rare_cells.{csv,png,json} (R1), rare_calibration.{csv,png,json} (R2).
 """
 
 import csv
@@ -36,12 +36,15 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-from build_error_cells import MIN_DECISIONS, PASS_SWAP, RUNNER_UP, cell_of, gap_rows
-from build_headroom import BOOTSTRAP_SEED, FIELD_COLORS, PLAYOUT_FILES, PLAYOUTS_DIR, REPO_ROOT, RESULTS_DIR
+from build_headroom import BOOTSTRAP_SEED, FIELD_COLORS, PLAYOUT_FILES, PLAYOUTS_DIR, REPO_ROOT, RESULTS_DIR as ANALYSIS_RESULTS_DIR
+from error_tests.error_cells import MIN_DECISIONS, PASS_SWAP, RUNNER_UP, cell_of, gap_rows
 from evaluate_agents import git_state
 from plot_value_profiles import read_all_rows
 
 from stacker.style_profiles import share_difference_with_bootstrap_ci, share_with_bootstrap_ci
+
+# This test's results folder, one of the error tests' folders.
+RESULTS_DIR = ANALYSIS_RESULTS_DIR / "error_tests" / "rare_cells"
 
 # The field whose decision counts decide which cells are rare.
 RARITY_FIELD = "self"

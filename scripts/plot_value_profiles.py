@@ -3,7 +3,7 @@ Value figures for the `specialist_analysis` stage: how honest the net's Q is, an
 move ranking is.
 
 Stage plan `specialist_analysis`, stage 3: N3 Q calibration, and the opening-strength add-on. A2 rank
-value and A3 error cells live in scripts/build_rank_value.py and build_error_cells.py. Diagnostic only: dev deals (seed 22), no claims
+value and A3 error cells live in scripts/error_tests/rank_value.py and error_tests/error_cells.py. Diagnostic only: dev deals (seed 22), no claims
 about the confirm nets.
 
 N3 mechanism. Q is trained on the hand's final points for the seat (2 for first out, 1 for second,

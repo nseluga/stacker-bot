@@ -1,0 +1,2650 @@
+{
+  "rows": [
+    {
+      "test": "risky_leads",
+      "subset": "all",
+      "field": "self",
+      "type": "rate",
+      "x": 1222,
+      "y": 2098,
+      "mean": 0.5824594852240229,
+      "low": 0.5602996528734416,
+      "high": 0.6046294605135576
+    },
+    {
+      "test": "risky_leads",
+      "subset": "2\u2666 case",
+      "field": "self",
+      "type": "rate",
+      "x": 55,
+      "y": 2098,
+      "mean": 0.026215443279313633,
+      "low": 0.01951667333133983,
+      "high": 0.03326904532304725
+    },
+    {
+      "test": "risky_leads",
+      "subset": "all",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 1222,
+      "mean": -0.3322422258592471,
+      "low": -0.3729656271782201,
+      "high": -0.29124520429893686
+    },
+    {
+      "test": "risky_leads",
+      "subset": "2\u2666 case",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 55,
+      "mean": -0.23636363636363636,
+      "low": -0.41818181818181815,
+      "high": -0.07017543859649122
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 1-3",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 104,
+      "mean": -0.34615384615384615,
+      "low": -0.46601941747572817,
+      "high": -0.2403846153846154
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 4-7",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 533,
+      "mean": -0.41275797373358347,
+      "low": -0.47070219189103557,
+      "high": -0.35471698113207545
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 8+",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 585,
+      "mean": -0.2564102564102564,
+      "low": -0.307032590051458,
+      "high": -0.2054049504049504
+    },
+    {
+      "test": "risky_leads",
+      "subset": "all",
+      "field": "heuristic",
+      "type": "rate",
+      "x": 725,
+      "y": 1050,
+      "mean": 0.6904761904761905,
+      "low": 0.661581359536555,
+      "high": 0.7173699705593719
+    },
+    {
+      "test": "risky_leads",
+      "subset": "2\u2666 case",
+      "field": "heuristic",
+      "type": "rate",
+      "x": 26,
+      "y": 1050,
+      "mean": 0.024761904761904763,
+      "low": 0.016440658275710045,
+      "high": 0.03372856689997571
+    },
+    {
+      "test": "risky_leads",
+      "subset": "all",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 725,
+      "mean": -0.3296551724137931,
+      "low": -0.3947028581387243,
+      "high": -0.26450742240215924
+    },
+    {
+      "test": "risky_leads",
+      "subset": "2\u2666 case",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 26,
+      "mean": -0.34615384615384615,
+      "low": -0.5769230769230769,
+      "high": -0.15384615384615385
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 1-3",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 87,
+      "mean": -0.2413793103448276,
+      "low": -0.3488372093023256,
+      "high": -0.14285714285714285
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 4-7",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 308,
+      "mean": -0.43506493506493504,
+      "low": -0.5234899328859061,
+      "high": -0.35143554097228225
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 8+",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 330,
+      "mean": -0.2545454545454545,
+      "low": -0.34626865671641793,
+      "high": -0.16512502797046338
+    },
+    {
+      "test": "risky_leads",
+      "subset": "all",
+      "field": "styles",
+      "type": "rate",
+      "x": 1515,
+      "y": 2888,
+      "mean": 0.524584487534626,
+      "low": 0.5041963009183369,
+      "high": 0.5451949343043989
+    },
+    {
+      "test": "risky_leads",
+      "subset": "2\u2666 case",
+      "field": "styles",
+      "type": "rate",
+      "x": 63,
+      "y": 2888,
+      "mean": 0.021814404432132964,
+      "low": 0.01656877390357188,
+      "high": 0.02709192756687064
+    },
+    {
+      "test": "risky_leads",
+      "subset": "all",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 1515,
+      "mean": -0.3227722772277228,
+      "low": -0.3607846394371702,
+      "high": -0.2856221260774817
+    },
+    {
+      "test": "risky_leads",
+      "subset": "2\u2666 case",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 63,
+      "mean": -0.2857142857142857,
+      "low": -0.4126984126984127,
+      "high": -0.16393442622950818
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 1-3",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 149,
+      "mean": -0.2550335570469799,
+      "low": -0.3422818791946309,
+      "high": -0.174496644295302
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 4-7",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 711,
+      "mean": -0.3909985935302391,
+      "low": -0.44590643274853803,
+      "high": -0.33814576684058634
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 8+",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 655,
+      "mean": -0.2641221374045801,
+      "low": -0.3149856975589512,
+      "high": -0.21406727828746178
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 624,
+      "y": 2217,
+      "mean": 0.2814614343707713,
+      "low": 0.2608695652173913,
+      "high": 0.30233648294793547
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 918,
+      "y": 2793,
+      "mean": 0.32867883995703545,
+      "low": 0.30880742091184293,
+      "high": 0.34954557233058303
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 5140,
+      "y": 15566,
+      "mean": 0.3302068611075421,
+      "low": 0.32263676620642173,
+      "high": 0.3380051632962743
+    },
+    {
+      "test": "blocking",
+      "subset": "pass rate near - far",
+      "field": "net (self)",
+      "type": "difference",
+      "x": 2217,
+      "y": 15566,
+      "mean": -0.04874542673677079,
+      "low": -0.07067482530856056,
+      "high": -0.026771074422055088
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 11,
+      "y": 136,
+      "mean": 0.08088235294117647,
+      "low": 0.03875968992248062,
+      "high": 0.125
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 161,
+      "y": 733,
+      "mean": 0.21964529331514324,
+      "low": 0.18922651933701656,
+      "high": 0.25072506773319575
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 2313,
+      "y": 8174,
+      "mean": 0.2829703939319794,
+      "low": 0.273503059136733,
+      "high": 0.2923416428003293
+    },
+    {
+      "test": "blocking",
+      "subset": "pass rate near - far",
+      "field": "net (heuristic)",
+      "type": "difference",
+      "x": 136,
+      "y": 8174,
+      "mean": -0.20208804099080296,
+      "low": -0.24468865742018167,
+      "high": -0.15694177782738994
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 426,
+      "y": 1728,
+      "mean": 0.2465277777777778,
+      "low": 0.22665005223579796,
+      "high": 0.2662501301887839
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 1456,
+      "y": 4141,
+      "mean": 0.3516058922965467,
+      "low": 0.3362828697098129,
+      "high": 0.3669136188364368
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 6031,
+      "y": 19941,
+      "mean": 0.3024422045032847,
+      "low": 0.2957546084291908,
+      "high": 0.309378916136704
+    },
+    {
+      "test": "blocking",
+      "subset": "pass rate near - far",
+      "field": "net (styles)",
+      "type": "difference",
+      "x": 1728,
+      "y": 19941,
+      "mean": -0.055914426725506894,
+      "low": -0.07635977285610791,
+      "high": -0.03521256028987091
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "heuristic",
+      "type": "rate",
+      "x": 19,
+      "y": 166,
+      "mean": 0.1144578313253012,
+      "low": 0.06432748538011696,
+      "high": 0.17177914110429449
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "heuristic",
+      "type": "rate",
+      "x": 705,
+      "y": 1908,
+      "mean": 0.3694968553459119,
+      "low": 0.3449192668451967,
+      "high": 0.3939709077136364
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "heuristic",
+      "type": "rate",
+      "x": 7834,
+      "y": 17444,
+      "mean": 0.44909424443934876,
+      "low": 0.44101969229072413,
+      "high": 0.45735624342638426
+    },
+    {
+      "test": "blocking",
+      "subset": "pass rate near - far",
+      "field": "heuristic",
+      "type": "difference",
+      "x": 166,
+      "y": 17444,
+      "mean": -0.33463641311404757,
+      "low": -0.38647532121273,
+      "high": -0.27556525308804947
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "net 60M",
+      "type": "rate",
+      "x": 225,
+      "y": 1861,
+      "mean": 0.12090274046211714,
+      "low": 0.10553490911604499,
+      "high": 0.1367145003160298
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "net 60M",
+      "type": "rate",
+      "x": 1102,
+      "y": 4087,
+      "mean": 0.2696354294103254,
+      "low": 0.2538859793960008,
+      "high": 0.2857151498392727
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "net 60M",
+      "type": "rate",
+      "x": 6821,
+      "y": 21211,
+      "mean": 0.3215784262882467,
+      "low": 0.31315494654740816,
+      "high": 0.33007705636045437
+    },
+    {
+      "test": "blocking",
+      "subset": "pass rate near - far",
+      "field": "net 60M",
+      "type": "difference",
+      "x": 1861,
+      "y": 21211,
+      "mean": -0.20067568582612955,
+      "low": -0.2178044633084999,
+      "high": -0.18270301279354734
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "site, all people",
+      "type": "rate",
+      "x": 101,
+      "y": 513,
+      "mean": 0.1968810916179337,
+      "low": 0.1592741935483871,
+      "high": 0.23434774709302325
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "site, all people",
+      "type": "rate",
+      "x": 208,
+      "y": 745,
+      "mean": 0.2791946308724832,
+      "low": 0.24407134022788873,
+      "high": 0.31550966511791
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "site, all people",
+      "type": "rate",
+      "x": 1044,
+      "y": 3214,
+      "mean": 0.3248288736776602,
+      "low": 0.3072914214532329,
+      "high": 0.3417088227763019
+    },
+    {
+      "test": "blocking",
+      "subset": "pass rate near - far",
+      "field": "site, all people",
+      "type": "difference",
+      "x": 513,
+      "y": 3214,
+      "mean": -0.1279477820597265,
+      "low": -0.16751241840037404,
+      "high": -0.08824992101785198
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "site, without top player",
+      "type": "rate",
+      "x": 60,
+      "y": 325,
+      "mean": 0.18461538461538463,
+      "low": 0.13677746603278518,
+      "high": 0.2345679012345679
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "site, without top player",
+      "type": "rate",
+      "x": 118,
+      "y": 454,
+      "mean": 0.2599118942731278,
+      "low": 0.21651785714285715,
+      "high": 0.3076923076923077
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "site, without top player",
+      "type": "rate",
+      "x": 596,
+      "y": 1837,
+      "mean": 0.3244420250408274,
+      "low": 0.3023917222539628,
+      "high": 0.3466503263635652
+    },
+    {
+      "test": "blocking",
+      "subset": "pass rate near - far",
+      "field": "site, without top player",
+      "type": "difference",
+      "x": 325,
+      "y": 1837,
+      "mean": -0.1398266404254428,
+      "low": -0.18922744987354276,
+      "high": -0.0886516713425178
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 624,
+      "mean": -0.10096153846153846,
+      "low": -0.14992903930131005,
+      "high": -0.05377978679623511
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 918,
+      "mean": -0.08278867102396514,
+      "low": -0.11862620402461747,
+      "high": -0.04720037288782166
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 5140,
+      "mean": -0.09007782101167315,
+      "low": -0.10948912296639576,
+      "high": -0.07046270444972301
+    },
+    {
+      "test": "blocking",
+      "subset": "likely second, rival near",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 375,
+      "mean": -0.08266666666666667,
+      "low": -0.14095744680851063,
+      "high": -0.026314062715844754
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 11,
+      "mean": -0.36363636363636365,
+      "low": -0.7272727272727273,
+      "high": 0.0
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 161,
+      "mean": -0.06832298136645963,
+      "low": -0.21341463414634146,
+      "high": 0.08053691275167785
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 2313,
+      "mean": -0.028534370946822308,
+      "low": -0.07225118660188005,
+      "high": 0.013303916958666237
+    },
+    {
+      "test": "blocking",
+      "subset": "likely second, rival near",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 33,
+      "mean": -0.36363636363636365,
+      "low": -0.7,
+      "high": -0.0625
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 426,
+      "mean": -0.1596244131455399,
+      "low": -0.23115200054068666,
+      "high": -0.08944760226920183
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 1456,
+      "mean": -0.13942307692307693,
+      "low": -0.1821357932180467,
+      "high": -0.09603693935831438
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 6031,
+      "mean": -0.10528933841817277,
+      "low": -0.13309723975731433,
+      "high": -0.07760199517504224
+    },
+    {
+      "test": "blocking",
+      "subset": "likely second, rival near",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 310,
+      "mean": -0.22903225806451613,
+      "low": -0.3323076923076923,
+      "high": -0.12624504080250298
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "all",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 347,
+      "mean": -0.3025936599423631,
+      "low": -0.4884409673775829,
+      "high": -0.11621403661726246
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival near (<=2)",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 23,
+      "mean": -0.08695652173913043,
+      "low": -0.4706656346749225,
+      "high": 0.26092677345537674
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival far (3+)",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 324,
+      "mean": -0.31790123456790126,
+      "low": -0.5078876871463621,
+      "high": -0.12058655872772564
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 4-7",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 12,
+      "mean": -0.16666666666666666,
+      "low": -0.6666666666666666,
+      "high": 0.3333333333333333
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 8+",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 335,
+      "mean": -0.3074626865671642,
+      "low": -0.4958882929232116,
+      "high": -0.12
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "all",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 84,
+      "mean": 0.11904761904761904,
+      "low": -0.035725043029259884,
+      "high": 0.2804878048780488
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival near (<=2)",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 13,
+      "mean": 0.15384615384615385,
+      "low": -0.23076923076923078,
+      "high": 0.5384615384615384
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival far (3+)",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 71,
+      "mean": 0.11267605633802817,
+      "low": -0.056338028169014086,
+      "high": 0.2898550724637681
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 4-7",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 10,
+      "mean": -0.1,
+      "low": -0.3,
+      "high": 0.0
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 8+",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 74,
+      "mean": 0.14864864864864866,
+      "low": -0.02666666666666667,
+      "high": 0.3287671232876712
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "after a won bomb",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 78,
+      "mean": -0.05128205128205128,
+      "low": -0.21798780487804875,
+      "high": 0.11692156527682787
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "other leads",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 7359,
+      "mean": -0.24527789101780134,
+      "low": -0.26239045307300335,
+      "high": -0.22857514998944023
+    },
+    {
+      "test": "bomb_use: bomb rate",
+      "subset": "follows with a bomb legal",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 84,
+      "y": 431,
+      "mean": 0.19489559164733178,
+      "low": 0.16228070175438597,
+      "high": 0.23485119822870537
+    },
+    {
+      "test": "bomb_use: broken quads",
+      "subset": "plays holding a quad",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 42,
+      "y": 333,
+      "mean": 0.12612612612612611,
+      "low": 0.09043818157929313,
+      "high": 0.16724835822442133
+    },
+    {
+      "test": "bomb_use: lead won",
+      "subset": "follow bombs",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 82,
+      "y": 84,
+      "mean": 0.9761904761904762,
+      "low": 0.9404761904761905,
+      "high": 1.0
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "single 2",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 13,
+      "y": 84,
+      "mean": 0.15476190476190477,
+      "low": 0.08333333333333333,
+      "high": 0.23255813953488372
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "other single",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 19,
+      "y": 84,
+      "mean": 0.2261904761904762,
+      "low": 0.13953488372093023,
+      "high": 0.32098765432098764
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "pair or more",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 25,
+      "y": 84,
+      "mean": 0.2976190476190476,
+      "low": 0.2021910112359551,
+      "high": 0.3953488372093023
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "run",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 25,
+      "y": 84,
+      "mean": 0.2976190476190476,
+      "low": 0.20238095238095238,
+      "high": 0.39285714285714285
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "bomb",
+      "field": "net (self)",
+      "type": "rate",
+      "x": 2,
+      "y": 84,
+      "mean": 0.023809523809523808,
+      "low": 0.0,
+      "high": 0.05952380952380952
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "all",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 162,
+      "mean": -0.30864197530864196,
+      "low": -0.520713141025641,
+      "high": -0.09937888198757763
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival near (<=2)",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 3,
+      "mean": -0.3333333333333333,
+      "low": -1.0,
+      "high": 0.0
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival far (3+)",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 159,
+      "mean": -0.3081761006289308,
+      "low": -0.5352988614800759,
+      "high": -0.10067114093959731
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 4-7",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 3,
+      "mean": -0.3333333333333333,
+      "low": -1.0,
+      "high": 0.0
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 8+",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 159,
+      "mean": -0.3081761006289308,
+      "low": -0.5283127304272391,
+      "high": -0.09782296351824094
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "all",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 44,
+      "mean": 0.29545454545454547,
+      "low": 0.022222222222222223,
+      "high": 0.5714285714285714
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival near (<=2)",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 2,
+      "mean": 0.0,
+      "low": 0.0,
+      "high": 0.0
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival far (3+)",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 42,
+      "mean": 0.30952380952380953,
+      "low": 0.023255813953488372,
+      "high": 0.5952380952380952
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 4-7",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 10,
+      "mean": 0.4,
+      "low": 0.0,
+      "high": 0.8339285714285628
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 8+",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 34,
+      "mean": 0.2647058823529412,
+      "low": -0.058823529411764705,
+      "high": 0.5882352941176471
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "after a won bomb",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 40,
+      "mean": 0.025,
+      "low": -0.24390243902439024,
+      "high": 0.3
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "other leads",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 5257,
+      "mean": -0.21076659691839453,
+      "low": -0.23620592803642892,
+      "high": -0.18476530787166018
+    },
+    {
+      "test": "bomb_use: bomb rate",
+      "subset": "follows with a bomb legal",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 44,
+      "y": 206,
+      "mean": 0.21359223300970873,
+      "low": 0.16666666666666666,
+      "high": 0.2692307692307692
+    },
+    {
+      "test": "bomb_use: broken quads",
+      "subset": "plays holding a quad",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 24,
+      "y": 203,
+      "mean": 0.11822660098522167,
+      "low": 0.07111111111111111,
+      "high": 0.17676837435124726
+    },
+    {
+      "test": "bomb_use: lead won",
+      "subset": "follow bombs",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 43,
+      "y": 44,
+      "mean": 0.9772727272727273,
+      "low": 0.9333333333333333,
+      "high": 1.0
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "single 2",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 2,
+      "y": 44,
+      "mean": 0.045454545454545456,
+      "low": 0.0,
+      "high": 0.11627906976744186
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "other single",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 17,
+      "y": 44,
+      "mean": 0.38636363636363635,
+      "low": 0.23809523809523808,
+      "high": 0.5434782608695652
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "pair or more",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 17,
+      "y": 44,
+      "mean": 0.38636363636363635,
+      "low": 0.25,
+      "high": 0.5333333333333333
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "run",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 6,
+      "y": 44,
+      "mean": 0.13636363636363635,
+      "low": 0.044444444444444446,
+      "high": 0.25
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "bomb",
+      "field": "net (heuristic)",
+      "type": "rate",
+      "x": 2,
+      "y": 44,
+      "mean": 0.045454545454545456,
+      "low": 0.0,
+      "high": 0.1111111111111111
+    },
+    {
+      "test": "bomb_use: bomb rate",
+      "subset": "follows with a bomb legal",
+      "field": "heuristic (heuristic)",
+      "type": "rate",
+      "x": 114,
+      "y": 1187,
+      "mean": 0.09604043807919124,
+      "low": 0.08171861836562763,
+      "high": 0.11005298681888286
+    },
+    {
+      "test": "bomb_use: broken quads",
+      "subset": "plays holding a quad",
+      "field": "heuristic (heuristic)",
+      "type": "rate",
+      "x": 76,
+      "y": 732,
+      "mean": 0.10382513661202186,
+      "low": 0.07177458051007649,
+      "high": 0.14286215187337198
+    },
+    {
+      "test": "bomb_use: lead won",
+      "subset": "follow bombs",
+      "field": "heuristic (heuristic)",
+      "type": "rate",
+      "x": 112,
+      "y": 114,
+      "mean": 0.9824561403508771,
+      "low": 0.9565217391304348,
+      "high": 1.0
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "single 2",
+      "field": "heuristic (heuristic)",
+      "type": "rate",
+      "x": 19,
+      "y": 114,
+      "mean": 0.16666666666666666,
+      "low": 0.09599361702127661,
+      "high": 0.24545454545454545
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "other single",
+      "field": "heuristic (heuristic)",
+      "type": "rate",
+      "x": 24,
+      "y": 114,
+      "mean": 0.21052631578947367,
+      "low": 0.13571125907990314,
+      "high": 0.29357798165137616
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "pair or more",
+      "field": "heuristic (heuristic)",
+      "type": "rate",
+      "x": 33,
+      "y": 114,
+      "mean": 0.2894736842105263,
+      "low": 0.20952380952380953,
+      "high": 0.37070076430856724
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "run",
+      "field": "heuristic (heuristic)",
+      "type": "rate",
+      "x": 37,
+      "y": 114,
+      "mean": 0.32456140350877194,
+      "low": 0.23529411764705882,
+      "high": 0.4230769230769231
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "bomb",
+      "field": "heuristic (heuristic)",
+      "type": "rate",
+      "x": 1,
+      "y": 114,
+      "mean": 0.008771929824561403,
+      "low": 0.0,
+      "high": 0.02654867256637168
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "all",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 449,
+      "mean": -0.2516703786191537,
+      "low": -0.39408466745805126,
+      "high": -0.11706768977802146
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival near (<=2)",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 21,
+      "mean": 0.047619047619047616,
+      "low": -0.35294117647058826,
+      "high": 0.45454545454545453
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival far (3+)",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 428,
+      "mean": -0.26635514018691586,
+      "low": -0.4148012114940366,
+      "high": -0.13063870017551732
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 4-7",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 14,
+      "mean": -0.14285714285714285,
+      "low": -0.5454545454545454,
+      "high": 0.0
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 8+",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 435,
+      "mean": -0.25517241379310346,
+      "low": -0.4013796219071448,
+      "high": -0.12072489054750486
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "all",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 92,
+      "mean": -0.010869565217391304,
+      "low": -0.14130434782608695,
+      "high": 0.12222222222222222
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival near (<=2)",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 11,
+      "mean": 0.0,
+      "low": -0.45454545454545453,
+      "high": 0.6
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival far (3+)",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 81,
+      "mean": -0.012345679012345678,
+      "low": -0.16049382716049382,
+      "high": 0.13580246913580246
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 4-7",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 15,
+      "mean": 0.0,
+      "low": -0.2,
+      "high": 0.2
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 8+",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 77,
+      "mean": -0.012987012987012988,
+      "low": -0.1625,
+      "high": 0.14285714285714285
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "after a won bomb",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 85,
+      "mean": -0.24705882352941178,
+      "low": -0.43373493975903615,
+      "high": -0.06976744186046512
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "other leads",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 8560,
+      "mean": -0.2864485981308411,
+      "low": -0.3036986913252792,
+      "high": -0.2694898707511111
+    },
+    {
+      "test": "bomb_use: bomb rate",
+      "subset": "follows with a bomb legal",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 92,
+      "y": 541,
+      "mean": 0.17005545286506468,
+      "low": 0.1447136324041812,
+      "high": 0.20150884671335292
+    },
+    {
+      "test": "bomb_use: broken quads",
+      "subset": "plays holding a quad",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 35,
+      "y": 427,
+      "mean": 0.08196721311475409,
+      "low": 0.05592805080464747,
+      "high": 0.11229946524064172
+    },
+    {
+      "test": "bomb_use: lead won",
+      "subset": "follow bombs",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 92,
+      "y": 92,
+      "mean": 1.0,
+      "low": 1.0,
+      "high": 1.0
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "single 2",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 24,
+      "y": 92,
+      "mean": 0.2608695652173913,
+      "low": 0.1702127659574468,
+      "high": 0.358695652173913
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "other single",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 39,
+      "y": 92,
+      "mean": 0.42391304347826086,
+      "low": 0.32222222222222224,
+      "high": 0.5274725274725275
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "pair or more",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 19,
+      "y": 92,
+      "mean": 0.20652173913043478,
+      "low": 0.12222222222222222,
+      "high": 0.2967032967032967
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "run",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 10,
+      "y": 92,
+      "mean": 0.10869565217391304,
+      "low": 0.05206990979381445,
+      "high": 0.17582417582417584
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "bomb",
+      "field": "net (styles)",
+      "type": "rate",
+      "x": 0,
+      "y": 92,
+      "mean": 0.0,
+      "low": 0.0,
+      "high": 0.0
+    },
+    {
+      "test": "bomb_use: bomb rate",
+      "subset": "follows with a bomb legal",
+      "field": "heuristic (styles)",
+      "type": "rate",
+      "x": 83,
+      "y": 739,
+      "mean": 0.11231393775372124,
+      "low": 0.09462578347976942,
+      "high": 0.1310046587114401
+    },
+    {
+      "test": "bomb_use: broken quads",
+      "subset": "plays holding a quad",
+      "field": "heuristic (styles)",
+      "type": "rate",
+      "x": 33,
+      "y": 410,
+      "mean": 0.08048780487804878,
+      "low": 0.04926108374384237,
+      "high": 0.11778319933783651
+    },
+    {
+      "test": "bomb_use: lead won",
+      "subset": "follow bombs",
+      "field": "heuristic (styles)",
+      "type": "rate",
+      "x": 83,
+      "y": 83,
+      "mean": 1.0,
+      "low": 1.0,
+      "high": 1.0
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "single 2",
+      "field": "heuristic (styles)",
+      "type": "rate",
+      "x": 21,
+      "y": 83,
+      "mean": 0.25301204819277107,
+      "low": 0.14634146341463414,
+      "high": 0.3684210526315789
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "other single",
+      "field": "heuristic (styles)",
+      "type": "rate",
+      "x": 30,
+      "y": 83,
+      "mean": 0.3614457831325301,
+      "low": 0.23808035714285714,
+      "high": 0.4939759036144578
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "pair or more",
+      "field": "heuristic (styles)",
+      "type": "rate",
+      "x": 8,
+      "y": 83,
+      "mean": 0.0963855421686747,
+      "low": 0.02631578947368421,
+      "high": 0.1794871794871795
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "run",
+      "field": "heuristic (styles)",
+      "type": "rate",
+      "x": 24,
+      "y": 83,
+      "mean": 0.2891566265060241,
+      "low": 0.17333333333333334,
+      "high": 0.41
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "bomb",
+      "field": "heuristic (styles)",
+      "type": "rate",
+      "x": 0,
+      "y": 83,
+      "mean": 0.0,
+      "low": 0.0,
+      "high": 0.0
+    },
+    {
+      "test": "bomb_use: bomb rate",
+      "subset": "follows with a bomb legal",
+      "field": "greedy (styles)",
+      "type": "rate",
+      "x": 67,
+      "y": 282,
+      "mean": 0.2375886524822695,
+      "low": 0.17898646212752203,
+      "high": 0.3028169014084507
+    },
+    {
+      "test": "bomb_use: broken quads",
+      "subset": "plays holding a quad",
+      "field": "greedy (styles)",
+      "type": "rate",
+      "x": 81,
+      "y": 358,
+      "mean": 0.22625698324022347,
+      "low": 0.16802168021680217,
+      "high": 0.29545454545454547
+    },
+    {
+      "test": "bomb_use: lead won",
+      "subset": "follow bombs",
+      "field": "greedy (styles)",
+      "type": "rate",
+      "x": 67,
+      "y": 67,
+      "mean": 1.0,
+      "low": 1.0,
+      "high": 1.0
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "single 2",
+      "field": "greedy (styles)",
+      "type": "rate",
+      "x": 17,
+      "y": 67,
+      "mean": 0.2537313432835821,
+      "low": 0.13432835820895522,
+      "high": 0.3870967741935484
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "other single",
+      "field": "greedy (styles)",
+      "type": "rate",
+      "x": 16,
+      "y": 67,
+      "mean": 0.23880597014925373,
+      "low": 0.1,
+      "high": 0.391304347826087
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "pair or more",
+      "field": "greedy (styles)",
+      "type": "rate",
+      "x": 9,
+      "y": 67,
+      "mean": 0.13432835820895522,
+      "low": 0.043478260869565216,
+      "high": 0.25
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "run",
+      "field": "greedy (styles)",
+      "type": "rate",
+      "x": 22,
+      "y": 67,
+      "mean": 0.3283582089552239,
+      "low": 0.17391304347826086,
+      "high": 0.49295774647887325
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "bomb",
+      "field": "greedy (styles)",
+      "type": "rate",
+      "x": 3,
+      "y": 67,
+      "mean": 0.04477611940298507,
+      "low": 0.0,
+      "high": 0.13846153846153847
+    },
+    {
+      "test": "bomb_use: bomb rate",
+      "subset": "follows with a bomb legal",
+      "field": "net 60M (styles)",
+      "type": "rate",
+      "x": 103,
+      "y": 271,
+      "mean": 0.3800738007380074,
+      "low": 0.2815227316627742,
+      "high": 0.5047619047619047
+    },
+    {
+      "test": "bomb_use: broken quads",
+      "subset": "plays holding a quad",
+      "field": "net 60M (styles)",
+      "type": "rate",
+      "x": 32,
+      "y": 255,
+      "mean": 0.12549019607843137,
+      "low": 0.07575757575757576,
+      "high": 0.17793594306049823
+    },
+    {
+      "test": "bomb_use: lead won",
+      "subset": "follow bombs",
+      "field": "net 60M (styles)",
+      "type": "rate",
+      "x": 102,
+      "y": 103,
+      "mean": 0.9902912621359223,
+      "low": 0.967741935483871,
+      "high": 1.0
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "single 2",
+      "field": "net 60M (styles)",
+      "type": "rate",
+      "x": 3,
+      "y": 103,
+      "mean": 0.02912621359223301,
+      "low": 0.0,
+      "high": 0.06666666666666667
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "other single",
+      "field": "net 60M (styles)",
+      "type": "rate",
+      "x": 53,
+      "y": 103,
+      "mean": 0.5145631067961165,
+      "low": 0.38613861386138615,
+      "high": 0.6391752577319587
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "pair or more",
+      "field": "net 60M (styles)",
+      "type": "rate",
+      "x": 29,
+      "y": 103,
+      "mean": 0.2815533980582524,
+      "low": 0.16831683168316833,
+      "high": 0.4019607843137255
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "run",
+      "field": "net 60M (styles)",
+      "type": "rate",
+      "x": 16,
+      "y": 103,
+      "mean": 0.1553398058252427,
+      "low": 0.07216494845360824,
+      "high": 0.2524271844660194
+    },
+    {
+      "test": "bomb_use: bombed on",
+      "subset": "bomb",
+      "field": "net 60M (styles)",
+      "type": "rate",
+      "x": 2,
+      "y": 103,
+      "mean": 0.019417475728155338,
+      "low": 0.0,
+      "high": 0.050505050505050504
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "all",
+      "field": "self",
+      "type": "difference",
+      "x": 480,
+      "y": 27533,
+      "mean": 0.007965349367013649,
+      "low": -0.14503638491197915,
+      "high": 0.16261634805607045
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "own 4-7",
+      "field": "self",
+      "type": "difference",
+      "x": 31,
+      "y": 6412,
+      "mean": 0.06978374275992874,
+      "low": -0.08475047531190211,
+      "high": 0.1957920841125765
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "own 8+",
+      "field": "self",
+      "type": "difference",
+      "x": 449,
+      "y": 18471,
+      "mean": 0.0053059322578943545,
+      "low": -0.15293232719227634,
+      "high": 0.16354413231305162
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "all",
+      "field": "heuristic",
+      "type": "difference",
+      "x": 255,
+      "y": 14085,
+      "mean": -0.0025056281461513646,
+      "low": -0.19527848072141493,
+      "high": 0.19713264244446937
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "own 4-7",
+      "field": "heuristic",
+      "type": "difference",
+      "x": 27,
+      "y": 3412,
+      "mean": -0.1563496694502875,
+      "low": -0.4720233865903844,
+      "high": 0.07680678852023902
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "own 8+",
+      "field": "heuristic",
+      "type": "difference",
+      "x": 228,
+      "y": 9049,
+      "mean": -0.04663523090717164,
+      "low": -0.2471657558968154,
+      "high": 0.1655693906791803
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "all",
+      "field": "styles",
+      "type": "difference",
+      "x": 590,
+      "y": 33865,
+      "mean": 0.06772572753930178,
+      "low": -0.054154293920605535,
+      "high": 0.19110999005136237
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "own 4-7",
+      "field": "styles",
+      "type": "difference",
+      "x": 41,
+      "y": 7709,
+      "mean": 0.07227586900633864,
+      "low": -0.036751299627633544,
+      "high": 0.17907609582672226
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "own 8+",
+      "field": "styles",
+      "type": "difference",
+      "x": 549,
+      "y": 22898,
+      "mean": 0.01523393021750713,
+      "low": -0.11212972755311547,
+      "high": 0.148627089197939
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead pair",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 5268,
+      "mean": -0.01436987754958841,
+      "low": -0.036158252058369963,
+      "high": 0.007435778855817569
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow pair",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 3829,
+      "mean": -0.0006020142538455984,
+      "low": -0.02494491564627919,
+      "high": 0.023407148881409438
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead run",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 4667,
+      "mean": -0.021290129311231108,
+      "low": -0.04394965658686851,
+      "high": 0.0010512452974928105
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow single",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 13564,
+      "mean": 0.012806887286065672,
+      "low": -0.000619894414580328,
+      "high": 0.026339821210727758
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow run",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 2750,
+      "mean": -0.003923496278849515,
+      "low": -0.030818534865029154,
+      "high": 0.02326630747763774
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow bomb",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 431,
+      "mean": -0.06264035206659764,
+      "low": -0.16690940871467014,
+      "high": 0.04497004074625568
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead triple",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 1151,
+      "mean": 0.010563800096848444,
+      "low": -0.03195199157313352,
+      "high": 0.053793506811070424
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead multi-run",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 215,
+      "mean": 0.03151204653604086,
+      "low": -0.07015880869258094,
+      "high": 0.1284506302488154
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead bomb",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 49,
+      "mean": 0.053832153884732,
+      "low": -0.17256634375561788,
+      "high": 0.30079711196105713
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow triple",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 269,
+      "mean": -0.016661415645181026,
+      "low": -0.11450411005167843,
+      "high": 0.08182217720482528
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow multi-run",
+      "field": "self",
+      "type": "gap",
+      "x": null,
+      "y": 18,
+      "mean": -0.2595512511001693,
+      "low": -0.7187754047347262,
+      "high": 0.14636472671785772
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead pair",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 3777,
+      "mean": -0.06805513136218054,
+      "low": -0.10120754571672148,
+      "high": -0.035685002125223714
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow pair",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 1662,
+      "mean": 0.019208440308321254,
+      "low": -0.02034795137441007,
+      "high": 0.06039349307400061
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead run",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 3486,
+      "mean": -0.166703619086945,
+      "low": -0.20013270297894575,
+      "high": -0.13167178070894664
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow single",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 6215,
+      "mean": 0.02806328074858252,
+      "low": 0.0038269596063914015,
+      "high": 0.05228762070493684
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow run",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 993,
+      "mean": 0.016959400057852687,
+      "low": -0.03601209340219262,
+      "high": 0.06893257143828624
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead multi-run",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 159,
+      "mean": -0.09548752950562996,
+      "low": -0.2411860644536628,
+      "high": 0.04905051960135821
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead triple",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 886,
+      "mean": -0.12840873583873763,
+      "low": -0.19068766475543522,
+      "high": -0.0641335880504978
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow bomb",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 206,
+      "mean": -0.23249886257266536,
+      "low": -0.3593483308617441,
+      "high": -0.10581326138673408
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead bomb",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 49,
+      "mean": -0.15780568487790167,
+      "low": -0.46454869469352755,
+      "high": 0.2182624714708879
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow triple",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 104,
+      "mean": -0.032198670105292246,
+      "low": -0.2108245845119768,
+      "high": 0.13903048761424602
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow multi-run",
+      "field": "heuristic",
+      "type": "gap",
+      "x": null,
+      "y": 11,
+      "mean": -0.1013458628546108,
+      "low": -0.33084587311993047,
+      "high": 0.18745158795888195
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead pair",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 5758,
+      "mean": 0.02259239944289385,
+      "low": 0.0021888629758259337,
+      "high": 0.0426350314635497
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow pair",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 2595,
+      "mean": -0.0800434289266838,
+      "low": -0.11232729139107749,
+      "high": -0.046824293564988746
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead run",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 5639,
+      "mean": -0.024731300326302386,
+      "low": -0.04514996112648793,
+      "high": -0.0038009358984107005
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow single",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 21178,
+      "mean": -0.1056917283417697,
+      "low": -0.11880916395358018,
+      "high": -0.09258037480868668
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow run",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 1746,
+      "mean": -0.02395779675327216,
+      "low": -0.061535480434272406,
+      "high": 0.01330214339840514
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead triple",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 1207,
+      "mean": 0.014734753875899828,
+      "low": -0.03141148416509382,
+      "high": 0.060384793839332714
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow bomb",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 541,
+      "mean": -0.012965381655036412,
+      "low": -0.10041183321200711,
+      "high": 0.07198104121651303
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow triple",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 146,
+      "mean": -0.1554505841883078,
+      "low": -0.29896911917640195,
+      "high": -0.004046967872874025
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead multi-run",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 283,
+      "mean": 0.11308128799413834,
+      "low": 0.02447584278432762,
+      "high": 0.20124060919813247
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow multi-run",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 11,
+      "mean": 0.03412845866246657,
+      "low": -0.44781702912102145,
+      "high": 0.5778589712455866
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead bomb",
+      "field": "styles",
+      "type": "gap",
+      "x": null,
+      "y": 49,
+      "mean": 0.10728594858427437,
+      "low": -0.10533411896188875,
+      "high": 0.2971526807213715
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead pair",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 3777,
+      "y": 2719,
+      "mean": -0.03170768632191887,
+      "low": -0.07294347816867545,
+      "high": 0.009747695293580225
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow pair",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 1662,
+      "y": 1880,
+      "mean": 0.027991096755530194,
+      "low": -0.025480297808143412,
+      "high": 0.0816412477999881
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead run",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 3486,
+      "y": 2370,
+      "mean": -0.14415610891023659,
+      "low": -0.19140133075570992,
+      "high": -0.0975062692449711
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow single",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 6215,
+      "y": 6738,
+      "mean": 0.006963674346313311,
+      "low": -0.022348356671240296,
+      "high": 0.03655463338166939
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow run",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 993,
+      "y": 1393,
+      "mean": 0.010018220892606445,
+      "low": -0.053398626987530645,
+      "high": 0.07267741660049716
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead multi-run",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 159,
+      "y": 108,
+      "mean": -0.08337816208728559,
+      "low": -0.2851477135697417,
+      "high": 0.11492737617092916
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead triple",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 886,
+      "y": 631,
+      "mean": -0.16607869173764636,
+      "low": -0.24652511298785432,
+      "high": -0.08558249330494569
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow bomb",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 206,
+      "y": 243,
+      "mean": -0.1514886722395521,
+      "low": -0.30741010451827894,
+      "high": 0.003505766371633327
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead bomb",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 49,
+      "y": 23,
+      "mean": -0.2267563732633468,
+      "low": -0.7048640831277379,
+      "high": 0.2858061576289189
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow triple",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 104,
+      "y": 142,
+      "mean": 0.0024905847435976528,
+      "low": -0.19673175775982452,
+      "high": 0.19124105683981943
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow multi-run",
+      "field": "heuristic",
+      "type": "shift vs self",
+      "x": 11,
+      "y": 9,
+      "mean": 0.04123279030876929,
+      "low": -0.5192928700518901,
+      "high": 0.8626009252906098
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead pair",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 5758,
+      "y": 5268,
+      "mean": 0.03696227699248226,
+      "low": 0.00842085738023584,
+      "high": 0.0650457620652769
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow pair",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 2595,
+      "y": 3829,
+      "mean": -0.0794414146728382,
+      "low": -0.12208496457911597,
+      "high": -0.03787982550529977
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead run",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 5639,
+      "y": 4667,
+      "mean": -0.0034411710150712774,
+      "low": -0.03350375340827911,
+      "high": 0.02657059250609991
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow single",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 21178,
+      "y": 13564,
+      "mean": -0.11849861562783537,
+      "low": -0.13612500867931648,
+      "high": -0.10096012801611179
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow run",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 1746,
+      "y": 2750,
+      "mean": -0.020034300474422645,
+      "low": -0.06507753226547514,
+      "high": 0.02526181251291233
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead triple",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 1207,
+      "y": 1151,
+      "mean": 0.004170953779051384,
+      "low": -0.05897982805328262,
+      "high": 0.06504735399929748
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow bomb",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 541,
+      "y": 431,
+      "mean": 0.04967497041156123,
+      "low": -0.0941588148967888,
+      "high": 0.19398493428530666
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow triple",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 146,
+      "y": 269,
+      "mean": -0.13878916854312676,
+      "low": -0.3075034836005847,
+      "high": 0.031957646259832634
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead multi-run",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 283,
+      "y": 215,
+      "mean": 0.08156924145809749,
+      "low": -0.05280746939436916,
+      "high": 0.2146541044032145
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow multi-run",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 11,
+      "y": 18,
+      "mean": 0.29367970976263585,
+      "low": -0.3353237171083852,
+      "high": 1.1097358466549345
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead bomb",
+      "field": "styles",
+      "type": "shift vs self",
+      "x": 49,
+      "y": 49,
+      "mean": 0.053453794699542374,
+      "low": -0.2539431331656291,
+      "high": 0.33688247033551905
+    }
+  ],
+  "verdicts": [
+    {
+      "test": "risky_leads",
+      "subset": "all",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "risky_leads",
+      "subset": "2\u2666 case",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 1-3",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 4-7",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 8+",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "blocking",
+      "subset": "pass rate near - far",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "blocking",
+      "subset": "likely second, rival near",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "all",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival near (<=2)",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival far (3+)",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 4-7",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 8+",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "all",
+      "verdict": "field-specific",
+      "fields_above_zero": [
+        "heuristic"
+      ]
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival near (<=2)",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival far (3+)",
+      "verdict": "field-specific",
+      "fields_above_zero": [
+        "heuristic"
+      ]
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 4-7",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 8+",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "after a won bomb",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "other leads",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "all",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "own 4-7",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "bomb_hand_value",
+      "subset": "own 8+",
+      "verdict": "no error",
+      "fields_above_zero": []
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead pair",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "+"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow pair",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "-"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead run",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "-",
+        "0"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow single",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "-"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow run",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "0"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead multi-run",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "0"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead triple",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "-",
+        "0"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow bomb",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "0"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "lead bomb",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "0"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow triple",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "0"
+      ]
+    },
+    {
+      "test": "pattern_bias",
+      "subset": "follow multi-run",
+      "verdict": "no shift",
+      "fields_above_zero": [
+        "0",
+        "0"
+      ]
+    }
+  ],
+  "git": [
+    "b5a7b834af25c6ad76a6f9767bf5b0390bf82162",
+    true
+  ]
+}

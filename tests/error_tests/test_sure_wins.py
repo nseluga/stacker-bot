@@ -1,4 +1,4 @@
-"""Tests for scripts/build_sure_wins.py (stage plan `specialist_analysis`, stage 4, missed sure wins)."""
+"""Tests for scripts/error_tests/sure_wins.py (stage plan `specialist_analysis`, stage 4, missed sure wins)."""
 
 import random
 import sys
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from build_sure_wins import (MAX_SURE_WIN_CARDS, can_miss, cannot_be_beaten, cannot_be_beaten_by_enumeration,
+from error_tests.sure_wins import (MAX_SURE_WIN_CARDS, can_miss, cannot_be_beaten, cannot_be_beaten_by_enumeration,
                              deal_lead_verdicts, lead_verdict, replay_matches, sure_win_line, sure_win_table,
                              sure_win_verdict)
 from evaluate_agents import select_deals

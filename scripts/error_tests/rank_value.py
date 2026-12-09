@@ -14,8 +14,8 @@ is right. Ranks 9 and deeper pool into one group: the top-8 pruning question.
 
 Inputs: runs/specialist_analysis/playouts_<field>_dev_n<N>_seed22.jsonl (build_playout_values.py).
 Reads files on disk only (under a minute on the laptop); run from the repo root:
-    PYTHONPATH=src:scripts .venv/bin/python scripts/build_rank_value.py
-Output: results/specialist_analysis/rank_value.{csv,png,json}.
+    PYTHONPATH=src:scripts .venv/bin/python scripts/error_tests/rank_value.py
+Output: results/specialist_analysis/error_tests/rank_value/rank_value.{csv,png,json}.
 """
 
 import csv
@@ -28,11 +28,14 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-from build_headroom import BOOTSTRAP_SEED, FIELD_COLORS, PLAYOUT_FILES, PLAYOUTS_DIR, REPO_ROOT, RESULTS_DIR
+from build_headroom import BOOTSTRAP_SEED, FIELD_COLORS, PLAYOUT_FILES, PLAYOUTS_DIR, REPO_ROOT, RESULTS_DIR as ANALYSIS_RESULTS_DIR
 from evaluate_agents import git_state
 from plot_value_profiles import legal_move_bin, read_all_rows
 
 from stacker.style_profiles import share_with_bootstrap_ci
+
+# This test's results folder, one of the error tests' folders.
+RESULTS_DIR = ANALYSIS_RESULTS_DIR / "error_tests" / "rank_value"
 
 # The bin that pools every legal-move bin.
 ALL_BINS = "all"

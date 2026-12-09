@@ -19,8 +19,8 @@ MIN_DECISIONS decisions in each; clearing 0 in one field only is flagged ONE_FIE
 opponent-specific habit rather than an error.
 
 Reads files on disk only (under a minute on the laptop); run from the repo root:
-    PYTHONPATH=src:scripts .venv/bin/python scripts/build_error_cells.py
-Output: results/specialist_analysis/error_cells.{csv,png,json}.
+    PYTHONPATH=src:scripts .venv/bin/python scripts/error_tests/error_cells.py
+Output: results/specialist_analysis/error_tests/error_cells/error_cells.{csv,png,json}.
 """
 
 import csv
@@ -33,12 +33,15 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-from build_headroom import BOOTSTRAP_SEED, PLAYOUT_FILES, PLAYOUTS_DIR, REPO_ROOT, RESULTS_DIR
+from build_headroom import BOOTSTRAP_SEED, PLAYOUT_FILES, PLAYOUTS_DIR, REPO_ROOT, RESULTS_DIR as ANALYSIS_RESULTS_DIR
 from evaluate_agents import git_state
 from plot_value_profiles import read_all_rows
 
 from stacker.style_profiles import (BOMB, MULTI_RUN, OPPONENT_DANGER_BINS, OWN_CARDS_BINS, PAIR, PASS_LABEL,
                                     RUN, SINGLE, TRIPLE, phase_cells, share_with_bootstrap_ci)
+
+# This test's results folder, one of the error tests' folders.
+RESULTS_DIR = ANALYSIS_RESULTS_DIR / "error_tests" / "error_cells"
 
 # The two gap kinds.
 RUNNER_UP = "rank 2 - rank 1"

@@ -1,14 +1,14 @@
-"""Tests for scripts/build_rare_cells.py (stage plan `specialist_analysis`, stage 4 piece 2, R1)."""
+"""Tests for scripts/error_tests/rare_cells.py (stage plan `specialist_analysis`, stage 4 piece 2, R1)."""
 
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from build_error_cells import MIN_DECISIONS, RUNNER_UP
-from build_rare_cells import BIAS, SQUARED_ERROR, calibration_verdict, rare_cell_calibration_table, rare_cell_gap_table, rare_cell_verdicts
+from error_tests.error_cells import MIN_DECISIONS, RUNNER_UP
+from error_tests.rare_cells import BIAS, SQUARED_ERROR, calibration_verdict, rare_cell_calibration_table, rare_cell_gap_table, rare_cell_verdicts
 
 
 def lead_row(field, deal, chosen_pattern, runner_up_gap):

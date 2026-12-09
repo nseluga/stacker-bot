@@ -17,11 +17,11 @@ would lose it. Per field (self, heuristic, styles): the miss rate with a 95% dea
 points lost. A miss-rate CI above 0 in all three fields is the confirmed error. Dev deals only.
 
 Run from the repo root, one field at a time, then the table:
-    PYTHONPATH=src:scripts .venv/bin/python scripts/build_sure_wins.py --field self
-    PYTHONPATH=src:scripts .venv/bin/python scripts/build_sure_wins.py --table
+    PYTHONPATH=src:scripts .venv/bin/python scripts/error_tests/sure_wins.py --field self
+    PYTHONPATH=src:scripts .venv/bin/python scripts/error_tests/sure_wins.py --table
 Output: runs/specialist_analysis/sure_wins_<field>_dev_n<N>_seed22.{jsonl,json} (every spot, with
 the replay check: each lead equals the playout run's move at the same turn) and
-results/specialist_analysis/sure_wins.{csv,png,json}.
+results/specialist_analysis/error_tests/sure_wins/sure_wins.{csv,png,json}.
 """
 
 import argparse
@@ -38,10 +38,10 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-from build_headroom import BOOTSTRAP_SEED, PLAYOUTS_DIR, REPO_ROOT, RESULTS_DIR
+from build_headroom import BOOTSTRAP_SEED, PLAYOUTS_DIR, REPO_ROOT, RESULTS_DIR as ANALYSIS_RESULTS_DIR
 from build_playout_values import DEV_DEAL_SEED, FOUR_PLAYERS, HEURISTIC, SELF, STYLES, deal_games, styles_field_agents
-from build_rare_cells import RARE_FIELDS, field_colors, field_tick_labels
 from build_seed_agreement import DEV_NET_RUN, load_net
+from error_tests.rare_cells import RARE_FIELDS, field_colors, field_tick_labels
 from evaluate_agents import git_state, select_deals
 from plot_value_profiles import read_all_rows
 
@@ -52,6 +52,9 @@ from stacker.moves import cards_by_rank, legal_plays, one_rank_plays, picks_acro
 from stacker.dmc import checkpoint_agent
 from stacker.patterns import RUN, beats, classify
 from stacker.style_profiles import share_with_bootstrap_ci
+
+# This test's results folder, one of the error tests' folders.
+RESULTS_DIR = ANALYSIS_RESULTS_DIR / "error_tests" / "sure_wins"
 
 # The sure-line search runs only on leads with at most this many cards (decision log 2026-12-08):
 # late in the hand, where planning across plays decides who goes out, and the search stays small.
@@ -192,6 +195,19 @@ def can_miss(hand, unseen_cards, num_decks, leads):
     return False
 
 
+def unseen_cards_of(state, acting_seat):
+    """
+    The cards acting_seat cannot see: every other seat's hand plus the cards dealt to no one.
+    state: a game.HandState. Returns a list of Cards.
+    """
+    unseen_cards = list(state.aside)
+    for seat in range(len(state.hands)):
+        if seat != acting_seat:
+            for card in state.hands[seat]:
+                unseen_cards.append(card)
+    return unseen_cards
+
+
 def deal_lead_verdicts(deck_order, deal_index, num_players, seat_agents, net_seats, seed, rng_label):
     """
     Replays one dev game and judges every sure-win spot of the net seats.
@@ -225,12 +241,7 @@ def deal_lead_verdicts(deck_order, deal_index, num_players, seat_agents, net_sea
         hand = state.hands[acting_seat]
         is_late_lead = state.table is None and len(hand) <= MAX_SURE_WIN_CARDS
         if acting_seat in net_seats and is_late_lead:
-            # What the net cannot see: every other seat's cards and the undealt cards.
-            unseen_cards = list(state.aside)
-            for seat in range(num_players):
-                if seat != acting_seat:
-                    for card in state.hands[seat]:
-                        unseen_cards.append(card)
+            unseen_cards = unseen_cards_of(state, acting_seat)
 
             missed = lead_verdict(hand, unseen_cards, num_decks, action)
             if missed is not None and can_miss(hand, unseen_cards, num_decks, actions):

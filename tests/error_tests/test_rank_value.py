@@ -1,13 +1,13 @@
-"""Tests for scripts/build_rank_value.py (stage plan `specialist_analysis`, stage 3 piece 5)."""
+"""Tests for scripts/error_tests/rank_value.py (stage plan `specialist_analysis`, stage 3 piece 5)."""
 
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from build_rank_value import ALL_BINS, DEEP_RANKS, rank_value_table
+from error_tests.rank_value import ALL_BINS, DEEP_RANKS, rank_value_table
 
 
 # catches: ranks read from the wrong end (rank 1 taken as the lowest Q), the gap's sign flipped, or
