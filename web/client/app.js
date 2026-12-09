@@ -470,7 +470,8 @@ function autoPass() {
     const can = legality(cards);
     if (can.canPlay) return send({ type: "move", action: cards });
     S.selected = new Set(cards.filter((c) => st.hand.includes(c)));
-    if (can.canPass) return send({ type: "move", action: "pass" });
+    // Pass for you only when nothing in your hand can be played; otherwise the turn is yours to pick another move.
+    if (can.canPass && legality().stuck) return send({ type: "move", action: "pass" });
     S.premoves = [];
     S.error = "Your premove can't be played now, so your premoves are back in your hand to adjust.";
     return render();

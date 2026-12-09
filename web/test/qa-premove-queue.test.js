@@ -18,6 +18,8 @@ const load = (S, sent) => new Function("S", "send", "render", "legalPlays", "cla
 const c = (rank, suit = 0) => card(rank, suit);
 const pair4 = [c(1, 0), c(1, 1)];
 const hand = [c(2, 0), c(3, 1), c(6, 0), c(6, 1), c(10, 0), c(10, 1)];
+const pair2 = [c(12, 2), c(12, 3)]; // nothing in that hand beats a pair of 2s: stuck, so a bad premove passes
+const stuck = { table: { cards: pair2, pattern: classify(pair2, 1, true) } };
 const mk = (over = {}, st = {}) => {
   const sent = [];
   const S = { joined: { code: "ABCD" }, lobby: { handNumber: 1 }, premoves: [], selected: new Set(), error: "", passAll: false, autoPass: false, autoKey: null, watch: null,
@@ -35,7 +37,7 @@ test("three queued: only the head fires per turn, order kept across turns", () =
 
 test("head fails (passes) with 3 queued: the other two keep their order", () => {
   const A = [c(2, 0)], B = [c(6, 0), c(6, 1)], C = [c(10, 0), c(10, 1)];
-  const q = mk({ premoves: [A, B, C] });
+  const q = mk({ premoves: [A, B, C] }, stuck);
   q.autoPass();
   assert.deepEqual(q.sent, [{ type: "move", action: "pass" }]);
   assert.deepEqual(q.S.premoves, [B, C]);
@@ -44,7 +46,7 @@ test("head fails (passes) with 3 queued: the other two keep their order", () => 
 
 test("failed head with a later queued premove: cards of the failed head selected, but later queued cards are NOT in selection", () => {
   const A = [c(2, 0)], B = [c(6, 0), c(6, 1)];
-  const q = mk({ premoves: [A, B] });
+  const q = mk({ premoves: [A, B] }, stuck);
   q.autoPass();
   for (const x of B) assert.ok(!q.S.selected.has(x));
 });
@@ -66,7 +68,7 @@ test("lead: playable head plays, rest stay queued (no error)", () => {
 });
 
 test("premove cards whose hand cards are gone: head with a card missing from the hand is treated unplayable, passes", () => {
-  const q = mk({ premoves: [[c(6, 0), c(12, 3)], [c(10, 0), c(10, 1)]] });
+  const q = mk({ premoves: [[c(6, 0), c(12, 3)], [c(10, 0), c(10, 1)]] }, { ...stuck, table: { cards: [c(12, 0), c(12, 1)], pattern: classify([c(12, 0), c(12, 1)], 1, true) } });
   q.autoPass();
   assert.deepEqual(q.sent, [{ type: "move", action: "pass" }]);
   assert.equal(q.S.premoves.length, 1);
@@ -164,7 +166,7 @@ test("howto text mentions queueing", () => {
 
 test("a repeated state of the same turn fires only one premove", () => {
   const A = [c(6, 0), c(6, 1)], B = [c(10, 0), c(10, 1)];
-  const q = mk({ premoves: [A, B] });
+  const q = mk({ premoves: [A, B] }, stuck);
   q.autoPass(); q.autoPass();
   assert.equal(q.sent.length, 1);
 });

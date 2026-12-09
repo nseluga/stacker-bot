@@ -1,4 +1,5 @@
-// Premove that can't be played on your turn: pass if a pass is allowed (cards stay selected, no error),
+// Premove that can't be played on your turn: pass if a pass is allowed and nothing in your hand can be played
+// (cards stay selected, no error); if another move is legal, the turn is yours (error + re-select, no pass);
 // keep the old error + re-select on a lead. autoPass() lives in client/app.js, which needs a browser, so the
 // legality/premoveable/autoPass block is cut out of the source and run against stubs and the real engine.
 import assert from "node:assert/strict";
@@ -21,6 +22,9 @@ const c = (rank, suit = 0) => card(rank, suit);
 const pair4 = [c(1, 0), c(1, 1)];
 // hand: 5s, 6c, 9s, 9c, Ks. Table pair of 4s -> 9-pair beats it, a single 5 does not.
 const hand = [c(2, 0), c(3, 1), c(6, 0), c(6, 1), c(10, 0)];
+// A pair of 2s: nothing in that hand beats it, so you are stuck and a bad premove may pass for you.
+const pair2 = [c(12, 2), c(12, 3)];
+const stuck = { table: { cards: pair2, pattern: classify(pair2, 1, true) } };
 const mk = (over = {}, st = {}) => {
   const sent = [];
   const S = {
@@ -33,7 +37,7 @@ const mk = (over = {}, st = {}) => {
 };
 
 test("(1) unplayable premove on a table: sends one pass, cards stay selected, no error, premove cleared", () => {
-  const { S, sent, run } = mk({ premoves: [[c(2, 0)]] }); // a single 5 cannot beat a pair
+  const { S, sent, run } = mk({ premoves: [[c(2, 0)]] }, stuck); // a single 5 cannot beat a pair
   run();
   assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
   assert.deepEqual([...S.selected], [c(2, 0)]);
@@ -42,14 +46,14 @@ test("(1) unplayable premove on a table: sends one pass, cards stay selected, no
 });
 
 test("(1) multi-card premove that can't beat the table: whole premove stays selected, pass sent", () => {
-  const { S, sent, run } = mk({ premoves: [[c(6, 0), c(3, 1)]] }); // not even a pattern as a play
+  const { S, sent, run } = mk({ premoves: [[c(6, 0), c(3, 1)]] }, stuck); // not even a pattern as a play
   run();
   assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
   assert.deepEqual([...S.selected].sort((a, b) => a - b), [c(3, 1), c(6, 0)]);
 });
 
 test("(1) premove cards no longer in hand are dropped from the selection, pass still sent", () => {
-  const { S, sent, run } = mk({ premoves: [[c(2, 0), c(12, 3)]] }); // 2h not in hand
+  const { S, sent, run } = mk({ premoves: [[c(2, 0), c(12, 3)]] }, stuck); // 2h not in hand
   run();
   assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
   assert.deepEqual([...S.selected], [c(2, 0)]);
@@ -96,7 +100,7 @@ test("edge: not your turn -> premove untouched, nothing sent", () => {
 });
 
 test("edge: running autoPass again after the pass (state resend) does not send a second pass", () => {
-  const { sent, run } = mk({ premoves: [[c(2, 0)]] });
+  const { sent, run } = mk({ premoves: [[c(2, 0)]] }, stuck);
   run(); run();
   assert.equal(sent.length, 1);
 });
@@ -124,7 +128,7 @@ test("queue: one premove per turn, in order; a failed one passes and keeps the r
   assert.deepEqual(q.sent, [{ type: "move", action: nines }]);
   assert.deepEqual(q.S.premoves, [[c(10, 0)]], "the next one waits for the next turn");
 
-  const p = mk({ premoves: [[c(2, 0)], nines] }); // a single can't beat the pair
+  const p = mk({ premoves: [[c(2, 0)], nines] }, stuck); // a single can't beat the pair, and nothing else can
   p.run();
   assert.deepEqual(p.sent, [{ type: "move", action: "pass" }]);
   assert.deepEqual(p.S.premoves, [nines]);
@@ -135,4 +139,14 @@ test("queue: one premove per turn, in order; a failed one passes and keeps the r
   assert.deepEqual(l.sent, []);
   assert.deepEqual(l.S.premoves, []);
   assert.match(l.S.error, /premoves are back in your hand/);
+});
+
+// catches: a bad premove passing you while another move in your hand could still beat the table.
+test("unplayable premove but another move is legal: no pass, cards re-selected, error, queue cleared", () => {
+  const { S, sent, run } = mk({ premoves: [[c(2, 0)], [c(10, 0)]] }); // a single 5 can't beat a pair of 4s; the 9-pair can
+  run();
+  assert.deepEqual(sent, []);
+  assert.deepEqual([...S.selected], [c(2, 0)]);
+  assert.deepEqual(S.premoves, []);
+  assert.match(S.error, /premoves are back in your hand/);
 });
