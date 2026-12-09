@@ -12,7 +12,7 @@ import { WebSocketServer } from "ws";
 import { AGENTS } from "../engine/agents.js";
 import { CONFIGS, DECK_CHOICE, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
-import { isTopSingle, mustPass } from "../engine/patterns.js";
+import { BOMB, isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
 import { isEmote, isPhrase, isCustom, isText } from "../client/emote.js";
 import { openGames } from "./games.js";
@@ -141,13 +141,21 @@ const AWAY_MS = 10 * 60_000, ONLINE_PUSH_GAP_MS = 60 * 60_000;
 // An agent that never answers must not freeze a lobby: after this long the bot plays its first
 // legal action (and a rank query answers "no list").
 const AGENT_TIMEOUT_MS = 60_000;
+// Each "Keep it calm" emote at a table adds this to the chance that a bot there plays its lowest move
+// instead of asking its agent, up to CALM_MAX per move. Kept for the life of the lobby.
+const CALM_PHRASE = "Keep it calm", CALM_STEP = 0.0001, CALM_MAX = 0.01;
+// The lowest play: no bomb if anything else beats the table, then the lowest top card, then the fewest cards.
+// Passes only when nothing can be played.
+const bombLast = (a) => (a.pattern.kind === BOMB ? 1 : 0);
+export const lowestAction = (actions) =>
+  actions.filter((a) => a !== PASS).sort((a, b) => bombLast(a) - bombLast(b) || a.pattern.topCard - b.pattern.topCard || a.cards.length - b.cards.length)[0] ?? PASS;
 const withTimeout = (promise) => {
   let timer;
   const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("agent timed out")), AGENT_TIMEOUT_MS)));
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700 } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
@@ -576,7 +584,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         await sleep((lo + Math.random() * (hi - lo)) * botDelayMs); // Math.random, not random: that one feeds the deals
         const actions = legalActions(g.state);
         let chosen = actions[0];
-        try {
+        if (calmRandom() < (l.calm ?? 0)) chosen = lowestAction(actions);
+        else try {
           const obs = clone(observe(g.state, g.history, seat));
           const answer = await withTimeout(agents[bot.agent].act(obs, clone(actions), random));
           const key = answer === PASS || answer?.cards ? wireKey(wire(answer)) : null;
@@ -788,6 +797,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const s = l.seats[seat], t = Date.now();
       if (t - (s.emoteAt ?? 0) < 1000) return;
       s.emoteAt = t;
+      if (m.emoji === CALM_PHRASE) l.calm = Math.min(CALM_MAX, (l.calm ?? 0) + CALM_STEP);
       const emoji = fixed ? m.emoji : maskText(m.emoji.trim());
       // The last few typed messages stay with the seat, for a report.
       if (!fixed) s.said = [...(s.said ?? []), emoji].slice(-SAID_KEPT);

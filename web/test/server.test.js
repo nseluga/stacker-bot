@@ -1480,3 +1480,38 @@ test("hello carries a build id: the same within one server run, new after a rest
   assert.equal(await build(a), first);
   assert.notEqual(await build(b), first);
 });
+
+// catches: "Keep it calm" not counted, the low move not taken once the chance hits, the agent still asked, or the
+// lowest move picked wrong (a bomb over a plain play, a pass while a play is legal, a higher top card).
+test("keep it calm: a calm table makes a bot play its lowest move instead of asking its agent", async () => {
+  const { lowestAction } = await import("../server/index.js");
+  const { classify } = await import("../engine/patterns.js");
+  const play = (...cards) => ({ cards, pattern: classify(cards, 1, false) });
+  const quad = play(card(1, 0), card(1, 1), card(1, 2), card(1, 3));
+  assert.deepEqual(lowestAction([play(card(9, 0)), quad, play(card(4, 0)), PASS]).cards, [card(4, 0)]);
+  assert.equal(lowestAction([quad, PASS]), quad, "a bomb when it is the only play");
+  assert.equal(lowestAction([PASS]), PASS);
+
+  const run = async (calm) => {
+    let calls = 0;
+    const top = { act: (obs, actions) => (calls++, actions.filter((a) => a !== PASS).sort((a, b) => b.pattern.topCard - a.pattern.topCard)[0] ?? PASS) };
+    const server = await boot({ agents: { top }, calmRandom: () => 0.00015 });
+    const scenario = { ...scenario3(), hands: [[card(0, 0), card(12, 3)], [card(3, 0), card(9, 0), card(10, 0)], [card(4, 0), card(5, 0)]] };
+    const { host } = await makeLobby(server, { numPlayers: 3, scenario, seats: ["top", "top"] });
+    for (let i = 0; i < calm; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 1050)); // one emote a second per seat
+      host.send({ type: "emote", emoji: "Keep it calm" });
+      await host.waitFor((m) => m.type === "emote" && host.msgs.filter((x) => x.type === "emote").length === i + 1);
+    }
+    host.send({ type: "start" });
+    await host.waitFor((m) => m.type === "state" && m.turn === 0);
+    host.send({ type: "move", action: [card(0, 0)] });
+    const st = await host.waitFor((m) => m.type === "state" && m.history.length >= 2);
+    return { reply: st.history[1].action, calls };
+  };
+  const none = await run(0), one = await run(1), two = await run(2);
+  assert.deepEqual(none.reply, [card(10, 0)], "no calm: the agent's pick");
+  assert.deepEqual(one.reply, [card(10, 0)], "one calm (0.01%) is under the 0.015% draw");
+  assert.deepEqual(two.reply, [card(3, 0)], "two calms (0.02%): the lowest single");
+  assert.equal(two.calls, 0, "the agent is not asked");
+});
