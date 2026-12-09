@@ -41,6 +41,6 @@
     }
   ],
   "confirmed_error": true,
-  "git_commit": "8ee2e3576dae477b3847d836f7f46d222c20e52e",
-  "uncommitted_code": true
+  "git_commit": "921d816e4ee5912bdbac61bd6c23f512228221b8",
+  "uncommitted_code": false
 }
