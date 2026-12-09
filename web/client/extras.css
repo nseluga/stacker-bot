@@ -298,3 +298,5 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .avgstat b { font: 900 2.4rem/1 var(--display); color: var(--ink); }
 .avgstat small { margin-left: 6px; color: var(--mute); font-size: .9rem; }
 [data-skin="notebook"] .elostamp.up { color: #2f7d3a; } /* the dark-skin green is too pale on cream */
+/* iOS app: the emote button sits bottom right, just right of your own seat (the ring's bottom pod, at 50% / 94%). */
+.ios .emotebtn, .ios .lobbygrid .emotebtn { top: 94%; right: auto; left: calc(50% + 50px); translate: 0 -50%; }

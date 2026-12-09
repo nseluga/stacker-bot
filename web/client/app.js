@@ -964,4 +964,5 @@ render();
 
 // iOS app: the over-the-air updater rolls a downloaded bundle back if it never reports a good start. Reaching
 // the end of this module is that start.
-if (window.Capacitor?.isNativePlatform?.()) window.Capacitor.Plugins?.CapacitorUpdater?.notifyAppReady?.();
+// The iOS app: html.ios lets CSS lay out for the phone app (e.g. the emote button by your seat).
+if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add("ios"), window.Capacitor.Plugins?.CapacitorUpdater?.notifyAppReady?.();
