@@ -180,6 +180,16 @@ const nameField = (id, name, err) =>
   `<label class="field"><span>Your name</span><input id="${id}" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>`;
 const signed = (n) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "±0");
 const recentLi = (m) => `<li><b>${ordinal(m.place - 1)}</b><span class="of">of ${m.opponents.length + 1} · to ${m.target}</span><span class="vs">vs ${esc(m.opponents.join(", "))}</span><em class="${m.change > 0 ? "up" : m.change < 0 ? "down" : ""}">${m.rated ? signed(m.change) : "casual"}</em></li>`;
+// Trophy case: one medal per season finished top 3. The cell shows the medals (best first, up to 3, then a count);
+// tapping it opens the full list with each season.
+const MEDAL = ["🥇", "🥈", "🥉"];
+function trophiesHtml(list) {
+  if (!list?.length) return "—";
+  const shown = [...list].sort((a, b) => a.place - b.place).slice(0, 3).map((m) => MEDAL[m.place - 1]).join("");
+  const more = list.length > 3 ? `<small> +${list.length - 3}</small>` : "";
+  const all = [...list].reverse().map((m) => `<li>${MEDAL[m.place - 1]} ${ordinal(m.place - 1)} · Season ${sn(m.season)}</li>`).join("");
+  return `<details class="trophies"><summary>${shown}${more}</summary><ul>${all}</ul></details>`;
+}
 const stat = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
 function statsHtml(p, you = true) {
   const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
@@ -188,7 +198,7 @@ function statsHtml(p, you = true) {
   const chance = p.chance == null ? "" : `${Math.round(100 * p.chance)}%`;
   const even = chance ? ` Even players at the same tables would win about ${chance}.` : "";
   const note = !p.played ? "" : `<p class="aside">${seats ? `Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win. ` : ""}Wins are matches finished in first place.${even}</p>`;
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(p.best ?? "—", "Best")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best finish")}${stat(p.streak ?? 0, "Best streak")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best finish")}${stat(p.streak ?? 0, "Best streak")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
 }
 // Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
 function picksHtml(k, you = true) {

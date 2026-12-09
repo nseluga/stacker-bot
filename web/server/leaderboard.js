@@ -72,6 +72,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const picks = new Map(); // id → { moves, best }
   const bios = new Map(); // id → bio
   const finish = new Map(); // id → { place, of, season }: best final place on a finished season's board (5+ rated matches)
+  const medals = new Map(); // id → [{ place, season }]: each finished season where they ended top 3 on that board, oldest first
   const pushTokens = new Map(), MAX_DEVICES = 5;
   const pushOf = (id) => pushTokens.get(id) ?? new Set();
   let seasonNow = 1, seasonT = null; // seasonT: when this season started; null for a file with no season line (never rolls)
@@ -122,6 +123,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       // The ending season's final board (the default one: 5+ rated matches) sets each player's best finish.
       const board = [...rows].filter(([, r]) => r.matches >= 5).sort(([a], [b]) => Math.round(ratings.get(b)) - Math.round(ratings.get(a))); // rounded, as top() sorts
       board.forEach(([id], i) => (finish.get(id)?.place ?? Infinity) > i && finish.set(id, { place: i + 1, of: board.length, season: seasonNow }));
+      board.slice(0, 3).forEach(([id], i) => medals.set(id, [...(medals.get(id) ?? []), { place: i + 1, season: seasonNow }]));
       seasonNow = line.n;
       seasonT = line.t;
       for (const [k, id] of owner) if (!id.startsWith("bot:")) owner.delete(k);
@@ -314,6 +316,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         recent: me.recent,
         picks: picks.get(id) ?? { moves: 0, best: 0 },
         finish: finish.get(id) ?? null, // best final place in a finished season, or null
+        medals: medals.get(id) ?? [], // top-3 season finishes, oldest first
         streak: me.bestStreak ?? 0, // longest run of matches won in a row, all-time
         bio: bios.get(id) ?? "",
       };

@@ -301,3 +301,7 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 /* iOS app: the emote button sits bottom right, just right of your own seat (the ring's bottom pod, at 50% / 94%). */
 .ios .emotebtn { top: 94%; right: auto; left: calc(50% + 50px); translate: 0 -50%; }
 .ios .lobbygrid .emotebtn { top: -48px; right: 0; left: auto; translate: none; } /* in the lobby, 6+ seats put a pod (and the host's dropdown) there, so it keeps the top-right spot */
+/* Trophy case: the medals open a list of every season finished top 3 */
+.pstats .trophies summary { cursor: pointer; list-style: none; letter-spacing: .05em; }
+.pstats .trophies summary::-webkit-details-marker { display: none; }
+.pstats .trophies ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: .8rem; font-weight: 600; line-height: 1.5; color: var(--ink); letter-spacing: 0; }
