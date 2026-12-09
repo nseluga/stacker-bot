@@ -28,10 +28,10 @@ import argparse
 
 import numpy as np
 from build_headroom import BOOTSTRAP_SEED
-from error_tests.blocking import SITE_GROUPS, blocking_rows
+from error_tests.blocking import HEURISTIC_GROUP, SITE_GROUPS, blocking_rows
 from error_tests.bomb_hand_value import bomb_hand_rows
 from error_tests.bomb_use import bomb_use_rows
-from error_tests.common import FIELDS, HEURISTIC_AGENT, NET, NET_60M, STYLES
+from error_tests.common import FIELDS, NET, NET_60M, POOLED, STYLES, add_per_hand_columns, pooled_gap_rows
 from error_tests.pattern_bias import pattern_bias_rows
 from error_tests.replay import join_playouts, playout_path, replay_path, run_replay
 from error_tests.report import verdicts, write_behavior_tests
@@ -40,6 +40,17 @@ from error_tests.sure_wins import PLAYOUT_DEALS
 from evaluate_agents import git_state
 from plot_style_profiles import HEURISTIC_TABLE, TABLES_DIR, load_style_groups, read_choice_rows
 from plot_value_profiles import read_all_rows
+
+
+def net_seat_hands(joined_rows):
+    """
+    The net's seat-hands in one field's games: distinct (deal, game, seat) among its choice rows.
+    A seat-hand with no choice at all (every turn forced) is missed; with 13 cards that is rare.
+    """
+    seat_hands = set()
+    for row in joined_rows:
+        seat_hands.add((row["deal"], str(row["rotation"]), row["seat"]))
+    return len(seat_hands)
 
 
 def build_table():
@@ -55,7 +66,7 @@ def build_table():
     pass_groups = {}
     for field in FIELDS:
         pass_groups[f"{NET} ({field})"] = joined_by_field[field]
-    pass_groups[HEURISTIC_AGENT] = read_choice_rows(TABLES_DIR / HEURISTIC_TABLE)
+    pass_groups[HEURISTIC_GROUP] = read_choice_rows(TABLES_DIR / HEURISTIC_TABLE)
     styles_net_rows = []
     for row in replay_by_field[STYLES]:
         if row["agent"] == NET_60M:
@@ -72,10 +83,25 @@ def build_table():
     table_rows.extend(bomb_use_rows(joined_by_field, replay_by_field, rng))
     table_rows.extend(bomb_hand_rows(joined_by_field, rng))
     table_rows.extend(pattern_bias_rows(joined_by_field, rng))
+
+    # Pooled gaps draw from their own rng, so the per-field CIs above stay the ones built before
+    # pooling was added.
+    table_rows.extend(pooled_gap_rows(table_rows, np.random.default_rng(BOOTSTRAP_SEED)))
+    seat_hands_by_field = {}
+    for field in FIELDS:
+        seat_hands_by_field[field] = net_seat_hands(joined_by_field[field])
+    seat_hands_by_field[POOLED] = sum(seat_hands_by_field.values())
+    add_per_hand_columns(table_rows, seat_hands_by_field)
+    # The spots were kept only for pooling; the files hold the summaries.
+    for row in table_rows:
+        row.pop("spot_values", None)
+    print(f"net seat-hands per field: {seat_hands_by_field}")
+
     verdict_rows = verdicts(table_rows)
     write_behavior_tests(table_rows, verdict_rows, git_state())
     for verdict in verdict_rows:
-        print(f"{verdict['test']} | {verdict['subset']}: {verdict['verdict']} {verdict['fields_above_zero']}")
+        print(f"{verdict['test']} | {verdict['subset']}: {verdict['verdict']} {verdict['fields_above_zero']}"
+              f" pooled {verdict.get('pooled')}")
 
 
 def main(argv=None):

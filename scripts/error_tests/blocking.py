@@ -7,7 +7,7 @@ Gap: where the net passed, its top-Q play's playout minus the pass's.
 """
 
 from build_playout_values import FOUR_PLAYERS
-from error_tests.common import FIELDS, GAP, NEAR_RIVAL_MAX, RATE, bin_of, difference_row, keep_row, mean_row, nearest_rival_cards, top_move_index
+from error_tests.common import FIELDS, GAP, NEAR_RIVAL_MAX, RATE, RATE_DIFFERENCE, bin_of, difference_row, keep_row, mean_row, nearest_rival_cards, top_move_index
 from plot_style_profiles import SITE_ALL, SITE_WITHOUT_TOP
 
 from stacker.game import PASS
@@ -15,6 +15,9 @@ from stacker.style_profiles import PASS_LABEL
 
 # Groups in the T2 pass-rate rows that are not a replay agent.
 SITE_GROUPS = [SITE_ALL, SITE_WITHOUT_TOP]
+# The heuristic bot as a T2 player. Named apart from the heuristic field ("heuristic") so its rows
+# can never be read as that field's.
+HEURISTIC_GROUP = "heuristic agent"
 
 # Nearest live rival's cards: the T2 rate bins. Near minus far is bin "1" minus bin "4-13".
 RIVAL_BINS = [(1, 1, "1"), (2, 3, "2-3"), (4, 13, "4-13")]
@@ -79,7 +82,7 @@ def blocking_rows(pass_groups, joined_by_field, rng):
             return bin_of(nearest_rival_cards(row), RIVAL_BINS)
 
         keep_row(table_rows, difference_row("blocking", "pass rate near - far", group, follows, rival_bin, passed,
-                                            NEAREST_BIN, FARTHEST_BIN, rng))
+                                            NEAREST_BIN, FARTHEST_BIN, rng, kind=RATE_DIFFERENCE))
 
     for field in FIELDS:
         passes = []

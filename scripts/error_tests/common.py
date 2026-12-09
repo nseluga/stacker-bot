@@ -30,13 +30,27 @@ ALL_SPOTS = "all"
 # One deck has 4 copies of a rank; holding all 4 is a bomb.
 QUAD_SIZE = 4
 
-# Row types: a rate (X of Y spots), a gap (points), a difference of two groups, a T5 shift.
+# Row types: a rate (X of Y spots), a gap (points per spot), a difference of two groups' mean values
+# (T4: bias, points - Q), a difference of two groups' rates (T2: pass rate near - far), a T5 shift.
+# Only GAP and DIFFERENCE rows of the three fields reach the verdicts; a rate difference never does.
 RATE = "rate"
 GAP = "gap"
 DIFFERENCE = "difference"
+RATE_DIFFERENCE = "rate difference"
 SHIFT = "shift vs self"
-# The columns of behavior_tests.csv.
-TABLE_COLUMNS = ["test", "subset", "field", "type", "x", "y", "mean", "low", "high"]
+# The field name of a gap row that pools every field's spots (verdicts, report).
+POOLED = "pooled"
+# The columns of behavior_tests.csv. The last five are filled on gap rows only (add_per_hand_columns):
+# spots per net seat-hand, the mean and CI high scaled to points per hand, the 80%-power minimum
+# detectable gap per hand, and whether the subset has fewer than SMALL_N spots.
+TABLE_COLUMNS = ["test", "subset", "field", "type", "x", "y", "mean", "low", "high",
+                 "spots_per_hand", "mean_per_hand", "high_per_hand", "mde_per_hand", "small_n"]
+# Fewer spots than this: the CI is too rough to read (N4), flagged in the table.
+SMALL_N = 30
+# Minimum detectable effect at 95% two-sided and 80% power: (1.96 + 0.84) standard errors, the
+# standard error read off the CI as its width over 2 x 1.96.
+Z_CI = 1.96
+Z_POWER = 0.84
 
 
 def move_label(action):
@@ -109,8 +123,16 @@ def mean_row(test, subset, field, kind, rows, value_of_row, rng):
         x = 0
         for row in rows:
             x += value_of_row(row)
-    return {"test": test, "subset": subset, "field": field, "type": kind, "x": x, "y": n,
-            "mean": float(mean), "low": low, "high": high}
+    table_row = {"test": test, "subset": subset, "field": field, "type": kind, "x": x, "y": n,
+                 "mean": float(mean), "low": low, "high": high}
+    # A gap row keeps each spot's deal and value, so pooled_gap_rows can pool fields later. The
+    # list never reaches the csv (it is not a TABLE_COLUMNS column).
+    if kind == GAP:
+        spot_values = []
+        for row in rows:
+            spot_values.append({"deal": row["deal"], "value": value_of_row(row)})
+        table_row["spot_values"] = spot_values
+    return table_row
 
 
 def group_difference_with_bootstrap_ci(rows, group_of_row, value_of_row, group_a, group_b, rng):
@@ -142,14 +164,71 @@ def group_difference_with_bootstrap_ci(rows, group_of_row, value_of_row, group_a
     return n_a, n_b, float(difference), low, high
 
 
-def difference_row(test, subset, field, rows, group_of_row, value_of_row, group_a, group_b, rng):
-    """A DIFFERENCE table row from group_difference_with_bootstrap_ci; x and y hold the group sizes."""
+def difference_row(test, subset, field, rows, group_of_row, value_of_row, group_a, group_b, rng, kind=DIFFERENCE):
+    """
+    A difference table row from group_difference_with_bootstrap_ci; x and y hold the group sizes.
+    kind: DIFFERENCE for a difference of mean values, RATE_DIFFERENCE for a difference of rates.
+    """
     result = group_difference_with_bootstrap_ci(rows, group_of_row, value_of_row, group_a, group_b, rng)
     if result is None:
         return None
     n_a, n_b, difference, low, high = result
-    return {"test": test, "subset": subset, "field": field, "type": DIFFERENCE, "x": n_a, "y": n_b,
+    return {"test": test, "subset": subset, "field": field, "type": kind, "x": n_a, "y": n_b,
             "mean": difference, "low": low, "high": high}
+
+
+def pooled_gap_rows(table_rows, rng):
+    """
+    One POOLED gap row per T1-T3 (test, subset) with gap rows in any field (Q1 of the review).
+    Each pools the fields' spots and bootstraps them by deal. The fields play the same dev deals
+    (the heuristic field's 500 are the first 500 of the others' 1,000), so one deal's spots in every
+    field are drawn together: the CI treats the fields as correlated, not as three independent
+    samples. Fields weigh by their spot counts. Returns the rows in table order.
+    """
+    spots_by_subset = {}
+    for row in table_rows:
+        # T5 (pattern_bias) gap rows are Q-calibration rows (playout - Q), not points gaps: not pooled.
+        if row["type"] != GAP or row["field"] not in FIELDS or row["test"] == "pattern_bias":
+            continue
+        key = (row["test"], row["subset"])
+        if key not in spots_by_subset:
+            spots_by_subset[key] = []
+        spots_by_subset[key].extend(row["spot_values"])
+
+    def spot_value(spot):
+        return spot["value"]
+
+    pooled_rows = []
+    for (test, subset), spots in spots_by_subset.items():
+        pooled_row = mean_row(test, subset, POOLED, GAP, spots, spot_value, rng)
+        pooled_rows.append(pooled_row)
+    return pooled_rows
+
+
+def add_per_hand_columns(table_rows, seat_hands_by_field):
+    """
+    Fills the per-hand columns of every gap row in place (M3 and N4 of the review).
+    seat_hands_by_field: {field: the net's seat-hands in that field's games}; POOLED is their sum.
+    A gap is points per spot. Times the spots per seat-hand (y / seat-hands), it becomes what the
+    net would gain per hand if it switched at every such spot: mean_per_hand, and the CI high gives
+    the most the data allow (high_per_hand). mde_per_hand: the smallest per-hand gap this sample
+    would detect 80% of the time. Other rows get blanks.
+    """
+    for row in table_rows:
+        row["small_n"] = None
+        row["spots_per_hand"] = None
+        row["mean_per_hand"] = None
+        row["high_per_hand"] = None
+        row["mde_per_hand"] = None
+        if row["type"] != GAP or row["field"] not in seat_hands_by_field:
+            continue
+        spots_per_hand = row["y"] / seat_hands_by_field[row["field"]]
+        standard_error = (row["high"] - row["low"]) / (2 * Z_CI)
+        row["small_n"] = row["y"] < SMALL_N
+        row["spots_per_hand"] = spots_per_hand
+        row["mean_per_hand"] = row["mean"] * spots_per_hand
+        row["high_per_hand"] = row["high"] * spots_per_hand
+        row["mde_per_hand"] = (Z_CI + Z_POWER) * standard_error * spots_per_hand
 
 
 def keep_row(table_rows, row):

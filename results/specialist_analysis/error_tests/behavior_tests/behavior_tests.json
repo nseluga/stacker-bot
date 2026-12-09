@@ -9,7 +9,12 @@
       "y": 2098,
       "mean": 0.5824594852240229,
       "low": 0.5602996528734416,
-      "high": 0.6046294605135576
+      "high": 0.6046294605135576,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "risky_leads",
@@ -20,7 +25,12 @@
       "y": 2098,
       "mean": 0.026215443279313633,
       "low": 0.01951667333133983,
-      "high": 0.03326904532304725
+      "high": 0.03326904532304725,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "risky_leads",
@@ -31,7 +41,12 @@
       "y": 1222,
       "mean": -0.3322422258592471,
       "low": -0.3729656271782201,
-      "high": -0.29124520429893686
+      "high": -0.29124520429893686,
+      "small_n": false,
+      "spots_per_hand": 0.3055763940985246,
+      "mean_per_hand": -0.10152538134533633,
+      "high_per_hand": -0.08899765932815724,
+      "mde_per_hand": 0.017837022962612824
     },
     {
       "test": "risky_leads",
@@ -42,7 +57,12 @@
       "y": 55,
       "mean": -0.23636363636363636,
       "low": -0.41818181818181815,
-      "high": -0.07017543859649122
+      "high": -0.07017543859649122,
+      "small_n": false,
+      "spots_per_hand": 0.013753438359589898,
+      "mean_per_hand": -0.0032508127031757937,
+      "high_per_hand": -0.0009651535690940278,
+      "mde_per_hand": 0.003418774493122027
     },
     {
       "test": "risky_leads",
@@ -53,7 +73,12 @@
       "y": 104,
       "mean": -0.34615384615384615,
       "low": -0.46601941747572817,
-      "high": -0.2403846153846154
+      "high": -0.2403846153846154,
+      "small_n": false,
+      "spots_per_hand": 0.026006501625406353,
+      "mean_per_hand": -0.00900225056264066,
+      "high_per_hand": -0.006251562890722681,
+      "mde_per_hand": 0.004191408462379117
     },
     {
       "test": "risky_leads",
@@ -64,7 +89,12 @@
       "y": 533,
       "mean": -0.41275797373358347,
       "low": -0.47070219189103557,
-      "high": -0.35471698113207545
+      "high": -0.35471698113207545,
+      "small_n": false,
+      "spots_per_hand": 0.13328332083020755,
+      "mean_per_hand": -0.05501375343835959,
+      "high_per_hand": -0.04727785720014909,
+      "mde_per_hand": 0.011042067183675517
     },
     {
       "test": "risky_leads",
@@ -75,7 +105,12 @@
       "y": 585,
       "mean": -0.2564102564102564,
       "low": -0.307032590051458,
-      "high": -0.2054049504049504
+      "high": -0.2054049504049504,
+      "small_n": false,
+      "spots_per_hand": 0.14628657164291073,
+      "mean_per_hand": -0.037509377344336084,
+      "high_per_hand": -0.030047985993222302,
+      "mde_per_hand": 0.010619113562891962
     },
     {
       "test": "risky_leads",
@@ -86,7 +121,12 @@
       "y": 1050,
       "mean": 0.6904761904761905,
       "low": 0.661581359536555,
-      "high": 0.7173699705593719
+      "high": 0.7173699705593719,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "risky_leads",
@@ -97,7 +137,12 @@
       "y": 1050,
       "mean": 0.024761904761904763,
       "low": 0.016440658275710045,
-      "high": 0.03372856689997571
+      "high": 0.03372856689997571,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "risky_leads",
@@ -108,7 +153,12 @@
       "y": 725,
       "mean": -0.3296551724137931,
       "low": -0.3947028581387243,
-      "high": -0.26450742240215924
+      "high": -0.26450742240215924,
+      "small_n": false,
+      "spots_per_hand": 0.3625,
+      "mean_per_hand": -0.1195,
+      "high_per_hand": -0.09588394062078272,
+      "mde_per_hand": 0.03371131818178916
     },
     {
       "test": "risky_leads",
@@ -119,7 +169,12 @@
       "y": 26,
       "mean": -0.34615384615384615,
       "low": -0.5769230769230769,
-      "high": -0.15384615384615385
+      "high": -0.15384615384615385,
+      "small_n": true,
+      "spots_per_hand": 0.013,
+      "mean_per_hand": -0.0045,
+      "high_per_hand": -0.002,
+      "mde_per_hand": 0.003928571428571427
     },
     {
       "test": "risky_leads",
@@ -130,7 +185,12 @@
       "y": 87,
       "mean": -0.2413793103448276,
       "low": -0.3488372093023256,
-      "high": -0.14285714285714285
+      "high": -0.14285714285714285,
+      "small_n": false,
+      "spots_per_hand": 0.0435,
+      "mean_per_hand": -0.010499999999999999,
+      "high_per_hand": -0.006214285714285714,
+      "mde_per_hand": 0.006400094921689605
     },
     {
       "test": "risky_leads",
@@ -141,7 +201,12 @@
       "y": 308,
       "mean": -0.43506493506493504,
       "low": -0.5234899328859061,
-      "high": -0.35143554097228225
+      "high": -0.35143554097228225,
+      "small_n": false,
+      "spots_per_hand": 0.154,
+      "mean_per_hand": -0.06699999999999999,
+      "high_per_hand": -0.05412107330973147,
+      "mde_per_hand": 0.018925983110498618
     },
     {
       "test": "risky_leads",
@@ -152,7 +217,12 @@
       "y": 330,
       "mean": -0.2545454545454545,
       "low": -0.34626865671641793,
-      "high": -0.16512502797046338
+      "high": -0.16512502797046338,
+      "small_n": false,
+      "spots_per_hand": 0.165,
+      "mean_per_hand": -0.041999999999999996,
+      "high_per_hand": -0.02724562961512646,
+      "mde_per_hand": 0.02134907053077321
     },
     {
       "test": "risky_leads",
@@ -163,7 +233,12 @@
       "y": 2888,
       "mean": 0.524584487534626,
       "low": 0.5041963009183369,
-      "high": 0.5451949343043989
+      "high": 0.5451949343043989,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "risky_leads",
@@ -174,7 +249,12 @@
       "y": 2888,
       "mean": 0.021814404432132964,
       "low": 0.01656877390357188,
-      "high": 0.02709192756687064
+      "high": 0.02709192756687064,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "risky_leads",
@@ -185,7 +265,12 @@
       "y": 1515,
       "mean": -0.3227722772277228,
       "low": -0.3607846394371702,
-      "high": -0.2856221260774817
+      "high": -0.2856221260774817,
+      "small_n": false,
+      "spots_per_hand": 0.37875,
+      "mean_per_hand": -0.12225,
+      "high_per_hand": -0.10817938025184619,
+      "mde_per_hand": 0.020334144239272864
     },
     {
       "test": "risky_leads",
@@ -196,7 +281,12 @@
       "y": 63,
       "mean": -0.2857142857142857,
       "low": -0.4126984126984127,
-      "high": -0.16393442622950818
+      "high": -0.16393442622950818,
+      "small_n": false,
+      "spots_per_hand": 0.01575,
+      "mean_per_hand": -0.0045,
+      "high_per_hand": -0.002581967213114754,
+      "mde_per_hand": 0.0027985948477751753
     },
     {
       "test": "risky_leads",
@@ -207,7 +297,12 @@
       "y": 149,
       "mean": -0.2550335570469799,
       "low": -0.3422818791946309,
-      "high": -0.174496644295302
+      "high": -0.174496644295302,
+      "small_n": false,
+      "spots_per_hand": 0.03725,
+      "mean_per_hand": -0.0095,
+      "high_per_hand": -0.0065,
+      "mde_per_hand": 0.004464285714285714
     },
     {
       "test": "risky_leads",
@@ -218,7 +313,12 @@
       "y": 711,
       "mean": -0.3909985935302391,
       "low": -0.44590643274853803,
-      "high": -0.33814576684058634
+      "high": -0.33814576684058634,
+      "small_n": false,
+      "spots_per_hand": 0.17775,
+      "mean_per_hand": -0.06949999999999999,
+      "high_per_hand": -0.060105410055914216,
+      "mde_per_hand": 0.013681755975098865
     },
     {
       "test": "risky_leads",
@@ -229,7 +329,12 @@
       "y": 655,
       "mean": -0.2641221374045801,
       "low": -0.3149856975589512,
-      "high": -0.21406727828746178
+      "high": -0.21406727828746178,
+      "small_n": false,
+      "spots_per_hand": 0.16375,
+      "mean_per_hand": -0.04325,
+      "high_per_hand": -0.03505351681957187,
+      "mde_per_hand": 0.011803850825504569
     },
     {
       "test": "blocking",
@@ -240,7 +345,12 @@
       "y": 2217,
       "mean": 0.2814614343707713,
       "low": 0.2608695652173913,
-      "high": 0.30233648294793547
+      "high": 0.30233648294793547,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -251,7 +361,12 @@
       "y": 2793,
       "mean": 0.32867883995703545,
       "low": 0.30880742091184293,
-      "high": 0.34954557233058303
+      "high": 0.34954557233058303,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -262,18 +377,28 @@
       "y": 15566,
       "mean": 0.3302068611075421,
       "low": 0.32263676620642173,
-      "high": 0.3380051632962743
+      "high": 0.3380051632962743,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "pass rate near - far",
       "field": "net (self)",
-      "type": "difference",
+      "type": "rate difference",
       "x": 2217,
       "y": 15566,
       "mean": -0.04874542673677079,
       "low": -0.07067482530856056,
-      "high": -0.026771074422055088
+      "high": -0.026771074422055088,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -284,7 +409,12 @@
       "y": 136,
       "mean": 0.08088235294117647,
       "low": 0.03875968992248062,
-      "high": 0.125
+      "high": 0.125,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -295,7 +425,12 @@
       "y": 733,
       "mean": 0.21964529331514324,
       "low": 0.18922651933701656,
-      "high": 0.25072506773319575
+      "high": 0.25072506773319575,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -306,18 +441,28 @@
       "y": 8174,
       "mean": 0.2829703939319794,
       "low": 0.273503059136733,
-      "high": 0.2923416428003293
+      "high": 0.2923416428003293,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "pass rate near - far",
       "field": "net (heuristic)",
-      "type": "difference",
+      "type": "rate difference",
       "x": 136,
       "y": 8174,
       "mean": -0.20208804099080296,
       "low": -0.24468865742018167,
-      "high": -0.15694177782738994
+      "high": -0.15694177782738994,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -328,7 +473,12 @@
       "y": 1728,
       "mean": 0.2465277777777778,
       "low": 0.22665005223579796,
-      "high": 0.2662501301887839
+      "high": 0.2662501301887839,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -339,7 +489,12 @@
       "y": 4141,
       "mean": 0.3516058922965467,
       "low": 0.3362828697098129,
-      "high": 0.3669136188364368
+      "high": 0.3669136188364368,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -350,62 +505,92 @@
       "y": 19941,
       "mean": 0.3024422045032847,
       "low": 0.2957546084291908,
-      "high": 0.309378916136704
+      "high": 0.309378916136704,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "pass rate near - far",
       "field": "net (styles)",
-      "type": "difference",
+      "type": "rate difference",
       "x": 1728,
       "y": 19941,
       "mean": -0.055914426725506894,
       "low": -0.07635977285610791,
-      "high": -0.03521256028987091
+      "high": -0.03521256028987091,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "rival 1",
-      "field": "heuristic",
+      "field": "heuristic agent",
       "type": "rate",
       "x": 19,
       "y": 166,
       "mean": 0.1144578313253012,
       "low": 0.06432748538011696,
-      "high": 0.17177914110429449
+      "high": 0.17177914110429449,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "rival 2-3",
-      "field": "heuristic",
+      "field": "heuristic agent",
       "type": "rate",
       "x": 705,
       "y": 1908,
       "mean": 0.3694968553459119,
       "low": 0.3449192668451967,
-      "high": 0.3939709077136364
+      "high": 0.3939709077136364,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "rival 4-13",
-      "field": "heuristic",
+      "field": "heuristic agent",
       "type": "rate",
       "x": 7834,
       "y": 17444,
       "mean": 0.44909424443934876,
       "low": 0.44101969229072413,
-      "high": 0.45735624342638426
+      "high": 0.45735624342638426,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "pass rate near - far",
-      "field": "heuristic",
-      "type": "difference",
+      "field": "heuristic agent",
+      "type": "rate difference",
       "x": 166,
       "y": 17444,
       "mean": -0.33463641311404757,
       "low": -0.38647532121273,
-      "high": -0.27556525308804947
+      "high": -0.27556525308804947,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -416,7 +601,12 @@
       "y": 1861,
       "mean": 0.12090274046211714,
       "low": 0.10553490911604499,
-      "high": 0.1367145003160298
+      "high": 0.1367145003160298,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -427,7 +617,12 @@
       "y": 4087,
       "mean": 0.2696354294103254,
       "low": 0.2538859793960008,
-      "high": 0.2857151498392727
+      "high": 0.2857151498392727,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -438,18 +633,28 @@
       "y": 21211,
       "mean": 0.3215784262882467,
       "low": 0.31315494654740816,
-      "high": 0.33007705636045437
+      "high": 0.33007705636045437,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "pass rate near - far",
       "field": "net 60M",
-      "type": "difference",
+      "type": "rate difference",
       "x": 1861,
       "y": 21211,
       "mean": -0.20067568582612955,
       "low": -0.2178044633084999,
-      "high": -0.18270301279354734
+      "high": -0.18270301279354734,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -460,7 +665,12 @@
       "y": 513,
       "mean": 0.1968810916179337,
       "low": 0.1592741935483871,
-      "high": 0.23434774709302325
+      "high": 0.23434774709302325,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -471,7 +681,12 @@
       "y": 745,
       "mean": 0.2791946308724832,
       "low": 0.24407134022788873,
-      "high": 0.31550966511791
+      "high": 0.31550966511791,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -482,18 +697,28 @@
       "y": 3214,
       "mean": 0.3248288736776602,
       "low": 0.3072914214532329,
-      "high": 0.3417088227763019
+      "high": 0.3417088227763019,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "pass rate near - far",
       "field": "site, all people",
-      "type": "difference",
+      "type": "rate difference",
       "x": 513,
       "y": 3214,
       "mean": -0.1279477820597265,
       "low": -0.16751241840037404,
-      "high": -0.08824992101785198
+      "high": -0.08824992101785198,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -504,7 +729,12 @@
       "y": 325,
       "mean": 0.18461538461538463,
       "low": 0.13677746603278518,
-      "high": 0.2345679012345679
+      "high": 0.2345679012345679,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -515,7 +745,12 @@
       "y": 454,
       "mean": 0.2599118942731278,
       "low": 0.21651785714285715,
-      "high": 0.3076923076923077
+      "high": 0.3076923076923077,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -526,18 +761,28 @@
       "y": 1837,
       "mean": 0.3244420250408274,
       "low": 0.3023917222539628,
-      "high": 0.3466503263635652
+      "high": 0.3466503263635652,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
       "subset": "pass rate near - far",
       "field": "site, without top player",
-      "type": "difference",
+      "type": "rate difference",
       "x": 325,
       "y": 1837,
       "mean": -0.1398266404254428,
       "low": -0.18922744987354276,
-      "high": -0.0886516713425178
+      "high": -0.0886516713425178,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "blocking",
@@ -548,7 +793,12 @@
       "y": 624,
       "mean": -0.10096153846153846,
       "low": -0.14992903930131005,
-      "high": -0.05377978679623511
+      "high": -0.05377978679623511,
+      "small_n": false,
+      "spots_per_hand": 0.15603900975243812,
+      "mean_per_hand": -0.015753938484621158,
+      "high_per_hand": -0.008391744676381773,
+      "mde_per_hand": 0.010716452963806446
     },
     {
       "test": "blocking",
@@ -559,7 +809,12 @@
       "y": 918,
       "mean": -0.08278867102396514,
       "low": -0.11862620402461747,
-      "high": -0.04720037288782166
+      "high": -0.04720037288782166,
+      "small_n": false,
+      "spots_per_hand": 0.22955738934733683,
+      "mean_per_hand": -0.01900475118779695,
+      "high_per_hand": -0.010835194376349158,
+      "mde_per_hand": 0.011711662376947552
     },
     {
       "test": "blocking",
@@ -570,7 +825,12 @@
       "y": 5140,
       "mean": -0.09007782101167315,
       "low": -0.10948912296639576,
-      "high": -0.07046270444972301
+      "high": -0.07046270444972301,
+      "small_n": false,
+      "spots_per_hand": 1.2853213303325832,
+      "mean_per_hand": -0.11577894473618405,
+      "high_per_hand": -0.09056721702214961,
+      "mde_per_hand": 0.035829634404261415
     },
     {
       "test": "blocking",
@@ -581,7 +841,12 @@
       "y": 375,
       "mean": -0.08266666666666667,
       "low": -0.14095744680851063,
-      "high": -0.026314062715844754
+      "high": -0.026314062715844754,
+      "small_n": false,
+      "spots_per_hand": 0.09377344336084022,
+      "mean_per_hand": -0.007751937984496125,
+      "high_per_hand": -0.0024675602696778653,
+      "mde_per_hand": 0.007678932060649037
     },
     {
       "test": "blocking",
@@ -592,7 +857,12 @@
       "y": 11,
       "mean": -0.36363636363636365,
       "low": -0.7272727272727273,
-      "high": 0.0
+      "high": 0.0,
+      "small_n": true,
+      "spots_per_hand": 0.0055,
+      "mean_per_hand": -0.002,
+      "high_per_hand": 0.0,
+      "mde_per_hand": 0.002857142857142857
     },
     {
       "test": "blocking",
@@ -603,7 +873,12 @@
       "y": 161,
       "mean": -0.06832298136645963,
       "low": -0.21341463414634146,
-      "high": 0.08053691275167785
+      "high": 0.08053691275167785,
+      "small_n": false,
+      "spots_per_hand": 0.0805,
+      "mean_per_hand": -0.0055000000000000005,
+      "high_per_hand": 0.006483221476510067,
+      "mde_per_hand": 0.016902213946636106
     },
     {
       "test": "blocking",
@@ -614,7 +889,12 @@
       "y": 2313,
       "mean": -0.028534370946822308,
       "low": -0.07225118660188005,
-      "high": 0.013303916958666237
+      "high": 0.013303916958666237,
+      "small_n": false,
+      "spots_per_hand": 1.1565,
+      "mean_per_hand": -0.033,
+      "high_per_hand": 0.015385979962697504,
+      "mde_per_hand": 0.07067462661983699
     },
     {
       "test": "blocking",
@@ -625,7 +905,12 @@
       "y": 33,
       "mean": -0.36363636363636365,
       "low": -0.7,
-      "high": -0.0625
+      "high": -0.0625,
+      "small_n": false,
+      "spots_per_hand": 0.0165,
+      "mean_per_hand": -0.006,
+      "high_per_hand": -0.00103125,
+      "mde_per_hand": 0.0075133928571428565
     },
     {
       "test": "blocking",
@@ -636,7 +921,12 @@
       "y": 426,
       "mean": -0.1596244131455399,
       "low": -0.23115200054068666,
-      "high": -0.08944760226920183
+      "high": -0.08944760226920183,
+      "small_n": false,
+      "spots_per_hand": 0.1065,
+      "mean_per_hand": -0.017,
+      "high_per_hand": -0.009526169641669994,
+      "mde_per_hand": 0.010779656011366524
     },
     {
       "test": "blocking",
@@ -647,7 +937,12 @@
       "y": 1456,
       "mean": -0.13942307692307693,
       "low": -0.1821357932180467,
-      "high": -0.09603693935831438
+      "high": -0.09603693935831438,
+      "small_n": false,
+      "spots_per_hand": 0.364,
+      "mean_per_hand": -0.05075,
+      "high_per_hand": -0.03495744592642643,
+      "mde_per_hand": 0.022385702003530406
     },
     {
       "test": "blocking",
@@ -658,7 +953,12 @@
       "y": 6031,
       "mean": -0.10528933841817277,
       "low": -0.13309723975731433,
-      "high": -0.07760199517504224
+      "high": -0.07760199517504224,
+      "small_n": false,
+      "spots_per_hand": 1.50775,
+      "mean_per_hand": -0.15874999999999997,
+      "high_per_hand": -0.11700440822516993,
+      "mde_per_hand": 0.05976639644208624
     },
     {
       "test": "blocking",
@@ -669,7 +969,12 @@
       "y": 310,
       "mean": -0.22903225806451613,
       "low": -0.3323076923076923,
-      "high": -0.12624504080250298
+      "high": -0.12624504080250298,
+      "small_n": false,
+      "spots_per_hand": 0.0775,
+      "mean_per_hand": -0.01775,
+      "high_per_hand": -0.009783990662193981,
+      "mde_per_hand": 0.01140703963689441
     },
     {
       "test": "bomb_use: held back",
@@ -680,7 +985,12 @@
       "y": 347,
       "mean": -0.3025936599423631,
       "low": -0.4884409673775829,
-      "high": -0.11621403661726246
+      "high": -0.11621403661726246,
+      "small_n": false,
+      "spots_per_hand": 0.08677169292323081,
+      "mean_per_hand": -0.026256564141035256,
+      "high_per_hand": -0.010084088698722198,
+      "mde_per_hand": 0.023070543524065155
     },
     {
       "test": "bomb_use: held back",
@@ -691,7 +1001,12 @@
       "y": 23,
       "mean": -0.08695652173913043,
       "low": -0.4706656346749225,
-      "high": 0.26092677345537674
+      "high": 0.26092677345537674,
+      "small_n": true,
+      "spots_per_hand": 0.005751437859464866,
+      "mean_per_hand": -0.0005001250312578144,
+      "high_per_hand": 0.0015007041233992661,
+      "mde_per_hand": 0.003005505909869768
     },
     {
       "test": "bomb_use: held back",
@@ -702,7 +1017,12 @@
       "y": 324,
       "mean": -0.31790123456790126,
       "low": -0.5078876871463621,
-      "high": -0.12058655872772564
+      "high": -0.12058655872772564,
+      "small_n": false,
+      "spots_per_hand": 0.08102025506376594,
+      "mean_per_hand": -0.025756439109777443,
+      "high_per_hand": -0.009769953745382122,
+      "mde_per_hand": 0.022413740150687356
     },
     {
       "test": "bomb_use: held back",
@@ -713,7 +1033,12 @@
       "y": 12,
       "mean": -0.16666666666666666,
       "low": -0.6666666666666666,
-      "high": 0.3333333333333333
+      "high": 0.3333333333333333,
+      "small_n": true,
+      "spots_per_hand": 0.003000750187546887,
+      "mean_per_hand": -0.0005001250312578144,
+      "high_per_hand": 0.0010002500625156288,
+      "mde_per_hand": 0.002143392991104919
     },
     {
       "test": "bomb_use: held back",
@@ -724,7 +1049,12 @@
       "y": 335,
       "mean": -0.3074626865671642,
       "low": -0.4958882929232116,
-      "high": -0.12
+      "high": -0.12,
+      "small_n": false,
+      "spots_per_hand": 0.08377094273568392,
+      "mean_per_hand": -0.025756439109777443,
+      "high_per_hand": -0.01005251312828207,
+      "mde_per_hand": 0.02249179761534596
     },
     {
       "test": "bomb_use: spent",
@@ -735,7 +1065,12 @@
       "y": 84,
       "mean": 0.11904761904761904,
       "low": -0.035725043029259884,
-      "high": 0.2804878048780488
+      "high": 0.2804878048780488,
+      "small_n": false,
+      "spots_per_hand": 0.021005251312828207,
+      "mean_per_hand": 0.002500625156289072,
+      "high_per_hand": 0.005891716831646937,
+      "mde_per_hand": 0.004744378813312957
     },
     {
       "test": "bomb_use: spent",
@@ -746,7 +1081,12 @@
       "y": 13,
       "mean": 0.15384615384615385,
       "low": -0.23076923076923078,
-      "high": 0.5384615384615384
+      "high": 0.5384615384615384,
+      "small_n": true,
+      "spots_per_hand": 0.003250812703175794,
+      "mean_per_hand": 0.0005001250312578145,
+      "high_per_hand": 0.0017504376094023505,
+      "mde_per_hand": 0.0017861608259207658
     },
     {
       "test": "bomb_use: spent",
@@ -757,7 +1097,12 @@
       "y": 71,
       "mean": 0.11267605633802817,
       "low": -0.056338028169014086,
-      "high": 0.2898550724637681
+      "high": 0.2898550724637681,
+      "small_n": false,
+      "spots_per_hand": 0.017754438609652413,
+      "mean_per_hand": 0.002000500125031258,
+      "high_per_hand": 0.0051462140897543225,
+      "mde_per_hand": 0.004390331537335679
     },
     {
       "test": "bomb_use: spent",
@@ -768,7 +1113,12 @@
       "y": 10,
       "mean": -0.1,
       "low": -0.3,
-      "high": 0.0
+      "high": 0.0,
+      "small_n": true,
+      "spots_per_hand": 0.002500625156289072,
+      "mean_per_hand": -0.00025006251562890725,
+      "high_per_hand": 0.0,
+      "mde_per_hand": 0.0005358482477762298
     },
     {
       "test": "bomb_use: spent",
@@ -779,7 +1129,12 @@
       "y": 74,
       "mean": 0.14864864864864866,
       "low": -0.02666666666666667,
-      "high": 0.3287671232876712
+      "high": 0.3287671232876712,
+      "small_n": false,
+      "spots_per_hand": 0.018504626156539136,
+      "mean_per_hand": 0.00275068767191798,
+      "high_per_hand": 0.006083712708999167,
+      "mde_per_hand": 0.004697978147504912
     },
     {
       "test": "bomb_use: next lead",
@@ -790,7 +1145,12 @@
       "y": 78,
       "mean": -0.05128205128205128,
       "low": -0.21798780487804875,
-      "high": 0.11692156527682787
+      "high": 0.11692156527682787,
+      "small_n": false,
+      "spots_per_hand": 0.019504876219054765,
+      "mean_per_hand": -0.001000250062515629,
+      "high_per_hand": 0.0022805406580626592,
+      "mde_per_hand": 0.0046659755781946165
     },
     {
       "test": "bomb_use: next lead",
@@ -801,7 +1161,12 @@
       "y": 7359,
       "mean": -0.24527789101780134,
       "low": -0.26239045307300335,
-      "high": -0.22857514998944023
+      "high": -0.22857514998944023,
+      "small_n": false,
+      "spots_per_hand": 1.8402100525131282,
+      "mean_per_hand": -0.4513628407101775,
+      "high_per_hand": -0.420626288765264,
+      "mde_per_hand": 0.04444804333082217
     },
     {
       "test": "bomb_use: bomb rate",
@@ -812,7 +1177,12 @@
       "y": 431,
       "mean": 0.19489559164733178,
       "low": 0.16228070175438597,
-      "high": 0.23485119822870537
+      "high": 0.23485119822870537,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: broken quads",
@@ -823,7 +1193,12 @@
       "y": 333,
       "mean": 0.12612612612612611,
       "low": 0.09043818157929313,
-      "high": 0.16724835822442133
+      "high": 0.16724835822442133,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: lead won",
@@ -834,7 +1209,12 @@
       "y": 84,
       "mean": 0.9761904761904762,
       "low": 0.9404761904761905,
-      "high": 1.0
+      "high": 1.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -845,7 +1225,12 @@
       "y": 84,
       "mean": 0.15476190476190477,
       "low": 0.08333333333333333,
-      "high": 0.23255813953488372
+      "high": 0.23255813953488372,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -856,7 +1241,12 @@
       "y": 84,
       "mean": 0.2261904761904762,
       "low": 0.13953488372093023,
-      "high": 0.32098765432098764
+      "high": 0.32098765432098764,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -867,7 +1257,12 @@
       "y": 84,
       "mean": 0.2976190476190476,
       "low": 0.2021910112359551,
-      "high": 0.3953488372093023
+      "high": 0.3953488372093023,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -878,7 +1273,12 @@
       "y": 84,
       "mean": 0.2976190476190476,
       "low": 0.20238095238095238,
-      "high": 0.39285714285714285
+      "high": 0.39285714285714285,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -889,7 +1289,12 @@
       "y": 84,
       "mean": 0.023809523809523808,
       "low": 0.0,
-      "high": 0.05952380952380952
+      "high": 0.05952380952380952,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: held back",
@@ -900,7 +1305,12 @@
       "y": 162,
       "mean": -0.30864197530864196,
       "low": -0.520713141025641,
-      "high": -0.09937888198757763
+      "high": -0.09937888198757763,
+      "small_n": false,
+      "spots_per_hand": 0.081,
+      "mean_per_hand": -0.024999999999999998,
+      "high_per_hand": -0.008049689440993789,
+      "mde_per_hand": 0.024377196415773673
     },
     {
       "test": "bomb_use: held back",
@@ -911,7 +1321,12 @@
       "y": 3,
       "mean": -0.3333333333333333,
       "low": -1.0,
-      "high": 0.0
+      "high": 0.0,
+      "small_n": true,
+      "spots_per_hand": 0.0015,
+      "mean_per_hand": -0.0005,
+      "high_per_hand": 0.0,
+      "mde_per_hand": 0.0010714285714285715
     },
     {
       "test": "bomb_use: held back",
@@ -922,7 +1337,12 @@
       "y": 159,
       "mean": -0.3081761006289308,
       "low": -0.5352988614800759,
-      "high": -0.10067114093959731
+      "high": -0.10067114093959731,
+      "small_n": false,
+      "spots_per_hand": 0.0795,
+      "mean_per_hand": -0.0245,
+      "high_per_hand": -0.008003355704697986,
+      "mde_per_hand": 0.02468064555926289
     },
     {
       "test": "bomb_use: held back",
@@ -933,7 +1353,12 @@
       "y": 3,
       "mean": -0.3333333333333333,
       "low": -1.0,
-      "high": 0.0
+      "high": 0.0,
+      "small_n": true,
+      "spots_per_hand": 0.0015,
+      "mean_per_hand": -0.0005,
+      "high_per_hand": 0.0,
+      "mde_per_hand": 0.0010714285714285715
     },
     {
       "test": "bomb_use: held back",
@@ -944,7 +1369,12 @@
       "y": 159,
       "mean": -0.3081761006289308,
       "low": -0.5283127304272391,
-      "high": -0.09782296351824094
+      "high": -0.09782296351824094,
+      "small_n": false,
+      "spots_per_hand": 0.0795,
+      "mean_per_hand": -0.0245,
+      "high_per_hand": -0.007776925599700155,
+      "mde_per_hand": 0.02444566890661811
     },
     {
       "test": "bomb_use: spent",
@@ -955,7 +1385,12 @@
       "y": 44,
       "mean": 0.29545454545454547,
       "low": 0.022222222222222223,
-      "high": 0.5714285714285714
+      "high": 0.5714285714285714,
+      "small_n": false,
+      "spots_per_hand": 0.022,
+      "mean_per_hand": 0.0065,
+      "high_per_hand": 0.01257142857142857,
+      "mde_per_hand": 0.008630385487528343
     },
     {
       "test": "bomb_use: spent",
@@ -966,7 +1401,12 @@
       "y": 2,
       "mean": 0.0,
       "low": 0.0,
-      "high": 0.0
+      "high": 0.0,
+      "small_n": true,
+      "spots_per_hand": 0.001,
+      "mean_per_hand": 0.0,
+      "high_per_hand": 0.0,
+      "mde_per_hand": 0.0
     },
     {
       "test": "bomb_use: spent",
@@ -977,7 +1417,12 @@
       "y": 42,
       "mean": 0.30952380952380953,
       "low": 0.023255813953488372,
-      "high": 0.5952380952380952
+      "high": 0.5952380952380952,
+      "small_n": false,
+      "spots_per_hand": 0.021,
+      "mean_per_hand": 0.006500000000000001,
+      "high_per_hand": 0.0125,
+      "mde_per_hand": 0.008579734219269101
     },
     {
       "test": "bomb_use: spent",
@@ -988,7 +1433,12 @@
       "y": 10,
       "mean": 0.4,
       "low": 0.0,
-      "high": 0.8339285714285628
+      "high": 0.8339285714285628,
+      "small_n": true,
+      "spots_per_hand": 0.005,
+      "mean_per_hand": 0.002,
+      "high_per_hand": 0.0041696428571428145,
+      "mde_per_hand": 0.002978316326530581
     },
     {
       "test": "bomb_use: spent",
@@ -999,7 +1449,12 @@
       "y": 34,
       "mean": 0.2647058823529412,
       "low": -0.058823529411764705,
-      "high": 0.5882352941176471
+      "high": 0.5882352941176471,
+      "small_n": false,
+      "spots_per_hand": 0.017,
+      "mean_per_hand": 0.0045000000000000005,
+      "high_per_hand": 0.01,
+      "mde_per_hand": 0.007857142857142858
     },
     {
       "test": "bomb_use: next lead",
@@ -1010,7 +1465,12 @@
       "y": 40,
       "mean": 0.025,
       "low": -0.24390243902439024,
-      "high": 0.3
+      "high": 0.3,
+      "small_n": false,
+      "spots_per_hand": 0.02,
+      "mean_per_hand": 0.0005,
+      "high_per_hand": 0.006,
+      "mde_per_hand": 0.007770034843205576
     },
     {
       "test": "bomb_use: next lead",
@@ -1021,7 +1481,12 @@
       "y": 5257,
       "mean": -0.21076659691839453,
       "low": -0.23620592803642892,
-      "high": -0.18476530787166018
+      "high": -0.18476530787166018,
+      "small_n": false,
+      "spots_per_hand": 2.6285,
+      "mean_per_hand": -0.5539999999999999,
+      "high_per_hand": -0.48565561174065874,
+      "mde_per_hand": 0.09657976435935331
     },
     {
       "test": "bomb_use: bomb rate",
@@ -1032,7 +1497,12 @@
       "y": 206,
       "mean": 0.21359223300970873,
       "low": 0.16666666666666666,
-      "high": 0.2692307692307692
+      "high": 0.2692307692307692,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: broken quads",
@@ -1043,7 +1513,12 @@
       "y": 203,
       "mean": 0.11822660098522167,
       "low": 0.07111111111111111,
-      "high": 0.17676837435124726
+      "high": 0.17676837435124726,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: lead won",
@@ -1054,7 +1529,12 @@
       "y": 44,
       "mean": 0.9772727272727273,
       "low": 0.9333333333333333,
-      "high": 1.0
+      "high": 1.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1065,7 +1545,12 @@
       "y": 44,
       "mean": 0.045454545454545456,
       "low": 0.0,
-      "high": 0.11627906976744186
+      "high": 0.11627906976744186,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1076,7 +1561,12 @@
       "y": 44,
       "mean": 0.38636363636363635,
       "low": 0.23809523809523808,
-      "high": 0.5434782608695652
+      "high": 0.5434782608695652,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1087,7 +1577,12 @@
       "y": 44,
       "mean": 0.38636363636363635,
       "low": 0.25,
-      "high": 0.5333333333333333
+      "high": 0.5333333333333333,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1098,7 +1593,12 @@
       "y": 44,
       "mean": 0.13636363636363635,
       "low": 0.044444444444444446,
-      "high": 0.25
+      "high": 0.25,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1109,7 +1609,12 @@
       "y": 44,
       "mean": 0.045454545454545456,
       "low": 0.0,
-      "high": 0.1111111111111111
+      "high": 0.1111111111111111,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bomb rate",
@@ -1120,7 +1625,12 @@
       "y": 1187,
       "mean": 0.09604043807919124,
       "low": 0.08171861836562763,
-      "high": 0.11005298681888286
+      "high": 0.11005298681888286,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: broken quads",
@@ -1131,7 +1641,12 @@
       "y": 732,
       "mean": 0.10382513661202186,
       "low": 0.07177458051007649,
-      "high": 0.14286215187337198
+      "high": 0.14286215187337198,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: lead won",
@@ -1142,7 +1657,12 @@
       "y": 114,
       "mean": 0.9824561403508771,
       "low": 0.9565217391304348,
-      "high": 1.0
+      "high": 1.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1153,7 +1673,12 @@
       "y": 114,
       "mean": 0.16666666666666666,
       "low": 0.09599361702127661,
-      "high": 0.24545454545454545
+      "high": 0.24545454545454545,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1164,7 +1689,12 @@
       "y": 114,
       "mean": 0.21052631578947367,
       "low": 0.13571125907990314,
-      "high": 0.29357798165137616
+      "high": 0.29357798165137616,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1175,7 +1705,12 @@
       "y": 114,
       "mean": 0.2894736842105263,
       "low": 0.20952380952380953,
-      "high": 0.37070076430856724
+      "high": 0.37070076430856724,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1186,7 +1721,12 @@
       "y": 114,
       "mean": 0.32456140350877194,
       "low": 0.23529411764705882,
-      "high": 0.4230769230769231
+      "high": 0.4230769230769231,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1197,7 +1737,12 @@
       "y": 114,
       "mean": 0.008771929824561403,
       "low": 0.0,
-      "high": 0.02654867256637168
+      "high": 0.02654867256637168,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: held back",
@@ -1208,7 +1753,12 @@
       "y": 449,
       "mean": -0.2516703786191537,
       "low": -0.39408466745805126,
-      "high": -0.11706768977802146
+      "high": -0.11706768977802146,
+      "small_n": false,
+      "spots_per_hand": 0.11225,
+      "mean_per_hand": -0.028250000000000004,
+      "high_per_hand": -0.013140848177582909,
+      "mde_per_hand": 0.02221082553184525
     },
     {
       "test": "bomb_use: held back",
@@ -1219,7 +1769,12 @@
       "y": 21,
       "mean": 0.047619047619047616,
       "low": -0.35294117647058826,
-      "high": 0.45454545454545453
+      "high": 0.45454545454545453,
+      "small_n": true,
+      "spots_per_hand": 0.00525,
+      "mean_per_hand": 0.00025,
+      "high_per_hand": 0.0023863636363636366,
+      "mde_per_hand": 0.0030280748663101607
     },
     {
       "test": "bomb_use: held back",
@@ -1230,7 +1785,12 @@
       "y": 428,
       "mean": -0.26635514018691586,
       "low": -0.4148012114940366,
-      "high": -0.13063870017551732
+      "high": -0.13063870017551732,
+      "small_n": false,
+      "spots_per_hand": 0.107,
+      "mean_per_hand": -0.028499999999999998,
+      "high_per_hand": -0.013978340918780353,
+      "mde_per_hand": 0.021718134793629683
     },
     {
       "test": "bomb_use: held back",
@@ -1241,7 +1801,12 @@
       "y": 14,
       "mean": -0.14285714285714285,
       "low": -0.5454545454545454,
-      "high": 0.0
+      "high": 0.0,
+      "small_n": true,
+      "spots_per_hand": 0.0035,
+      "mean_per_hand": -0.0005,
+      "high_per_hand": 0.0,
+      "mde_per_hand": 0.0013636363636363633
     },
     {
       "test": "bomb_use: held back",
@@ -1252,7 +1817,12 @@
       "y": 435,
       "mean": -0.25517241379310346,
       "low": -0.4013796219071448,
-      "high": -0.12072489054750486
+      "high": -0.12072489054750486,
+      "small_n": false,
+      "spots_per_hand": 0.10875,
+      "mean_per_hand": -0.02775,
+      "high_per_hand": -0.013128831847041153,
+      "mde_per_hand": 0.021800858596686318
     },
     {
       "test": "bomb_use: spent",
@@ -1263,7 +1833,12 @@
       "y": 92,
       "mean": -0.010869565217391304,
       "low": -0.14130434782608695,
-      "high": 0.12222222222222222
+      "high": 0.12222222222222222,
+      "small_n": false,
+      "spots_per_hand": 0.023,
+      "mean_per_hand": -0.00025,
+      "high_per_hand": 0.002811111111111111,
+      "mde_per_hand": 0.004329365079365079
     },
     {
       "test": "bomb_use: spent",
@@ -1274,7 +1849,12 @@
       "y": 11,
       "mean": 0.0,
       "low": -0.45454545454545453,
-      "high": 0.6
+      "high": 0.6,
+      "small_n": true,
+      "spots_per_hand": 0.00275,
+      "mean_per_hand": 0.0,
+      "high_per_hand": 0.0016499999999999998,
+      "mde_per_hand": 0.0020714285714285713
     },
     {
       "test": "bomb_use: spent",
@@ -1285,7 +1865,12 @@
       "y": 81,
       "mean": -0.012345679012345678,
       "low": -0.16049382716049382,
-      "high": 0.13580246913580246
+      "high": 0.13580246913580246,
+      "small_n": false,
+      "spots_per_hand": 0.02025,
+      "mean_per_hand": -0.00025,
+      "high_per_hand": 0.00275,
+      "mde_per_hand": 0.004285714285714286
     },
     {
       "test": "bomb_use: spent",
@@ -1296,7 +1881,12 @@
       "y": 15,
       "mean": 0.0,
       "low": -0.2,
-      "high": 0.2
+      "high": 0.2,
+      "small_n": true,
+      "spots_per_hand": 0.00375,
+      "mean_per_hand": 0.0,
+      "high_per_hand": 0.00075,
+      "mde_per_hand": 0.0010714285714285713
     },
     {
       "test": "bomb_use: spent",
@@ -1307,7 +1897,12 @@
       "y": 77,
       "mean": -0.012987012987012988,
       "low": -0.1625,
-      "high": 0.14285714285714285
+      "high": 0.14285714285714285,
+      "small_n": false,
+      "spots_per_hand": 0.01925,
+      "mean_per_hand": -0.00025,
+      "high_per_hand": 0.00275,
+      "mde_per_hand": 0.004198660714285715
     },
     {
       "test": "bomb_use: next lead",
@@ -1318,7 +1913,12 @@
       "y": 85,
       "mean": -0.24705882352941178,
       "low": -0.43373493975903615,
-      "high": -0.06976744186046512
+      "high": -0.06976744186046512,
+      "small_n": false,
+      "spots_per_hand": 0.02125,
+      "mean_per_hand": -0.00525,
+      "high_per_hand": -0.0014825581395348838,
+      "mde_per_hand": 0.005524506664531882
     },
     {
       "test": "bomb_use: next lead",
@@ -1329,7 +1929,12 @@
       "y": 8560,
       "mean": -0.2864485981308411,
       "low": -0.3036986913252792,
-      "high": -0.2694898707511111
+      "high": -0.2694898707511111,
+      "small_n": false,
+      "spots_per_hand": 2.14,
+      "mean_per_hand": -0.613,
+      "high_per_hand": -0.5767083234073778,
+      "mde_per_hand": 0.05229062573479986
     },
     {
       "test": "bomb_use: bomb rate",
@@ -1340,7 +1945,12 @@
       "y": 541,
       "mean": 0.17005545286506468,
       "low": 0.1447136324041812,
-      "high": 0.20150884671335292
+      "high": 0.20150884671335292,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: broken quads",
@@ -1351,7 +1961,12 @@
       "y": 427,
       "mean": 0.08196721311475409,
       "low": 0.05592805080464747,
-      "high": 0.11229946524064172
+      "high": 0.11229946524064172,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: lead won",
@@ -1362,7 +1977,12 @@
       "y": 92,
       "mean": 1.0,
       "low": 1.0,
-      "high": 1.0
+      "high": 1.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1373,7 +1993,12 @@
       "y": 92,
       "mean": 0.2608695652173913,
       "low": 0.1702127659574468,
-      "high": 0.358695652173913
+      "high": 0.358695652173913,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1384,7 +2009,12 @@
       "y": 92,
       "mean": 0.42391304347826086,
       "low": 0.32222222222222224,
-      "high": 0.5274725274725275
+      "high": 0.5274725274725275,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1395,7 +2025,12 @@
       "y": 92,
       "mean": 0.20652173913043478,
       "low": 0.12222222222222222,
-      "high": 0.2967032967032967
+      "high": 0.2967032967032967,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1406,7 +2041,12 @@
       "y": 92,
       "mean": 0.10869565217391304,
       "low": 0.05206990979381445,
-      "high": 0.17582417582417584
+      "high": 0.17582417582417584,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1417,7 +2057,12 @@
       "y": 92,
       "mean": 0.0,
       "low": 0.0,
-      "high": 0.0
+      "high": 0.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bomb rate",
@@ -1428,7 +2073,12 @@
       "y": 739,
       "mean": 0.11231393775372124,
       "low": 0.09462578347976942,
-      "high": 0.1310046587114401
+      "high": 0.1310046587114401,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: broken quads",
@@ -1439,7 +2089,12 @@
       "y": 410,
       "mean": 0.08048780487804878,
       "low": 0.04926108374384237,
-      "high": 0.11778319933783651
+      "high": 0.11778319933783651,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: lead won",
@@ -1450,7 +2105,12 @@
       "y": 83,
       "mean": 1.0,
       "low": 1.0,
-      "high": 1.0
+      "high": 1.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1461,7 +2121,12 @@
       "y": 83,
       "mean": 0.25301204819277107,
       "low": 0.14634146341463414,
-      "high": 0.3684210526315789
+      "high": 0.3684210526315789,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1472,7 +2137,12 @@
       "y": 83,
       "mean": 0.3614457831325301,
       "low": 0.23808035714285714,
-      "high": 0.4939759036144578
+      "high": 0.4939759036144578,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1483,7 +2153,12 @@
       "y": 83,
       "mean": 0.0963855421686747,
       "low": 0.02631578947368421,
-      "high": 0.1794871794871795
+      "high": 0.1794871794871795,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1494,7 +2169,12 @@
       "y": 83,
       "mean": 0.2891566265060241,
       "low": 0.17333333333333334,
-      "high": 0.41
+      "high": 0.41,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1505,7 +2185,12 @@
       "y": 83,
       "mean": 0.0,
       "low": 0.0,
-      "high": 0.0
+      "high": 0.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bomb rate",
@@ -1516,7 +2201,12 @@
       "y": 282,
       "mean": 0.2375886524822695,
       "low": 0.17898646212752203,
-      "high": 0.3028169014084507
+      "high": 0.3028169014084507,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: broken quads",
@@ -1527,7 +2217,12 @@
       "y": 358,
       "mean": 0.22625698324022347,
       "low": 0.16802168021680217,
-      "high": 0.29545454545454547
+      "high": 0.29545454545454547,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: lead won",
@@ -1538,7 +2233,12 @@
       "y": 67,
       "mean": 1.0,
       "low": 1.0,
-      "high": 1.0
+      "high": 1.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1549,7 +2249,12 @@
       "y": 67,
       "mean": 0.2537313432835821,
       "low": 0.13432835820895522,
-      "high": 0.3870967741935484
+      "high": 0.3870967741935484,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1560,7 +2265,12 @@
       "y": 67,
       "mean": 0.23880597014925373,
       "low": 0.1,
-      "high": 0.391304347826087
+      "high": 0.391304347826087,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1571,7 +2281,12 @@
       "y": 67,
       "mean": 0.13432835820895522,
       "low": 0.043478260869565216,
-      "high": 0.25
+      "high": 0.25,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1582,7 +2297,12 @@
       "y": 67,
       "mean": 0.3283582089552239,
       "low": 0.17391304347826086,
-      "high": 0.49295774647887325
+      "high": 0.49295774647887325,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1593,7 +2313,12 @@
       "y": 67,
       "mean": 0.04477611940298507,
       "low": 0.0,
-      "high": 0.13846153846153847
+      "high": 0.13846153846153847,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bomb rate",
@@ -1604,7 +2329,12 @@
       "y": 271,
       "mean": 0.3800738007380074,
       "low": 0.2815227316627742,
-      "high": 0.5047619047619047
+      "high": 0.5047619047619047,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: broken quads",
@@ -1615,7 +2345,12 @@
       "y": 255,
       "mean": 0.12549019607843137,
       "low": 0.07575757575757576,
-      "high": 0.17793594306049823
+      "high": 0.17793594306049823,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: lead won",
@@ -1626,7 +2361,12 @@
       "y": 103,
       "mean": 0.9902912621359223,
       "low": 0.967741935483871,
-      "high": 1.0
+      "high": 1.0,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1637,7 +2377,12 @@
       "y": 103,
       "mean": 0.02912621359223301,
       "low": 0.0,
-      "high": 0.06666666666666667
+      "high": 0.06666666666666667,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1648,7 +2393,12 @@
       "y": 103,
       "mean": 0.5145631067961165,
       "low": 0.38613861386138615,
-      "high": 0.6391752577319587
+      "high": 0.6391752577319587,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1659,7 +2409,12 @@
       "y": 103,
       "mean": 0.2815533980582524,
       "low": 0.16831683168316833,
-      "high": 0.4019607843137255
+      "high": 0.4019607843137255,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1670,7 +2425,12 @@
       "y": 103,
       "mean": 0.1553398058252427,
       "low": 0.07216494845360824,
-      "high": 0.2524271844660194
+      "high": 0.2524271844660194,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_use: bombed on",
@@ -1681,7 +2441,12 @@
       "y": 103,
       "mean": 0.019417475728155338,
       "low": 0.0,
-      "high": 0.050505050505050504
+      "high": 0.050505050505050504,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1692,7 +2457,12 @@
       "y": 27533,
       "mean": 0.007965349367013649,
       "low": -0.14503638491197915,
-      "high": 0.16261634805607045
+      "high": 0.16261634805607045,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1703,7 +2473,12 @@
       "y": 6412,
       "mean": 0.06978374275992874,
       "low": -0.08475047531190211,
-      "high": 0.1957920841125765
+      "high": 0.1957920841125765,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1714,7 +2489,12 @@
       "y": 18471,
       "mean": 0.0053059322578943545,
       "low": -0.15293232719227634,
-      "high": 0.16354413231305162
+      "high": 0.16354413231305162,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1725,7 +2505,12 @@
       "y": 14085,
       "mean": -0.0025056281461513646,
       "low": -0.19527848072141493,
-      "high": 0.19713264244446937
+      "high": 0.19713264244446937,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1736,7 +2521,12 @@
       "y": 3412,
       "mean": -0.1563496694502875,
       "low": -0.4720233865903844,
-      "high": 0.07680678852023902
+      "high": 0.07680678852023902,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1747,7 +2537,12 @@
       "y": 9049,
       "mean": -0.04663523090717164,
       "low": -0.2471657558968154,
-      "high": 0.1655693906791803
+      "high": 0.1655693906791803,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1758,7 +2553,12 @@
       "y": 33865,
       "mean": 0.06772572753930178,
       "low": -0.054154293920605535,
-      "high": 0.19110999005136237
+      "high": 0.19110999005136237,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1769,7 +2569,12 @@
       "y": 7709,
       "mean": 0.07227586900633864,
       "low": -0.036751299627633544,
-      "high": 0.17907609582672226
+      "high": 0.17907609582672226,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "bomb_hand_value",
@@ -1780,7 +2585,12 @@
       "y": 22898,
       "mean": 0.01523393021750713,
       "low": -0.11212972755311547,
-      "high": 0.148627089197939
+      "high": 0.148627089197939,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -1791,7 +2601,12 @@
       "y": 5268,
       "mean": -0.01436987754958841,
       "low": -0.036158252058369963,
-      "high": 0.007435778855817569
+      "high": 0.007435778855817569,
+      "small_n": false,
+      "spots_per_hand": 1.3173293323330832,
+      "mean_per_hand": -0.01892986119810746,
+      "high_per_hand": 0.009795369595510616,
+      "mde_per_hand": 0.041019782598496035
     },
     {
       "test": "pattern_bias",
@@ -1802,7 +2617,12 @@
       "y": 3829,
       "mean": -0.0006020142538455984,
       "low": -0.02494491564627919,
-      "high": 0.023407148881409438
+      "high": 0.023407148881409438,
+      "small_n": false,
+      "spots_per_hand": 0.9574893723430857,
+      "mean_per_hand": -0.0005764222500562131,
+      "high_per_hand": 0.022412096290801885,
+      "mde_per_hand": 0.03306899136864926
     },
     {
       "test": "pattern_bias",
@@ -1813,7 +2633,12 @@
       "y": 4667,
       "mean": -0.021290129311231108,
       "low": -0.04394965658686851,
-      "high": 0.0010512452974928105
+      "high": 0.0010512452974928105,
+      "small_n": false,
+      "spots_per_hand": 1.16704176044011,
+      "mean_per_hand": -0.024846469991376737,
+      "high_per_hand": 0.0012268471626403967,
+      "mde_per_hand": 0.037512808397512636
     },
     {
       "test": "pattern_bias",
@@ -1824,7 +2649,12 @@
       "y": 13564,
       "mean": 0.012806887286065672,
       "low": -0.000619894414580328,
-      "high": 0.026339821210727758
+      "high": 0.026339821210727758,
+      "small_n": false,
+      "spots_per_hand": 3.3918479619904978,
+      "mean_per_hand": 0.04343901454068387,
+      "high_per_hand": 0.08934066889280103,
+      "mde_per_hand": 0.065316611785389
     },
     {
       "test": "pattern_bias",
@@ -1835,7 +2665,12 @@
       "y": 2750,
       "mean": -0.003923496278849515,
       "low": -0.030818534865029154,
-      "high": 0.02326630747763774
+      "high": 0.02326630747763774,
+      "small_n": false,
+      "spots_per_hand": 0.6876719179794949,
+      "mean_per_hand": -0.002698078211261857,
+      "high_per_hand": 0.01599958628744781,
+      "mde_per_hand": 0.026566162333857384
     },
     {
       "test": "pattern_bias",
@@ -1846,7 +2681,12 @@
       "y": 431,
       "mean": -0.06264035206659764,
       "low": -0.16690940871467014,
-      "high": 0.04497004074625568
+      "high": 0.04497004074625568,
+      "small_n": false,
+      "spots_per_hand": 0.10777694423605902,
+      "mean_per_hand": -0.0067511857316087985,
+      "high_per_hand": 0.0048467335738025,
+      "mde_per_hand": 0.016311228292369348
     },
     {
       "test": "pattern_bias",
@@ -1857,7 +2697,12 @@
       "y": 1151,
       "mean": 0.010563800096848444,
       "low": -0.03195199157313352,
-      "high": 0.053793506811070424
+      "high": 0.053793506811070424,
+      "small_n": false,
+      "spots_per_hand": 0.28782195548887224,
+      "mean_per_hand": 0.003040493601268457,
+      "high_per_hand": 0.015482952322966257,
+      "mde_per_hand": 0.017628169299506797
     },
     {
       "test": "pattern_bias",
@@ -1868,7 +2713,12 @@
       "y": 215,
       "mean": 0.03151204653604086,
       "low": -0.07015880869258094,
-      "high": 0.1284506302488154
+      "high": 0.1284506302488154,
+      "small_n": false,
+      "spots_per_hand": 0.053763440860215055,
+      "mean_per_hand": 0.0016941960503247774,
+      "high_per_hand": 0.006905947862839538,
+      "mde_per_hand": 0.007627090589147324
     },
     {
       "test": "pattern_bias",
@@ -1879,7 +2729,12 @@
       "y": 49,
       "mean": 0.053832153884732,
       "low": -0.17256634375561788,
-      "high": 0.30079711196105713
+      "high": 0.30079711196105713,
+      "small_n": false,
+      "spots_per_hand": 0.012253063265816454,
+      "mean_per_hand": 0.0006596087872847881,
+      "high_per_hand": 0.003685686043033708,
+      "mde_per_hand": 0.00414296597901566
     },
     {
       "test": "pattern_bias",
@@ -1890,7 +2745,12 @@
       "y": 269,
       "mean": -0.016661415645181026,
       "low": -0.11450411005167843,
-      "high": 0.08182217720482528
+      "high": 0.08182217720482528,
+      "small_n": false,
+      "spots_per_hand": 0.06726681670417604,
+      "mean_per_hand": -0.001120760392236483,
+      "high_per_hand": 0.005503917396373593,
+      "mde_per_hand": 0.009433031699353318
     },
     {
       "test": "pattern_bias",
@@ -1901,7 +2761,12 @@
       "y": 18,
       "mean": -0.2595512511001693,
       "low": -0.7187754047347262,
-      "high": 0.14636472671785772
+      "high": 0.14636472671785772,
+      "small_n": true,
+      "spots_per_hand": 0.00450112528132033,
+      "mean_per_hand": -0.0011682726981252932,
+      "high_per_hand": 0.0006588059717232905,
+      "mde_per_hand": 0.002781502941118585
     },
     {
       "test": "pattern_bias",
@@ -1912,7 +2777,12 @@
       "y": 3777,
       "mean": -0.06805513136218054,
       "low": -0.10120754571672148,
-      "high": -0.035685002125223714
+      "high": -0.035685002125223714,
+      "small_n": false,
+      "spots_per_hand": 1.8885,
+      "mean_per_hand": -0.12852211557747795,
+      "high_per_hand": -0.06739112651348499,
+      "mde_per_hand": 0.08838523112324538
     },
     {
       "test": "pattern_bias",
@@ -1923,7 +2793,12 @@
       "y": 1662,
       "mean": 0.019208440308321254,
       "low": -0.02034795137441007,
-      "high": 0.06039349307400061
+      "high": 0.06039349307400061,
+      "small_n": false,
+      "spots_per_hand": 0.831,
+      "mean_per_hand": 0.015962213896214963,
+      "high_per_hand": 0.05018699274449451,
+      "mde_per_hand": 0.04792581452616376
     },
     {
       "test": "pattern_bias",
@@ -1934,7 +2809,12 @@
       "y": 3486,
       "mean": -0.166703619086945,
       "low": -0.20013270297894575,
-      "high": -0.13167178070894664
+      "high": -0.13167178070894664,
+      "small_n": false,
+      "spots_per_hand": 1.743,
+      "mean_per_hand": -0.29056440806854517,
+      "high_per_hand": -0.229503913775694,
+      "mde_per_hand": 0.08523384822614889
     },
     {
       "test": "pattern_bias",
@@ -1945,7 +2825,12 @@
       "y": 6215,
       "mean": 0.02806328074858252,
       "low": 0.0038269596063914015,
-      "high": 0.05228762070493684
+      "high": 0.05228762070493684,
+      "small_n": false,
+      "spots_per_hand": 3.1075,
+      "mean_per_hand": 0.08720664492622017,
+      "high_per_hand": 0.16248378134059122,
+      "mde_per_hand": 0.1075653602598071
     },
     {
       "test": "pattern_bias",
@@ -1956,7 +2841,12 @@
       "y": 993,
       "mean": 0.016959400057852687,
       "low": -0.03601209340219262,
-      "high": 0.06893257143828624
+      "high": 0.06893257143828624,
+      "small_n": false,
+      "spots_per_hand": 0.4965,
+      "mean_per_hand": 0.008420342128723859,
+      "high_per_hand": 0.034225021719109114,
+      "mde_per_hand": 0.037217875780926966
     },
     {
       "test": "pattern_bias",
@@ -1967,7 +2857,12 @@
       "y": 159,
       "mean": -0.09548752950562996,
       "low": -0.2411860644536628,
-      "high": 0.04905051960135821
+      "high": 0.04905051960135821,
+      "small_n": false,
+      "spots_per_hand": 0.0795,
+      "mean_per_hand": -0.007591258595697582,
+      "high_per_hand": 0.0038995163083079777,
+      "mde_per_hand": 0.01648129173741012
     },
     {
       "test": "pattern_bias",
@@ -1978,7 +2873,12 @@
       "y": 886,
       "mean": -0.12840873583873763,
       "low": -0.19068766475543522,
-      "high": -0.0641335880504978
+      "high": -0.0641335880504978,
+      "small_n": false,
+      "spots_per_hand": 0.443,
+      "mean_per_hand": -0.05688506997656077,
+      "high_per_hand": -0.028411179506370527,
+      "mde_per_hand": 0.04004532570020519
     },
     {
       "test": "pattern_bias",
@@ -1989,7 +2889,12 @@
       "y": 206,
       "mean": -0.23249886257266536,
       "low": -0.3593483308617441,
-      "high": -0.10581326138673408
+      "high": -0.10581326138673408,
+      "small_n": false,
+      "spots_per_hand": 0.103,
+      "mean_per_hand": -0.02394738284498453,
+      "high_per_hand": -0.01089876592283361,
+      "mde_per_hand": 0.018652937254232876
     },
     {
       "test": "pattern_bias",
@@ -2000,7 +2905,12 @@
       "y": 49,
       "mean": -0.15780568487790167,
       "low": -0.46454869469352755,
-      "high": 0.2182624714708879
+      "high": 0.2182624714708879,
+      "small_n": false,
+      "spots_per_hand": 0.0245,
+      "mean_per_hand": -0.0038662392795085912,
+      "high_per_hand": 0.005347430551036754,
+      "mde_per_hand": 0.01194919540787727
     },
     {
       "test": "pattern_bias",
@@ -2011,7 +2921,12 @@
       "y": 104,
       "mean": -0.032198670105292246,
       "low": -0.2108245845119768,
-      "high": 0.13903048761424602
+      "high": 0.13903048761424602,
+      "small_n": false,
+      "spots_per_hand": 0.052,
+      "mean_per_hand": -0.0016743308454751967,
+      "high_per_hand": 0.007229585355940793,
+      "mde_per_hand": 0.012994616964688274
     },
     {
       "test": "pattern_bias",
@@ -2022,7 +2937,12 @@
       "y": 11,
       "mean": -0.1013458628546108,
       "low": -0.33084587311993047,
-      "high": 0.18745158795888195
+      "high": 0.18745158795888195,
+      "small_n": true,
+      "spots_per_hand": 0.0055,
+      "mean_per_hand": -0.0005574022457003593,
+      "high_per_hand": 0.0010309837337738506,
+      "mde_per_hand": 0.0020361685970953346
     },
     {
       "test": "pattern_bias",
@@ -2033,7 +2953,12 @@
       "y": 5758,
       "mean": 0.02259239944289385,
       "low": 0.0021888629758259337,
-      "high": 0.0426350314635497
+      "high": 0.0426350314635497,
+      "small_n": false,
+      "spots_per_hand": 1.4395,
+      "mean_per_hand": 0.03252175899804569,
+      "high_per_hand": 0.061373127791779794,
+      "mde_per_hand": 0.04158732824148455
     },
     {
       "test": "pattern_bias",
@@ -2044,7 +2969,12 @@
       "y": 2595,
       "mean": -0.0800434289266838,
       "low": -0.11232729139107749,
-      "high": -0.046824293564988746
+      "high": -0.046824293564988746,
+      "small_n": false,
+      "spots_per_hand": 0.64875,
+      "mean_per_hand": -0.051928174516186115,
+      "high_per_hand": -0.03037726045028645,
+      "mde_per_hand": 0.03035362131405362
     },
     {
       "test": "pattern_bias",
@@ -2055,7 +2985,12 @@
       "y": 5639,
       "mean": -0.024731300326302386,
       "low": -0.04514996112648793,
-      "high": -0.0038009358984107005
+      "high": -0.0038009358984107005,
+      "small_n": false,
+      "spots_per_hand": 1.40975,
+      "mean_per_hand": -0.03486495063500479,
+      "high_per_hand": -0.0053583693827844855,
+      "mde_per_hand": 0.04163699165377276
     },
     {
       "test": "pattern_bias",
@@ -2066,7 +3001,12 @@
       "y": 21178,
       "mean": -0.1056917283417697,
       "low": -0.11880916395358018,
-      "high": -0.09258037480868668
+      "high": -0.09258037480868668,
+      "small_n": false,
+      "spots_per_hand": 5.2945,
+      "mean_per_hand": -0.5595848557054997,
+      "high_per_hand": -0.49016679442459166,
+      "mde_per_hand": 0.09919166009117045
     },
     {
       "test": "pattern_bias",
@@ -2077,7 +3017,12 @@
       "y": 1746,
       "mean": -0.02395779675327216,
       "low": -0.061535480434272406,
-      "high": 0.01330214339840514
+      "high": 0.01330214339840514,
+      "small_n": false,
+      "spots_per_hand": 0.4365,
+      "mean_per_hand": -0.010457578282803299,
+      "high_per_hand": 0.005806385593403843,
+      "mde_per_hand": 0.02333330200211696
     },
     {
       "test": "pattern_bias",
@@ -2088,7 +3033,12 @@
       "y": 1207,
       "mean": 0.014734753875899828,
       "low": -0.03141148416509382,
-      "high": 0.060384793839332714
+      "high": 0.060384793839332714,
+      "small_n": false,
+      "spots_per_hand": 0.30175,
+      "mean_per_hand": 0.0044462119820527736,
+      "high_per_hand": 0.018221111541018648,
+      "mde_per_hand": 0.019785376348454075
     },
     {
       "test": "pattern_bias",
@@ -2099,7 +3049,12 @@
       "y": 541,
       "mean": -0.012965381655036412,
       "low": -0.10041183321200711,
-      "high": 0.07198104121651303
+      "high": 0.07198104121651303,
+      "small_n": false,
+      "spots_per_hand": 0.13525,
+      "mean_per_hand": -0.0017535678688436749,
+      "high_per_hand": 0.009735435824533387,
+      "mde_per_hand": 0.016654383047469534
     },
     {
       "test": "pattern_bias",
@@ -2110,7 +3065,12 @@
       "y": 146,
       "mean": -0.1554505841883078,
       "low": -0.29896911917640195,
-      "high": -0.004046967872874025
+      "high": -0.004046967872874025,
+      "small_n": false,
+      "spots_per_hand": 0.0365,
+      "mean_per_hand": -0.005673946322873234,
+      "high_per_hand": -0.0001477143273599019,
+      "mde_per_hand": 0.007689041801841978
     },
     {
       "test": "pattern_bias",
@@ -2121,7 +3081,12 @@
       "y": 283,
       "mean": 0.11308128799413834,
       "low": 0.02447584278432762,
-      "high": 0.20124060919813247
+      "high": 0.20124060919813247,
+      "small_n": false,
+      "spots_per_hand": 0.07075,
+      "mean_per_hand": 0.008000501125585287,
+      "high_per_hand": 0.01423777310076787,
+      "mde_per_hand": 0.008932933731269065
     },
     {
       "test": "pattern_bias",
@@ -2132,7 +3097,12 @@
       "y": 11,
       "mean": 0.03412845866246657,
       "low": -0.44781702912102145,
-      "high": 0.5778589712455866
+      "high": 0.5778589712455866,
+      "small_n": true,
+      "spots_per_hand": 0.00275,
+      "mean_per_hand": 9.385326132178306e-05,
+      "high_per_hand": 0.001589112170925363,
+      "mde_per_hand": 0.0020147207150058373
     },
     {
       "test": "pattern_bias",
@@ -2143,7 +3113,12 @@
       "y": 49,
       "mean": 0.10728594858427437,
       "low": -0.10533411896188875,
-      "high": 0.2971526807213715
+      "high": 0.2971526807213715,
+      "small_n": false,
+      "spots_per_hand": 0.01225,
+      "mean_per_hand": 0.001314252870157361,
+      "high_per_hand": 0.0036401203388368012,
+      "mde_per_hand": 0.003521759497228527
     },
     {
       "test": "pattern_bias",
@@ -2154,7 +3129,12 @@
       "y": 2719,
       "mean": -0.03170768632191887,
       "low": -0.07294347816867545,
-      "high": 0.009747695293580225
+      "high": 0.009747695293580225,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2165,7 +3145,12 @@
       "y": 1880,
       "mean": 0.027991096755530194,
       "low": -0.025480297808143412,
-      "high": 0.0816412477999881
+      "high": 0.0816412477999881,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2176,7 +3161,12 @@
       "y": 2370,
       "mean": -0.14415610891023659,
       "low": -0.19140133075570992,
-      "high": -0.0975062692449711
+      "high": -0.0975062692449711,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2187,7 +3177,12 @@
       "y": 6738,
       "mean": 0.006963674346313311,
       "low": -0.022348356671240296,
-      "high": 0.03655463338166939
+      "high": 0.03655463338166939,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2198,7 +3193,12 @@
       "y": 1393,
       "mean": 0.010018220892606445,
       "low": -0.053398626987530645,
-      "high": 0.07267741660049716
+      "high": 0.07267741660049716,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2209,7 +3209,12 @@
       "y": 108,
       "mean": -0.08337816208728559,
       "low": -0.2851477135697417,
-      "high": 0.11492737617092916
+      "high": 0.11492737617092916,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2220,7 +3225,12 @@
       "y": 631,
       "mean": -0.16607869173764636,
       "low": -0.24652511298785432,
-      "high": -0.08558249330494569
+      "high": -0.08558249330494569,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2231,7 +3241,12 @@
       "y": 243,
       "mean": -0.1514886722395521,
       "low": -0.30741010451827894,
-      "high": 0.003505766371633327
+      "high": 0.003505766371633327,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2242,7 +3257,12 @@
       "y": 23,
       "mean": -0.2267563732633468,
       "low": -0.7048640831277379,
-      "high": 0.2858061576289189
+      "high": 0.2858061576289189,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2253,7 +3273,12 @@
       "y": 142,
       "mean": 0.0024905847435976528,
       "low": -0.19673175775982452,
-      "high": 0.19124105683981943
+      "high": 0.19124105683981943,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2264,7 +3289,12 @@
       "y": 9,
       "mean": 0.04123279030876929,
       "low": -0.5192928700518901,
-      "high": 0.8626009252906098
+      "high": 0.8626009252906098,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2275,7 +3305,12 @@
       "y": 5268,
       "mean": 0.03696227699248226,
       "low": 0.00842085738023584,
-      "high": 0.0650457620652769
+      "high": 0.0650457620652769,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2286,7 +3321,12 @@
       "y": 3829,
       "mean": -0.0794414146728382,
       "low": -0.12208496457911597,
-      "high": -0.03787982550529977
+      "high": -0.03787982550529977,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2297,7 +3337,12 @@
       "y": 4667,
       "mean": -0.0034411710150712774,
       "low": -0.03350375340827911,
-      "high": 0.02657059250609991
+      "high": 0.02657059250609991,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2308,7 +3353,12 @@
       "y": 13564,
       "mean": -0.11849861562783537,
       "low": -0.13612500867931648,
-      "high": -0.10096012801611179
+      "high": -0.10096012801611179,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2319,7 +3369,12 @@
       "y": 2750,
       "mean": -0.020034300474422645,
       "low": -0.06507753226547514,
-      "high": 0.02526181251291233
+      "high": 0.02526181251291233,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2330,7 +3385,12 @@
       "y": 1151,
       "mean": 0.004170953779051384,
       "low": -0.05897982805328262,
-      "high": 0.06504735399929748
+      "high": 0.06504735399929748,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2341,7 +3401,12 @@
       "y": 431,
       "mean": 0.04967497041156123,
       "low": -0.0941588148967888,
-      "high": 0.19398493428530666
+      "high": 0.19398493428530666,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2352,7 +3417,12 @@
       "y": 269,
       "mean": -0.13878916854312676,
       "low": -0.3075034836005847,
-      "high": 0.031957646259832634
+      "high": 0.031957646259832634,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2363,7 +3433,12 @@
       "y": 215,
       "mean": 0.08156924145809749,
       "low": -0.05280746939436916,
-      "high": 0.2146541044032145
+      "high": 0.2146541044032145,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2374,7 +3449,12 @@
       "y": 18,
       "mean": 0.29367970976263585,
       "low": -0.3353237171083852,
-      "high": 1.1097358466549345
+      "high": 1.1097358466549345,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
     },
     {
       "test": "pattern_bias",
@@ -2385,7 +3465,348 @@
       "y": 49,
       "mean": 0.053453794699542374,
       "low": -0.2539431331656291,
-      "high": 0.33688247033551905
+      "high": 0.33688247033551905,
+      "small_n": null,
+      "spots_per_hand": null,
+      "mean_per_hand": null,
+      "high_per_hand": null,
+      "mde_per_hand": null
+    },
+    {
+      "test": "risky_leads",
+      "subset": "all",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 3462,
+      "mean": -0.3275563258232236,
+      "low": -0.3549702624730045,
+      "high": -0.30192008425666667,
+      "small_n": false,
+      "spots_per_hand": 0.34623462346234624,
+      "mean_per_hand": -0.11341134113411341,
+      "high_per_hand": -0.10453518668832683,
+      "mde_per_hand": 0.013119863199531496
+    },
+    {
+      "test": "risky_leads",
+      "subset": "2\u2666 case",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 144,
+      "mean": -0.2777777777777778,
+      "low": -0.3776223776223776,
+      "high": -0.18309859154929578,
+      "small_n": false,
+      "spots_per_hand": 0.0144014401440144,
+      "mean_per_hand": -0.004000400040004,
+      "high_per_hand": -0.002636883406650524,
+      "mde_per_hand": 0.0020010161869418214
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 1-3",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 340,
+      "mean": -0.27941176470588236,
+      "low": -0.3343378113681721,
+      "high": -0.2269906601959528,
+      "small_n": false,
+      "spots_per_hand": 0.034003400340034004,
+      "mean_per_hand": -0.009500950095009501,
+      "high_per_hand": -0.007718454292091604,
+      "mde_per_hand": 0.0026072629690508022
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 4-7",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 1552,
+      "mean": -0.4072164948453608,
+      "low": -0.44361509841743635,
+      "high": -0.37218209753274595,
+      "small_n": false,
+      "spots_per_hand": 0.1552155215521552,
+      "mean_per_hand": -0.0632063206320632,
+      "high_per_hand": -0.05776843838092026,
+      "mde_per_hand": 0.007919650348823417
+    },
+    {
+      "test": "risky_leads",
+      "subset": "own 8+",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 1570,
+      "mean": -0.2592356687898089,
+      "low": -0.2931601972301209,
+      "high": -0.2252355737947962,
+      "small_n": false,
+      "spots_per_hand": 0.157015701570157,
+      "mean_per_hand": -0.0407040704070407,
+      "high_per_hand": -0.0353655216379468,
+      "mde_per_hand": 0.007618023144704451
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 1",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 1061,
+      "mean": -0.12723845428840716,
+      "low": -0.16816149764485558,
+      "high": -0.08691489453590617,
+      "small_n": false,
+      "spots_per_hand": 0.10611061106110611,
+      "mean_per_hand": -0.013501350135013501,
+      "high_per_hand": -0.009222592569516597,
+      "mde_per_hand": 0.006157947644664132
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 2-3",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 2535,
+      "mean": -0.11439842209072978,
+      "low": -0.14403163640897484,
+      "high": -0.08428800508482297,
+      "small_n": false,
+      "spots_per_hand": 0.25352535253525355,
+      "mean_per_hand": -0.029002900290029006,
+      "high_per_hand": -0.021369146203622985,
+      "mde_per_hand": 0.010818946566565586
+    },
+    {
+      "test": "blocking",
+      "subset": "rival 4-13",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 13484,
+      "mean": -0.08632453277959062,
+      "low": -0.10275895496409104,
+      "high": -0.07008937753940511,
+      "small_n": false,
+      "spots_per_hand": 1.3485348534853485,
+      "mean_per_hand": -0.11641164116411641,
+      "high_per_hand": -0.09451796847098096,
+      "mde_per_hand": 0.03146861700416221
+    },
+    {
+      "test": "blocking",
+      "subset": "likely second, rival near",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 718,
+      "mean": -0.15877437325905291,
+      "low": -0.21576888634265182,
+      "high": -0.1033056369090672,
+      "small_n": false,
+      "spots_per_hand": 0.07180718071807181,
+      "mean_per_hand": -0.0114011401140114,
+      "high_per_hand": -0.007418086538724898,
+      "mde_per_hand": 0.0057683349115849976
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "all",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 958,
+      "mean": -0.2797494780793319,
+      "low": -0.37257282717282714,
+      "high": -0.18630376959732575,
+      "small_n": false,
+      "spots_per_hand": 0.09580958095809582,
+      "mean_per_hand": -0.026802680268026804,
+      "high_per_hand": -0.01784968609603341,
+      "mde_per_hand": 0.012747400251263008
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival near (<=2)",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 47,
+      "mean": -0.0425531914893617,
+      "low": -0.2777777777777778,
+      "high": 0.14814814814814814,
+      "small_n": false,
+      "spots_per_hand": 0.0047004700470047005,
+      "mean_per_hand": -0.00020002000200020003,
+      "high_per_hand": 0.0006963659328895852,
+      "mde_per_hand": 0.0014300371836125413
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "rival far (3+)",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 911,
+      "mean": -0.29198682766191,
+      "low": -0.39090148650185763,
+      "high": -0.1973828789662946,
+      "small_n": false,
+      "spots_per_hand": 0.09110911091109111,
+      "mean_per_hand": -0.026602660266026604,
+      "high_per_hand": -0.01798337861169061,
+      "mde_per_hand": 0.012593791626655372
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 4-7",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 29,
+      "mean": -0.1724137931034483,
+      "low": -0.43478260869565216,
+      "high": 0.07407407407407407,
+      "small_n": true,
+      "spots_per_hand": 0.0029002900290029,
+      "mean_per_hand": -0.0005000500050005,
+      "high_per_hand": 0.00021483629844465925,
+      "mde_per_hand": 0.0010541656880203778
+    },
+    {
+      "test": "bomb_use: held back",
+      "subset": "own 8+",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 929,
+      "mean": -0.2831001076426265,
+      "low": -0.3820239522730974,
+      "high": -0.18823462718420703,
+      "small_n": false,
+      "spots_per_hand": 0.0929092909290929,
+      "mean_per_hand": -0.026302630263026303,
+      "high_per_hand": -0.017488745739986832,
+      "mde_per_hand": 0.012860591988311625
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "all",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 220,
+      "mean": 0.1,
+      "low": -0.009174311926605505,
+      "high": 0.21227428925125916,
+      "small_n": false,
+      "spots_per_hand": 0.022002200220022004,
+      "mean_per_hand": 0.0022002200220022005,
+      "high_per_hand": 0.004670501413669068,
+      "mde_per_hand": 0.003480254615399413
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival near (<=2)",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 26,
+      "mean": 0.07692307692307693,
+      "low": -0.17857142857142858,
+      "high": 0.3333333333333333,
+      "small_n": true,
+      "spots_per_hand": 0.0026002600260026003,
+      "mean_per_hand": 0.00020002000200020003,
+      "high_per_hand": 0.0008667533420008667,
+      "mde_per_hand": 0.0009507753496438079
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "rival far (3+)",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 194,
+      "mean": 0.10309278350515463,
+      "low": -0.01961025789626195,
+      "high": 0.22613065326633167,
+      "small_n": false,
+      "spots_per_hand": 0.0194019401940194,
+      "mean_per_hand": 0.0020002000200019998,
+      "high_per_hand": 0.004387373410707905,
+      "mde_per_hand": 0.0034056074725717688
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 4-7",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 35,
+      "mean": 0.08571428571428572,
+      "low": -0.08571428571428572,
+      "high": 0.2682926829268293,
+      "small_n": false,
+      "spots_per_hand": 0.0035003500350035003,
+      "mean_per_hand": 0.0003000300030003,
+      "high_per_hand": 0.0009391183020741099,
+      "mde_per_hand": 0.0008851059321960072
+    },
+    {
+      "test": "bomb_use: spent",
+      "subset": "own 8+",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 185,
+      "mean": 0.10270270270270271,
+      "low": -0.022099447513812154,
+      "high": 0.23728813559322035,
+      "small_n": false,
+      "spots_per_hand": 0.0185018501850185,
+      "mean_per_hand": 0.0019001900190019003,
+      "high_per_hand": 0.004390269535428119,
+      "mde_per_hand": 0.003427964430357393
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "after a won bomb",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 203,
+      "mean": -0.11822660098522167,
+      "low": -0.23444976076555024,
+      "high": -0.0048543689320388345,
+      "small_n": false,
+      "spots_per_hand": 0.0203020302030203,
+      "mean_per_hand": -0.0024002400240024,
+      "high_per_hand": -9.855354467485583e-05,
+      "mde_per_hand": 0.0033294661281987347
+    },
+    {
+      "test": "bomb_use: next lead",
+      "subset": "other leads",
+      "field": "pooled",
+      "type": "gap",
+      "x": null,
+      "y": 21176,
+      "mean": -0.25335285228560633,
+      "low": -0.26496141238073007,
+      "high": -0.2418696724675011,
+      "small_n": false,
+      "spots_per_hand": 2.117811781178118,
+      "mean_per_hand": -0.5365536553655366,
+      "high_per_hand": -0.5122344418613665,
+      "mde_per_hand": 0.03493139916866948
     }
   ],
   "verdicts": [
@@ -2393,91 +3814,99 @@
       "test": "risky_leads",
       "subset": "all",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "risky_leads",
       "subset": "2\u2666 case",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "risky_leads",
       "subset": "own 1-3",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "risky_leads",
       "subset": "own 4-7",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "risky_leads",
       "subset": "own 8+",
       "verdict": "no error",
-      "fields_above_zero": []
-    },
-    {
-      "test": "blocking",
-      "subset": "pass rate near - far",
-      "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "blocking",
       "subset": "rival 1",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "blocking",
       "subset": "rival 2-3",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "blocking",
       "subset": "rival 4-13",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "blocking",
       "subset": "likely second, rival near",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: held back",
       "subset": "all",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: held back",
       "subset": "rival near (<=2)",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: held back",
       "subset": "rival far (3+)",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: held back",
       "subset": "own 4-7",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: held back",
       "subset": "own 8+",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: spent",
@@ -2485,13 +3914,15 @@
       "verdict": "field-specific",
       "fields_above_zero": [
         "heuristic"
-      ]
+      ],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: spent",
       "subset": "rival near (<=2)",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: spent",
@@ -2499,49 +3930,57 @@
       "verdict": "field-specific",
       "fields_above_zero": [
         "heuristic"
-      ]
+      ],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: spent",
       "subset": "own 4-7",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: spent",
       "subset": "own 8+",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: next lead",
       "subset": "after a won bomb",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_use: next lead",
       "subset": "other leads",
       "verdict": "no error",
-      "fields_above_zero": []
+      "fields_above_zero": [],
+      "pooled": "crosses 0"
     },
     {
       "test": "bomb_hand_value",
       "subset": "all",
-      "verdict": "no error",
-      "fields_above_zero": []
+      "verdict": "no bias",
+      "fields_above_zero": [],
+      "pooled": null
     },
     {
       "test": "bomb_hand_value",
       "subset": "own 4-7",
-      "verdict": "no error",
-      "fields_above_zero": []
+      "verdict": "no bias",
+      "fields_above_zero": [],
+      "pooled": null
     },
     {
       "test": "bomb_hand_value",
       "subset": "own 8+",
-      "verdict": "no error",
-      "fields_above_zero": []
+      "verdict": "no bias",
+      "fields_above_zero": [],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2550,7 +3989,8 @@
       "fields_above_zero": [
         "0",
         "+"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2559,7 +3999,8 @@
       "fields_above_zero": [
         "0",
         "-"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2568,7 +4009,8 @@
       "fields_above_zero": [
         "-",
         "0"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2577,7 +4019,8 @@
       "fields_above_zero": [
         "0",
         "-"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2586,7 +4029,8 @@
       "fields_above_zero": [
         "0",
         "0"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2595,7 +4039,8 @@
       "fields_above_zero": [
         "0",
         "0"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2604,7 +4049,8 @@
       "fields_above_zero": [
         "-",
         "0"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2613,7 +4059,8 @@
       "fields_above_zero": [
         "0",
         "0"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2622,7 +4069,8 @@
       "fields_above_zero": [
         "0",
         "0"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2631,7 +4079,8 @@
       "fields_above_zero": [
         "0",
         "0"
-      ]
+      ],
+      "pooled": null
     },
     {
       "test": "pattern_bias",
@@ -2640,11 +4089,12 @@
       "fields_above_zero": [
         "0",
         "0"
-      ]
+      ],
+      "pooled": null
     }
   ],
   "git": [
-    "b5a7b834af25c6ad76a6f9767bf5b0390bf82162",
+    "daa0f3a7d13fa0ce5a7d831cb581788ca3c5259d",
     true
   ]
 }
