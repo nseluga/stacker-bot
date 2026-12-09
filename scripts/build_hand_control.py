@@ -1,0 +1,493 @@
+"""
+Hand control on dev deals (stage plan `specialist_analysis`, add-on `m45-addon-hand-control`).
+
+Control asks how much better play earns with one hand. A hand is seat 0's 13 cards in a dev deal.
+The other 39 cards are re-dealt at random K times. Each re-deal is played twice with the same
+agent rng: once with the dev net in seat 0 and once with the heuristic in seat 0, both against the
+same 3 opponents. The two games differ only in who plays the hand, so their points difference is
+the better player's gain on that re-deal. Its mean over the K re-deals is the hand's control:
+  control(hand) = mean over re-deals of (net points - heuristic points).
+The heuristic is the fixed floor; the top end is the dev net named in the summary json.
+The net-seat game also records each seat's opening Q (the net's best Q at that seat's first
+decision), which gives the hand's blind strength, as stackerbot.org shows it, and the opponents'
+strength by relative seat, for the card-interaction measures.
+Dev deals only: there is no confirm path, so sealed deals are never loaded.
+Run from the repo root, e.g. the 20-hand timing probe:
+    PYTHONPATH=src:scripts .venv/bin/python scripts/build_hand_control.py --hands 20
+Output: runs/specialist_analysis/hand_control_rows.jsonl (one row per re-deal, gitignored), and
+results/specialist_analysis/hand_control/hand_control.csv (one row per hand) plus hand_control.json
+(arguments, card-interaction measures, git commit, seconds).
+"""
+
+import argparse
+import csv
+import functools
+import json
+import math
+import multiprocessing
+import random
+import statistics
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from build_seed_agreement import DEV_NET_RUN, load_net
+from evaluate_agents import git_state, select_deals
+
+from stacker.cards import CONFIGS, deal_from_order
+from stacker.dmc import checkpoint_agent
+from stacker.decision_table import net_q_values
+from stacker.game import HandState, play_out
+from stacker.heuristic import heuristic_agent
+from stacker.style_profiles import CI_HIGH_PERCENT, CI_LOW_PERCENT, draw_deals
+
+# The stage's dev deal seed (stage plan specialist_analysis), and the re-deals per hand Nate chose.
+DEV_DEAL_SEED = 22
+DEFAULT_REDEALS = 100
+# Seeds the bootstrap's resampling, so a rerun gives the same CI.
+BOOTSTRAP_SEED = 0
+# One process per laptop performance core; each holds its own copy of the net.
+DEFAULT_PROCESSES = 4
+# One torch thread per process, so 4 processes do not fight over the same cores.
+TORCH_THREADS = 1
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RESULTS_DIR = REPO_ROOT / "results" / "specialist_analysis" / "hand_control"
+ROWS_PATH = REPO_ROOT / "runs" / "specialist_analysis" / "hand_control_rows.jsonl"
+TABLE_COLUMNS = ["hand", "redeals", "control", "control_low", "control_high", "strength_q",
+                 "strength_percentile", "exposure", "top_mean", "floor_mean"]
+# Every net here is a 4p1d specialist.
+FOUR_PLAYERS = 4
+# The hand under test: seat 0 holds the first 13 cards of the deck order.
+HAND_SEAT = 0
+HAND_SIZE = 13
+# Opponents by relative seat. Play moves to seat + 1, so left acts right after the hand.
+RELATIVE_SEATS = {1: "left", 2: "across", 3: "right"}
+# A 95% normal interval spans 1.96 standard errors each side of the mean.
+Z_95 = 1.96
+# The seat fit's predictors, in column order after the intercept: the hand's own opening Q, then
+# each opponent's by relative seat.
+SEAT_FIT_TERMS = ["hand", "left", "across", "right"]
+# Percentiles run 0-100, as the site's hand strength does.
+PERCENT = 100
+
+
+def redeal_orders(deck_order, hand_index, redeals):
+    """
+    The K deck orders that keep seat 0's hand and re-deal everything else.
+    deck_order: list of Cards, one dev deal. hand_index: the deal's index; it names the shuffle
+    rng, so each hand gets its own re-deals and a rerun gets the same ones.
+    redeals: K, how many re-deals.
+    Returns K lists of Cards: the same first 13 cards, then the other 39 in a new random order.
+    """
+    hand = list(deck_order[:HAND_SIZE])
+    unseen = list(deck_order[HAND_SIZE:])
+    shuffle_rng = random.Random(f"redeal:{hand_index}")
+
+    orders = []
+    for _redeal in range(redeals):
+        rest = list(unseen)
+        shuffle_rng.shuffle(rest)
+        orders.append(hand + rest)
+    return orders
+
+
+def play_hand_seat(deck_order, seat_agent, field_agent, rng_name, q_scorer=None):
+    """
+    Plays one deal with seat_agent in seat 0 and field_agent in seats 1-3.
+    deck_order: list of Cards. rng_name: names the agent rng, so two calls with the same name
+    give both games the same random draws.
+    q_scorer: q_scorer(observation, actions) -> one Q per action, or None. When given, it scores
+    every seat's first decision; it only records and never changes a move.
+    Returns (points, opening_q): points is seat 0's points (2 / 1 / 0); opening_q maps seat to
+    the best Q at that seat's first decision (empty without a scorer).
+    """
+    dealt = deal_from_order(deck_order, FOUR_PLAYERS)
+    state = HandState(dealt.hands, CONFIGS[FOUR_PLAYERS].num_decks, dealt.leader_seat,
+                      dealt.opening_card, dealt.aside)
+    opening_q = {}
+
+    # Stands in for each seat's agent: on the seat's first decision the scorer records the best Q,
+    # after the agent has chosen, so scoring cannot touch the rng the agent uses.
+    def recording(agent):
+        def seat_agent_with_record(observation, actions, rng):
+            action = agent(observation, actions, rng)
+            if q_scorer is not None and observation.seat not in opening_q:
+                opening_q[observation.seat] = max(q_scorer(observation, actions))
+            return action
+        return seat_agent_with_record
+
+    agents = [recording(seat_agent)]
+    for _seat in range(1, FOUR_PLAYERS):
+        agents.append(recording(field_agent))
+    _trace, points = play_out(state, agents, random.Random(rng_name))
+    return points[HAND_SEAT], opening_q
+
+
+def hand_redeal_rows(deck_order, hand_index, redeals, top_agent, floor_agent, field_agent, q_scorer):
+    """
+    One row per re-deal of one hand: both players' points on it and the opening Qs.
+    deck_order: list of Cards, one dev deal; seat 0's 13 cards are the hand.
+    hand_index: the deal's index; names the re-deal shuffle and the agent rngs.
+    redeals: K. top_agent: the better player (the dev net). floor_agent: the heuristic.
+    field_agent: seats 1-3 in both games. q_scorer: as play_hand_seat; used in the top game only,
+    so opening Qs come from one consistent game per re-deal.
+    Returns K dicts: hand, redeal, top_points, floor_points, difference (top - floor),
+    hand_q (the hand's opening best Q), and left_q / across_q / right_q.
+    """
+    rows = []
+    orders = redeal_orders(deck_order, hand_index, redeals)
+    for redeal in range(redeals):
+        # The same rng name in both games: they differ only in who plays seat 0.
+        rng_name = f"{hand_index}:{redeal}"
+        top_points, opening_q = play_hand_seat(orders[redeal], top_agent, field_agent, rng_name, q_scorer)
+        floor_points, _unused = play_hand_seat(orders[redeal], floor_agent, field_agent, rng_name)
+
+        row = {
+            "hand": hand_index,
+            "redeal": redeal,
+            "top_points": top_points,
+            "floor_points": floor_points,
+            "difference": top_points - floor_points,
+            "hand_q": opening_q.get(HAND_SEAT),
+        }
+        for seat, name in RELATIVE_SEATS.items():
+            row[f"{name}_q"] = opening_q.get(seat)
+        rows.append(row)
+    return rows
+
+
+def percentile_below(value, sorted_values):
+    """
+    The site's percentile (web/server/strength.js percentile): the share of sorted_values strictly
+    below value, times 100, rounded. sorted_values: the ruler, ascending.
+    """
+    below = 0
+    for other in sorted_values:
+        if other < value:
+            below += 1
+    return round(PERCENT * below / len(sorted_values))
+
+
+def control_table(rows):
+    """
+    One summary per hand from the re-deal rows of many hands.
+    rows: dicts as hand_redeal_rows returns them, any number of hands, in any order.
+    Returns one dict per hand, sorted by hand index:
+      control: mean of (top - floor) over the hand's re-deals; control_low / control_high: its 95%
+        interval, mean -/+ 1.96 sd / sqrt(K), sd taken over the paired differences;
+      strength_q: mean opening best Q (the site's blind strength, before the ruler);
+      strength_percentile: strength_q placed among all hands in rows, as the site places it;
+      exposure: sd of the top player's points across re-deals, how much the other hands swing it;
+      top_mean, floor_mean, redeals.
+    """
+    # Gather each hand's re-deals; rows of different hands may arrive interleaved.
+    rows_by_hand = {}
+    for row in rows:
+        if row["hand"] not in rows_by_hand:
+            rows_by_hand[row["hand"]] = []
+        rows_by_hand[row["hand"]].append(row)
+
+    table = []
+    for hand_index in sorted(rows_by_hand):
+        differences = []
+        top_points = []
+        floor_points = []
+        hand_qs = []
+        for row in rows_by_hand[hand_index]:
+            differences.append(row["difference"])
+            top_points.append(row["top_points"])
+            floor_points.append(row["floor_points"])
+            hand_qs.append(row["hand_q"])
+
+        redeals = len(differences)
+        control = statistics.mean(differences)
+        # Paired: the interval comes from the spread of the differences, not of each player's points.
+        half_width = Z_95 * statistics.stdev(differences) / math.sqrt(redeals)
+        table.append({
+            "hand": hand_index,
+            "redeals": redeals,
+            "control": control,
+            "control_low": control - half_width,
+            "control_high": control + half_width,
+            "strength_q": statistics.mean(hand_qs),
+            "exposure": statistics.stdev(top_points),
+            "top_mean": statistics.mean(top_points),
+            "floor_mean": statistics.mean(floor_points),
+        })
+
+    # The ruler is every hand's strength in this run, so the percentile needs all hands first.
+    ruler = []
+    for entry in table:
+        ruler.append(entry["strength_q"])
+    ruler.sort()
+    for entry in table:
+        entry["strength_percentile"] = percentile_below(entry["strength_q"], ruler)
+    return table
+
+
+def rows_with_every_q(rows):
+    """The rows where every seat's opening Q was recorded; a seat that never acted has none."""
+    complete = []
+    for row in rows:
+        has_every_q = row["hand_q"] is not None
+        for name in RELATIVE_SEATS.values():
+            if row[f"{name}_q"] is None:
+                has_every_q = False
+        if has_every_q:
+            complete.append(row)
+    return complete
+
+
+def per_hand_fit_sums(rows, predictors_of_row, outcome_of_row):
+    """
+    Each hand's least-squares sums, so a bootstrap over hands only re-weights them.
+    rows: re-deal rows. predictors_of_row: row -> list of P numbers (the intercept's 1 included).
+    outcome_of_row: row -> the number being fitted.
+    Returns (xtx [H, P, P], xty [H, P]): per hand, X^T X and X^T y over its rows, hands sorted by index.
+    Least squares solves (sum of X^T X) beta = (sum of X^T y), so any re-weighting of whole hands is
+    a weighted sum of these, with no refit over the raw rows.
+    """
+    rows_by_hand = {}
+    for row in rows:
+        if row["hand"] not in rows_by_hand:
+            rows_by_hand[row["hand"]] = []
+        rows_by_hand[row["hand"]].append(row)
+
+    xtx = []
+    xty = []
+    for hand_index in sorted(rows_by_hand):
+        predictors = []
+        outcomes = []
+        for row in rows_by_hand[hand_index]:
+            predictors.append(predictors_of_row(row))
+            outcomes.append(outcome_of_row(row))
+        design = np.array(predictors, dtype=float)  # [rows of this hand, P]
+        xtx.append(design.T @ design)
+        xty.append(design.T @ np.array(outcomes, dtype=float))
+    return np.array(xtx), np.array(xty)
+
+
+def fit_with_bootstrap_ci(xtx, xty, rng):
+    """
+    Least-squares coefficients with 95% CIs from resampling whole hands.
+    xtx [H, P, P], xty [H, P]: as per_hand_fit_sums returns them.
+    rng: a numpy Generator, so a seed replays the CI.
+    Returns P tuples (value, low, high), one per predictor column.
+    Hands, not rows, are resampled: the re-deals of one hand share its cards, so they are not
+    independent draws.
+    """
+    estimate = np.linalg.solve(xtx.sum(axis=0), xty.sum(axis=0))
+
+    # times_picked [resamples, H]: how often each hand is drawn. Each draw's sums are weighted sums.
+    times_picked = draw_deals(len(xtx), rng)
+    resampled_xtx = np.einsum("rh,hij->rij", times_picked, xtx)
+    resampled_xty = np.einsum("rh,hi->ri", times_picked, xty)
+    resampled = np.linalg.solve(resampled_xtx, resampled_xty[:, :, None])[:, :, 0]  # [resamples, P]
+    lows = np.percentile(resampled, CI_LOW_PERCENT, axis=0)
+    highs = np.percentile(resampled, CI_HIGH_PERCENT, axis=0)
+
+    coefficients = []
+    for column in range(len(estimate)):
+        coefficients.append((float(estimate[column]), float(lows[column]), float(highs[column])))
+    return coefficients
+
+
+def own_cards_share(hand_means, within_variances, redeals, times_picked):
+    """
+    The share of points variance that comes from the hand's own cards, for each weighting of hands.
+    hand_means [H]: each hand's mean points. within_variances [H]: each hand's sample variance across
+    its re-deals (the other players' cards; play is deterministic given the deal and rng).
+    redeals: K, re-deals per hand. times_picked [D, H]: weights per draw; a row of ones is the data.
+    Returns [D] shares.
+    How (one-way random effects): the spread of hand means holds the own-cards variance plus the
+    leftover noise of a K-re-deal mean, within / K; that noise is taken off. The share is
+    own / (own + within). It can dip below 0 when own-card differences are smaller than the noise.
+    """
+    hand_count = times_picked.sum(axis=1)  # [D], always H
+    weighted_mean = times_picked @ hand_means / hand_count
+    mean_spread = (times_picked @ (hand_means ** 2) - hand_count * weighted_mean ** 2) / (hand_count - 1)
+    within = times_picked @ within_variances / hand_count
+    own = mean_spread - within / redeals
+    return own / (own + within)
+
+
+def card_interaction(rows, rng):
+    """
+    How the hand's points depend on its own cards and on each opponent's cards.
+    rows: re-deal rows of many hands, each with the same K. rng: a numpy Generator for the CIs.
+    Returns a dict:
+      own_cards_share: (value, low, high), the share of the net's points variance from its own cards;
+      seat_fit: {term: (value, low, high)}, net points fitted on the hand's and each opponent's
+        opening Q (intercept, hand, left, across, right): a negative opponent coefficient means a
+        stronger opponent in that seat costs the hand points;
+      control_fit: {term: (value, low, high)}, the paired difference fitted on the opponents' summed
+        opening Q (intercept, opponents): whether better play matters more against strong tables;
+      rows_used, rows_skipped (rows with a seat that never acted).
+    Every CI resamples whole hands, 95%.
+    """
+    complete = rows_with_every_q(rows)
+
+    # Variance split, on the net's points per hand.
+    points_by_hand = {}
+    for row in complete:
+        if row["hand"] not in points_by_hand:
+            points_by_hand[row["hand"]] = []
+        points_by_hand[row["hand"]].append(row["top_points"])
+    hand_means = []
+    within_variances = []
+    redeal_counts = []
+    for hand_index in sorted(points_by_hand):
+        hand_means.append(statistics.mean(points_by_hand[hand_index]))
+        within_variances.append(statistics.variance(points_by_hand[hand_index]))
+        redeal_counts.append(len(points_by_hand[hand_index]))
+    hand_means = np.array(hand_means, dtype=float)
+    within_variances = np.array(within_variances, dtype=float)
+    # Skipped rows can leave a hand a re-deal short; the typical K is close enough for the noise term.
+    redeals = statistics.mean(redeal_counts)
+    data_weights = np.ones((1, len(hand_means)))
+    share = own_cards_share(hand_means, within_variances, redeals, data_weights)[0]
+    draw_shares = own_cards_share(hand_means, within_variances, redeals, draw_deals(len(hand_means), rng))
+
+    # Seat fit: the net's points on the hand's own opening Q and each opponent's.
+    def seat_predictors(row):
+        predictors = [1.0, row["hand_q"]]
+        for name in RELATIVE_SEATS.values():
+            predictors.append(row[f"{name}_q"])
+        return predictors
+
+    def top_points_of(row):
+        return row["top_points"]
+
+    seat_coefficients = fit_with_bootstrap_ci(*per_hand_fit_sums(complete, seat_predictors, top_points_of), rng)
+    seat_fit = {"intercept": seat_coefficients[0]}
+    for term_index in range(len(SEAT_FIT_TERMS)):
+        seat_fit[SEAT_FIT_TERMS[term_index]] = seat_coefficients[term_index + 1]
+
+    # Control fit: the paired difference on the three opponents' summed opening Q.
+    def opponent_predictors(row):
+        opponents_q = 0.0
+        for name in RELATIVE_SEATS.values():
+            opponents_q += row[f"{name}_q"]
+        return [1.0, opponents_q]
+
+    def difference_of(row):
+        return row["difference"]
+
+    control_coefficients = fit_with_bootstrap_ci(
+        *per_hand_fit_sums(complete, opponent_predictors, difference_of), rng)
+
+    return {
+        "own_cards_share": (float(share), float(np.percentile(draw_shares, CI_LOW_PERCENT)),
+                            float(np.percentile(draw_shares, CI_HIGH_PERCENT))),
+        "seat_fit": seat_fit,
+        "control_fit": {"intercept": control_coefficients[0], "opponents": control_coefficients[1]},
+        "rows_used": len(complete),
+        "rows_skipped": len(rows) - len(complete),
+    }
+
+
+# Each worker process's agents, set once by load_worker so the net loads once per process.
+WORKER = {}
+
+
+def load_worker(deals, redeals):
+    """
+    Runs once in each worker process: loads the dev net and the dev deals into WORKER.
+    deals: how many dev deals (seed DEV_DEAL_SEED); redeals: K.
+    """
+    torch.set_num_threads(TORCH_THREADS)
+    net, history_window = load_net(DEV_NET_RUN)
+    WORKER["net_agent"] = functools.partial(checkpoint_agent, net, history_window)
+    WORKER["q_scorer"] = functools.partial(net_q_values, net, history_window)
+    # confirm=False: dev shuffles from the seed; select_deals refuses a test seed (0-2).
+    WORKER["deck_orders"] = select_deals(FOUR_PLAYERS, deals, DEV_DEAL_SEED, confirm=False)
+    WORKER["redeals"] = redeals
+
+
+def hand_rows_in_worker(hand_index):
+    """One hand's re-deal rows: the dev net against the heuristic in seat 0, 3 dev nets as the field."""
+    net_agent = WORKER["net_agent"]
+    return hand_redeal_rows(WORKER["deck_orders"][hand_index], hand_index, WORKER["redeals"],
+                            net_agent, heuristic_agent, net_agent, WORKER["q_scorer"])
+
+
+def play_all_hands(deals, redeals, processes, rows_path):
+    """
+    Plays every hand's re-deals across worker processes, writing rows to rows_path as hands finish.
+    deals: hands (seat 0 of dev deals 0..deals-1). redeals: K. processes: worker count.
+    Returns all rows, in the order hands finished. The file is rewritten from scratch, one JSON per line.
+    """
+    rows = []
+    rows_path.parent.mkdir(parents=True, exist_ok=True)
+    with rows_path.open("w") as rows_file:
+        with multiprocessing.Pool(processes, initializer=load_worker, initargs=(deals, redeals)) as pool:
+            for hand_rows in pool.imap_unordered(hand_rows_in_worker, range(deals)):
+                for row in hand_rows:
+                    rows_file.write(json.dumps(row) + "\n")
+                rows.extend(hand_rows)
+    return rows
+
+
+def write_control_table(table, results_dir=RESULTS_DIR):
+    """Writes the per-hand table to results_dir/hand_control.csv; returns its path."""
+    results_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = results_dir / "hand_control.csv"
+    with csv_path.open("w", newline="") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=TABLE_COLUMNS)
+        writer.writeheader()
+        for entry in table:
+            writer.writerow(entry)
+    return csv_path
+
+
+def main(argv=None):
+    """
+    Parses the command line, plays N dev hands with K re-deals each, writes the rows, the per-hand
+    table and the summary json, and prints the headline numbers. argv: arguments as a list; None
+    reads the real command line. Returns the summary dict.
+    """
+    parser = argparse.ArgumentParser(description="Per-hand control, dev net vs heuristic, dev deals.")
+    parser.add_argument("--hands", type=int, required=True, help="number of dev hands N (full run: 1000)")
+    parser.add_argument("--redeals", type=int, default=DEFAULT_REDEALS, help="re-deals per hand K")
+    parser.add_argument("--processes", type=int, default=DEFAULT_PROCESSES, help="worker processes")
+    args = parser.parse_args(argv)
+
+    start = time.perf_counter()
+    rows = play_all_hands(args.hands, args.redeals, args.processes, ROWS_PATH)
+    play_seconds = time.perf_counter() - start
+
+    table = control_table(rows)
+    write_control_table(table)
+    interaction = card_interaction(rows, np.random.default_rng(BOOTSTRAP_SEED))
+
+    commit, uncommitted_code = git_state(REPO_ROOT)
+    summary = {
+        "top": DEV_NET_RUN,
+        "floor": "heuristic",
+        "field": "3 x top",
+        "hands": args.hands,
+        "redeals": args.redeals,
+        "seed": DEV_DEAL_SEED,
+        "processes": args.processes,
+        "play_seconds": play_seconds,
+        "card_interaction": interaction,
+        "git_commit": commit,
+        "uncommitted_code": uncommitted_code,
+    }
+    (RESULTS_DIR / "hand_control.json").write_text(json.dumps(summary, indent=2) + "\n")
+
+    controls = []
+    for entry in table:
+        controls.append(entry["control"])
+    print(f"hand_control dev n{args.hands} K{args.redeals}: {play_seconds:.1f} s "
+          f"({play_seconds / (args.hands * args.redeals):.3f} s per paired re-deal, {args.processes} processes)")
+    print(f"mean control {statistics.mean(controls):+.3f}, sd across hands {statistics.stdev(controls):.3f}")
+    print(f"own-cards share {interaction['own_cards_share']}")
+    print(f"seat fit {interaction['seat_fit']}")
+    print(f"control fit {interaction['control_fit']}; rows skipped {interaction['rows_skipped']}")
+    return summary
+
+
+if __name__ == "__main__":
+    main()
