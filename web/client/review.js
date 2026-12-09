@@ -89,13 +89,18 @@ export function mountRankPanel(el, { agents = [], askRank, getScenario, getHisto
   const out = el.querySelector(".rv-rank-out");
   const select = el.querySelector("select");
   let ticket = 0;
-  const show = (html) => (out.innerHTML = html);
+  // hold: keep the panel at least as tall as before while it thinks, so the page doesn't shrink and pull the
+  // scroll up (then back down) on every step in the review.
+  const show = (html, hold = false) => {
+    el.style.minHeight = hold ? `${el.offsetHeight}px` : "";
+    out.innerHTML = html;
+  };
   async function refresh() {
     const mine = ++ticket;
     const scenario = getScenario();
     if (list.length === 0 || !askRank) return show(`<p class="rv-none">${NO_MODEL}</p>`);
     if (scenario === null) return show(`<p class="rv-none">Fix the problems above, then the bot will weigh every legal move.</p>`);
-    show(`<p class="rv-none">Thinking it over…</p>`);
+    show(`<p class="rv-none">Thinking it over…</p>`, true);
     let ranked = null;
     try {
       ranked = await askRank(scenario, select.value, getHistory?.() ?? []);
