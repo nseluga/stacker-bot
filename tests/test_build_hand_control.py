@@ -9,7 +9,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from build_hand_control import (FEATURE_NAMES, HAND_SEAT, FOUR_PLAYERS, HAND_SIZE, Z_95, card_interaction, control_table,
+from build_hand_control import (FEATURE_NAMES, INTERACTION_TERM, OPPONENT_Q_TERMS, clustered_r_squared,
+                                fit_deal_control_predictor, folds_by_hand, r_squared, HAND_SEAT, FOUR_PLAYERS, HAND_SIZE, Z_95, card_interaction, control_table,
                                 correlation_with_bootstrap_ci, fit_control_predictor, hand_features, hand_redeal_rows, real_spread_share, redeal_orders)
 from evaluate_agents import select_deals
 
@@ -34,6 +35,19 @@ WEIGHT_TOLERANCE = 0.05
 # A small real bombs effect under unit noise, seed picked so the gain CI straddles 0.
 SMALL_BOMB_WEIGHT = 0.15
 STRADDLE_SEED = 0
+# Deal-predictor fits: hands, re-deals per hand, and the planted interaction rule.
+DEAL_HANDS = 300
+DEAL_REDEALS = 20
+PLANTED_OPPONENT_WEIGHT = -0.5
+PLANTED_INTERACTION_WEIGHT = 0.8
+# The planted rule leaves only the noise unexplained (R² about 0.998); one opponent short drops it to about 0.8.
+PLANTED_FIT_R2 = 0.95
+# Seed for the no-interaction set, picked so the useless term's gain CI reaches above 0.
+NO_INTERACTION_SEED = 1
+# Clustered R² known answer: 3 hands of 4 rows, hand 0 picked twice, hand 1 never, hand 2 once.
+CLUSTER_HANDS = 3
+CLUSTER_ROWS = 4
+CLUSTER_PICKS = [2, 0, 1]
 # Dealt dev hands for the full-rank check of the fit's design.
 RANK_CHECK_HANDS = 200
 # The variance known answer uses 4 re-deals per hand: points 0, 2, 0, 2.
@@ -276,3 +290,81 @@ def test_hand_features_have_full_rank_on_dealt_hands():
             design_row.append(features[name])
         design_rows.append(design_row)
     assert np.linalg.matrix_rank(np.array(design_rows)) == len(FEATURE_NAMES) + 1
+
+
+# catches: folds drawn per deal row instead of per hand, which puts a hand's re-deals (same cards)
+# in both training and test. Every hand's rows must land in one fold.
+def test_folds_by_hand_keep_each_hand_in_one_fold():
+    rng = np.random.default_rng(0)
+    hand_of_row = np.repeat(np.arange(DEAL_HANDS), DEAL_REDEALS)
+    fold_of_row = folds_by_hand(hand_of_row, rng)
+    for hand_index in range(DEAL_HANDS):
+        assert len(set(fold_of_row[hand_of_row == hand_index].tolist())) == 1
+
+
+# catches: the bootstrap weighting rows instead of hands, or a wrong spread term in the per-hand
+# shortcut. Picking hands (2, 0, 1 times) must give the same R² as stacking those hands' rows.
+def test_clustered_r_squared_matches_stacked_rows():
+    rng = np.random.default_rng(0)
+    hand_of_row = np.repeat(np.arange(CLUSTER_HANDS), CLUSTER_ROWS)
+    outcome = rng.normal(size=len(hand_of_row))
+    predictions = outcome + rng.normal(size=len(hand_of_row))
+    stacked_rows = []
+    for hand_index in range(CLUSTER_HANDS):
+        for _ in range(CLUSTER_PICKS[hand_index]):
+            stacked_rows.extend(np.flatnonzero(hand_of_row == hand_index).tolist())
+    expected = r_squared(outcome[stacked_rows], predictions[stacked_rows])
+
+    times_picked = np.array([CLUSTER_PICKS], dtype=float)
+    got = clustered_r_squared(times_picked, np.bincount(hand_of_row),
+                              np.bincount(hand_of_row, weights=outcome),
+                              np.bincount(hand_of_row, weights=outcome ** 2),
+                              np.bincount(hand_of_row, weights=(outcome - predictions) ** 2))[0]
+    assert abs(got - expected) < 1e-12
+
+
+def planted_deal_inputs(interaction_weight, rng):
+    """
+    Synthetic deal rows: hand columns, opponents' Qs, each row's hand, and differences from a planted
+    rule 0.5 + 2 * strength - 0.5 * opponents' sum + interaction_weight * strength * that sum + noise.
+    """
+    row_count = DEAL_HANDS * DEAL_REDEALS
+    hand_of_row = np.repeat(np.arange(DEAL_HANDS), DEAL_REDEALS)
+    strengths, features = synthetic_predictor_inputs(DEAL_HANDS, rng)
+    hand_terms = np.column_stack([np.ones(DEAL_HANDS), strengths, features])[hand_of_row]
+    opponent_qs = rng.normal(size=(row_count, len(OPPONENT_Q_TERMS)))
+    opponents_sum = np.sum(opponent_qs, axis=1)
+    row_strengths = strengths[hand_of_row]
+    noise = rng.normal(scale=PLANTED_NOISE_SD, size=row_count)
+    differences = (PLANTED_INTERCEPT + PLANTED_STRENGTH_WEIGHT * row_strengths
+                   + PLANTED_OPPONENT_WEIGHT * opponents_sum
+                   + interaction_weight * row_strengths * opponents_sum + noise)
+    return hand_terms, opponent_qs, hand_of_row, differences
+
+
+# catches: a dropped, mis-built or mis-named interaction column (e.g. strength x one opponent, or
+# weights zipped to the wrong terms). A planted rule with a strength x summed-opponents term must
+# come back term by term, nearly all of the spread explained, and the interaction model chosen.
+def test_fit_deal_control_predictor_recovers_planted_interaction():
+    rng = np.random.default_rng(0)
+    inputs = planted_deal_inputs(PLANTED_INTERACTION_WEIGHT, rng)
+    summary = fit_deal_control_predictor(*inputs, rng)
+    weights = summary["weights"]["interaction"]
+    assert abs(weights["intercept"] - PLANTED_INTERCEPT) < WEIGHT_TOLERANCE
+    assert abs(weights["strength_q"] - PLANTED_STRENGTH_WEIGHT) < WEIGHT_TOLERANCE
+    for term in OPPONENT_Q_TERMS:
+        assert abs(weights[term] - PLANTED_OPPONENT_WEIGHT) < WEIGHT_TOLERANCE
+    assert abs(weights[INTERACTION_TERM] - PLANTED_INTERACTION_WEIGHT) < WEIGHT_TOLERANCE
+    assert summary["r2"]["interaction"][0] > PLANTED_FIT_R2
+    assert summary["chosen"] == "interaction"
+
+
+# catches: the nested ship rule reading the gain CI's high end (or the point), so a useless
+# interaction ships. With no planted interaction the opponents model must be chosen; the guard
+# checks the gain CI reaches above 0, so a high-end rule would ship it.
+def test_fit_deal_control_predictor_useless_interaction_does_not_ship():
+    rng = np.random.default_rng(NO_INTERACTION_SEED)
+    inputs = planted_deal_inputs(0.0, rng)
+    summary = fit_deal_control_predictor(*inputs, rng)
+    assert summary["gains"]["interaction"][2] > 0
+    assert summary["chosen"] == "opponents"

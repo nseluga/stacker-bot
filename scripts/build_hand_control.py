@@ -21,6 +21,9 @@ results/specialist_analysis/hand_control/hand_control.csv (one row per hand) plu
 card_interaction.png, plus hand_control_vs_strength.json (correlations and the real-spread share).
 --predictor fits control on strength plus card facts from the csv, with no games, and writes
 control_predictor.json (cross-validated gain over strength alone, ship verdict, site weights).
+--deal-predictor fits control on one deal from the hand and the opponents' opening Q, from the saved
+rows with no games, and writes deal_control_predictor.json (nested models, gains, ship verdicts,
+chosen model, site weights; pre-registered in the decision log, 2026-12-09).
 """
 
 import argparse
@@ -335,6 +338,124 @@ def fit_control_predictor(strengths, features, controls, rng):
     summary["weights"] = {}
     for term, weight in zip(PREDICTOR_TERMS, all_hand_weights):
         summary["weights"][term] = float(weight)
+    return summary
+
+
+# Deal control predictor: control on one deal from the hand and the three opponents' hands.
+# Opponent columns: each opponent's opening Q on the deal, in RELATIVE_SEATS order.
+OPPONENT_Q_TERMS = ["left_q", "across_q", "right_q"]
+# Hand strength times the opponents' summed opening Q: does a strong hand keep its edge at a tough table?
+INTERACTION_TERM = "strength_x_opponents"
+# The three nested models, smallest first; each adds terms to the one before.
+DEAL_MODELS = ["hand", "opponents", "interaction"]
+DEAL_MODEL_TERMS = {
+    "hand": PREDICTOR_TERMS,
+    "opponents": PREDICTOR_TERMS + OPPONENT_Q_TERMS,
+    "interaction": PREDICTOR_TERMS + OPPONENT_Q_TERMS + [INTERACTION_TERM],
+}
+# Where strength_q sits in the hand columns (after the intercept).
+STRENGTH_COLUMN = PREDICTOR_TERMS.index("strength_q")
+
+
+def folds_by_hand(hand_of_row, rng):
+    """
+    Each row's CV fold, with every row of a hand in the same fold.
+    hand_of_row [N]: each deal row's hand, 0 to H - 1. rng: a numpy Generator.
+    Returns [N] folds, 0 to CV_FOLDS - 1. A hand's re-deals share its cards, so splitting them
+    across folds would let the fit see the test hand's cards in training.
+    """
+    hand_count = int(np.max(hand_of_row)) + 1
+    fold_of_hand = rng.permutation(hand_count) % CV_FOLDS
+    return fold_of_hand[hand_of_row]
+
+
+def clustered_r_squared(times_picked, row_counts, outcome_sums, outcome_squares, error_sums):
+    """
+    R² over resampled hands, from per-hand sums, so no rows are copied per draw.
+    times_picked [D, H]: how often each hand is picked in each of D draws.
+    row_counts, outcome_sums, outcome_squares, error_sums [H]: per hand, its row count, sum of the
+    outcome, sum of the outcome squared, and sum of squared prediction errors.
+    Returns [D]. Same as r_squared on the picked hands' rows stacked: the spread about the mean is
+    sum of squares minus (sum)² / count.
+    """
+    rows = times_picked @ row_counts
+    sums = times_picked @ outcome_sums
+    spread = times_picked @ outcome_squares - sums ** 2 / rows
+    return 1 - (times_picked @ error_sums) / spread
+
+
+def fit_deal_control_predictor(hand_terms, opponent_qs, hand_of_row, differences, rng):
+    """
+    Predicts control on one deal (net minus heuristic points) from the hand and the opponents' hands.
+    hand_terms [N, len(PREDICTOR_TERMS)]: each deal row's hand columns (1, strength_q, card facts),
+    the same for every re-deal of a hand. opponent_qs [N, 3]: each opponent's opening Q on the deal,
+    OPPONENT_Q_TERMS order. hand_of_row [N]: the row's hand, 0 to H - 1. differences [N]: the deal's
+    net minus heuristic points. rng: a numpy Generator, for the folds and the bootstrap.
+    Fits the three nested DEAL_MODELS by least squares and scores each by cross-validated R², folds
+    and bootstrap draws taken by hand. Pre-registered rule (decision log 2026-12-09): opponents ships
+    over hand if its gain's CI is above 0; interaction ships over opponents by the same rule, checked
+    only if opponents ships. Returns a dict: r2 and gains by model (value, low, high), ships by
+    model, chosen (the largest model that ships), weights by model and term from full-data fits.
+    """
+    hand_terms = np.asarray(hand_terms, dtype=float)
+    opponent_qs = np.asarray(opponent_qs, dtype=float)
+    hand_of_row = np.asarray(hand_of_row)
+    differences = np.asarray(differences, dtype=float)
+    hand_count = int(np.max(hand_of_row)) + 1
+
+    # Each model's columns, nested: hand, then the opponents' Qs, then strength x their sum.
+    interaction = hand_terms[:, STRENGTH_COLUMN] * np.sum(opponent_qs, axis=1)
+    designs = {"hand": hand_terms}
+    designs["opponents"] = np.column_stack([designs["hand"], opponent_qs])
+    designs["interaction"] = np.column_stack([designs["opponents"], interaction])
+
+    # Held-out errors per model, summed per hand so the bootstrap can resample hands cheaply.
+    fold_of_row = folds_by_hand(hand_of_row, rng)
+    row_counts = np.bincount(hand_of_row, minlength=hand_count)
+    outcome_sums = np.bincount(hand_of_row, weights=differences, minlength=hand_count)
+    outcome_squares = np.bincount(hand_of_row, weights=differences ** 2, minlength=hand_count)
+    error_sums = {}
+    for model in DEAL_MODELS:
+        predictions = out_of_fold_predictions(designs[model], differences, fold_of_row)
+        error_sums[model] = np.bincount(hand_of_row, weights=(differences - predictions) ** 2,
+                                        minlength=hand_count)
+
+    # The data (every hand once) and the draws, scored on the same hands for every model: paired.
+    data_weights = np.ones((1, hand_count))
+    times_picked = draw_deals(hand_count, rng)
+    point_r2 = {}
+    draw_r2 = {}
+    for model in DEAL_MODELS:
+        point_r2[model] = clustered_r_squared(data_weights, row_counts, outcome_sums, outcome_squares,
+                                              error_sums[model])[0]
+        draw_r2[model] = clustered_r_squared(times_picked, row_counts, outcome_sums, outcome_squares,
+                                             error_sums[model])
+
+    summary = {"r2": {}, "gains": {}, "ships": {"hand": True}, "chosen": "hand", "weights": {}}
+    for model in DEAL_MODELS:
+        summary["r2"][model] = (float(point_r2[model]), float(np.percentile(draw_r2[model], CI_LOW_PERCENT)),
+                                float(np.percentile(draw_r2[model], CI_HIGH_PERCENT)))
+
+    # Nested ship rule: each bigger model is judged against the one before, and only if that one shipped.
+    for model_index in range(1, len(DEAL_MODELS)):
+        model = DEAL_MODELS[model_index]
+        smaller = DEAL_MODELS[model_index - 1]
+        gain_draws = draw_r2[model] - draw_r2[smaller]
+        gain_low = float(np.percentile(gain_draws, CI_LOW_PERCENT))
+        summary["gains"][model] = (float(point_r2[model] - point_r2[smaller]), gain_low,
+                                   float(np.percentile(gain_draws, CI_HIGH_PERCENT)))
+        if summary["ships"][smaller] and gain_low > 0:
+            summary["ships"][model] = True
+            summary["chosen"] = model
+        else:
+            summary["ships"][model] = False
+
+    # Site weights: each model fit once on every deal.
+    for model in DEAL_MODELS:
+        model_weights = np.linalg.lstsq(designs[model], differences, rcond=None)[0]
+        summary["weights"][model] = {}
+        for term, weight in zip(DEAL_MODEL_TERMS[model], model_weights):
+            summary["weights"][model][term] = float(weight)
     return summary
 
 
@@ -773,6 +894,62 @@ def write_control_predictor(results_dir=RESULTS_DIR):
     return summary
 
 
+def write_deal_control_predictor(results_dir=RESULTS_DIR, rows_path=ROWS_PATH):
+    """
+    Fits the deal control predictor on every saved re-deal row and writes deal_control_predictor.json:
+    cross-validated R² of the nested hand / opponents / interaction models, each gain with its CI,
+    the ship verdicts and chosen model, and each model's full-data weights. A row is one deal: the
+    hand's 13 cards (dev deal index = the row's hand) with re-dealt opponents. The hand columns
+    (strength_q from the per-hand csv, card facts from the same select_deals call the run used) are
+    built once per hand and repeated over its rows. Returns the summary dict.
+    """
+    table = read_control_table(results_dir / "hand_control.csv")
+    deck_orders = select_deals(FOUR_PLAYERS, len(table), DEV_DEAL_SEED, confirm=False)
+
+    # One row of hand columns per hand, in PREDICTOR_TERMS order, keyed by the dev deal index.
+    hand_terms_of_hand = {}
+    for entry in table:
+        hand = deal_from_order(deck_orders[entry["hand"]], FOUR_PLAYERS)[0][HAND_SEAT]
+        features = hand_features(hand)
+        hand_row = [1.0, entry["strength_q"]]
+        for name in FEATURE_NAMES:
+            hand_row.append(features[name])
+        hand_terms_of_hand[entry["hand"]] = hand_row
+
+    # Deal rows: the hand's columns, the three opponents' opening Q, and the paired difference.
+    rows = []
+    with open(rows_path) as rows_file:
+        for line in rows_file:
+            rows.append(json.loads(line))
+    complete = rows_with_every_q(rows)
+    hand_terms = []
+    opponent_qs = []
+    hand_of_row = []
+    differences = []
+    for row in complete:
+        hand_terms.append(hand_terms_of_hand[row["hand"]])
+        opponent_row = []
+        for term in OPPONENT_Q_TERMS:
+            opponent_row.append(row[term])
+        opponent_qs.append(opponent_row)
+        hand_of_row.append(row["hand"])
+        differences.append(row["difference"])
+
+    summary = fit_deal_control_predictor(hand_terms, opponent_qs, hand_of_row, differences,
+                                         np.random.default_rng(BOOTSTRAP_SEED))
+    summary["terms"] = DEAL_MODEL_TERMS
+    summary["hands"] = len(table)
+    summary["deals"] = len(complete)
+    summary["deals_skipped"] = len(rows) - len(complete)
+    summary["cv_folds"] = CV_FOLDS
+    summary["bootstrap_resamples"] = BOOTSTRAP_RESAMPLES
+    commit, uncommitted_code = git_state(REPO_ROOT)
+    summary["git_commit"] = commit
+    summary["uncommitted_code"] = uncommitted_code
+    (results_dir / "deal_control_predictor.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return summary
+
+
 # Each worker process's agents, set once by load_worker so the net loads once per process.
 WORKER = {}
 
@@ -839,12 +1016,19 @@ def main(argv=None):
     parser.add_argument("--processes", type=int, default=DEFAULT_PROCESSES, help="worker processes")
     parser.add_argument("--plot", action="store_true", help="redraw the figures from the csv and json, no games")
     parser.add_argument("--predictor", action="store_true", help="fit the control predictor from the csv, no games")
+    parser.add_argument("--deal-predictor", action="store_true",
+                        help="fit the deal control predictor from the saved rows, no games")
     args = parser.parse_args(argv)
 
     if args.predictor:
         predictor = write_control_predictor()
         print(f"control predictor: {predictor}")
         return predictor
+
+    if args.deal_predictor:
+        deal_predictor = write_deal_control_predictor()
+        print(f"deal control predictor: {deal_predictor}")
+        return deal_predictor
 
     if args.plot:
         vs_strength = write_figures()
