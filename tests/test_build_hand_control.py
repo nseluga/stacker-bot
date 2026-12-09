@@ -9,7 +9,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from build_hand_control import (FEATURE_NAMES, INTERACTION_TERM, OPPONENT_Q_TERMS, clustered_r_squared,
+from build_hand_control import (DEAL_MODEL_TERMS, RULER_POINTS, control_site, deal_control_ruler, percentile_below, site_prediction, FEATURE_NAMES, INTERACTION_TERM, OPPONENT_Q_TERMS, clustered_r_squared,
                                 fit_deal_control_predictor, folds_by_hand, r_squared, HAND_SEAT, FOUR_PLAYERS, HAND_SIZE, Z_95, card_interaction, control_table,
                                 correlation_with_bootstrap_ci, fit_control_predictor, hand_features, hand_redeal_rows, real_spread_share, redeal_orders)
 from evaluate_agents import select_deals
@@ -48,6 +48,10 @@ NO_INTERACTION_SEED = 1
 CLUSTER_HANDS = 3
 CLUSTER_ROWS = 4
 CLUSTER_PICKS = [2, 0, 1]
+# Site file checks: predictions for the ruler, and deals recomputed from the file alone.
+RULER_PREDICTIONS = 5000
+SITE_DEALS = 1000
+SITE_TOLERANCE = 1e-12
 # Dealt dev hands for the full-rank check of the fit's design.
 RANK_CHECK_HANDS = 200
 # The variance known answer uses 4 re-deals per hand: points 0, 2, 0, 2.
@@ -368,3 +372,44 @@ def test_fit_deal_control_predictor_useless_interaction_does_not_ship():
     summary = fit_deal_control_predictor(*inputs, rng)
     assert summary["gains"]["interaction"][2] > 0
     assert summary["chosen"] == "opponents"
+
+
+# catches: a ruler sorted high to low (the site may search it), or one that drops the ends. It must
+# run from the smallest prediction to the largest, and the site's rule must give 0 for the lowest
+# prediction, 50 for the median, 100 for the top.
+def test_deal_control_ruler_places_ends_and_median():
+    rng = np.random.default_rng(0)
+    predictions = rng.normal(size=RULER_PREDICTIONS)
+    ruler = deal_control_ruler(predictions)
+    assert len(ruler) == RULER_POINTS
+    assert ruler == sorted(ruler)
+    assert ruler[0] == np.min(predictions) and ruler[-1] == np.max(predictions)
+    assert percentile_below(np.min(predictions), ruler) == 0
+    assert percentile_below(np.median(predictions), ruler) == 50
+    assert percentile_below(np.max(predictions), ruler) == 100
+
+
+# catches: the site file pairing weights with the wrong terms, or another model's term list (the
+# contract the JS port must meet).
+# Each deal recomputed from the file alone, inputs looked up by name, must equal the design-matrix
+# prediction in the fit's column order.
+def test_control_site_recomputes_predictions_by_name():
+    rng = np.random.default_rng(0)
+    terms = DEAL_MODEL_TERMS["opponents"]
+    weights_by_term = {}
+    for term in terms:
+        weights_by_term[term] = float(rng.normal())
+    deal_summary = {"chosen": "opponents", "weights": {"opponents": weights_by_term}}
+    design = rng.normal(size=(SITE_DEALS, len(terms)))
+    weight_vector = []
+    for term in terms:
+        weight_vector.append(weights_by_term[term])
+    predictions = design @ np.array(weight_vector)
+
+    site = control_site(deal_summary, predictions)
+    assert len(site["terms"]) == len(site["weights"])
+    for deal_index in range(SITE_DEALS):
+        inputs_by_term = {}
+        for column, term in enumerate(terms):
+            inputs_by_term[term] = design[deal_index, column]
+        assert abs(site_prediction(site, inputs_by_term) - predictions[deal_index]) < SITE_TOLERANCE

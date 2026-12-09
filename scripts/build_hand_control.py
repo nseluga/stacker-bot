@@ -24,6 +24,8 @@ control_predictor.json (cross-validated gain over strength alone, ship verdict, 
 --deal-predictor fits control on one deal from the hand and the opponents' opening Q, from the saved
 rows with no games, and writes deal_control_predictor.json (nested models, gains, ship verdicts,
 chosen model, site weights; pre-registered in the decision log, 2026-12-09).
+--site writes control_site.json for web/: the chosen deal model's terms, weights and input
+definitions, and a 1,001-point ruler of its predictions over the dev deals (score = percentile).
 """
 
 import argparse
@@ -894,14 +896,13 @@ def write_control_predictor(results_dir=RESULTS_DIR):
     return summary
 
 
-def write_deal_control_predictor(results_dir=RESULTS_DIR, rows_path=ROWS_PATH):
+def deal_predictor_inputs(results_dir=RESULTS_DIR, rows_path=ROWS_PATH):
     """
-    Fits the deal control predictor on every saved re-deal row and writes deal_control_predictor.json:
-    cross-validated R² of the nested hand / opponents / interaction models, each gain with its CI,
-    the ship verdicts and chosen model, and each model's full-data weights. A row is one deal: the
-    hand's 13 cards (dev deal index = the row's hand) with re-dealt opponents. The hand columns
-    (strength_q from the per-hand csv, card facts from the same select_deals call the run used) are
-    built once per hand and repeated over its rows. Returns the summary dict.
+    The deal predictor's inputs from the saved re-deal rows. A row is one deal: the hand's 13 cards
+    (dev deal index = the row's hand) with re-dealt opponents. The hand columns (strength_q from the
+    per-hand csv, card facts from the same select_deals call the run used) are built once per hand
+    and repeated over its rows. Returns hand_terms [N, len(PREDICTOR_TERMS)], opponent_qs [N, 3],
+    hand_of_row [N], differences [N] (lists), plus the hand count and the rows skipped.
     """
     table = read_control_table(results_dir / "hand_control.csv")
     deck_orders = select_deals(FOUR_PLAYERS, len(table), DEV_DEAL_SEED, confirm=False)
@@ -934,13 +935,23 @@ def write_deal_control_predictor(results_dir=RESULTS_DIR, rows_path=ROWS_PATH):
         opponent_qs.append(opponent_row)
         hand_of_row.append(row["hand"])
         differences.append(row["difference"])
+    return hand_terms, opponent_qs, hand_of_row, differences, len(table), len(rows) - len(complete)
 
+
+def write_deal_control_predictor(results_dir=RESULTS_DIR, rows_path=ROWS_PATH):
+    """
+    Fits the deal control predictor on every saved re-deal row and writes deal_control_predictor.json:
+    cross-validated R² of the nested hand / opponents / interaction models, each gain with its CI,
+    the ship verdicts and chosen model, and each model's full-data weights. Returns the summary dict.
+    """
+    hand_terms, opponent_qs, hand_of_row, differences, hand_count, rows_skipped = deal_predictor_inputs(
+        results_dir, rows_path)
     summary = fit_deal_control_predictor(hand_terms, opponent_qs, hand_of_row, differences,
                                          np.random.default_rng(BOOTSTRAP_SEED))
     summary["terms"] = DEAL_MODEL_TERMS
-    summary["hands"] = len(table)
-    summary["deals"] = len(complete)
-    summary["deals_skipped"] = len(rows) - len(complete)
+    summary["hands"] = hand_count
+    summary["deals"] = len(differences)
+    summary["deals_skipped"] = rows_skipped
     summary["cv_folds"] = CV_FOLDS
     summary["bootstrap_resamples"] = BOOTSTRAP_RESAMPLES
     commit, uncommitted_code = git_state(REPO_ROOT)
@@ -948,6 +959,97 @@ def write_deal_control_predictor(results_dir=RESULTS_DIR, rows_path=ROWS_PATH):
     summary["uncommitted_code"] = uncommitted_code
     (results_dir / "deal_control_predictor.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
+
+
+# The site's control ruler: this many evenly spaced quantiles (every 0.1 percentile, both ends kept)
+# of the dev deals' predicted control, so a score is exact to 0.1 without shipping 100,000 values.
+RULER_POINTS = 1001
+# What the site computes for each input term, for the JS port.
+SITE_INPUTS = {
+    "intercept": "always 1",
+    "strength_q": "the hand's blind strength Q, as web/server/strength.js computes it (before the percentile)",
+    "bombs": "ranks held 4 times", "twos": "2s held", "aces": "aces held",
+    "pairs": "ranks held exactly 2 times", "triples": "ranks held exactly 3 times",
+    "longest_run": "most ranks in a row held at least once, 3 up to 2, no wrap",
+    "leads_first": "1 if the hand holds 3♠",
+    "left_q": "the net's best Q at the next seat's first decision of this deal",
+    "across_q": "the same for the seat two after", "right_q": "the same for the seat three after",
+}
+
+
+def deal_control_ruler(predictions):
+    """
+    The ruler: RULER_POINTS evenly spaced quantiles of predictions [N], ascending, from the smallest
+    to the largest. A score is percentile_below(prediction, ruler), the same rule as hand strength.
+    """
+    quantile_levels = np.linspace(0, 1, RULER_POINTS)
+    ruler = []
+    for value in np.quantile(np.asarray(predictions, dtype=float), quantile_levels):
+        ruler.append(float(value))
+    return ruler
+
+
+def control_site(deal_summary, predictions):
+    """
+    The site file's contents: the chosen deal model's terms and weights (paired by name), the input
+    definitions, and the ruler of predictions [N] over the dev deals.
+    deal_summary: the dict deal_control_predictor.json holds. Returns a dict.
+    """
+    model = deal_summary["chosen"]
+    weights = []
+    for term in DEAL_MODEL_TERMS[model]:
+        weights.append(deal_summary["weights"][model][term])
+    inputs = {}
+    for term in DEAL_MODEL_TERMS[model]:
+        inputs[term] = SITE_INPUTS[term]
+    return {
+        "model": model,
+        "terms": DEAL_MODEL_TERMS[model],
+        "weights": weights,
+        "inputs": inputs,
+        "ruler": deal_control_ruler(predictions),
+        "percentile_rule": "share of ruler values strictly below the prediction, times 100, rounded",
+    }
+
+
+def site_prediction(site, inputs_by_term):
+    """Predicted control on one deal from the site file alone: the sum of weight x input, by term name."""
+    total = 0.0
+    for term, weight in zip(site["terms"], site["weights"]):
+        total += weight * inputs_by_term[term]
+    return total
+
+
+def write_control_site(results_dir=RESULTS_DIR, rows_path=ROWS_PATH):
+    """
+    Writes control_site.json, the file the site ports: the chosen model from
+    deal_control_predictor.json and a ruler of its predictions on every saved dev deal (dev data
+    only; web/ never reads sealed deals). Returns the site dict.
+    """
+    deal_summary = json.loads((results_dir / "deal_control_predictor.json").read_text())
+    hand_terms, opponent_qs, _, _, _, _ = deal_predictor_inputs(results_dir, rows_path)
+
+    # Predictions with the chosen model's columns, built in its term order.
+    model = deal_summary["chosen"]
+    design = np.asarray(hand_terms, dtype=float)
+    if model != "hand":
+        design = np.column_stack([design, np.asarray(opponent_qs, dtype=float)])
+    if model == "interaction":
+        interaction = design[:, STRENGTH_COLUMN] * np.sum(np.asarray(opponent_qs, dtype=float), axis=1)
+        design = np.column_stack([design, interaction])
+    weights = []
+    for term in DEAL_MODEL_TERMS[model]:
+        weights.append(deal_summary["weights"][model][term])
+    predictions = design @ np.array(weights)
+
+    site = control_site(deal_summary, predictions)
+    site["deals"] = len(predictions)
+    site["source_commit"] = deal_summary["git_commit"]
+    commit, uncommitted_code = git_state(REPO_ROOT)
+    site["git_commit"] = commit
+    site["uncommitted_code"] = uncommitted_code
+    (results_dir / "control_site.json").write_text(json.dumps(site, indent=2, ensure_ascii=False) + "\n")
+    return site
 
 
 # Each worker process's agents, set once by load_worker so the net loads once per process.
@@ -1018,12 +1120,21 @@ def main(argv=None):
     parser.add_argument("--predictor", action="store_true", help="fit the control predictor from the csv, no games")
     parser.add_argument("--deal-predictor", action="store_true",
                         help="fit the deal control predictor from the saved rows, no games")
+    parser.add_argument("--site", action="store_true",
+                        help="write control_site.json (chosen deal model + ruler) for web/, no games")
     args = parser.parse_args(argv)
 
     if args.predictor:
         predictor = write_control_predictor()
         print(f"control predictor: {predictor}")
         return predictor
+
+    if args.site:
+        site = write_control_site()
+        print(f"control site: model {site['model']}, {len(site['ruler'])} ruler points, "
+              f"ruler min {site['ruler'][0]:.3f} median {site['ruler'][RULER_POINTS // 2]:.3f} "
+              f"max {site['ruler'][-1]:.3f}")
+        return site
 
     if args.deal_predictor:
         deal_predictor = write_deal_control_predictor()
