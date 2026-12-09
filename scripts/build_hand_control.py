@@ -19,6 +19,8 @@ results/specialist_analysis/hand_control/hand_control.csv (one row per hand) plu
 (arguments, card-interaction measures, git commit, seconds).
 --plot redraws the figures from those two files with no games: hand_control_vs_strength.png and
 card_interaction.png, plus hand_control_vs_strength.json (correlations and the real-spread share).
+--predictor fits control on strength plus card facts from the csv, with no games, and writes
+control_predictor.json (cross-validated gain over strength alone, ship verdict, site weights).
 """
 
 import argparse
@@ -43,11 +45,12 @@ import matplotlib.pyplot as plt
 from build_seed_agreement import DEV_NET_RUN, load_net
 from evaluate_agents import git_state, select_deals
 
-from stacker.cards import CONFIGS, deal_from_order
+from stacker.cards import CONFIGS, RANK_NAMES, Card, deal_from_order
 from stacker.dmc import checkpoint_agent
 from stacker.decision_table import net_q_values
 from stacker.game import HandState, play_out
 from stacker.heuristic import heuristic_agent
+from stacker.patterns import BOMB_MIN_SIZE
 from stacker.evaluate import BOOTSTRAP_RESAMPLES
 from stacker.style_profiles import CI_HIGH_PERCENT, CI_LOW_PERCENT, draw_deals
 
@@ -182,6 +185,157 @@ def percentile_below(value, sorted_values):
         if other < value:
             below += 1
     return round(PERCENT * below / len(sorted_values))
+
+
+# Card facts for the control predictor (piece 6a), counted from the 13 cards alone so the site can
+# compute them too. A quad is a bomb in a 1-deck game; the lowest card (3♠) always leads first in
+# 4p1d, since all 52 cards are dealt.
+ONE_DECK = 1
+QUAD_SIZE = BOMB_MIN_SIZE[ONE_DECK]
+PAIR_SIZE = 2
+TRIPLE_SIZE = 3
+TWO_RANK = RANK_NAMES.index("2")
+ACE_RANK = RANK_NAMES.index("A")
+LOWEST_CARD = Card(rank=0, suit=0)
+# No singletons count: singletons + 2 * pairs + 3 * triples + 4 * bombs = 13 for every hand, so with an
+# intercept it adds no information and makes the fit's weights non-unique.
+FEATURE_NAMES = ["bombs", "twos", "aces", "pairs", "triples", "longest_run", "leads_first"]
+
+
+def hand_features(hand):
+    """
+    Cheap card facts about one hand, for predicting its control without playing it.
+    hand: list of Cards (13 in 4p1d).
+    Returns a dict keyed by FEATURE_NAMES:
+      bombs, pairs, triples: ranks held exactly 4, 2 and 3 times, so a quad counts once as a bomb
+        and never as pairs;
+      twos, aces: cards of rank 2 and of rank A;
+      longest_run: most consecutive ranks held at least once (no wrap from 2 to 3);
+      leads_first: 1 if the hand holds the lowest card, so it opens the first round, else 0.
+    """
+    # How many cards the hand holds of each rank, 3 to 2.
+    count_by_rank = []
+    for _rank in RANK_NAMES:
+        count_by_rank.append(0)
+    for card in hand:
+        count_by_rank[card.rank] += 1
+
+    # Each rank goes in one bucket by how many copies the hand holds.
+    features = {"bombs": 0, "pairs": 0, "triples": 0}
+    for count in count_by_rank:
+        if count == QUAD_SIZE:
+            features["bombs"] += 1
+        elif count == TRIPLE_SIZE:
+            features["triples"] += 1
+        elif count == PAIR_SIZE:
+            features["pairs"] += 1
+    features["twos"] = count_by_rank[TWO_RANK]
+    features["aces"] = count_by_rank[ACE_RANK]
+
+    # Longest stretch of held ranks, walking 3 up to 2; a missing rank restarts the count.
+    longest_run = 0
+    current_run = 0
+    for count in count_by_rank:
+        if count > 0:
+            current_run += 1
+        else:
+            current_run = 0
+        longest_run = max(longest_run, current_run)
+    features["longest_run"] = longest_run
+
+    if LOWEST_CARD in hand:
+        features["leads_first"] = 1
+    else:
+        features["leads_first"] = 0
+    return features
+
+
+# The control predictor (piece 6b): control fit on blind strength plus the card facts, by least
+# squares, scored by 5-fold cross-validation so each hand is scored by a fit that never saw it.
+CV_FOLDS = 5
+STRENGTH_ONLY_TERMS = ["intercept", "strength_q"]
+PREDICTOR_TERMS = STRENGTH_ONLY_TERMS + FEATURE_NAMES
+
+
+def out_of_fold_predictions(predictors, outcome, fold_of_row):
+    """
+    Least-squares predictions where each row comes from a fit on the other folds only.
+    predictors [N, P]: N hands, P predictor columns (an intercept column of 1s included).
+    outcome [N]: the value to predict, one per hand.
+    fold_of_row [N]: each hand's fold, 0 to CV_FOLDS - 1.
+    Returns [N] predictions. Scoring these, not the in-sample fit, keeps extra predictors from
+    looking useful just because they can bend to the noise of the hands they were fit on.
+    """
+    predictions = np.zeros(len(outcome))
+    for fold in range(CV_FOLDS):
+        held_out = fold_of_row == fold
+        kept = np.logical_not(held_out)
+        weights = np.linalg.lstsq(predictors[kept], outcome[kept], rcond=None)[0]
+        predictions[held_out] = predictors[held_out] @ weights
+    return predictions
+
+
+def r_squared(outcome, predictions):
+    """Share of the outcome's spread the predictions explain: 1 - squared error / spread about the mean."""
+    error = np.sum((outcome - predictions) ** 2)
+    spread = np.sum((outcome - np.mean(outcome)) ** 2)
+    return 1 - error / spread
+
+
+def fit_control_predictor(strengths, features, controls, rng):
+    """
+    Does adding card facts to blind strength predict control better, on hands the fit never saw?
+    strengths [N]: each hand's opening Q (strength_q). features [N, len(FEATURE_NAMES)]: hand_features
+    in FEATURE_NAMES order. controls [N]: each hand's control. rng: a numpy Generator, for the folds
+    and the bootstrap.
+    Fits two least-squares models: strength alone, and strength plus the features. Each gets a
+    cross-validated R², and the gain is full minus strength-only. CIs come from resampling hands and
+    rescoring their held-out predictions, so the folds are fit once. The predictor ships only if the
+    gain's CI is above 0. The weights for the site come from one fit of the full model on every hand.
+    Returns a dict: r2_strength_only, r2_full, gain (each value, low, high), ships, weights by term.
+    """
+    strengths = np.asarray(strengths, dtype=float)
+    controls = np.asarray(controls, dtype=float)
+    hand_count = len(controls)
+
+    # Columns: a 1 for the intercept, then strength, then (full model only) the features.
+    strength_only = np.column_stack([np.ones(hand_count), strengths])
+    full = np.column_stack([strength_only, np.asarray(features, dtype=float)])
+
+    # Deal hands into folds of near-equal size at random: a shuffled 0..N-1, taken mod CV_FOLDS.
+    fold_of_row = rng.permutation(hand_count) % CV_FOLDS
+    strength_predictions = out_of_fold_predictions(strength_only, controls, fold_of_row)
+    full_predictions = out_of_fold_predictions(full, controls, fold_of_row)
+
+    # Both models are scored on the same resampled hands, so the gain's CI is paired.
+    strength_draws = []
+    full_draws = []
+    gain_draws = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        picked = rng.integers(0, hand_count, size=hand_count)
+        strength_r2 = r_squared(controls[picked], strength_predictions[picked])
+        full_r2 = r_squared(controls[picked], full_predictions[picked])
+        strength_draws.append(strength_r2)
+        full_draws.append(full_r2)
+        gain_draws.append(full_r2 - strength_r2)
+
+    summary = {}
+    point_values = {"r2_strength_only": r_squared(controls, strength_predictions),
+                    "r2_full": r_squared(controls, full_predictions)}
+    point_values["gain"] = point_values["r2_full"] - point_values["r2_strength_only"]
+    draws_by_name = {"r2_strength_only": strength_draws, "r2_full": full_draws, "gain": gain_draws}
+    for name in draws_by_name:
+        low = float(np.percentile(draws_by_name[name], CI_LOW_PERCENT))
+        high = float(np.percentile(draws_by_name[name], CI_HIGH_PERCENT))
+        summary[name] = (float(point_values[name]), low, high)
+    summary["ships"] = summary["gain"][1] > 0
+
+    # The site's weights: the full model fit once on every hand.
+    all_hand_weights = np.linalg.lstsq(full, controls, rcond=None)[0]
+    summary["weights"] = {}
+    for term, weight in zip(PREDICTOR_TERMS, all_hand_weights):
+        summary["weights"][term] = float(weight)
+    return summary
 
 
 def control_table(rows):
@@ -582,6 +736,43 @@ def write_figures(results_dir=RESULTS_DIR):
     return vs_strength
 
 
+def write_control_predictor(results_dir=RESULTS_DIR):
+    """
+    Fits the control predictor on every hand in the per-hand csv and writes control_predictor.json:
+    cross-validated R² for strength alone and for strength plus the card facts, the gain with its CI,
+    the ship verdict, the full-data weights, and the real-spread ceiling (the most any predictor could
+    explain, since the rest of control's spread is re-deal noise). The table's hand index is the dev
+    deal index, so each hand's cards come from the same select_deals call the run used.
+    Returns the summary dict.
+    """
+    table = read_control_table(results_dir / "hand_control.csv")
+    deck_orders = select_deals(FOUR_PLAYERS, len(table), DEV_DEAL_SEED, confirm=False)
+
+    strengths = []
+    feature_rows = []
+    controls = []
+    for entry in table:
+        hand = deal_from_order(deck_orders[entry["hand"]], FOUR_PLAYERS)[0][HAND_SEAT]
+        features = hand_features(hand)
+        feature_row = []
+        for name in FEATURE_NAMES:
+            feature_row.append(features[name])
+        strengths.append(entry["strength_q"])
+        feature_rows.append(feature_row)
+        controls.append(entry["control"])
+
+    summary = fit_control_predictor(strengths, feature_rows, controls, np.random.default_rng(BOOTSTRAP_SEED))
+    summary["real_spread_ceiling"] = real_spread_share(table)
+    summary["hands"] = len(table)
+    summary["cv_folds"] = CV_FOLDS
+    summary["bootstrap_resamples"] = BOOTSTRAP_RESAMPLES
+    commit, uncommitted_code = git_state(REPO_ROOT)
+    summary["git_commit"] = commit
+    summary["uncommitted_code"] = uncommitted_code
+    (results_dir / "control_predictor.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return summary
+
+
 # Each worker process's agents, set once by load_worker so the net loads once per process.
 WORKER = {}
 
@@ -647,7 +838,13 @@ def main(argv=None):
     parser.add_argument("--redeals", type=int, default=DEFAULT_REDEALS, help="re-deals per hand K")
     parser.add_argument("--processes", type=int, default=DEFAULT_PROCESSES, help="worker processes")
     parser.add_argument("--plot", action="store_true", help="redraw the figures from the csv and json, no games")
+    parser.add_argument("--predictor", action="store_true", help="fit the control predictor from the csv, no games")
     args = parser.parse_args(argv)
+
+    if args.predictor:
+        predictor = write_control_predictor()
+        print(f"control predictor: {predictor}")
+        return predictor
 
     if args.plot:
         vs_strength = write_figures()

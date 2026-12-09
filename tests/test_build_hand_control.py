@@ -9,11 +9,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from build_hand_control import (FOUR_PLAYERS, HAND_SIZE, Z_95, card_interaction, control_table,
-                                correlation_with_bootstrap_ci, hand_redeal_rows, real_spread_share, redeal_orders)
+from build_hand_control import (FEATURE_NAMES, HAND_SEAT, FOUR_PLAYERS, HAND_SIZE, Z_95, card_interaction, control_table,
+                                correlation_with_bootstrap_ci, fit_control_predictor, hand_features, hand_redeal_rows, real_spread_share, redeal_orders)
 from evaluate_agents import select_deals
 
 from stacker.agents import random_agent
+from stacker.cards import deal_from_order, parse_cards
 
 # A few dev deals and re-deals keep the test fast; seed 22 is the stage's dev seed.
 TEST_DEALS = 3
@@ -22,6 +23,19 @@ DEV_DEAL_SEED = 22
 # Synthetic card-interaction data: enough hands and re-deals for a well-posed fit.
 SYNTHETIC_HANDS = 40
 SYNTHETIC_REDEALS = 10
+# Control-predictor fits: hands per synthetic set, and the known weights the first test plants.
+PREDICTOR_HANDS = 400
+PREDICTOR_NOISE_HANDS = 100
+PLANTED_INTERCEPT = 0.5
+PLANTED_STRENGTH_WEIGHT = 2.0
+PLANTED_BOMB_WEIGHT = -1.0
+PLANTED_NOISE_SD = 0.1
+WEIGHT_TOLERANCE = 0.05
+# A small real bombs effect under unit noise, seed picked so the gain CI straddles 0.
+SMALL_BOMB_WEIGHT = 0.15
+STRADDLE_SEED = 0
+# Dealt dev hands for the full-rank check of the fit's design.
+RANK_CHECK_HANDS = 200
 # The variance known answer uses 4 re-deals per hand: points 0, 2, 0, 2.
 SHARE_REDEALS = 4
 
@@ -176,3 +190,89 @@ def test_real_spread_share_known_answers():
         exact_table.append({"control": control, "control_low": control, "control_high": control})
     assert math.isclose(real_spread_share(noisy_table), 0.0, abs_tol=1e-12)
     assert math.isclose(real_spread_share(exact_table), 1.0)
+
+
+# catches: a quad counted as two pairs or as a triple; a run that skips the missing 7; holding a 3
+# other than 3♠ flagged as leading first.
+def test_hand_features_known_hand():
+    # Quad 3s, singles 4 5 6 2, pair of 8s, triple 9s: 13 cards, runs 3-4-5-6 then 8-9.
+    hand = parse_cards("3s 3c 3d 3h 4s 5d 6h 8c 8d 9s 9h 9d 2h")
+    expected = {"bombs": 1, "twos": 1, "aces": 0, "pairs": 1, "triples": 1, "longest_run": 4,
+                "leads_first": 1}
+    assert hand_features(hand) == expected
+
+    # The same shape without 3♠ (3♣ is the lowest card here) does not lead first.
+    hand_without_lowest = parse_cards("3c 4s 5d 6h 8c 8d 9s 9h 9d 2h 2s Ah Ad")
+    assert hand_features(hand_without_lowest)["leads_first"] == 0
+
+
+def synthetic_predictor_inputs(hand_count, rng):
+    """Random strengths [N] and features [N, len(FEATURE_NAMES)] for the predictor tests."""
+    strengths = rng.normal(size=hand_count)
+    features = rng.normal(size=(hand_count, len(FEATURE_NAMES)))
+    return strengths, features
+
+
+# catches: weights paired with the wrong term names (column order), or the intercept dropped. A
+# planted rule control = 0.5 + 2 * strength - 1 * bombs must come back term by term, and the bombs
+# term must show a real cross-validated gain over strength alone.
+def test_fit_control_predictor_recovers_planted_weights():
+    rng = np.random.default_rng(0)
+    strengths, features = synthetic_predictor_inputs(PREDICTOR_HANDS, rng)
+    bombs = features[:, FEATURE_NAMES.index("bombs")]
+    noise = rng.normal(scale=PLANTED_NOISE_SD, size=PREDICTOR_HANDS)
+    controls = PLANTED_INTERCEPT + PLANTED_STRENGTH_WEIGHT * strengths + PLANTED_BOMB_WEIGHT * bombs + noise
+
+    summary = fit_control_predictor(strengths, features, controls, rng)
+    weights = summary["weights"]
+    assert abs(weights["intercept"] - PLANTED_INTERCEPT) < WEIGHT_TOLERANCE
+    assert abs(weights["strength_q"] - PLANTED_STRENGTH_WEIGHT) < WEIGHT_TOLERANCE
+    assert abs(weights["bombs"] - PLANTED_BOMB_WEIGHT) < WEIGHT_TOLERANCE
+    for name in FEATURE_NAMES:
+        if name != "bombs":
+            assert abs(weights[name]) < WEIGHT_TOLERANCE
+    assert summary["ships"]
+
+
+# catches: R² scored in-sample instead of out of fold. With a pure-noise control, 10 predictor
+# columns on 100 hands fit about 0.1 of the noise in-sample, but out of fold they explain nothing,
+# so R² is at or below 0 and the predictor does not ship.
+def test_fit_control_predictor_noise_target_explains_nothing():
+    rng = np.random.default_rng(1)
+    strengths, features = synthetic_predictor_inputs(PREDICTOR_NOISE_HANDS, rng)
+    controls = rng.normal(size=PREDICTOR_NOISE_HANDS)
+
+    summary = fit_control_predictor(strengths, features, controls, rng)
+    assert summary["r2_full"][0] < 0
+    assert not summary["ships"]
+
+
+# catches: the ship rule read off the CI's high end (or the point gain) instead of its low end. A
+# small planted bombs effect gives a gain whose CI straddles 0, so only the low end says no.
+def test_fit_control_predictor_straddling_gain_does_not_ship():
+    rng = np.random.default_rng(STRADDLE_SEED)
+    strengths, features = synthetic_predictor_inputs(PREDICTOR_HANDS, rng)
+    bombs = features[:, FEATURE_NAMES.index("bombs")]
+    controls = strengths + SMALL_BOMB_WEIGHT * bombs + rng.normal(size=PREDICTOR_HANDS)
+
+    summary = fit_control_predictor(strengths, features, controls, rng)
+    gain, gain_low, gain_high = summary["gain"]
+    # The setup must really straddle, with a point gain above 0, or the test proves nothing.
+    assert gain_low < 0 < gain_high
+    assert gain > 0
+    assert not summary["ships"]
+
+
+# catches: a card fact that is an exact mix of the others plus the intercept (as a singletons count
+# was: singletons + 2 * pairs + 3 * triples + 4 * bombs = 13), which leaves the site weights non-unique.
+def test_hand_features_have_full_rank_on_dealt_hands():
+    deck_orders = select_deals(FOUR_PLAYERS, RANK_CHECK_HANDS, DEV_DEAL_SEED, confirm=False)
+    design_rows = []
+    for deck_order in deck_orders:
+        hand = deal_from_order(deck_order, FOUR_PLAYERS)[0][HAND_SEAT]
+        features = hand_features(hand)
+        design_row = [1.0]
+        for name in FEATURE_NAMES:
+            design_row.append(features[name])
+        design_rows.append(design_row)
+    assert np.linalg.matrix_rank(np.array(design_rows)) == len(FEATURE_NAMES) + 1
