@@ -101,11 +101,12 @@ test("edge: running autoPass again after the pass (state resend) does not send a
   assert.equal(sent.length, 1);
 });
 
-test("edge: during a 2-heart sweep (your turn, st.sweep) a premove is not passed from the client; old error path", () => {
+test("edge: during a 2-heart sweep (your turn, st.sweep) the queue waits: nothing sent, no error, premove kept", () => {
   const { S, sent, run } = mk({ premoves: [[c(2, 0)]] }, { sweep: true });
   run();
   assert.deepEqual(sent, []);
-  assert.match(S.error, /premove can't be played/);
+  assert.equal(S.error, "");
+  assert.deepEqual(S.premoves, [[c(2, 0)]]);
 });
 
 test("edge: no premove -> no move from the premove branch", () => {

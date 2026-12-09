@@ -455,7 +455,11 @@ function premoveable() {
 // in the hand beats the table. Both after a short beat, once per turn.
 function autoPass() {
   const { st } = S;
-  if (S.premoves.length && S.joined && st.turn === st.seat) {
+  // Mid 2♥ sweep the queue waits; one premove per turn, so a re-sent state can't fire the next one too.
+  if (S.premoves.length && S.joined && st.turn === st.seat && !st.sweep) {
+    const key = `${S.joined.code}:${S.lobby?.handNumber}:${st.history.length}`;
+    if (S.premoveKey === key) return;
+    S.premoveKey = key;
     const cards = S.premoves.shift();
     const can = legality(cards);
     if (can.canPlay) return send({ type: "move", action: cards });

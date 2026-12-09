@@ -162,7 +162,7 @@ test("howto text mentions queueing", () => {
   assert.match(HOWTO.find((x) => x[0] === "At the table")[1], /queue more/);
 });
 
-test("KNOWN GAP (todo): a repeated state of the same turn fires the second premove too (no per-turn guard)", { todo: true }, () => {
+test("a repeated state of the same turn fires only one premove", () => {
   const A = [c(6, 0), c(6, 1)], B = [c(10, 0), c(10, 1)];
   const q = mk({ premoves: [A, B] });
   q.autoPass(); q.autoPass();
