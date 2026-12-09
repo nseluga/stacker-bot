@@ -13,6 +13,9 @@ export const lastEmote = (text) => { const g = graphemes(String(text ?? "")).pop
 // Fixed phrases sent the same way as an emoji, shown as a speech bubble. The picker shows each as a button.
 export const PHRASES = ["Keep it calm", "Go high", "beech"];
 export const isPhrase = (s) => PHRASES.includes(s);
+// Emoji every picker offers as a button, before your recent ones. 🥜 is the opposite of "Keep it calm" (server/index.js).
+export const NUTS = "🥜";
+export const DEFAULT_EMOJI = [NUTS];
 
 // Picture emotes: a token on the wire, an image (under client/) on screen. A client from before a token shows its text.
 export const CUSTOM = { "drop-sack": "emotes/drop-sack.svg" };

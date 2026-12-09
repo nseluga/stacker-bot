@@ -4,7 +4,7 @@ import { legalPlays } from "/engine/moves.js";
 import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
-import { CUSTOM, emoteMs, isEmote, isSaid, isText, PHRASES } from "./emote.js";
+import { CUSTOM, DEFAULT_EMOJI, emoteMs, isEmote, isSaid, isText, PHRASES } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, saveSession, serverOrigin, unlive } from "./net.js";
 import { GUIDES, TABS, esc, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, tableHtml, updateHtml } from "./render.js";
 
@@ -111,7 +111,7 @@ function emotePicker(open) {
   if (!open) return emoteIn.blur();
   emoteIn.value = "";
   $("emoterecent").innerHTML = PHRASES.map((p) => `<button type="button" class="phrase" data-emoji="${esc(p)}">${esc(p)}</button>`).join("") +
-    Object.entries(CUSTOM).map(([k, src]) => `<button type="button" class="pic" data-emoji="${k}" aria-label="${k.replace("-", " ")}"><img src="${src}" alt=""></button>`).join("") + recentEmotes().map((e) => `<button type="button" data-emoji="${esc(e)}">${esc(e)}</button>`).join("");
+    Object.entries(CUSTOM).map(([k, src]) => `<button type="button" class="pic" data-emoji="${k}" aria-label="${k.replace("-", " ")}"><img src="${src}" alt=""></button>`).join("") + [...new Set([...DEFAULT_EMOJI, ...recentEmotes()])].map((e) => `<button type="button" data-emoji="${esc(e)}">${esc(e)}</button>`).join("");
   emoteIn.focus(); // inside the tap, so iOS raises the keyboard
 }
 function sendEmote(emoji) {

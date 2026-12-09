@@ -14,7 +14,7 @@ import { CONFIGS, DECK_CHOICE, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { BOMB, isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
-import { isEmote, isPhrase, isCustom, isText } from "../client/emote.js";
+import { isEmote, isPhrase, isCustom, isText, NUTS } from "../client/emote.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
 import { makePusher } from "./push.js";
@@ -146,11 +146,20 @@ const DROP_GRACE = 10; // bot-delay beats (10 s live) a dropped player gets befo
 // Each "Keep it calm" emote at a table adds this to the chance that a bot there plays its lowest move
 // instead of asking its agent, up to CALM_MAX per move. Kept for the life of the lobby.
 const CALM_PHRASE = "Keep it calm", CALM_STEP = 0.0001, CALM_MAX = 0.01;
+// The opposite: each 🥜 (NUTS) adds the same step (same cap) to the chance a bot plays its strongest move.
+// After a move picked that way (not a pass) the bot says so, as an emote from its seat.
+const CALM_SAYS = "i got us", NUTS_SAYS = "cyp";
+// A bot whose fresh hand scores under this (0-100, the hand-score ruler) says CHOPPED_SAYS at the deal.
+const CHOPPED_UNDER = 10, CHOPPED_SAYS = "im chopped";
 // The lowest play: no bomb if anything else beats the table, then the lowest top card, then the fewest cards.
 // Passes only when nothing can be played.
 const bombLast = (a) => (a.pattern.kind === BOMB ? 1 : 0);
 export const lowestAction = (actions) =>
   actions.filter((a) => a !== PASS).sort((a, b) => bombLast(a) - bombLast(b) || a.pattern.topCard - b.pattern.topCard || a.cards.length - b.cards.length)[0] ?? PASS;
+// The strongest play: the biggest bomb (most cards, then highest), else the highest top card, then the most cards.
+// Passes only when nothing can be played.
+export const strongestAction = (actions) =>
+  actions.filter((a) => a !== PASS).sort((a, b) => bombLast(b) - bombLast(a) || bombLast(a) * (b.cards.length - a.cards.length) || b.pattern.topCard - a.pattern.topCard || b.cards.length - a.cards.length)[0] ?? PASS;
 const withTimeout = (promise) => {
   let timer;
   const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("agent timed out")), AGENT_TIMEOUT_MS)));
@@ -463,6 +472,14 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     sendLobby(l);
     sendStates(l);
     drive(l).catch(log);
+    // A bot dealt a hand scoring under CHOPPED_UNDER (0-100, the hand-score ruler) says so. Fresh deals only.
+    if (!scenario) l.seats.forEach((s, seat) => {
+      if (s.kind !== "bot") return;
+      const g = l.game;
+      scoreHand(s.agent, l.numPlayers, state.hands[seat]).then((r) => {
+        if (r && r.score !== null && r.score < CHOPPED_UNDER && !closed && !l.dead && l.game === g) broadcast(l, { type: "emote", seat, emoji: CHOPPED_SAYS });
+      }, log);
+    });
   }
 
   function play(l, action) {
@@ -602,7 +619,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         await sleep((lo + Math.random() * (hi - lo)) * botDelayMs); // Math.random, not random: that one feeds the deals
         const actions = legalActions(g.state);
         let chosen = actions[0];
-        if (calmRandom() < (l.calm ?? 0)) chosen = lowestAction(actions);
+        const roll = calmRandom();
+        let said = null; // the bot owns up when a calm or 🥜 roll picked its move
+        if (roll < (l.calm ?? 0)) (chosen = lowestAction(actions)), (said = CALM_SAYS);
+        else if (roll < (l.calm ?? 0) + (l.heat ?? 0)) (chosen = strongestAction(actions)), (said = NUTS_SAYS);
         else try {
           const obs = clone(observe(g.state, g.history, seat));
           const answer = await withTimeout(agents[agent].act(obs, clone(actions), random));
@@ -613,6 +633,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         l.thinking = null;
         if (bot.kind === "human" && bot.ws) { sendStates(l); continue; } // they came back while it thought: their move
         play(l, chosen);
+        if (said && chosen !== PASS) broadcast(l, { type: "emote", seat, emoji: said });
       }
     } finally {
       l.driving = false;
@@ -821,6 +842,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       if (t - (s.emoteAt ?? 0) < 1000) return;
       s.emoteAt = t;
       if (m.emoji === CALM_PHRASE) l.calm = Math.min(CALM_MAX, (l.calm ?? 0) + CALM_STEP);
+      if (m.emoji === NUTS) l.heat = Math.min(CALM_MAX, (l.heat ?? 0) + CALM_STEP);
       const emoji = fixed ? m.emoji : maskText(m.emoji.trim());
       // The last few typed messages stay with the seat, for a report.
       if (!fixed) s.said = [...(s.said ?? []), emoji].slice(-SAID_KEPT);
@@ -957,33 +979,37 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const deck = new Set(buildDeck(config.numDecks));
     const hand = m.hand;
     if (!Array.isArray(hand) || hand.length !== config.handSize || new Set(hand).size !== hand.length || !hand.every((c) => deck.has(c))) return fail(ws, "bad hand");
-    const agent = agents[m.agent];
-    const ruler = rulers[`${m.agent}-${m.numPlayers}p`];
-    const none = () => sendTo(ws, { type: "strength", id: m.id, points: null, score: null });
+    const r = await scoreHand(m.agent, m.numPlayers, hand);
+    sendTo(ws, { type: "strength", id: m.id, points: r?.points ?? null, score: r?.score ?? null });
+  }
+  // A valid hand's { points, score } against agentName's ruler, or null (no ruler, busy, timed out).
+  async function scoreHand(agentName, numPlayers, hand) {
+    const agent = agents[agentName];
+    const ruler = rulers[`${agentName}-${numPlayers}p`];
     // A ruler built for another checkpoint would rank against the wrong net: show nothing instead.
-    const model = models.find((e) => e.agent === m.agent)?.model;
-    if (typeof agent.rank !== "function" || !seatsAt(m.agent, m.numPlayers) || !ruler || (ruler.model && model && ruler.model !== model)) return none();
-    const key = `${m.agent}|${m.numPlayers}|${[...hand].sort((a, b) => a - b)}`;
+    const model = models.find((e) => e.agent === agentName)?.model;
+    if (typeof agent?.rank !== "function" || !seatsAt(agentName, numPlayers) || !ruler || (ruler.model && model && ruler.model !== model)) return null;
+    const key = `${agentName}|${numPlayers}|${[...hand].sort((a, b) => a - b)}`;
     let points = strengthCache.get(key);
     if (points === undefined) {
-      if (strengthWaiting >= STRENGTH_QUEUE) return none();
+      if (strengthWaiting >= STRENGTH_QUEUE) return null;
       const deadline = Date.now() + STRENGTH_MS;
       strengthWaiting++;
       // The timer also covers a sidecar call that never returns, so a stall cannot jam the queue.
       let timer;
       const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("strength timed out")), deadline - Date.now())));
-      const run = Promise.race([strengthTail.then(() => handStrength(agent, m.numPlayers, hand, { samples: ruler.samples, deadline })), late]).finally(() => clearTimeout(timer));
+      const run = Promise.race([strengthTail.then(() => handStrength(agent, numPlayers, hand, { samples: ruler.samples, deadline })), late]).finally(() => clearTimeout(timer));
       strengthTail = run.catch(() => {}).finally(() => strengthWaiting--);
       try {
         ({ points } = await run);
       } catch (error) {
-        console.error(`strength ${m.agent}: ${error.message}`);
-        return none();
+        console.error(`strength ${agentName}: ${error.message}`);
+        return null;
       }
       if (strengthCache.size >= 10_000) strengthCache.clear();
       strengthCache.set(key, points);
     }
-    sendTo(ws, { type: "strength", id: m.id, points, score: percentile(points, ruler.values) });
+    return { points, score: percentile(points, ruler.values) };
   }
 
   // The oldest client (client/net.js CLIENT_VERSION) still let in. The iOS app carries its own copy of the client,

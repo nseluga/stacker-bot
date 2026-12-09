@@ -5,7 +5,7 @@ import WebSocket from "ws";
 import { card } from "../engine/cards.js";
 import { PASS } from "../engine/game.js";
 import { classify } from "../engine/patterns.js";
-import { lowestAction, startServer } from "../server/index.js";
+import { lowestAction, startServer, strongestAction } from "../server/index.js";
 
 // ---- lowestAction: bomb last, then lowest top card, then fewest cards, pass only when nothing else ----
 const play = (decks, ...cards) => ({ cards, pattern: classify(cards, decks, true) });
@@ -119,7 +119,7 @@ const scenario = () => ({
   hands: [[card(0, 0), card(12, 3)], [card(3, 0), card(9, 0), card(10, 0)], [card(4, 0), card(5, 0)]],
   turn: 0, table: null, tableSeat: null, passed: [false, false, false], finishOrder: [], openingCard: null,
 });
-const top = (calls) => ({ act: (obs, actions) => (calls.n++, actions.filter((a) => a !== PASS).sort((a, b) => b.pattern.topCard - a.pattern.topCard)[0] ?? PASS) });
+const top = (calls) => ({ act: (obs, actions) => (obs.seat === 1 && calls.n++, actions.filter((a) => a !== PASS).sort((a, b) => b.pattern.topCard - a.pattern.topCard)[0] ?? PASS) });
 
 async function lobby(server) {
   const host = new Client(server);
@@ -138,16 +138,19 @@ async function botReply(host) {
   return st.history[1].action;
 }
 const AGENT_PICK = [card(10, 0)], LOWEST = [card(3, 0)];
+const low = (calls) => ({ act: (obs, actions) => (obs.seat === 1 && calls.n++, lowestAction(actions)) }); // for 🥜: the agent plays low
 
 // Runs a lobby: `emotes` sent before the start, then one bot move under `draw`.
 async function run(emotes, draw, opts = {}) {
   const calls = { n: 0 };
-  const server = await boot({ agents: { top: top(calls) }, calmRandom: () => draw });
+  const server = await boot({ agents: { top: (opts.low ? low : top)(calls) }, calmRandom: () => draw });
   const host = await lobby(server);
   for (const e of emotes) await host.emote(e, opts);
   const reply = await botReply(host);
+  await new Promise((r) => setTimeout(r, 50));
+  const said = host.msgs.filter((m) => m.type === "emote" && m.seat === 1).map((m) => m.emoji);
   host.ws.close();
-  return { reply, calls: calls.n };
+  return { reply, calls: calls.n, said };
 }
 const calm = (n) => Array(n).fill("Keep it calm");
 
@@ -263,4 +266,41 @@ test("keep it calm at full chance: a whole match between bots still finishes", a
   assert.ok(over, "hand finished");
   assert.equal(host.msgs.filter((m) => m.type === "error").length, 0, "no server error");
   host.ws.close();
+});
+
+// ---- 🥜 (nuts): the opposite of "Keep it calm" ----
+
+// catches: a plain play picked over a bomb, the smaller bomb picked, a lower top card or fewer cards picked on a tie.
+test("strongestAction: biggest bomb first, then highest top card, then most cards; pass only when nothing else", () => {
+  const quad = one(card(0, 0), card(0, 1), card(0, 2), card(0, 3)), quad9 = one(card(6, 0), card(6, 1), card(6, 2), card(6, 3));
+  const single2 = one(card(12, 3)), single5 = one(card(2, 3)), pair5 = one(card(2, 0), card(2, 3)), run345 = one(card(0, 0), card(1, 0), card(2, 3));
+  assert.equal(strongestAction([single2, quad, PASS]), quad, "any bomb beats the top single");
+  assert.equal(strongestAction([quad, quad9]), quad9, "the higher bomb");
+  assert.equal(strongestAction([single5, single2]), single2);
+  assert.equal(strongestAction([single5, pair5]), pair5, "same top card: more cards");
+  assert.equal(strongestAction([pair5, run345]), run345);
+  assert.equal(strongestAction([PASS]), PASS);
+  const two = (...c) => play(2, ...c);
+  const five = two(card(0, 0), card(0, 1), card(0, 2), card(0, 3), card(0, 0, 0)), six = two(card(0, 0), card(0, 1), card(0, 2), card(0, 3), card(0, 0, 0), card(0, 1, 0));
+  const fiveK = two(card(10, 0), card(10, 1), card(10, 2), card(10, 3), card(10, 0, 0));
+  assert.equal(strongestAction([fiveK, six, five]), six, "two decks: the bomb with more cards wins over a higher one");
+});
+
+const heat = (n) => Array(n).fill("🥜");
+// catches: 🥜 doing nothing, counting off by a step, missing the 1% cap, or sharing calm's chance.
+test("🥜 nuts: each emote is +0.01% (cap 1%) that the bot plays its strongest move", async () => {
+  assert.deepEqual((await run(heat(0), 0, { low: true })).reply, LOWEST, "none: the agent's low pick");
+  assert.deepEqual((await run(heat(3), 0.00029, { low: true })).reply, AGENT_PICK, "3 = 0.03%: the strongest (king)");
+  assert.deepEqual((await run(heat(3), 0.00031, { low: true })).reply, LOWEST, "a draw over it: the agent");
+  const r = await run(heat(150), 0.0099999, { low: true });
+  assert.deepEqual(r.reply, AGENT_PICK, "capped at 1%");
+  assert.equal(r.calls, 0, "agent not asked");
+  assert.deepEqual(r.said, ["cyp"], "the bot says cyp");
+  const plain = await run(heat(150), 0.01, { low: true });
+  assert.deepEqual(plain.reply, LOWEST, "not above 1%");
+  assert.deepEqual(plain.said, [], "says nothing on its own pick");
+  assert.deepEqual((await run(calm(3), 0)).said, ["i got us"], "calm pick: i got us");
+  // Both at a table: calm's band first, then heat's band right after it.
+  assert.deepEqual((await run([...calm(2), ...heat(2)], 0.00015)).reply, LOWEST, "inside calm's 0.02%");
+  assert.deepEqual((await run([...calm(2), ...heat(2)], 0.00035, { low: true })).reply, AGENT_PICK, "inside heat's next 0.02%");
 });
