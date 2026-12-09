@@ -42,7 +42,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `nextHand` | | "ready for the next hand", any seat, after `handOver`, when no one has reached target. The hand deals once `readyNeeded` (3/4 of connected people, rounded up; bots and absent seats don't count) are ready; someone leaving can tip it. With no human connected, the server deals on by itself |
 | `rank` | `id, scenario, agent` | reply `ranked`. Not tied to a lobby |
 | `strength` | `id, agent, numPlayers, hand:[ids]` | reply `strength`. A full hand for `numPlayers`, distinct ids, else `error`. Not tied to a lobby |
-| `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass |
+| `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass. A dropped connection (closed tab, app in the background) is the same, except the first turn it would auto-pass waits 10 s for them to come back |
 | `peek` | `code` | reply `peek`. Not tied to a lobby |
 | `spectate` | `code` | watch a table in any phase without a seat: reply `watching`, then `lobby`, and `state` mid-hand or the last `handOver` between hands. From then on the socket gets every `lobby`, `state` and `handOver`. Fails if the socket holds a seat. `leave` stops watching. Watchers never keep a table alive or count as connected |
 | `friends` | `pid` | reply `friends`. Says who this socket is: from then on it gets `friends` whenever its list changes, and its friends see it online. Not tied to a lobby |

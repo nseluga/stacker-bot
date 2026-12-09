@@ -206,7 +206,7 @@ test("live: disconnected person is forced-passed with no away-delay; a non-force
   assert.ok(Date.now() - t < 1.5 * D + 500, "forced pass for an away person waits one hold, no away-delay on top");
 });
 
-test("live control: an away person who is NOT forced (3 cards vs a pair) still waits botDelayMs", async () => {
+test("live control: a dropped person who is NOT forced (3 cards vs a pair) gets the 10-beat grace", async () => {
   const D = 1000;
   const server = await boot(D);
   const pair = [card(4, 0), card(4, 1)];
@@ -219,8 +219,8 @@ test("live control: an away person who is NOT forced (3 cards vs a pair) still w
   const from = h.msgs.length;
   const t = Date.now();
   h.send({ type: "move", action: pair });
-  await h.waitFor((m) => h.msgs.indexOf(m) >= from && m.type === "state" && m.turn === 0 && m.table === null, { ms: 4000 });
-  assert.ok(Date.now() - t >= 900, `away non-forced seat should wait ~${D}ms, took ${Date.now() - t}`);
+  await h.waitFor((m) => h.msgs.indexOf(m) >= from && m.type === "state" && m.turn === 0 && m.table === null, { ms: 13000 });
+  assert.ok(Date.now() - t >= 9000, `dropped non-forced seat should wait ~${10 * D}ms from the drop, took ${Date.now() - t}`);
 });
 
 test("live: a hand that ends via forced passes: last card out, others forced, next leader plays last card -> handOver", async () => {

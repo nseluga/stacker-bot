@@ -141,6 +141,7 @@ const AWAY_MS = 10 * 60_000, ONLINE_PUSH_GAP_MS = 60 * 60_000;
 // An agent that never answers must not freeze a lobby: after this long the bot plays its first
 // legal action (and a rank query answers "no list").
 const AGENT_TIMEOUT_MS = 60_000;
+const DROP_GRACE = 10; // bot-delay beats (10 s live) a dropped player gets before their turn auto-passes
 // Each "Keep it calm" emote at a table adds this to the chance that a bot there plays its lowest move
 // instead of asking its agent, up to CALM_MAX per move. Kept for the life of the lobby.
 const CALM_PHRASE = "Keep it calm", CALM_STEP = 0.0001, CALM_MAX = 0.01;
@@ -567,7 +568,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         const away = () => bot.kind === "human" && !bot.ws;
         if (bot.kind !== "bot" && !away()) break;
         if (away()) {
-          await sleep(botDelayMs);
+          // A dropped connection (app backgrounded, tab closed) gets DROP_GRACE beats to come back before its turn passes.
+          await sleep(Math.max(botDelayMs, (bot.droppedAt ?? 0) + DROP_GRACE * botDelayMs - Date.now()));
           if (closed || l.dead || l.game !== g || !away() || g.state.turn !== seat) continue;
           const actions = legalActions(g.state);
           play(l, actions.find((a) => a === PASS) ?? actions[0]);
@@ -602,9 +604,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   // A seat's person is gone (closed tab or Leave). The seat stays theirs (rejoin with the token);
   // drive() auto-passes for them meanwhile. free: give the seat up instead (a guest leaving before the deal).
-  function away(l, seat, free = false) {
+  // dropped: the socket closed rather than a Leave or forfeit, so the first auto-pass waits DROP_GRACE beats.
+  function away(l, seat, free = false, dropped = false) {
     if (free) Object.assign(l.seats[seat], { kind: "open", name: "", token: null, agent: null });
-    l.seats[seat].ws = null;
+    Object.assign(l.seats[seat], { ws: null, droppedAt: dropped ? Date.now() : 0 });
     // Fewer people here: the ones still waiting may now be enough.
     if (!dealIfReady(l)) sendLobby(l);
     if (l.phase === "hand") drive(l).catch(log);
@@ -982,7 +985,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       unwatch(ws);
       forget(ws);
       const b = ws.binding;
-      if (b && b.l.seats[b.seat].ws === ws) away(b.l, b.seat);
+      if (b && b.l.seats[b.seat].ws === ws) away(b.l, b.seat, false, true);
     });
     ws.on("message", async (data) => {
       try {

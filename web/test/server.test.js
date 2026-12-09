@@ -1515,3 +1515,27 @@ test("keep it calm: a calm table makes a bot play its lowest move instead of ask
   assert.deepEqual(two.reply, [card(3, 0)], "two calms (0.02%): the lowest single");
   assert.equal(two.calls, 0, "the agent is not asked");
 });
+
+// catches: a dropped connection auto-passed at once (no grace), or a deliberate Leave made to wait for the grace.
+test("away: a dropped player's turn waits 10 beats before it auto-passes; a Leave passes after one beat", async () => {
+  const timeToPass = async (how) => {
+    const server = await boot({ botDelayMs: 60 }); // grace = 600 ms
+    const { host, code } = await makeLobby(server, { numPlayers: 3, scenario: scenario3(), seats: [] });
+    const guest = await Client.make(server);
+    guest.send({ type: "join", code, name: "guest" });
+    await guest.type("joined");
+    host.send({ type: "setSeat", seat: 2, agent: "greedy" });
+    await host.waitFor((m) => m.type === "lobby" && m.seats[2].kind === "bot");
+    host.send({ type: "start" });
+    await host.waitFor((m) => m.type === "state" && m.turn === 0);
+    if (how === "drop") guest.close(); else guest.send({ type: "leave" });
+    await host.waitFor((m) => m.type === "lobby" && m.seats[1].connected === false);
+    const t0 = Date.now();
+    host.send({ type: "move", action: [card(1, 0)] });
+    await host.waitFor((m) => m.type === "state" && m.history[1]?.action === "pass");
+    return Date.now() - t0;
+  };
+  const dropped = await timeToPass("drop"), left = await timeToPass("leave");
+  assert.ok(dropped >= 500, `dropped passed after ${dropped} ms`);
+  assert.ok(left < 400, `left passed after ${left} ms`);
+});
