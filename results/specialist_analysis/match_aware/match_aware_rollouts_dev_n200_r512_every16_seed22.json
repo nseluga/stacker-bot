@@ -1,0 +1,13 @@
+{
+  "net": "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4",
+  "deals": 200,
+  "seed": 22,
+  "every": 16,
+  "rollouts": 512,
+  "workers": 4,
+  "rows": 373,
+  "played_is_top": 373,
+  "seconds": 16721.375903125037,
+  "git_commit": "90df7a78da5e1155a0a3c21002a56aebfc7303b1",
+  "uncommitted_code": true
+}
