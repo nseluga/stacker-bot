@@ -11,7 +11,7 @@ export const isEmote = (s) =>
 export const lastEmote = (text) => { const g = graphemes(String(text ?? "")).pop(); return isEmote(g) ? g : null; };
 
 // Fixed phrases sent the same way as an emoji, shown as a speech bubble. The picker shows each as a button.
-export const PHRASES = ["Keep it calm", "Go high"];
+export const PHRASES = ["Keep it calm", "Go high", "beech"];
 export const isPhrase = (s) => PHRASES.includes(s);
 
 // Picture emotes: a token on the wire, an image (under client/) on screen. A client from before a token shows its text.

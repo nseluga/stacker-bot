@@ -22,7 +22,7 @@ test("emote: one emoji of any kind passes; text, digits and pairs don't", () => 
 // catches: a phrase or picture token missed, an unknown token taken for a picture, text over 60 characters or with a
 // newline / control character let through, the filter not masking a listed word (or masking clean text).
 test("emote: phrases, the picture token and typed text", () => {
-  for (const p of ["Keep it calm", "Go high"]) assert.ok(isPhrase(p) && isSaid(p) && !isCustom(p), p);
+  for (const p of ["Keep it calm", "Go high", "beech"]) assert.ok(isPhrase(p) && isSaid(p) && !isCustom(p), p);
   assert.ok(isCustom("drop-sack") && !isSaid("drop-sack"));
   for (const bad of ["drop-bag", "toString", "constructor", "", null]) assert.ok(!isCustom(bad), String(bad));
   for (const ok of ["gg", "nice hand!", "x".repeat(60), "  padded  ", "😀".repeat(60), "héllo wörld"]) assert.ok(isText(ok), ok);
