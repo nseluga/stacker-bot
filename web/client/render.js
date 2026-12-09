@@ -492,13 +492,15 @@ ${actions}</div>
 // el: ms since the results appeared, so the entrance animation survives re-renders.
 export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pending, el = 1e5, friends }) {
   const name = (i) => (i === seat ? "You" : seatName(lobby, i));
-  const order = lobby.seats.map((_, i) => i).sort((a, b) => over.scores[b] - over.scores[a] || over.points[b] - over.points[a]);
+  const out = (i) => (over.lost?.includes(i) ? 1 : 0); // away 1+ minute: ranked below everyone who stayed
+  const order = lobby.seats.map((_, i) => i).sort((a, b) => out(a) - out(b) || over.scores[b] - over.scores[a] || over.points[b] - over.points[a]);
   const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td>${esc(name(i))}${lobby.seats[i]?.kind === "bot" ? " <small>(bot)</small>" : ""}${over.lost?.includes(i) ? " <small>(away · counts as a loss)</small>" : ""} ${seatFriend(lobby, i, seat, friends)}</td>` +
     `<td class="num">${over.points[i] > 0 ? "+" : ""}${over.points[i]}</td><td class="barcell"><div class="bar${i === seat ? " me" : ""}"><i style="width:${pct(over.scores[i], lobby.target)}%;--from:${pct(over.scores[i] - over.points[i], lobby.target)}%"></i></div></td><td class="num"><b>${over.scores[i]}</b></td></tr>`).join("");
   const best = order.reduce((a, i) => (over.points[i] > over.points[a] ? i : a), order[0]);
   const won = over.matchWinner !== null && over.matchWinner !== undefined;
   const tied = !won && over.scores.some((s) => s >= lobby.target);
-  const title = won ? `${name(over.matchWinner)} ${over.matchWinner === seat ? "win" : "wins"} the match` : `${name(best)} ${best === seat ? "take" : "takes"} the hand`;
+  const champ = won && out(over.matchWinner) ? order[0] : over.matchWinner;
+  const title = won ? `${name(champ)} ${champ === seat ? "win" : "wins"} the match` : `${name(best)} ${best === seat ? "take" : "takes"} the hand`;
   const avgScore = handScores.length ? Math.round(handScores.reduce((a, b) => a + b, 0) / handScores.length) : 0;
   const avg = won && handScores.length ? `<div class="avgstat"><span class="kick">Average hand score</span><b>${avgScore}</b><small>/100 over ${handScores.length} hand${handScores.length === 1 ? "" : "s"}</small></div>` : "";
   // Your rating change, as a big tilted stamp beside the title; a casual match says so instead of showing nothing.

@@ -435,6 +435,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     l.ready.clear();
     l.thinking = null;
     l.lastOver = null;
+    // Someone already gone at the deal (dropped in the lobby) starts counting away now.
+    for (const s of l.seats) if (s.kind === "human" && !s.ws && !s.awayFrom) s.awayFrom = Date.now();
     l.game = {
       state,
       history: [],
@@ -523,6 +525,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const lost = matchWinner === null ? [] : l.seats.flatMap((s, i) =>
       s.kind === "human" && (s.awayTotal ?? 0) + (s.awayFrom ? Date.now() - s.awayFrom : 0) >= awayLossMs ? [i] : []);
     if (lost.length) l.lastOver.lost = lost;
+    if (matchWinner !== null) for (const s of l.seats) (s.awayTotal = 0), (s.awayFrom = 0); // the next match counts afresh
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid)) {
       l.lastOver.ratings = board.record({
         rated: rated(l),
