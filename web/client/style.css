@@ -46,6 +46,7 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .actions.start { justify-content: flex-start; margin-top: 12px; }
 input, select { background: var(--field); border: 2px solid var(--field-line); border-radius: 4px; padding: .6rem .7rem; min-height: 44px; min-width: 0; }
 input:focus, select:focus { border-color: var(--amber); }
+input:focus-visible { outline: none; } /* the amber border is the focus mark; a second ring doubled it (iOS shows focus-visible on every tap) */
 select option { background: #1c1c24; }
 .field { display: grid; gap: .3rem; margin: 0 0 14px; border: 0; padding: 0; min-width: 0; }
 .field[hidden] { display: none; }

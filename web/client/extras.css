@@ -114,10 +114,11 @@
 @media (prefers-reduced-motion: reduce) { .turnclock.low { animation: none; } }
 /* the "won't count toward ranked" notice: a toast like #error, amber instead of red */
 #notice { position: fixed; z-index: 50; left: 50%; bottom: 20px; translate: -50% 0; width: min(32rem, calc(100% - 32px)); margin: 0; padding: .6rem 16px;
-  border-left: 3px solid var(--amber); border-radius: 4px; color: var(--amber); background: #2a251a; box-shadow: 0 12px 30px rgba(0,0,0,.5); animation: toastin .2s ease-out; }
+  border-left: 3px solid var(--amber); border-radius: 4px; color: var(--amber); background: #2a251a; box-shadow: 0 12px 30px rgba(0,0,0,.5); animation: toastin .2s ease-out; pointer-events: none; } /* a tap goes through to what it covers (Start a table on a phone) */
 /* play-to + clock row: same gap below as the fields above it, and the dropdown as tall as the inputs so the labels line up */
 .home .setrow { margin-bottom: 26px; align-items: start; }
 .home .panel .dd-btn { min-height: 60px; font-size: 1.15rem; }
+@media (max-width: 860px) { .home .panel .dd-btn { min-height: 48px; font-size: 1rem; } } /* phones: inputs drop to 48px (style.css), so must this */
 
 /* Big plays. Both resume mid-effect on a re-render (negative delay from --el, like .play.land). */
 .play.fx-crown, .play.fx-bomb { --d: calc(-1 * var(--el, 0ms)); }
@@ -275,7 +276,7 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 /* Blocking screens: an update the server asks for, and this season's name before the first table. */
 .gate { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 16px; overflow: auto; background: #0b0b0fe6; }
 .gate[hidden] { display: none; }
-.gate .panel { width: min(100%, 26rem); box-sizing: border-box; }
+.gate .panel { width: min(100%, 26rem); box-sizing: border-box; background: linear-gradient(var(--panel), var(--panel)), var(--bg); } /* opaque: the page under the gate must not show through */
 .gate input { width: 100%; box-sizing: border-box; font-size: 16px; }
 
 /* A player's bio under their name on a profile. */
