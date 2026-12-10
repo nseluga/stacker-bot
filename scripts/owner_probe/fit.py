@@ -54,6 +54,8 @@ PATIENCE = 5
 WEIGHT_DECAYS = (1e-4, 1e-3, 1e-2)
 RANKS = (4, 16, 64)
 MLP_WIDTHS = (16, 64, 256)
+# Fit on every training deal unless a learning curve asks for fewer.
+FULL_TRAIN_SHARE = 1.0
 # The probe kinds, as recorded in the fit result.
 LINEAR_PROBE = "linear"
 MLP_PROBE = "mlp"
@@ -69,10 +71,23 @@ def floor_log_loss(cards_left, labels):
     negative log probability of the true owner, the unseen cards whose true owner is the
     prior's top guess (the owner with the most cards, first one on a tie), and the unseen cards.
     """
+    card_losses, card_correct = floor_card_scores(cards_left, labels)
+    card_counts = (labels != NOT_UNSEEN).sum(axis=1).astype(np.float64)
+    return card_losses.sum(axis=1), card_correct.sum(axis=1), card_counts
+
+
+def floor_card_scores(cards_left, labels):
+    """
+    The card-count prior's score on every card, before summing over the row (slices of the
+    grid are then summed by the caller).
+    cards_left: int [N, O]. labels: int [N, CARD_GRID_SIZE], NOT_UNSEEN where not unseen.
+    Returns (card_losses, card_correct), each float64 [N, CARD_GRID_SIZE]: the negative log
+    probability of the true owner, and 1 where the prior's top guess is the true owner; both 0
+    on cells that are not unseen.
+    """
     num_rows = len(labels)
-    loss_sums = np.zeros(num_rows)
-    correct_counts = np.zeros(num_rows)
-    card_counts = np.zeros(num_rows)
+    card_losses = np.zeros(labels.shape)
+    card_correct = np.zeros(labels.shape)
 
     for row in range(num_rows):
         # The prior: each owner's share of the unseen cards.
@@ -81,11 +96,25 @@ def floor_log_loss(cards_left, labels):
 
         unseen = labels[row] != NOT_UNSEEN
         true_owners = labels[row][unseen]
-        loss_sums[row] = -np.log(owner_probabilities[true_owners]).sum()
-        correct_counts[row] = (true_owners == top_guess).sum()
-        card_counts[row] = len(true_owners)
+        card_losses[row, unseen] = -np.log(owner_probabilities[true_owners])
+        card_correct[row, unseen] = true_owners == top_guess
 
-    return loss_sums, correct_counts, card_counts
+    return card_losses, card_correct
+
+
+def keep_train_share(train_rows, deals, share):
+    """
+    The training rows of the first `share` of the training deals, for a learning curve.
+    train_rows: int [R], row indices from split_deals. deals: int [N]. share: float in (0, 1].
+    Returns int [R'], sorted. The training deals are shuffled once with SPLIT_SEED and a prefix is
+    kept, so a smaller share is always inside a larger one: the curve then shows the effect of
+    more data, not of different deals.
+    """
+    train_deals = np.unique(deals[train_rows])
+    np.random.default_rng(SPLIT_SEED).shuffle(train_deals)
+    num_kept = int(round(share * len(train_deals)))
+    kept_deals = train_deals[:num_kept]
+    return train_rows[np.isin(deals[train_rows], kept_deals)]
 
 
 def split_deals(deals):
@@ -190,25 +219,34 @@ def copy_weights(probe):
     return weights
 
 
-def row_scores(log_probabilities, labels):
+def card_scores(log_probabilities, labels):
     """
-    Per-row (loss_sums, correct_counts, card_counts), float64 numpy [B], over unseen cards only.
+    The probe's score on every card, before summing over the row.
     log_probabilities: float32 [B, CARD_GRID_SIZE, O]. labels: int64 torch [B, CARD_GRID_SIZE].
+    Returns (card_losses, card_correct, unseen), float64 numpy [B, CARD_GRID_SIZE]: the negative
+    log probability of the true owner, 1 where the top guess is the true owner, and 1 on unseen
+    cards; card_losses and card_correct are 0 on cells that are not unseen.
     """
     true_log_probabilities, unseen = true_owner_log_probabilities(log_probabilities, labels)
     card_losses = torch.where(unseen, -true_log_probabilities, torch.zeros_like(true_log_probabilities))
 
     top_guesses = log_probabilities.argmax(dim=2)
     correct = unseen & (top_guesses == labels)
+    return card_losses.double().numpy(), correct.double().numpy(), unseen.double().numpy()
 
-    loss_sums = card_losses.sum(dim=1).double().numpy()
-    correct_counts = correct.sum(dim=1).double().numpy()
-    card_counts = unseen.sum(dim=1).double().numpy()
-    return loss_sums, correct_counts, card_counts
+
+def row_scores(log_probabilities, labels):
+    """
+    Per-row (loss_sums, correct_counts, card_counts), float64 numpy [B], over unseen cards only.
+    log_probabilities: float32 [B, CARD_GRID_SIZE, O]. labels: int64 torch [B, CARD_GRID_SIZE].
+    """
+    card_losses, card_correct, unseen = card_scores(log_probabilities, labels)
+    return card_losses.sum(axis=1), card_correct.sum(axis=1), unseen.sum(axis=1)
 
 
 def fit_owner_probe(features, labels, cards_left, deals,
-                    learning_rate=LEARNING_RATE, batch_size=BATCH_SIZE, nonlinear=False, sizes=None):
+                    learning_rate=LEARNING_RATE, batch_size=BATCH_SIZE, nonlinear=False, sizes=None,
+                    train_share=FULL_TRAIN_SHARE):
     """
     Fits the owner probe on one input and scores it on held-out deals.
     features: float [N, F], one input per decision row (raw inputs, z, or one hidden layer).
@@ -216,9 +254,13 @@ def fit_owner_probe(features, labels, cards_left, deals,
     learning_rate, batch_size: Adam's, defaults LEARNING_RATE and BATCH_SIZE (tests use smaller).
     nonlinear: False for the low-rank linear probe, True for the MLP probe.
     sizes: ranks (linear) or hidden widths (MLP) tried; default RANKS or MLP_WIDTHS.
+    train_share: share of the training deals fit on (keep_train_share); validation and test
+      deals are the same at every share, so every share is scored on the same cards.
     Returns a dict:
       loss_sums, correct_counts, card_counts: float64 [T], per test row, as floor_log_loss.
-      test_rows: int [T], the row indices scored.
+      card_losses, card_correct: float64 [T, CARD_GRID_SIZE], the same scores per card (0 on cells
+        that are not unseen), so the report can score any slice of the cards.
+      test_rows: int [T], the row indices scored. train_rows: int [R], the rows fit on.
       probe_kind: LINEAR_PROBE or MLP_PROBE. size, weight_decay, epochs: the chosen fit.
       validation_loss: mean log-loss per unseen card on the validation deals at the chosen fit.
       settings: one dict per (size, weight decay) tried, with its size, weight_decay, epochs and
@@ -236,6 +278,8 @@ def fit_owner_probe(features, labels, cards_left, deals,
         sizes = default_sizes
 
     train_rows, validation_rows, test_rows = split_deals(deals)
+    if train_share < FULL_TRAIN_SHARE:
+        train_rows = keep_train_share(train_rows, deals, train_share)
 
     # Standardize with train rows only, so held-out rows add nothing to the fit. A feature that
     # never varies in train is divided by 1 and so stays 0 after centering.
@@ -316,12 +360,15 @@ def fit_owner_probe(features, labels, cards_left, deals,
 
     with torch.no_grad():
         log_probabilities = probe_log_probabilities(best["probe"], inputs[test_rows], log_prior[test_rows])
-        loss_sums, correct_counts, card_counts = row_scores(log_probabilities, label_tensor[test_rows])
+        card_losses, card_correct, unseen = card_scores(log_probabilities, label_tensor[test_rows])
     return {
-        "loss_sums": loss_sums,
-        "correct_counts": correct_counts,
-        "card_counts": card_counts,
+        "loss_sums": card_losses.sum(axis=1),
+        "correct_counts": card_correct.sum(axis=1),
+        "card_counts": unseen.sum(axis=1),
+        "card_losses": card_losses,
+        "card_correct": card_correct,
         "test_rows": test_rows,
+        "train_rows": train_rows,
         "probe_kind": probe_kind,
         "size": best["size"],
         "weight_decay": best["weight_decay"],

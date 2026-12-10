@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 import torch
-from owner_probe.fit import build_mlp_probe, build_probe, fit_owner_probe, floor_log_loss
+from owner_probe.fit import build_mlp_probe, build_probe, fit_owner_probe, floor_log_loss, keep_train_share, split_deals
 from owner_probe.labels import NOT_UNSEEN
 
 from stacker.encode import CARD_GRID_SIZE
@@ -207,3 +207,25 @@ def test_untrained_mlp_probe_is_the_floor():
     with torch.no_grad():
         corrections = probe(torch.randn(8, WIDE_FEATURES))
     assert bool((corrections == 0).all())
+
+
+# Learning curve shares: a quarter and a half of the training deals of the synthetic set.
+QUARTER_SHARE = 0.25
+HALF_SHARE = 0.5
+
+
+# catches: a fresh shuffle per share (the half would not contain the quarter, so the curve would
+# mix more data with different deals), keeping rows instead of whole deals, and a wrong count.
+def test_train_shares_are_nested_whole_deals():
+    deals = np.repeat(np.arange(SYNTHETIC_DEALS), ROWS_PER_DEAL)
+    train_rows, unused_validation, unused_test = split_deals(deals)
+    quarter = keep_train_share(train_rows, deals, QUARTER_SHARE)
+    half = keep_train_share(train_rows, deals, HALF_SHARE)
+
+    train_deals = np.unique(deals[train_rows])
+    half_deals = np.unique(deals[half])
+    assert len(half_deals) == round(HALF_SHARE * len(train_deals))
+    assert np.isin(quarter, half).all()
+    assert np.isin(half, train_rows).all()
+    # Whole deals: every kept deal keeps all its rows.
+    assert len(half) == len(half_deals) * ROWS_PER_DEAL
