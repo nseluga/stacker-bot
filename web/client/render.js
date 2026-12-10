@@ -198,12 +198,19 @@ function statsHtml(p, you = true) {
   const chance = p.chance == null ? "" : `${Math.round(100 * p.chance)}%`;
   const even = chance ? ` Even players at the same tables would win about ${chance}.` : "";
   const note = !p.played ? "" : `<p class="aside">${seats ? `Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win. ` : ""}Wins are matches finished in first place.${even}</p>`;
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best finish")}${stat(p.streak ?? 0, "Best streak")}</div>${note}${p.bot ? "" : picksHtml(p.picks, you)}`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, "Wins")}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best finish")}${stat(p.streak ?? 0, "Best streak")}</div>${note}${p.bot ? "" : valueHtml(p.value, you)}`;
 }
-// Best-move tracker: how often this person's own choices matched the bot's top-rated move (forced moves aside).
-function picksHtml(k, you = true) {
-  if (!k?.moves) return `<p class="aside">Bot's top move: no choices scored yet. ${you ? "Your" : "Their"} moves at tables the bot knows get compared with its pick.</p>`;
-  return `<p class="aside">${you ? "You" : "They"} played the bot's top move <b>${Math.round((100 * k.best) / k.moves)}%</b> of the time (${k.best} of ${k.moves} choices).</p>`;
+// Value score: how little expected value this person's own choices give up next to the bot's top move,
+// as a 0-100 percentile among other players (server: leaderboard.js valueOf). Forced moves aside.
+export const VALUE_HELP = "Each real choice (more than one legal move), the bot works out how many points it expects each move to win. The move played is compared with its best one, and the points given up are averaged over every choice. Value score ranks that average against every other player: 70 means giving up less than 70% of them. Higher is better.";
+function valueHtml(v, you = true) {
+  const help = `<details class="vhelp"><summary aria-label="How value score works">?</summary><p>${esc(VALUE_HELP)}</p></details>`;
+  const left = v ? Math.max(0, v.min - v.moves) : 20;
+  const body = v?.score != null
+    ? `<b>${v.score}</b>/100 <small>(${v.moves} choices, ${v.lost.toFixed(2)} points given up per choice)</small>`
+    : left > 0 ? `unlocks after ${left} more scored choice${left === 1 ? "" : "s"}.`
+    : `no other players to compare with yet.`;
+  return `<div class="aside vscore">Value score ${help}${v?.score != null ? " " : ": "}${body}</div>`;
 }
 function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait = "3-5", pending, banner, err, board, profile, friends }) {
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");

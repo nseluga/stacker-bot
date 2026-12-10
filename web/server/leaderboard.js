@@ -70,6 +70,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
+  const evs = new Map(); // id → { moves, lost }: Q points given up vs the grader's top move, summed (lines with lost only)
   const bios = new Map(); // id → bio
   const finish = new Map(); // id → { place, of, season }: best final place on a finished season's board (5+ rated matches)
   const medals = new Map(); // id → [{ place, season }]: each finished season where they ended top 3 on that board, oldest first
@@ -78,6 +79,20 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   let seasonNow = 1, seasonT = null; // seasonT: when this season started; null for a file with no season line (never rolls)
   const follows = new Map(); // id → Set of ids it added as a friend (one direction; mutual = friends)
   const followsOf = (id) => follows.get(id) ?? new Set();
+
+  // Value score: the average Q given up per choice, ranked against every other person with VALUE_MIN scored
+  // choices (0-100, share of them who give up more; ties count half). null until both sides have enough.
+  // ponytail: scans every person per profile request; keep a sorted ruler if the player count grows large.
+  const VALUE_MIN = 20;
+  function valueOf(id) {
+    const mine = evs.get(id) ?? { moves: 0, lost: 0 };
+    const mean = (e) => Math.round((e.lost / e.moves) * 1e9) / 1e9; // rounded so equal averages over different counts tie
+    const avg = mine.moves ? mean(mine) : null;
+    const others = [...evs].filter(([o, e]) => o !== id && !o.startsWith("bot:") && e.moves >= VALUE_MIN).map(([, e]) => mean(e));
+    const score = mine.moves < VALUE_MIN || !others.length ? null
+      : Math.round((100 * others.reduce((n, o) => n + (o > avg ? 1 : o === avg ? 0.5 : 0), 0)) / others.length);
+    return { moves: mine.moves, lost: avg === null ? null : Math.round(avg * 1000) / 1000, score, min: VALUE_MIN, of: others.length };
+  }
 
   // A table name stands in for an unclaimed id, unless someone else holds it on the leaderboard.
   const shown = (id, tableName) => nameOf.get(id) ?? (!id.startsWith("bot:") && (owner.get(key(tableName)) ?? id) !== id ? "Player" : tableName);
@@ -138,6 +153,12 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       p.moves++;
       if (line.best) p.best++;
       picks.set(line.id, p);
+      if (typeof line.lost === "number" && Number.isFinite(line.lost)) {
+        const e = evs.get(line.id) ?? { moves: 0, lost: 0 };
+        e.moves++;
+        e.lost += Math.max(0, line.lost);
+        evs.set(line.id, e);
+      }
       return;
     }
     if (line.type !== "match") return;
@@ -248,8 +269,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     },
     // ponytail: one line per scored move (~100 B) grows results.jsonl ~20x faster than matches alone; write
     // per-hand totals instead if replay time or deploy.sh's backup copy gets slow.
-    pick(id, agent, best) {
-      write({ type: "pick", id, agent, best });
+    pick(id, agent, best, lost) {
+      write({ type: "pick", id, agent, best, ...(typeof lost === "number" && { lost }) });
     },
     top,
     // Friends, by leaderboard name: you need a name of your own, and so does the other side (it is how you find them).
@@ -315,6 +336,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         chance: me.played ? me.chance / me.played : null, // win rate an equal player would have in these seats
         recent: me.recent,
         picks: picks.get(id) ?? { moves: 0, best: 0 },
+        value: valueOf(id),
         finish: finish.get(id) ?? null, // best final place in a finished season, or null
         medals: medals.get(id) ?? [], // top-3 season finishes, oldest first
         streak: me.bestStreak ?? 0, // longest run of matches won in a row, all-time

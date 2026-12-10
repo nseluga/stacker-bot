@@ -957,7 +957,11 @@ test("profile: best-move tracker scores each of a person's own choices against t
     host.autoplay({ nextHands: true });
     host.send({ type: "start" });
     await host.waitFor((m) => m.type === "handOver" && m.matchWinner !== null, { ms: 60000 });
-    const { picks } = await profileOf(server, pid);
+    const { picks, value } = await profileOf(server, pid);
+    // EV lost per choice: 0 when the top move was played; else the judge's top value (n-1) minus the played one (0).
+    const lost = firstIsBest ? 0 : seen.reduce((s, n) => s + n - 1, 0) / seen.length;
+    assert.equal(value.moves, seen.length);
+    assert.equal(value.lost, Math.round(lost * 1000) / 1000);
     assert.ok(seen.length > 0, "some of the person's moves were real choices");
     assert.ok(seen.every((n) => n >= 2), "forced moves are never sent to the grader");
     assert.deepEqual(picks, { moves: seen.length, best: firstIsBest ? seen.length : 0 });

@@ -307,3 +307,8 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .pstats .trophies summary { cursor: pointer; list-style: none; letter-spacing: .05em; }
 .pstats .trophies summary::-webkit-details-marker { display: none; }
 .pstats .trophies ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: .8rem; font-weight: 600; line-height: 1.5; color: var(--ink); letter-spacing: 0; }
+.vscore .vhelp { display: inline-block; vertical-align: middle; }
+.vscore .vhelp summary { cursor: pointer; list-style: none; display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; border-radius: 50%; border: 1px solid currentColor; font-size: .75rem; font-weight: 700; }
+.vscore .vhelp summary::-webkit-details-marker { display: none; }
+.vscore .vhelp[open] { display: block; }
+.vscore .vhelp p { margin: 6px 0 0; }
