@@ -11,81 +11,81 @@
   ],
   "stats": {
     "raw": {
-      "log_loss": 0.9789515520712654,
-      "log_loss_low": 0.9729362787277304,
-      "log_loss_high": 0.9849882897367396,
-      "accuracy": 0.44478053663525774,
-      "accuracy_low": 0.44021391069737326,
-      "accuracy_high": 0.4492542428193169,
-      "gap_to_floor": -0.0038660637938706666,
-      "gap_to_floor_low": -0.0060323417070477755,
-      "gap_to_floor_high": -0.001746986065890223
+      "log_loss": 0.9700459209552519,
+      "log_loss_low": 0.9639807262003315,
+      "log_loss_high": 0.9759873763749046,
+      "accuracy": 0.4531042586991056,
+      "accuracy_low": 0.4485908987435791,
+      "accuracy_high": 0.45753808152500897,
+      "gap_to_floor": -0.012771694909884168,
+      "gap_to_floor_low": -0.014968421078941793,
+      "gap_to_floor_high": -0.010569169019441311
     },
     "z": {
-      "log_loss": 0.9790541181082925,
-      "log_loss_low": 0.9731690645391939,
-      "log_loss_high": 0.9848320804775534,
-      "accuracy": 0.445698140854061,
-      "accuracy_low": 0.4418677678690331,
-      "accuracy_high": 0.4495946971660006,
-      "gap_to_floor": -0.0037634977568435923,
-      "gap_to_floor_low": -0.004742250303749473,
-      "gap_to_floor_high": -0.0028536011205209768
+      "log_loss": 0.9774337101521732,
+      "log_loss_low": 0.9715554842116417,
+      "log_loss_high": 0.9831793776657963,
+      "accuracy": 0.44763490232774067,
+      "accuracy_low": 0.44383467924061354,
+      "accuracy_high": 0.4515125998457728,
+      "gap_to_floor": -0.0053839057129628776,
+      "gap_to_floor_low": -0.006346753533109298,
+      "gap_to_floor_high": -0.004489969689061996
     },
     "h1": {
-      "log_loss": 0.9828176236792368,
-      "log_loss_low": 0.9768835532237355,
-      "log_loss_high": 0.9885332173362975,
-      "accuracy": 0.4426696842425957,
-      "accuracy_low": 0.43927440132207596,
-      "accuracy_high": 0.44613123405505734,
-      "gap_to_floor": 7.814100699832238e-09,
-      "gap_to_floor_low": 6.243338082634331e-09,
-      "gap_to_floor_high": 9.333920542031747e-09
+      "log_loss": 0.9777238918774183,
+      "log_loss_low": 0.9718274656085559,
+      "log_loss_high": 0.9835185014458354,
+      "accuracy": 0.4465758492372642,
+      "accuracy_low": 0.44262299472363154,
+      "accuracy_high": 0.45053764979865735,
+      "gap_to_floor": -0.005093723987717791,
+      "gap_to_floor_low": -0.006257209173490178,
+      "gap_to_floor_high": -0.003952668079779981
     },
     "h2": {
-      "log_loss": 0.9828176236792368,
-      "log_loss_low": 0.9768835532237355,
-      "log_loss_high": 0.9885332173362975,
-      "accuracy": 0.4426696842425957,
-      "accuracy_low": 0.43927440132207596,
-      "accuracy_high": 0.44613123405505734,
-      "gap_to_floor": 7.814100699832238e-09,
-      "gap_to_floor_low": 6.243338082634331e-09,
-      "gap_to_floor_high": 9.333920542031747e-09
+      "log_loss": 0.9811045030850098,
+      "log_loss_low": 0.9751891309592844,
+      "log_loss_high": 0.9868618255724108,
+      "accuracy": 0.4435292581550715,
+      "accuracy_low": 0.43966151774657103,
+      "accuracy_high": 0.44742189893887524,
+      "gap_to_floor": -0.0017131127801262025,
+      "gap_to_floor_low": -0.0026123747585950568,
+      "gap_to_floor_high": -0.000878947486719023
     },
     "h3": {
-      "log_loss": 0.9828176236792368,
-      "log_loss_low": 0.9768835532237355,
-      "log_loss_high": 0.9885332173362975,
-      "accuracy": 0.4426696842425957,
-      "accuracy_low": 0.43927440132207596,
-      "accuracy_high": 0.44613123405505734,
-      "gap_to_floor": 7.814100699832238e-09,
-      "gap_to_floor_low": 6.243338082634331e-09,
-      "gap_to_floor_high": 9.333920542031747e-09
+      "log_loss": 0.98279731425098,
+      "log_loss_low": 0.976870583506727,
+      "log_loss_high": 0.9885034042568823,
+      "accuracy": 0.4423650251343764,
+      "accuracy_low": 0.43868042814112507,
+      "accuracy_high": 0.44603603666438524,
+      "gap_to_floor": -2.0301614156004177e-05,
+      "gap_to_floor_low": -4.229247269706693e-05,
+      "gap_to_floor_high": 1.02958850301814e-06
     },
     "h4": {
-      "log_loss": 0.9828176236792368,
-      "log_loss_low": 0.9768835532237355,
-      "log_loss_high": 0.9885332173362975,
-      "accuracy": 0.4426696842425957,
-      "accuracy_low": 0.43927440132207596,
-      "accuracy_high": 0.44613123405505734,
-      "gap_to_floor": 7.814100699832238e-09,
-      "gap_to_floor_low": 6.243338082634331e-09,
-      "gap_to_floor_high": 9.333920542031747e-09
+      "log_loss": 0.9828149619113131,
+      "log_loss_low": 0.976889904770815,
+      "log_loss_high": 0.9885273602008479,
+      "accuracy": 0.44216191906223024,
+      "accuracy_low": 0.4384949554313745,
+      "accuracy_high": 0.4458364102479972,
+      "gap_to_floor": -2.6539538229286563e-06,
+      "gap_to_floor_low": -3.701705928282062e-05,
+      "gap_to_floor_high": 3.1631391024483635e-05
     },
     "h5": {
-      "log_loss": 0.9828176236792368,
-      "log_loss_low": 0.9768835532237355,
-      "log_loss_high": 0.9885332173362975,
-      "accuracy": 0.4426696842425957,
-      "accuracy_low": 0.43927440132207596,
-      "accuracy_high": 0.44613123405505734,
-      "gap_to_floor": 7.814100699832238e-09,
-      "gap_to_floor_low": 6.243338082634331e-09,
-      "gap_to_floor_high": 9.333920542031747e-09
+      "log_loss": 0.9827912990748698,
+      "log_loss_low": 0.9768447657397399,
+      "log_loss_high": 0.9884913138837331,
+      "accuracy": 0.44293082062106937,
+      "accuracy_low": 0.43916813829468054,
+      "accuracy_high": 0.4467713870302799,
+      "gap_to_floor": -2.631679026621203e-05,
+      "gap_to_floor_low": -0.00011496543933190717,
+      "gap_to_floor_high": 6.33620464991158e-05
     },
     "floor": {
       "log_loss": 0.982817615865136,
@@ -101,46 +101,53 @@
   },
   "fits": {
     "raw": {
-      "weight_decay": 0.01,
-      "epochs": 7,
-      "validation_loss": 0.9737099405739996,
-      "seconds": 18.09212020796258
+      "rank": 16,
+      "weight_decay": 0.001,
+      "epochs": 4,
+      "validation_loss": 0.9640470901487687,
+      "seconds": 40.516507083084434
     },
     "z": {
-      "weight_decay": 0.001,
-      "epochs": 9,
-      "validation_loss": 0.9724668915170177,
-      "seconds": 3.3495987500064075
+      "rank": 4,
+      "weight_decay": 0.0001,
+      "epochs": 20,
+      "validation_loss": 0.9708174696266347,
+      "seconds": 13.553067624918185
     },
     "h1": {
-      "weight_decay": 0.0001,
-      "epochs": 0,
-      "validation_loss": 0.9759653907298279,
-      "seconds": 3.2628323329845443
+      "rank": 4,
+      "weight_decay": 0.001,
+      "epochs": 5,
+      "validation_loss": 0.970393222256558,
+      "seconds": 10.996541125001386
     },
     "h2": {
-      "weight_decay": 0.0001,
-      "epochs": 0,
-      "validation_loss": 0.9759653907298279,
-      "seconds": 2.9074719580821693
+      "rank": 4,
+      "weight_decay": 0.001,
+      "epochs": 17,
+      "validation_loss": 0.9743341400043434,
+      "seconds": 14.88402087497525
     },
     "h3": {
-      "weight_decay": 0.0001,
-      "epochs": 0,
-      "validation_loss": 0.9759653907298279,
-      "seconds": 3.1598194999387488
+      "rank": 64,
+      "weight_decay": 0.01,
+      "epochs": 1,
+      "validation_loss": 0.9759484029124339,
+      "seconds": 6.539271625108086
     },
     "h4": {
-      "weight_decay": 0.0001,
-      "epochs": 0,
-      "validation_loss": 0.9759653907298279,
-      "seconds": 3.2919539170106873
+      "rank": 64,
+      "weight_decay": 0.01,
+      "epochs": 6,
+      "validation_loss": 0.975935973300581,
+      "seconds": 9.32218274998013
     },
     "h5": {
-      "weight_decay": 0.0001,
-      "epochs": 0,
-      "validation_loss": 0.9759653907298279,
-      "seconds": 3.091871250071563
+      "rank": 64,
+      "weight_decay": 0.01,
+      "epochs": 6,
+      "validation_loss": 0.975911308708817,
+      "seconds": 11.452804791042581
     }
   },
   "rows": 56496,
@@ -148,6 +155,6 @@
   "test_rows": 11319,
   "test_deals": 400,
   "rows_file": "owner_probe_rows_dev_n2000_seed22.npz",
-  "git_commit": "c024614ab94b623e8e7edaffc244e7ebdcefa220",
+  "git_commit": "f07954fcb7c515617abf118f516fecc6e9887a0c",
   "uncommitted_code": false
 }
