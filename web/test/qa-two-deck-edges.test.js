@@ -77,7 +77,7 @@ test("hand-over text: record.numDecks wins over lobby.numDecks; missing both fal
 
 test("learn tab: mentions 3-2-1 / +3 +2 +1 and the red outline", () => {
   const all = text(HOWTO.map(([, body]) => body).join(" "));
-  assert.match(all, /With two decks the hand runs until three are out: \+3, \+2, \+1/);
+  assert.match(all, /With 6\+ players \(two decks\) the hand runs until three are out: \+3, \+2, \+1/);
   assert.match(all, /bright red outline/);
 });
 
