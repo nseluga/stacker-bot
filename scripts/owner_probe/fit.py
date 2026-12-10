@@ -23,6 +23,13 @@ is still a linear map. A full-width map (1,024 x 416 weights from ~1,440 trainin
 each game's activations instead of owners and never beat the floor on held-out deals; sharing r
 directions across every card and owner leaves it no room to memorize single games (decision
 log 2026-12-09, capacity diagnostics).
+
+The MLP probe (fit_owner_probe with nonlinear=True) is the ceiling reading: one hidden ReLU
+layer of W units between the input and the logits, so it can read clues that are combinations
+of inputs ("passed on a pair while a 2 was still out"), which no linear map can. It keeps the
+floor start (output layer at zero) and the same split, decay grid and early stopping; W is
+picked on validation from a narrow grid, since wider probes memorize (Hewitt & Liang 2019 run
+MLP probes and find them more accurate but less selective).
 """
 
 import numpy as np
@@ -42,9 +49,14 @@ LEARNING_RATE = 1e-3
 BATCH_SIZE = 1024
 MAX_EPOCHS = 200
 PATIENCE = 5
-# L2 strengths and probe ranks tried; the pair with the lowest validation loss is kept.
+# L2 strengths and probe sizes tried; the pair with the lowest validation loss is kept. A size
+# is the rank of the linear probe, or the hidden width of the MLP probe.
 WEIGHT_DECAYS = (1e-4, 1e-3, 1e-2)
 RANKS = (4, 16, 64)
+MLP_WIDTHS = (16, 64, 256)
+# The probe kinds, as recorded in the fit result.
+LINEAR_PROBE = "linear"
+MLP_PROBE = "mlp"
 
 
 def floor_log_loss(cards_left, labels):
@@ -125,15 +137,29 @@ def build_probe(num_features, num_outputs, rank):
     return nn.Sequential(squeeze, read_out)
 
 
+def build_mlp_probe(num_features, num_outputs, width):
+    """
+    The MLP probe: features [B, num_features] -> Linear -> [B, width] -> ReLU -> Linear -> [B, num_outputs].
+    The output layer starts at zero, so an untrained probe adds nothing to the floor. The hidden
+    layer starts at PyTorch's random default: were it zero, every ReLU would output 0, the output
+    layer's gradient would be 0, and nothing would ever train.
+    """
+    hidden = nn.Linear(num_features, width)
+    read_out = nn.Linear(width, num_outputs)
+    nn.init.zeros_(read_out.weight)
+    nn.init.zeros_(read_out.bias)
+    return nn.Sequential(hidden, nn.ReLU(), read_out)
+
+
 def probe_log_probabilities(probe, features, log_prior):
     """
     The probe's log P(owner) for every card of every row.
-    probe: maps [B, F] to [B, CARD_GRID_SIZE * O] (build_probe). features: float32 [B, F]. log_prior: [B, O].
+    probe: maps [B, F] to [B, CARD_GRID_SIZE * O] (build_probe or build_mlp_probe). features: float32 [B, F]. log_prior: [B, O].
     Returns float32 [B, CARD_GRID_SIZE, O]; an owner with no cards gets -inf.
     """
     num_owners = log_prior.shape[1]
     # One logit per (card, owner): the floor's log prior, the same for every card, plus the
-    # linear map's correction. -inf plus a number stays -inf, so an empty owner stays impossible.
+    # probe's correction. -inf plus a number stays -inf, so an empty owner stays impossible.
     corrections = probe(features).view(-1, CARD_GRID_SIZE, num_owners)
     logits = corrections + log_prior.unsqueeze(1)
     # Softmax over the owner axis: each card's owners share probability 1.
@@ -182,18 +208,33 @@ def row_scores(log_probabilities, labels):
 
 
 def fit_owner_probe(features, labels, cards_left, deals,
-                    learning_rate=LEARNING_RATE, batch_size=BATCH_SIZE, ranks=RANKS):
+                    learning_rate=LEARNING_RATE, batch_size=BATCH_SIZE, nonlinear=False, sizes=None):
     """
     Fits the owner probe on one input and scores it on held-out deals.
     features: float [N, F], one input per decision row (raw inputs, z, or one hidden layer).
     labels: int [N, CARD_GRID_SIZE] from owner_labels. cards_left: int [N, O]. deals: int [N].
     learning_rate, batch_size: Adam's, defaults LEARNING_RATE and BATCH_SIZE (tests use smaller).
-    ranks: probe ranks tried, default RANKS.
+    nonlinear: False for the low-rank linear probe, True for the MLP probe.
+    sizes: ranks (linear) or hidden widths (MLP) tried; default RANKS or MLP_WIDTHS.
     Returns a dict:
       loss_sums, correct_counts, card_counts: float64 [T], per test row, as floor_log_loss.
-      test_rows: int [T], the row indices scored. rank, weight_decay, epochs: the chosen fit.
+      test_rows: int [T], the row indices scored.
+      probe_kind: LINEAR_PROBE or MLP_PROBE. size, weight_decay, epochs: the chosen fit.
       validation_loss: mean log-loss per unseen card on the validation deals at the chosen fit.
+      settings: one dict per (size, weight decay) tried, with its size, weight_decay, epochs and
+        validation_loss, so the report can show where the choice sits in the grid.
     """
+    if nonlinear:
+        probe_kind = MLP_PROBE
+        build = build_mlp_probe
+        default_sizes = MLP_WIDTHS
+    else:
+        probe_kind = LINEAR_PROBE
+        build = build_probe
+        default_sizes = RANKS
+    if sizes is None:
+        sizes = default_sizes
+
     train_rows, validation_rows, test_rows = split_deals(deals)
 
     # Standardize with train rows only, so held-out rows add nothing to the fit. A feature that
@@ -215,17 +256,18 @@ def fit_owner_probe(features, labels, cards_left, deals,
             loss_sums, correct_counts, card_counts = row_scores(log_probabilities, label_tensor[rows])
         return loss_sums.sum() / card_counts.sum()
 
-    # Every (rank, weight decay) pair is fit; the one with the lowest validation loss is kept.
-    settings = []
-    for rank in ranks:
+    # Every (size, weight decay) pair is fit; the one with the lowest validation loss is kept.
+    grid = []
+    for size in sizes:
         for weight_decay in WEIGHT_DECAYS:
-            settings.append((rank, weight_decay))
+            grid.append((size, weight_decay))
 
     best = None
-    for rank, weight_decay in settings:
+    settings = []
+    for size, weight_decay in grid:
         # Zero start: the probe begins exactly at the floor and moves only if the input helps.
         torch.manual_seed(SPLIT_SEED)
-        probe = build_probe(inputs.shape[1], CARD_GRID_SIZE * num_owners, rank)
+        probe = build(inputs.shape[1], CARD_GRID_SIZE * num_owners, size)
         optimizer = torch.optim.Adam(probe.parameters(), lr=learning_rate, weight_decay=weight_decay)
 
         best_validation = mean_loss(probe, validation_rows)
@@ -256,12 +298,18 @@ def fit_owner_probe(features, labels, cards_left, deals,
                 if epochs_without_gain >= PATIENCE:
                     break
 
+        settings.append({
+            "size": size,
+            "weight_decay": weight_decay,
+            "epochs": best_epoch,
+            "validation_loss": best_validation,
+        })
         if best is None or best_validation < best["validation_loss"]:
             probe.load_state_dict(best_state)
             best = {
                 "probe": probe,
                 "validation_loss": best_validation,
-                "rank": rank,
+                "size": size,
                 "weight_decay": weight_decay,
                 "epochs": best_epoch,
             }
@@ -274,8 +322,10 @@ def fit_owner_probe(features, labels, cards_left, deals,
         "correct_counts": correct_counts,
         "card_counts": card_counts,
         "test_rows": test_rows,
-        "rank": best["rank"],
+        "probe_kind": probe_kind,
+        "size": best["size"],
         "weight_decay": best["weight_decay"],
         "epochs": best["epochs"],
         "validation_loss": best["validation_loss"],
+        "settings": settings,
     }

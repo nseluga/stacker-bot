@@ -2,14 +2,17 @@
 Report of the owner probe (stage plan `specialist_levers`, stage 2b).
 
 Runs every reading on the collected rows: the floor (card counts only), a linear probe on the
-raw inputs (state and history, what the net reads), and a linear probe on z and on each hidden
+raw inputs (state and history, what the net reads), an MLP probe on the raw inputs (the ceiling:
+what a small nonlinear reader finds there at all), linear probes on the state and the history
+alone (which of the two raw's edge comes from), and a linear probe on z and on each hidden
 layer of the MLP. Each reading is scored on the same held-out deals. Uncertainty comes from
 resampling whole test deals; every reading is resampled with the same draw, so each reading's
 gap to the floor is a paired difference measured on the very same cards.
 
 No cutoffs: the numbers and the plot are read and judged (stage plan, revised 2026-12-09).
 Run: PYTHONPATH=src .venv/bin/python scripts/owner_probe/report.py --rows <rows .npz>
-Output: results/specialist_analysis/owner_probe/{summary.json, by_input.csv, probe_by_input.png}
+Output: results/specialist_analysis/owner_probe/{summary.json, by_input.csv, probe_by_input.png,
+probe_sizes.png}
 """
 
 import argparse
@@ -29,7 +32,7 @@ import matplotlib.pyplot as plt
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state
-from owner_probe.fit import fit_owner_probe, floor_log_loss
+from owner_probe.fit import MLP_PROBE, fit_owner_probe, floor_log_loss, split_deals
 
 from stacker.style_profiles import CI_HIGH_PERCENT, CI_LOW_PERCENT, draw_deals
 
@@ -37,6 +40,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = REPO_ROOT / "results" / "specialist_analysis" / "owner_probe"
 FLOOR = "floor"
 RAW = "raw"
+RAW_MLP = "raw-mlp"
+STATE = "state"
+HISTORY = "history"
 HISTORY_SUMMARY = "z"
 # Hidden layers are named h1 (first) to hL (last, just before the output layer).
 HIDDEN_PREFIX = "h"
@@ -108,15 +114,22 @@ def deal_bootstrap(scores_by_reading, row_deals):
 
 def reading_inputs(rows):
     """
-    The input each probe reads, in plot order: raw, z, then h1 to hL.
-    rows: the collected .npz (as np.load gives it). Returns a list of (name, features [N, F]).
+    The input each probe reads, in plot order: raw, raw-mlp, state, history, z, then h1 to hL.
+    rows: the collected .npz (as np.load gives it). Returns a list of (name, features [N, F],
+    nonlinear), nonlinear True for the MLP probe and False for the low-rank linear probe.
     """
     # Raw inputs: the state and the flattened history side by side, what the net itself reads.
     raw = np.concatenate([rows["state"], rows["history"]], axis=1)
-    inputs = [(RAW, raw), (HISTORY_SUMMARY, rows["history_summary"])]
+    inputs = [
+        (RAW, raw, False),
+        (RAW_MLP, raw, True),
+        (STATE, rows["state"], False),
+        (HISTORY, rows["history"], False),
+        (HISTORY_SUMMARY, rows["history_summary"], False),
+    ]
     hidden_layers = rows["hidden_layers"]  # [N, L, width]
     for layer in range(hidden_layers.shape[1]):
-        inputs.append((f"{HIDDEN_PREFIX}{layer + 1}", hidden_layers[:, layer, :]))
+        inputs.append((f"{HIDDEN_PREFIX}{layer + 1}", hidden_layers[:, layer, :], False))
     return inputs
 
 
@@ -124,8 +137,9 @@ def probe_summary(rows):
     """
     Runs every reading on the collected rows and bootstraps their test scores.
     rows: the collected .npz. Returns a record dict: readings (names in plot order), stats
-    (deal_bootstrap's output), fits (per probe: weight_decay, epochs, validation_loss, seconds),
-    and the row, deal and test counts.
+    (deal_bootstrap's output), fits (per probe: probe_kind, size, weight_decay, epochs,
+    validation_loss, seconds, and settings, every grid point's validation result),
+    floor_validation_loss, and the row, deal and test counts.
     """
     labels = rows["labels"]
     cards_left = rows["cards_left"]
@@ -135,9 +149,9 @@ def probe_summary(rows):
     scores_by_reading = {}
     fits = {}
     test_rows = None
-    for name, features in reading_inputs(rows):
+    for name, features, nonlinear in reading_inputs(rows):
         start = time.perf_counter()
-        result = fit_owner_probe(features, labels, cards_left, deals)
+        result = fit_owner_probe(features, labels, cards_left, deals, nonlinear=nonlinear)
         seconds = time.perf_counter() - start
 
         # The split is seeded, so every probe is scored on the same test rows; the paired
@@ -149,22 +163,30 @@ def probe_summary(rows):
         readings.append(name)
         scores_by_reading[name] = (result["loss_sums"], result["correct_counts"], result["card_counts"])
         fits[name] = {
-            "rank": result["rank"],
+            "probe_kind": result["probe_kind"],
+            "size": result["size"],
             "weight_decay": result["weight_decay"],
             "epochs": result["epochs"],
             "validation_loss": result["validation_loss"],
             "seconds": seconds,
+            "settings": result["settings"],
         }
         print(f"{name}: test log-loss {result['loss_sums'].sum() / result['card_counts'].sum():.4f}, "
-              f"rank {result['rank']}, weight decay {result['weight_decay']}, epochs {result['epochs']}, {seconds:.0f}s")
+              f"{result['probe_kind']} size {result['size']}, weight decay {result['weight_decay']}, epochs {result['epochs']}, {seconds:.0f}s")
 
     # The floor needs no fit; it is scored on the same test rows.
     scores_by_reading[FLOOR] = floor_log_loss(cards_left[test_rows], labels[test_rows])
+    # The floor on the validation deals, the baseline for the size plot (validation only, so
+    # reading where the choice sits in the grid never looks at the test deals).
+    train_rows, validation_rows, unused = split_deals(deals)
+    loss_sums, correct_counts, card_counts = floor_log_loss(cards_left[validation_rows], labels[validation_rows])
+    floor_validation_loss = loss_sums.sum() / card_counts.sum()
 
     return {
         "readings": readings,
         "stats": deal_bootstrap(scores_by_reading, deals[test_rows]),
         "fits": fits,
+        "floor_validation_loss": float(floor_validation_loss),
         "rows": int(len(deals)),
         "deals": int(len(np.unique(deals))),
         "test_rows": int(len(test_rows)),
@@ -175,8 +197,8 @@ def probe_summary(rows):
 def write_report(record, rows_path, output_dir):
     """
     Writes summary.json (record plus the rows file and git state), by_input.csv (one line per
-    reading) and probe_by_input.png (test log-loss and gap to the floor per reading, with CIs)
-    into output_dir.
+    reading), probe_by_input.png (test log-loss and gap to the floor per reading, with CIs) and
+    probe_sizes.png (validation gap to the floor at every probe size) into output_dir.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     commit, uncommitted_code = git_state(REPO_ROOT)
@@ -192,17 +214,19 @@ def write_report(record, rows_path, output_dir):
                "gap_to_floor", "gap_to_floor_low", "gap_to_floor_high"]
     with open(output_dir / "by_input.csv", "w", newline="") as csv_file:
         writer = csv.writer(csv_file)
-        writer.writerow(["reading"] + columns + ["rank", "weight_decay", "epochs"])
+        writer.writerow(["reading"] + columns + ["probe", "size", "weight_decay", "epochs"])
         for name in readings:
             line = [name]
             for column in columns:
                 line.append(f"{stats[name][column]:.5f}")
             # The floor has no fit, so its fit columns are blank.
             if name in record["fits"]:
-                line.append(record["fits"][name]["rank"])
+                line.append(record["fits"][name]["probe_kind"])
+                line.append(record["fits"][name]["size"])
                 line.append(record["fits"][name]["weight_decay"])
                 line.append(record["fits"][name]["epochs"])
             else:
+                line.append("")
                 line.append("")
                 line.append("")
                 line.append("")
@@ -238,6 +262,49 @@ def write_report(record, rows_path, output_dir):
                     f"({record['test_rows']} decisions), 95% deal-bootstrap CIs")
     figure.tight_layout()
     figure.savefig(output_dir / "probe_by_input.png", dpi=150)
+    plt.close(figure)
+
+    plot_sizes(record, output_dir / "probe_sizes.png")
+
+
+def plot_sizes(record, path):
+    """
+    Validation gap to the floor at each probe size, one line per reading, best weight decay at
+    each size. Linear readings on the left panel (size = rank), the MLP on the right (size =
+    hidden width). A reading whose best point sits at the grid's edge may want a wider grid.
+    """
+    floor_validation = record["floor_validation_loss"]
+    figure, axes = plt.subplots(1, 2, figsize=(12, 4.5))
+    for name in record["readings"]:
+        if name not in record["fits"]:
+            continue
+        fit = record["fits"][name]
+        # Best validation loss at each size, over the weight decays tried there.
+        best_by_size = {}
+        for setting in fit["settings"]:
+            size = setting["size"]
+            if size not in best_by_size or setting["validation_loss"] < best_by_size[size]:
+                best_by_size[size] = setting["validation_loss"]
+        sizes = sorted(best_by_size)
+        gaps = []
+        for size in sizes:
+            gaps.append(best_by_size[size] - floor_validation)
+        if fit["probe_kind"] == MLP_PROBE:
+            axis = axes[1]
+        else:
+            axis = axes[0]
+        axis.plot(sizes, gaps, marker="o", label=name)
+    titles = ["linear probes (size = rank)", "MLP probe on raw (size = hidden width)"]
+    for axis, title in zip(axes, titles):
+        axis.axhline(0.0, linestyle="--", color="gray")
+        axis.set_xscale("log", base=2)
+        axis.set_xlabel("probe size")
+        axis.set_ylabel("validation log-loss minus floor")
+        axis.set_title(title)
+        axis.legend(fontsize=8)
+    figure.suptitle("validation gap to the floor by probe size (below 0 = beyond card counts)")
+    figure.tight_layout()
+    figure.savefig(path, dpi=150)
     plt.close(figure)
 
 

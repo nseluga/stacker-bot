@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 import torch
-from owner_probe.fit import build_probe, fit_owner_probe, floor_log_loss
+from owner_probe.fit import build_mlp_probe, build_probe, fit_owner_probe, floor_log_loss
 from owner_probe.labels import NOT_UNSEEN
 
 from stacker.encode import CARD_GRID_SIZE
@@ -34,6 +34,12 @@ BLOCK_SIZE = CARD_GRID_SIZE // NUM_RIVALS
 # Low-rank shape check: a probe of rank SMALL_RANK on WIDE_FEATURES inputs.
 WIDE_FEATURES = 64
 SMALL_RANK = 4
+
+# XOR planted signal: two active rivals split two card blocks, swapped when two feature bits
+# differ. No linear map of the bits reads it; an MLP of XOR_WIDTH hidden units can.
+XOR_RIVALS = 2
+XOR_BLOCK_SIZE = CARD_GRID_SIZE // XOR_RIVALS
+XOR_WIDTH = 16
 
 # Owner card counts for the known answer: owner 0 holds half of the 12 unseen cards.
 KNOWN_COUNTS = (6, 3, 3, 0)
@@ -120,7 +126,7 @@ def test_planted_linear_signal_is_recovered():
     features, labels, cards_left, deals = synthetic_probe_data()
     result = fit_owner_probe(features, labels, cards_left, deals,
                              learning_rate=TEST_LEARNING_RATE, batch_size=TEST_BATCH_SIZE,
-                             ranks=(PLANTED_RANK,))
+                             sizes=(PLANTED_RANK,))
     probe_mean = result["loss_sums"].sum() / result["card_counts"].sum()
     assert probe_mean < PLANTED_MAX_LOSS
     assert result["correct_counts"].sum() / result["card_counts"].sum() > PLANTED_MIN_ACCURACY
@@ -140,3 +146,64 @@ def test_low_rank_probe_is_rank_limited_and_starts_at_the_floor():
     assert bool((corrections == 0).all())
     assert full_map.shape == (num_outputs, WIDE_FEATURES)
     assert torch.linalg.matrix_rank(full_map) <= SMALL_RANK
+
+
+def xor_probe_data():
+    """
+    Random decision rows whose owners follow the XOR of two feature bits.
+    Two rivals hold cards (the third and the aside hold none); rival j's cards come from block j
+    when the bits match and from the other block when they differ. Each block goes to each rival
+    half the time and each bit alone says nothing, so only the pair of bits together tells.
+    Returns (features float32 [N, 2], labels int64 [N, CARD_GRID_SIZE], cards_left int64
+    [N, NUM_OWNERS], deals int64 [N]).
+    """
+    rng = np.random.default_rng(SYNTHETIC_SEED)
+    num_rows = SYNTHETIC_DEALS * ROWS_PER_DEAL
+    features = np.zeros((num_rows, 2), dtype=np.float32)
+    labels = np.full((num_rows, CARD_GRID_SIZE), NOT_UNSEEN, dtype=np.int64)
+    cards_left = np.zeros((num_rows, NUM_OWNERS), dtype=np.int64)
+    deals = np.zeros(num_rows, dtype=np.int64)
+
+    for row in range(num_rows):
+        deals[row] = row // ROWS_PER_DEAL
+        bits = rng.integers(0, 2, size=2)
+        features[row] = bits
+        counts = rng.integers(1, MAX_RIVAL_CARDS + 1, size=XOR_RIVALS)
+        for owner in range(XOR_RIVALS):
+            if bits[0] == bits[1]:
+                block = owner
+            else:
+                block = 1 - owner
+            cards_left[row, owner] = counts[owner]
+            cells = block * XOR_BLOCK_SIZE + rng.permutation(XOR_BLOCK_SIZE)[:counts[owner]]
+            for cell in cells:
+                labels[row, cell] = owner
+    return features, labels, cards_left, deals
+
+
+# catches: an MLP probe that is secretly linear (ReLU missing, or the nonlinear flag ignored so
+# the low-rank probe runs) or whose hidden layer never trains (started at zero, so no gradient).
+# The owners follow an XOR of the two bits: the MLP must read it, and the linear probe on the
+# same data must stay at the floor, which shows the data really needs the nonlinearity.
+def test_mlp_probe_reads_a_signal_no_linear_probe_can():
+    features, labels, cards_left, deals = xor_probe_data()
+
+    mlp = fit_owner_probe(features, labels, cards_left, deals, learning_rate=TEST_LEARNING_RATE,
+                          batch_size=TEST_BATCH_SIZE, nonlinear=True, sizes=(XOR_WIDTH,))
+    mlp_mean = mlp["loss_sums"].sum() / mlp["card_counts"].sum()
+    assert mlp_mean < PLANTED_MAX_LOSS
+
+    linear = fit_owner_probe(features, labels, cards_left, deals, learning_rate=TEST_LEARNING_RATE,
+                             batch_size=TEST_BATCH_SIZE)
+    linear_mean = linear["loss_sums"].sum() / linear["card_counts"].sum()
+    floor_mean = floor_mean_on(linear["test_rows"], cards_left, labels)
+    assert abs(linear_mean - floor_mean) < CONTROL_TOLERANCE
+
+
+# catches: an MLP probe whose output layer is not started at zero, so an untrained probe sits
+# off the floor and every gap to the floor measures the random start, not what was learned.
+def test_untrained_mlp_probe_is_the_floor():
+    probe = build_mlp_probe(WIDE_FEATURES, CARD_GRID_SIZE * NUM_OWNERS, SMALL_RANK)
+    with torch.no_grad():
+        corrections = probe(torch.randn(8, WIDE_FEATURES))
+    assert bool((corrections == 0).all())
