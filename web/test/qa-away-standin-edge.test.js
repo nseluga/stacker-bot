@@ -148,8 +148,8 @@ test("rankedBots names an agent not served: treated as no stand-in (auto-pass), 
   assert.deepEqual(over.lost, [1]);
 });
 
-// catches: away total only counting the open stint, or only the closed ones; non-final handOver carrying lost.
-test("away time sums across stints (rejoin between), the open stint at match end counts, bots/hosts never lost", async () => {
+// catches: short stints adding up to a disqualification (the limit is per stint); non-final handOver carrying lost.
+test("away stints each under the limit do not add up: no lost, stand-in never asked", async () => {
   const t = await table({ awayLossMs: 600, target: 1 });
   t.host.send({ type: "start" });
   await t.host.until((m) => m.type === "state");
@@ -162,10 +162,10 @@ test("away time sums across stints (rejoin between), the open stint at match end
   await sleep(60);
   g2.send({ type: "leave" });
   await sleep(350); // 350 + 350 >= 600, each < 600
-  t.gate.open = true;
-  // host plays as soon as the gate opens on the next state
+  t.gate.open = true; // the hand ends quickly, before the open stint reaches 600
   const over = await t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
-  assert.deepEqual(over.lost, [1], "two 350ms stints total 700 >= 600");
+  assert.equal(over.lost, undefined, "350 + 350 ms stints, each under 600: " + JSON.stringify(over.lost));
+  assert.equal(t.asked.filter((a) => a.seat === 1).length, 0, "no stand-in under the limit");
   assert.ok(!t.host.msgs.filter((m) => m.type === "handOver" && m.matchWinner === null).some((m) => m.lost), "no lost on non-final hands");
 });
 test("away stints under the limit in total: no lost", async () => {
@@ -207,4 +207,29 @@ test("guest dropped in the lobby, host starts, guest absent the whole match: cou
   assert.ok(st, "host could start with the guest dropped");
   const over = await t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
   assert.deepEqual(over.lost, [1]);
+});
+
+// catches: rejoining wiping the disqualification (it holds for the whole match once the limit passes).
+test("past the limit, then back: still lost, and the stand-in stops", async () => {
+  const t = await table({ awayLossMs: 200 });
+  t.host.send({ type: "start" });
+  await t.host.until((m) => m.type === "state");
+  t.guest.send({ type: "leave" });
+  await sleep(350);
+  const g2 = client(t.server.port); await g2.open;
+  g2.send({ type: "rejoin", code: t.code, token: t.token });
+  await g2.until((m) => m.type === "joined");
+  g2.ws.on("message", (d) => { // the guest now plays their own turns
+    const m = JSON.parse(d);
+    if (m.type === "state" && m.turn === m.seat && !m.sweep) {
+      const hands = m.cardsLeft.map(() => []); hands[m.seat] = m.hand;
+      const [first] = legalActions({ hands, numDecks: m.numDecks, table: m.table, turn: m.turn, openingCard: m.openingCard });
+      g2.send({ type: "move", action: first === PASS ? PASS : first.cards });
+    }
+  });
+  const asked = t.asked.length;
+  t.gate.open = true;
+  const over = await t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
+  assert.deepEqual(over.lost, [1]);
+  assert.equal(t.asked.length, asked, "no stand-in once they are back");
 });

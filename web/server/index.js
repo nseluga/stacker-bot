@@ -151,7 +151,9 @@ const AWAY_MS = 10 * 60_000, ONLINE_PUSH_GAP_MS = 60 * 60_000;
 // An agent that never answers must not freeze a lobby: after this long the bot plays its first
 // legal action (and a rank query answers "no list").
 const AGENT_TIMEOUT_MS = 60_000;
-const AWAY_LOSS_MS = 60_000; // away this long in total during a match: it counts as a loss (a bot played for them)
+// Away this long in one go mid-match: disqualified (the match is a loss) and stackerbot plays for them until they're
+// back. Under it their turns auto-pass, as with no net.
+const AWAY_LOSS_MS = 60_000;
 const DROP_GRACE = 10; // bot-delay beats (10 s live) a dropped player gets before their turn auto-passes
 // Each "Keep it calm" emote at a table adds this to the chance that a bot there plays its lowest move
 // instead of asking its agent, up to CALM_MAX per move. Kept for the life of the lobby.
@@ -206,6 +208,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const playing = () => [...lobbies.values()].filter(midMatch).length;
   // Nobody connected: the match freezes (no bot moves, no clock, no deals) so it can never finish or move a rating.
   const present = (l) => l.seats.some((s) => s.ws);
+  // Disqualified this match: forfeited, or gone awayLossMs in one go. Sticky until the match ends.
+  const dq = (s) => s.dq || (s.dq = s.kind === "human" && !s.ws && !!s.awayFrom && Date.now() - s.awayFrom >= awayLossMs);
   // Next hand: deals once 3/4 of the people connected (rounded up) have said ready. Bots and absent seats don't count.
   const readyCount = (l) => [...l.ready].filter((i) => l.seats[i].ws).length;
   const readyNeeded = (l) => Math.max(1, Math.ceil(0.75 * l.seats.filter((s) => s.kind === "human" && s.ws).length));
@@ -548,11 +552,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       });
     // Every finished normal match goes in the file for profiles; only rated ones move ratings.
     if (matchWinner !== null) l.lastOver.ratings = null; // unrated unless the record below says otherwise
-    // Away 1+ minute in total this match: a loss, whatever the bot playing for them scored.
-    const lost = matchWinner === null ? [] : l.seats.flatMap((s, i) =>
-      s.kind === "human" && (s.awayTotal ?? 0) + (s.awayFrom ? Date.now() - s.awayFrom : 0) >= awayLossMs ? [i] : []);
+    // Disqualified this match: a loss, whatever stackerbot scored for them.
+    const lost = matchWinner === null ? [] : l.seats.flatMap((s, i) => (dq(s) ? [i] : []));
     if (lost.length) l.lastOver.lost = lost;
-    if (matchWinner !== null) for (const s of l.seats) (s.awayTotal = 0), (s.awayFrom = 0); // the next match counts afresh
+    if (matchWinner !== null) for (const s of l.seats) (s.dq = false), (s.awayFrom = 0); // the next match counts afresh
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid)) {
       l.lastOver.ratings = board.record({
         rated: rated(l),
@@ -603,15 +606,16 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           continue;
         }
         const bot = l.seats[seat];
-        // A person who left gets stackerbot (the served net for this size) playing for them until they rejoin;
-        // with no net served, their turns pass (or play their lowest when leading).
+        // A person who is gone auto-passes (or plays their lowest when leading). Once disqualified (dq), stackerbot
+        // (the served net for this size) plays for them instead until they rejoin, if one is served.
         const away = () => bot.kind === "human" && !bot.ws;
         if (bot.kind !== "bot" && !away()) break;
-        const agent = bot.kind === "bot" ? bot.agent : standIn(l);
+        let agent = bot.kind === "bot" ? bot.agent : null;
         if (away()) {
           // A dropped connection (app backgrounded, tab closed) gets DROP_GRACE beats to come back before its turn passes.
           await sleep(Math.max(botDelayMs, (bot.droppedAt ?? 0) + DROP_GRACE * botDelayMs - Date.now()));
           if (closed || l.dead || l.game !== g || !away() || g.state.turn !== seat) continue;
+          agent = dq(bot) ? standIn(l) : null;
           if (!agent) {
             const actions = legalActions(g.state);
             play(l, actions.find((a) => a === PASS) ?? actions[0]);
@@ -688,7 +692,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       sendTo(old, { type: "replaced", code: l.code }); // else that tab looks live but gets nothing
     }
     const s = l.seats[seat];
-    if (s.awayFrom) (s.awayTotal = (s.awayTotal ?? 0) + Date.now() - s.awayFrom), (s.awayFrom = 0);
+    dq(s); // back after the limit: still disqualified this match
+    s.awayFrom = 0;
     s.ws = ws;
     ws.binding = { l, seat };
     clearTimeout(l.idleTimer);
@@ -905,7 +910,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       else if (l.lastOver) sendTo(ws, l.lastOver);
     },
     // forfeit: give the seat up for good, from any socket holding its token. Mid-match the seat
-    // plays on auto-pass and can no longer be rejoined; before the deal it opens.
+    // is disqualified (stackerbot plays it) and can no longer be rejoined; before the deal it opens.
     forfeit(ws, m) {
       const l = lobbies.get(m.code);
       const seat = l ? l.seats.findIndex((s) => s.kind === "human" && s.token === m.token) : -1;
@@ -913,7 +918,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const old = l.seats[seat].ws;
       if (old) { old.binding = null; sendTo(old, { type: "rejoinFailed" }); }
       if (l.phase === "lobby") walkAway(l, seat);
-      else { l.seats[seat].token = null; away(l, seat); }
+      else { Object.assign(l.seats[seat], { token: null, dq: true }); away(l, seat); }
       sendTo(ws, { type: "forfeited", code: m.code });
     },
     move(ws, m, { l, seat }) {

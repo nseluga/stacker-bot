@@ -39,9 +39,9 @@ function client(port) {
   return { ws, msgs, until, send: (m) => ws.send(JSON.stringify(m)), open: new Promise((r) => ws.once("open", r)) };
 }
 
-// catches: an away seat still passing when a ranked net is served, the stand-in never asked, the loss not recorded
-// once past the limit, or recorded under it.
-test("away: stackerbot plays the seat; past the limit the match is a loss for them", async () => {
+// catches: an away seat still passing past the limit when a ranked net is served, the stand-in asked under it,
+// the loss not recorded once past the limit, or recorded under it.
+test("away: under the limit the seat auto-passes; past it stackerbot plays and the match is a loss for them", async () => {
   const run = async (awayLossMs) => {
     let calls = 0;
     const net = { act: (obs, actions) => (calls++, actions.find((a) => a !== PASS) ?? PASS) };
@@ -74,6 +74,7 @@ test("away: stackerbot plays the seat; past the limit the match is a loss for th
   assert.ok(r.over, "match finished");
   assert.deepEqual(r.over.lost, [1]);
   const k = await run(60_000);
-  assert.ok(k.over && k.getCalls() > 0);
+  assert.ok(k.over);
+  assert.equal(k.getCalls(), 0, "under a minute away: auto-pass, no stand-in");
   assert.equal(k.over.lost, undefined, "under a minute away: no loss");
 });

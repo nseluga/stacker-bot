@@ -18,7 +18,7 @@ const COPY = new URL("../server/qa-rematch-copy.js", import.meta.url);
 const src = readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
 const marker = "    start(ws, m, { l, seat }) {";
 assert.ok(src.includes(marker));
-const reset = "if (matchWinner !== null) for (const s of l.seats) (s.awayTotal = 0), (s.awayFrom = 0);";
+const reset = "if (matchWinner !== null) for (const s of l.seats) (s.dq = false), (s.awayFrom = 0);";
 assert.ok(src.includes(reset));
 writeFileSync(COPY, (process.env.QA_MUTATE ? src.replace(reset, "") : src).replace(marker, `    rematch(ws, m, { l }) { l.phase = "lobby"; l.scores = l.scores.fill(0); l.handNumber = 0; l.lastOver = null; sendLobby(l); },\n${marker}`));
 const { startServer: startPatched } = await import(COPY.href);
