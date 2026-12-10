@@ -3,7 +3,10 @@
 //   { type: "name",  name, id }                     a browser id takes a name (and frees its old one)
 //   { type: "match", t, rated, numPlayers, target, players: [{ id, name, bot }], scores }
 //   { type: "code",  code, id }                     a browser id takes a personal table code (and frees its old one)
-//   { type: "pick",  id, agent, best }              one of a person's moves, scored by agent: was it the top move?
+//   { type: "pick",  id, agent, best, lost, range } one of a person's moves, scored by agent: was it the top move?
+//                                                   lost: Q given up against the top move; range: top Q − worst Q
+//   { type: "value", id, moves, lost, range }       value-score backfill (scripts/backfill-value.js): sums over
+//                                                   moves choices from games before picks carried range
 //   { type: "friend", id, other, on }               id adds (on) or drops (!on) other; friends = both directions on
 //   { type: "bio",   id, bio }                       a person's short bio (masked, ≤ BIO_MAX); "" clears it. Kept across seasons
 //   { type: "season", n, t }                        season n starts: every rating back to START, the board empties,
@@ -70,7 +73,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
   // ponytail: every model's picks pool together; key by line.agent once a second net is served.
   const picks = new Map(); // id → { moves, best }
-  const evs = new Map(); // id → { moves, lost }: Q points given up vs the grader's top move, summed (lines with lost only)
+  const evs = new Map(); // id → { moves, lost, range }: Q given up vs the top move, and top − worst Q, summed
   const bios = new Map(); // id → bio
   const finish = new Map(); // id → { place, of, season }: best final place on a finished season's board (5+ rated matches)
   const medals = new Map(); // id → [{ place, season }]: each finished season where they ended top 3 on that board, oldest first
@@ -80,18 +83,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const follows = new Map(); // id → Set of ids it added as a friend (one direction; mutual = friends)
   const followsOf = (id) => follows.get(id) ?? new Set();
 
-  // Value score: the average Q given up per choice, ranked against every other person with VALUE_MIN scored
-  // choices (0-100, share of them who give up more; ties count half). null until both sides have enough.
-  // ponytail: scans every person per profile request; keep a sorted ruler if the player count grows large.
+  // Value score: 100 × (1 − Q given up ÷ the most that could have been given up), summed over every choice.
+  // 100: always the net's top move. 0: always its worst. null before VALUE_MIN choices.
   const VALUE_MIN = 20;
   function valueOf(id) {
-    const mine = evs.get(id) ?? { moves: 0, lost: 0 };
-    const mean = (e) => Math.round((e.lost / e.moves) * 1e9) / 1e9; // rounded so equal averages over different counts tie
-    const avg = mine.moves ? mean(mine) : null;
-    const others = [...evs].filter(([o, e]) => o !== id && !o.startsWith("bot:") && e.moves >= VALUE_MIN).map(([, e]) => mean(e));
-    const score = mine.moves < VALUE_MIN || !others.length ? null
-      : Math.round((100 * others.reduce((n, o) => n + (o > avg ? 1 : o === avg ? 0.5 : 0), 0)) / others.length);
-    return { moves: mine.moves, lost: avg === null ? null : Math.round(avg * 1000) / 1000, score, min: VALUE_MIN, of: others.length };
+    const e = evs.get(id) ?? { moves: 0, lost: 0, range: 0 };
+    const score = e.moves < VALUE_MIN ? null : e.range > 0 ? Math.round(100 * (1 - e.lost / e.range)) : 100;
+    return { moves: e.moves, lost: e.moves ? Math.round((e.lost / e.moves) * 1000) / 1000 : null, score, min: VALUE_MIN };
   }
 
   // A table name stands in for an unclaimed id, unless someone else holds it on the leaderboard.
@@ -153,12 +151,23 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       p.moves++;
       if (line.best) p.best++;
       picks.set(line.id, p);
-      if (typeof line.lost === "number" && Number.isFinite(line.lost)) {
-        const e = evs.get(line.id) ?? { moves: 0, lost: 0 };
+      // Lines from before range was logged count for picks only (the backfill covers their hands).
+      if (Number.isFinite(line.lost) && Number.isFinite(line.range) && line.range >= 0) {
+        const e = evs.get(line.id) ?? { moves: 0, lost: 0, range: 0 };
         e.moves++;
-        e.lost += Math.max(0, line.lost);
+        e.lost += Math.min(line.range, Math.max(0, line.lost));
+        e.range += line.range;
         evs.set(line.id, e);
       }
+      return;
+    }
+    if (line.type === "value") {
+      if (![line.moves, line.lost, line.range].every(Number.isFinite)) return; // a hand-edited bad line adds nothing
+      const e = evs.get(line.id) ?? { moves: 0, lost: 0, range: 0 };
+      e.moves += line.moves;
+      e.lost += line.lost;
+      e.range += line.range;
+      evs.set(line.id, e);
       return;
     }
     if (line.type !== "match") return;
@@ -269,8 +278,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     },
     // ponytail: one line per scored move (~100 B) grows results.jsonl ~20x faster than matches alone; write
     // per-hand totals instead if replay time or deploy.sh's backup copy gets slow.
-    pick(id, agent, best, lost) {
-      write({ type: "pick", id, agent, best, ...(typeof lost === "number" && { lost }) });
+    pick(id, agent, best, lost, range) {
+      write({ type: "pick", id, agent, best, ...(typeof lost === "number" && { lost, range }) });
     },
     top,
     // Friends, by leaderboard name: you need a name of your own, and so does the other side (it is how you find them).
