@@ -13,7 +13,10 @@ import { CONFIGS, deal } from "./cards.js";
 import { legalPlays } from "./moves.js";
 
 export const PASS = "pass";
-export const POINTS_BY_PLACE = [2, 1];
+// Points by finishing place; the hand ends once every scoring place is taken. Web house rule: two decks
+// score 3-2-1, so the hand runs until three are out. The Python engine (src/stacker) scores 2-1 for both;
+// test/parity.test.js sets state.placePoints = [2, 1] to replay its hands.
+export const placePoints = (state) => state.placePoints ?? (state.numDecks === 2 ? [3, 2, 1] : [2, 1]);
 
 export function makeState({ hands, numDecks, leaderSeat, openingCard, aside = [] }) {
   return {
@@ -66,7 +69,7 @@ export function applyAction(state, action) {
     state.openingCard = null;
     if (state.hands[actingSeat].length === 0) {
       state.finishOrder.push(actingSeat);
-      if (state.finishOrder.length === POINTS_BY_PLACE.length) {
+      if (state.finishOrder.length === placePoints(state).length) {
         state.turn = null;
         return;
       }
@@ -86,10 +89,11 @@ export function applyAction(state, action) {
   }
 }
 
-// One score per seat: 2 for 1st out, 1 for 2nd out, 0 for the rest.
+// One score per seat by finishing place (placePoints), 0 for the rest.
 export function points(state) {
   const scores = state.hands.map(() => 0);
-  state.finishOrder.forEach((seat, place) => (scores[seat] = POINTS_BY_PLACE[place]));
+  const byPlace = placePoints(state);
+  state.finishOrder.forEach((seat, place) => (scores[seat] = byPlace[place]));
   return scores;
 }
 

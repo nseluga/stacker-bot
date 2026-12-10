@@ -1,6 +1,7 @@
 // Pure view functions: plain data in, HTML string out. No game or network state here.
 import { DECK_CHOICE } from "/engine/cards.js";
 import { classify } from "/engine/patterns.js";
+import { placePoints } from "/engine/game.js";
 import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
 import { CUSTOM, isCustom, isPhrase, isSaid } from "./emote.js";
@@ -317,8 +318,8 @@ ${err ? `<p class="ferr">${esc(err)}</p>` : ""}<div class="actions start"><a cla
 const c = (rank, suit, deck = 1) => rank * 8 + suit * 2 + deck;
 const show = (ids, label = "") => `<figure class="hshow"><div class="hcards">${ids.map((id) => cardSvg(id)).join("")}</div>${label ? `<figcaption>${esc(label)}</figcaption>` : ""}</figure>`;
 export const HOWTO = [
-  ["Empty your hand", `<p>Everyone gets a hand of cards. Take turns playing onto the middle. Get rid of all your cards before anyone else.</p><p>The hand ends as soon as two players are out. First out scores <b>+2</b>, second out <b>+1</b>, everyone else 0. First to the target score wins the match.</p>`],
-  ["Card order", `<p>3 is the lowest card and 2 is the highest. Between two cards of the same rank, the suit decides: ♠ is lowest, then ♣, ♦, and ♥ is highest.</p>${show([c(0, 0), c(4, 2), c(10, 3), c(11, 1), c(12, 3)], "low → high")}<p>Games with 6 or more players use two decks, so every card has a twin. The second copy has a light black tint and ranks just below the first copy, which has a light red tint.</p><div class="decks2">${show([c(6, 3, 0), c(6, 3, 1)], "second copy, then first copy")}</div>`],
+  ["Empty your hand", `<p>Everyone gets a hand of cards. Take turns playing onto the middle. Get rid of all your cards before anyone else.</p><p>The hand ends as soon as two players are out. First out scores <b>+2</b>, second out <b>+1</b>, everyone else 0. With two decks the hand runs until three are out: <b>+3</b>, <b>+2</b>, <b>+1</b>. First to the target score wins the match.</p>`],
+  ["Card order", `<p>3 is the lowest card and 2 is the highest. Between two cards of the same rank, the suit decides: ♠ is lowest, then ♣, ♦, and ♥ is highest.</p>${show([c(0, 0), c(4, 2), c(10, 3), c(11, 1), c(12, 3)], "low → high")}<p>Games with 6 or more players use two decks, so every card has a twin. The second copy has a light black tint and ranks just below the first copy, which has a light red tint and a bright red outline.</p><div class="decks2">${show([c(6, 3, 0), c(6, 3, 1)], "second copy, then first copy")}</div>`],
   ["What you can play", `<p><b>Sets</b> are cards of one rank: a single, a pair or a triple.</p>${show([c(5, 1), c(5, 3)], "a pair of 8s")}<p><b>Runs</b> are three or more ranks in a row, with the same number of cards at each rank. Runs don't wrap around, so A-2-3 is not a run. When you lead, 6-7 also counts as a run.</p>${show([c(1, 0), c(2, 2), c(3, 1)], "4-5-6")}${show([c(4, 0), c(4, 2), c(5, 1), c(5, 3), c(6, 0), c(6, 2)], "7-7, 8-8, 9-9")}`],
   ["Beat it or pass", `<p>To beat the table, play the same kind of hand with the same number of cards and a higher top card. A pair beats a lower pair. A three-card run beats a lower three-card run.</p>${show([c(7, 0), c(7, 3)], "10♥ is on top, so this beats a pair of 9s")}<p>If you can't or don't want to beat it, pass. After you pass, you sit out until the round ends. Once everyone else has passed, the last player who played leads a new round with anything.</p>`],
   ["Bombs", `<p>Four of a kind is a bomb. With two decks, a bomb is five or more of a kind. A bomb beats anything that isn't a bomb. Between two bombs, the one with more cards wins. If they have the same number of cards, the higher one wins.</p>${show([c(2, 0), c(2, 1), c(2, 2), c(2, 3)], "four 5s")}`],
@@ -525,8 +526,9 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const stamp = mine ? `<div class="elostamp ${mine.change > 0 ? "up" : mine.change < 0 ? "down" : ""}" role="status"><b>${signed(mine.change)}</b><span>rating ${mine.rating}</span></div>`
     : won && seat !== null && lobby.rated === false ? `<div class="elostamp casual" role="status"><b>Casual</b><span>not rated</span></div>` : "";
   const sub = won ? "" : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`;
-  const first = over.points.indexOf(2), second = over.points.indexOf(1);
-  const how = won || first < 0 ? "" : `<p class="aside scoring">${esc(name(first))} went out first (+2)${second >= 0 ? `, ${esc(name(second))} second (+1)` : ""}. Everyone else scores 0. The hand ends as soon as two players are out.</p>`;
+  const byPlace = placePoints({ numDecks: over.record?.numDecks ?? lobby.numDecks });
+  const outs = byPlace.map((p, k) => [over.points.indexOf(p), p, ["first", "second", "third"][k]]).filter(([i]) => i >= 0);
+  const how = won || !outs.length ? "" : `<p class="aside scoring">${outs.map(([i, p, w]) => `${esc(name(i))} ${w === "first" ? "went out first" : w} (+${p})`).join(", ")}. Everyone else scores 0. The hand ends as soon as ${byPlace.length === 3 ? "three" : "two"} players are out.</p>`;
   // The next hand deals once lobby.readyNeeded of the people here are ready (server rule: 3/4, rounded up).
   const readyTally = `${(lobby.ready ?? []).length}/${lobby.readyNeeded ?? 1} ready`;
   const next = !won

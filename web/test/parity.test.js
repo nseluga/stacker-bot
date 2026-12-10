@@ -38,6 +38,7 @@ for (const numPlayers of Object.keys(CONFIGS).map(Number)) {
       const where = `seed ${hand.seed}`;
       const dealt = dealFromOrder(hand.deck_order, numPlayers);
       const state = makeState({ ...dealt, numDecks: CONFIGS[numPlayers].numDecks });
+      state.placePoints = [2, 1]; // Python scores 2-1 at every size; the web's 2-deck 3-2-1 is a house rule
       const { hands: startHands, aside, ...startPublic } = hand.start;
       assert.deepEqual(state.hands, startHands, `${where}: dealt hands`);
       assert.deepEqual(state.aside, aside, `${where}: aside`);

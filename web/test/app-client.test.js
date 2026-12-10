@@ -17,7 +17,7 @@ test("app: a browser tab dials the host that served it; the bundled app dials th
 });
 
 // Phones run the engine that was inside the app when it was approved. Recorded for CLIENT_VERSION 1.
-const ENGINE_HASH = "e74f662d958db3fe"; // re-recorded: comment-only change (2♥ bomb rule), no bump
+const ENGINE_HASH = "85698b4b89b0108a"; // CLIENT_VERSION 3: two decks score 3-2-1 (old engines end a 2-deck replay at two out)
 test("app: web/engine has not changed since its hash was recorded", () => {
   const dir = new URL("../engine/", import.meta.url);
   const hash = createHash("sha256");

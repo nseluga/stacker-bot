@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { WebSocket as WS } from "ws";
 import { startServer } from "../server/index.js";
-import { createNet } from "../client/net.js";
+import { CLIENT_VERSION, createNet } from "../client/net.js";
 
 const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
@@ -47,7 +47,7 @@ test("handshake edge: client net.js stops redialling after `outdated` and report
   const status = [];
   createNet({ onMessage: (m) => seen.push(m.type), onStatus: (x) => status.push(x) });
   assert.equal(sockets.length, 1);
-  assert.match(sockets[0].url, /^ws:\/\/localhost:1\/ws\?v=2$/);
+  assert.equal(sockets[0].url, `ws://localhost:1/ws?v=${CLIENT_VERSION}`);
   sockets[0].onmessage({ data: JSON.stringify({ type: "outdated", min: 2 }) });
   sockets[0].onclose?.(); // server hangs up
   await new Promise((r) => setTimeout(r, 1200)); // first retry delay would be 500ms

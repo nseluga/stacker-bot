@@ -11,7 +11,7 @@
 // Cards not placed anywhere are simply out of play.
 
 import { CONFIGS, buildDeck } from "./cards.js";
-import { POINTS_BY_PLACE } from "./game.js";
+import { placePoints } from "./game.js";
 import { classify } from "./patterns.js";
 
 // Returns a list of problems in plain words; an empty list means the scenario is playable.
@@ -36,7 +36,7 @@ export function validateScenario(scenario) {
     if (hand.length > 0 && finishOrder.includes(seat)) problems.push(`seat ${seat} is marked as out but holds cards`);
   });
   if (!finishOrder.every(isSeat) || new Set(finishOrder).size !== finishOrder.length) problems.push("finish order must list different seats");
-  if (finishOrder.length >= POINTS_BY_PLACE.length) problems.push("the hand is already over");
+  if (finishOrder.length >= placePoints(config).length) problems.push("the hand is already over");
   if (!isSeat(turn)) problems.push("pick the seat to act");
   else if (hands[turn].length === 0) problems.push("the seat to act has no cards");
   else if (passed?.[turn]) problems.push("the seat to act has already passed");

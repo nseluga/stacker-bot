@@ -97,7 +97,7 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
   watch and relay hands to a player; block `spectate` on rated tables if that matters.
 - Agents: every `act` / `rank` call is awaited and never blocks other lobbies or sockets.
   A throwing or illegal-move agent falls back to the first legal action.
-- Match: scores add `points` per hand; match ends when any score ≥ target (highest score wins;
+- Match: scores add `points` per hand (engine `placePoints`: 1 deck 2-1, the hand ends at two out; 2 decks 3-2-1, it ends at three out. Python scores 2-1 for both); match ends when any score ≥ target (highest score wins;
   ties → play another hand).
 - Client stores `{code, token}` in localStorage (one table at a time) and shows the lobby at `/#lobby=CODE`.
   Scenario URLs are `/#scenario=<encodeScenario>`; review is client-side from `record`.
