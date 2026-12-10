@@ -347,7 +347,7 @@ test("forfeit: mid-match the token stops working; before the deal the seat opens
 });
 
 test("abandoned match: with nobody connected it freezes, never finishes or rates, and closes; a rejoin resumes it", async () => {
-  const server = await boot({ abandonMs: 400 });
+  const server = await boot({ abandonMs: 400, soloAbandonMs: 400 }); // one person and bots: the solo wait applies
   const peek = async (c, code) => {
     const from = c.msgs.length;
     c.send({ type: "peek", code });

@@ -42,6 +42,8 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
 // A match with nobody connected is frozen, then closed this long after the last person went (refresh-safe).
 const ABANDON_MS = 2 * 60 * 1000;
+// One person and only bots: the match waits for them this long (frozen, no disqualification) before it closes.
+const SOLO_ABANDON_MS = 5 * 60 * 1000;
 const SAID_KEPT = 5; // typed messages kept per seat for a report
 // Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
 // and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
@@ -178,7 +180,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
@@ -208,7 +210,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const playing = () => [...lobbies.values()].filter(midMatch).length;
   // Nobody connected: the match freezes (no bot moves, no clock, no deals) so it can never finish or move a rating.
   const present = (l) => l.seats.some((s) => s.ws);
-  // Disqualified this match: forfeited, or gone awayLossMs in one go. Sticky until the match ends.
+  // One person, every other seat a bot: their absence freezes the match and costs them nothing (no away clock).
+  const solo = (l) => l.seats.filter((s) => s.kind === "human").length === 1;
+  // Disqualified this match: forfeited, or gone awayLossMs in one go (never at a solo table). Sticky until the match ends.
   const dq = (s) => s.dq || (s.dq = s.kind === "human" && !s.ws && !!s.awayFrom && Date.now() - s.awayFrom >= awayLossMs);
   // Next hand: deals once 3/4 of the people connected (rounded up) have said ready. Bots and absent seats don't count.
   const readyCount = (l) => [...l.ready].filter((i) => l.seats[i].ws).length;
@@ -660,14 +664,14 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   function away(l, seat, free = false, dropped = false) {
     if (free) Object.assign(l.seats[seat], { kind: "open", name: "", token: null, agent: null });
     Object.assign(l.seats[seat], { ws: null, droppedAt: dropped ? Date.now() : 0 });
-    if (l.phase !== "lobby" && !l.seats[seat].awayFrom) l.seats[seat].awayFrom = Date.now(); // for the away-loss rule
+    if (l.phase !== "lobby" && !solo(l) && !l.seats[seat].awayFrom) l.seats[seat].awayFrom = Date.now(); // for the away-loss rule
     // Fewer people here: the ones still waiting may now be enough.
     if (!dealIfReady(l)) sendLobby(l);
     if (l.phase === "hand") drive(l).catch(log);
     if (!present(l)) {
-      // ponytail: a frozen match closes after abandonMs, other tables after 30 min; persist if restarts matter
+      // ponytail: a frozen match closes after abandonMs (soloAbandonMs at a solo table), other tables after 30 min; persist if restarts matter
       clearTimeout(l.idleTimer); // away() can run again with nobody connected (forfeit); one timer only
-      l.idleTimer = setTimeout(() => closeLobby(l), midMatch(l) ? abandonMs : IDLE_LOBBY_MS);
+      l.idleTimer = setTimeout(() => closeLobby(l), !midMatch(l) ? IDLE_LOBBY_MS : solo(l) ? soloAbandonMs : abandonMs);
       l.idleTimer.unref();
     }
   }
