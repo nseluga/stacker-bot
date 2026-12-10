@@ -379,7 +379,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   const pods = lobby.seats.map((s, i) => {
     const me = i === seat;
     const botStatus = s.kind === "bot" ? botLabel(models, s.agent, "bot").split(" · ")[0] : ""; // short name: the full label wraps a 92px pod into the chips above
-    const status = s.kind === "open" ? (isHost && offered.length === 0 ? "bots coming soon" : "open seat") : s.kind === "bot" ? botStatus : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
+    const status = s.kind === "open" ? "open seat" : s.kind === "bot" ? botStatus : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
     let control = "";
     // A guest who dropped before the deal keeps the seat until they're back; the host may free it.
     const ghost = s.kind === "human" && !s.connected && i !== lobby.host;
