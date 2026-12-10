@@ -3,6 +3,7 @@ import { CONFIGS } from "/engine/cards.js";
 import { legalPlays } from "/engine/moves.js";
 import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
+import { SAY, SCRIPT, coachLine } from "./tutorial.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isEmote, isSaid, isText, PHRASES } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, saveSession, serverOrigin, unlive } from "./net.js";
@@ -54,6 +55,8 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   setTab(TABS[to], true);
 });
+// A first visit (no player id yet) opens the tutorial table (#tutorial); How to play links to it too.
+if (!pref.get("pid") && !location.hash) history.replaceState(null, "", "#tutorial");
 let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
 const screen = $("screen");
 const inviteBox = Object.assign(document.createElement("div"), { id: "invites" });
@@ -219,6 +222,7 @@ const FRIENDLY = {
   "your name is locked until next season": "Your leaderboard name is locked until the next season starts.",
   "that isn't an emoji or a short message": "Messages are one line, up to 60 characters.",
   "wait a few seconds before you report again": "You just sent a report. Wait a few seconds before the next one.",
+  "tutorial: play the highlighted cards": "Follow the tutorial: play the glowing cards.",
 };
 const friendly = (msg) =>
   FRIENDLY[msg] ?? (msg.startsWith("bad scenario") ? `This position can't be played: ${msg.replace(/^bad scenario:?\s*/, "") || "it isn't valid"}.` : `Something went wrong (${msg}). Try again.`);
@@ -262,6 +266,7 @@ const net = createNet({
       if (String(S.agents) !== String(m.agents)) shown = null; // remount the editor so its bot picker gets the list
       S.agents = m.agents;
       S.models = m.models ?? [];
+      startTutorial();
     } else if (m.type === "joined") {
       if (S.joined?.code !== m.code) S.handScores.clear(), S.invited.clear();
       S.invites = S.invites.filter((v) => v.code !== m.code); invites();
@@ -684,25 +689,27 @@ function drawScreen() {
       screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review");
-      screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
+      screen.innerHTML = coachHtml(false) + handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       if (S.reviewing) keepReview(open, $("review"), JSON.stringify(over.record), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, askControl, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
         () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" }))));
     } else if (st) {
       const ending = (phase === "handOver" || phase === "matchOver") && S.final;
       const dealt = performance.now() - (S.dealAt ?? -1e9);
       const was = cardSpots();
-      slideMarker(() => (screen.innerHTML = tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat),
+      slideMarker(() => (screen.innerHTML = coachHtml(true) + tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat),
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
         pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
       })));
+      hintCards();
       slideCards(was);
     } else screen.innerHTML = "<p>Loading the table…</p>";
     return;
   }
   if (S.rejoining) { screen.innerHTML = "<p>Reconnecting to your seat…</p>"; return; }
+  if (location.hash === "#tutorial" && !S.error) { screen.innerHTML = "<p>Dealing your tutorial…</p>"; return; }
   const form = formValues();
   const err = onForm() ? { at: S.errAt, msg: S.error } : {};
   const fin = $("fname"), fname = fin?.value, ffocus = fin && document.activeElement === fin && [fin.selectionStart, fin.selectionEnd]; // a half-typed friend name survives list pushes
@@ -913,6 +920,15 @@ screen.addEventListener("click", (e) => {
   else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode });
   else if (act === "view") { S.view = Number(e.target.closest("[data-seat]").dataset.seat); render(); }
   else if (act === "watchAll") { S.view = S.view === null ? S.st?.turn ?? 0 : null; render(); }
+  else if (act === "tutorialEnd") {
+    // Skip or finish the tutorial: give the seat up for good and go home.
+    const s = loadSession();
+    if (s) net.send({ type: "forfeit", code: s.code, token: s.token });
+    clearSession();
+    Object.assign(S, { joined: null, lobby: null, st: null, over: null, final: null, reviewing: false, error: "", seated: null });
+    location.hash = "";
+    render();
+  }
   else if (act === "leave" && S.watch) {
     net.send({ type: "leave" });
     Object.assign(S, { watch: null, view: null, lobby: null, st: null, over: null, final: null, reviewing: false });
@@ -929,6 +945,36 @@ screen.addEventListener("click", (e) => {
     render();
   }
 });
+
+// #tutorial: sit down at a tutorial table (engine/tutorial.js) once connected, unless this browser holds a seat.
+function startTutorial() {
+  if (location.hash !== "#tutorial" || !S.build || S.joined || S.pending) return;
+  const s = loadSession();
+  if (s) { location.hash = ""; S.error = oneTable(s.code); return render(); }
+  send({ type: "create", tutorial: true, name: store.get() || "You" });
+}
+// The tutorial's coach panel over the table, or "" off a tutorial table.
+function coachHtml(tableShown) {
+  const { lobby, st, over } = S;
+  if (!lobby?.tutorial) return "";
+  const n = lobby.handNumber;
+  let text = null;
+  if (lobby.phase === "matchOver") text = over?.matchWinner === S.joined?.seat ? SAY.won : SAY.lost;
+  else if (lobby.phase === "handOver") text = n === 1 ? SAY.hand1Over : null;
+  else if (n === 1 && st) text = coachLine(st.history.length);
+  else if (n === 2 && st?.history.every((h) => h.seat !== st.seat || h.action === "pass")) text = SAY.hand2; // until your first play
+  if (!text) return "";
+  const end = lobby.phase === "matchOver" ? `<button type="button" data-act="tutorialEnd" class="btn">Play for real</button>`
+    : `<button type="button" data-act="tutorialEnd" class="btn ghost">Skip tutorial</button>`;
+  return `<section class="panel coach${tableShown ? " ontable" : ""}" aria-live="polite"><span class="kick">Tutorial</span><p>${esc(text)}</p>${end}</section>`;
+}
+// Hand 1 of the tutorial: the cards of your scripted play glow.
+function hintCards() {
+  const { lobby, st } = S;
+  const step = lobby?.tutorial && lobby.handNumber === 1 && lobby.phase === "hand" && st ? SCRIPT[st.history.length] : null;
+  if (!step || step.seat !== st.seat || step.action === "pass") return;
+  for (const id of step.action) screen.querySelector(`.hand button[data-card="${id}"]`)?.classList.add("hint");
+}
 
 // A short message at the bottom of the screen for 5 s.
 function notice(text) {
@@ -983,7 +1029,7 @@ window.addEventListener("hashchange", () => {
   // Navigating off a watched table stops watching it.
   if (S.watch && route().lobbyCode !== S.watch) { net.send({ type: "leave" }); Object.assign(S, { watch: null, view: null, lobby: null, st: null, over: null, final: null }); }
   if (location.hash === "#friends") S.tab = "friends";
-  S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); render(); });
+  S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); startTutorial(); render(); });
 render();
 
 // iOS app: the over-the-air updater rolls a downloaded bundle back if it never reports a good start. Reaching

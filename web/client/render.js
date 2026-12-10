@@ -343,7 +343,7 @@ export const RATINGS = [
 ];
 // Step-by-step guides: kicker, steps, where the first Back goes, and where the last step goes.
 export const GUIDES = {
-  howto: { kick: "How to play", steps: HOWTO, back: ["#", "Home"], done: ["#", "Start playing"] },
+  howto: { kick: "How to play", steps: HOWTO, back: ["#", "Home"], done: ["#tutorial", "Try it: play the tutorial"] },
   ratings: { kick: "How ratings work", steps: RATINGS, back: ["#leaderboard", "Leaderboard"], done: ["#leaderboard", "Back to leaderboard"] },
 };
 export function howtoHtml(step, guide = "howto") {

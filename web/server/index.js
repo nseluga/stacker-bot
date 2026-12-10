@@ -14,6 +14,7 @@ import { CONFIGS, DECK_CHOICE, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { BOMB, isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
+import { BOT_NAMES as TUTOR_NAMES, DEALS as TUTOR_DEALS, SCRIPT as TUTOR_SCRIPT } from "../client/tutorial.js";
 import { isEmote, isPhrase, isCustom, isText, NUTS } from "../client/emote.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
@@ -54,6 +55,7 @@ const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as t
 const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
 // How long a bot "thinks" before it plays, in seconds: a uniform draw from [lo, hi]. Picked per table.
 export const BOT_WAITS = { "1": [1, 1], "3-5": [3, 5], "6-8": [6, 8] };
+const TUTOR_AGENT = "greedy"; // the tutorial's bots: easy, so its strong hand 2 wins
 const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
 // The one ranked setup; any other table is casual. The client's RANKED (render.js) must match.
 const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
@@ -217,7 +219,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   // Next hand: deals once 3/4 of the people connected (rounded up) have said ready. Bots and absent seats don't count.
   const readyCount = (l) => [...l.ready].filter((i) => l.seats[i].ws).length;
   const readyNeeded = (l) => Math.max(1, Math.ceil(0.75 * l.seats.filter((s) => s.kind === "human" && s.ws).length));
-  const dealIfReady = (l) => l.phase === "handOver" && present(l) && readyCount(l) >= readyNeeded(l) && (startHand(l, null), true);
+  const dealIfReady = (l) => l.phase === "handOver" && present(l) && readyCount(l) >= readyNeeded(l) && (startHand(l, (l.tutorial && TUTOR_DEALS[l.handNumber]) || null), true);
   const closeLobby = (l) => ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code), pushFriends());
   // Which run of the server this is: a deploy restarts it, so a browser that sees a new one reloads for the new client.
   const BUILD = randomUUID();
@@ -243,6 +245,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     numPlayers: l.numPlayers,
     numDecks: l.numDecks,
     scenario: !!l.scenario,
+    tutorial: !!l.tutorial,
     target: l.target,
     host: l.host,
     rated: rated(l),
@@ -418,7 +421,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const bots = l.seats.flatMap((s, i) => (s.kind === "bot" ? [i] : []));
       const seat = who === ANY_BOT ? bots[Math.floor(Math.random() * bots.length)] : who;
       const s = l.seats[seat];
-      if (s?.kind !== "bot" || l.scenario) continue;
+      if (s?.kind !== "bot" || l.scenario || l.tutorial) continue;
       const cap = kind === "end" ? "trolledEnd" : "trolled";
       if (kind !== "always") {
         if (s[cap] === l.handNumber || Math.random() >= trollChance) continue;
@@ -491,7 +494,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     sendStates(l);
     drive(l).catch(log);
     // A bot dealt a hand scoring under CHOPPED_UNDER (0-100, the hand-score ruler) says so. Fresh deals only.
-    if (!scenario) l.seats.forEach((s, seat) => {
+    if (!scenario && !l.tutorial) l.seats.forEach((s, seat) => {
       if (s.kind !== "bot") return;
       const g = l.game;
       scoreHand(s.agent, l.numPlayers, state.hands[seat]).then((r) => {
@@ -575,12 +578,20 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   }
 
 
+  // Tutorial hand 1: the scripted next action (engine/tutorial.js), or null off the script (once you are out).
+  function scriptedAction(l) {
+    const step = l.tutorial && l.handNumber === 1 ? TUTOR_SCRIPT[l.game.history.length] : null;
+    if (!step || step.seat !== l.game.state.turn) return null;
+    const key = wireKey(step.action);
+    return legalActions(l.game.state).find((a) => wireKey(wire(a)) === key) ?? null;
+  }
+
   // Who plays for an away person: the ranked net, if it is served and sits at this table size.
   const standIn = (l) => Object.keys(rankedBots).find((a) => Object.hasOwn(agents, a) && seatsAt(a, l.numPlayers)) ?? null;
 
   // A match counts when it is a normal deal in the ranked setup and every seat is a person (one seat per browser) or a ranked bot.
   function rated(l) {
-    if (l.scenario || Object.entries(RANKED).some(([k, v]) => l[k] !== v)) return false;
+    if (l.scenario || l.tutorial || Object.entries(RANKED).some(([k, v]) => l[k] !== v)) return false;
     const ids = l.seats.filter((s) => s.kind === "human").map((s) => s.pid);
     return (
       ids.every(Boolean) && new Set(ids).size === ids.length &&
@@ -639,11 +650,14 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         let chosen = actions[0];
         const roll = calmRandom();
         let said = null; // the bot owns up when a calm or 🥜 roll picked its move
-        if (roll < (l.calm ?? 0)) (chosen = lowestAction(actions)), (said = CALM_SAYS);
+        const scripted = scriptedAction(l);
+        if (scripted) chosen = scripted;
+        else if (roll < (l.calm ?? 0)) (chosen = lowestAction(actions)), (said = CALM_SAYS);
         else if (roll < (l.calm ?? 0) + (l.heat ?? 0)) (chosen = strongestAction(actions)), (said = NUTS_SAYS);
         else try {
           const obs = clone(observe(g.state, g.history, seat));
-          const answer = await withTimeout(agents[agent].act(obs, clone(actions), random));
+          // AGENTS: the tutorial's greedy bots, which the live site does not serve.
+          const answer = await withTimeout((agents[agent] ?? AGENTS[agent]).act(obs, clone(actions), random));
           const key = answer === PASS || answer?.cards ? wireKey(wire(answer)) : null;
           chosen = actions.find((a) => wireKey(wire(a)) === key) ?? chosen;
         } catch {}
@@ -746,6 +760,17 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   const handlers = {
     create(ws, m) {
+      // The first-visit tutorial (engine/tutorial.js): you against three easy bots, first to 3, dealt at once. A guest
+      // seat (no pid), so no season name, never rated, no profile or past-games record.
+      if (m.tutorial === true) {
+        if (lobbies.size >= MAX_LOBBIES) return fail(ws, "server full, try again later");
+        const l = newLobby(4, 3, 0, 1, null, "1");
+        l.tutorial = true;
+        takeHuman(l.seats[0], m.name, undefined);
+        TUTOR_NAMES.forEach((name, i) => Object.assign(l.seats[i + 1], { kind: "bot", agent: TUTOR_AGENT, name }));
+        attach(ws, l, 0);
+        return startHand(l, TUTOR_DEALS[0]);
+      }
       let { numPlayers, target = 6, scenario, moveSecs = 0, botWait = "3-5" } = m;
       if (scenario !== undefined && scenario !== null) {
         if (numPlayers === undefined) numPlayers = scenario?.numPlayers;
@@ -932,6 +957,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const key = wireKey(m.action === PASS ? PASS : [...m.action].sort((a, b) => a - b));
       const chosen = legalActions(l.game.state).find((a) => wireKey(wire(a)) === key);
       if (!chosen) return fail(ws, "illegal move");
+      const step = l.tutorial && l.handNumber === 1 ? TUTOR_SCRIPT[l.game.history.length] : null;
+      if (step && wireKey(step.action) !== key) return fail(ws, "tutorial: play the highlighted cards");
       if (now() - (l.turnAt ?? now()) > SLOW_MS) troll(l, onSlow());
       scorePick(l, seat, chosen);
       play(l, chosen);
