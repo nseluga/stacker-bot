@@ -1,0 +1,9 @@
+{
+  "playout_files": [
+    "playouts_self_dev_n1000_seed22.jsonl",
+    "playouts_heuristic_dev_n500_seed22.jsonl"
+  ],
+  "decile_table": "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4_dev_n1000_seed22.jsonl",
+  "git_commit": "ead67e72973762c767158f3a270061c861221468",
+  "uncommitted_code": true
+}

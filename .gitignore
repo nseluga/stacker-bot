@@ -23,6 +23,8 @@ scratch/*
 
 # Dev deals regenerate from a seed; sealed deals + hashes in data/sealed-deals/ are tracked
 data/dev-deals/
+# Site play from stackerbot.org, anonymized on export; people's games stay off git
+data/site-play/
 
 .DS_Store
 

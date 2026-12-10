@@ -1,0 +1,66 @@
+{
+  "held_out": {
+    "cost_per_match_pp": {
+      "value": 1.3860211741496498,
+      "ci_low": 0.5312928179472678,
+      "ci_high": 2.376557817593722
+    },
+    "close_cost_per_match_pp": {
+      "value": 0.7960372546698835,
+      "ci_low": 0.32849317921491566,
+      "ci_high": 1.3121180236479775
+    },
+    "disagree_rate": {
+      "value": 0.11166204503433952,
+      "ci_low": 0.0973091292779386,
+      "ci_high": 0.12627097458554826
+    },
+    "close_disagree_rate": {
+      "value": 0.15082901242334548,
+      "ci_low": 0.13253267862491278,
+      "ci_high": 0.16824942031067075
+    },
+    "decisions": 373,
+    "deals": 200
+  },
+  "in_sample": {
+    "cost_per_match_pp": {
+      "value": 2.4356381520835653,
+      "ci_low": 1.7472959391465612,
+      "ci_high": 3.195124552179399
+    },
+    "close_cost_per_match_pp": {
+      "value": 1.383501647610627,
+      "ci_low": 0.9823007840341447,
+      "ci_high": 1.8492521152456436
+    },
+    "disagree_rate": {
+      "value": 0.11596655210388027,
+      "ci_low": 0.0991300177093207,
+      "ci_high": 0.13312738148429132
+    },
+    "close_disagree_rate": {
+      "value": 0.14889983719167582,
+      "ci_low": 0.1298916013376124,
+      "ci_high": 0.1682372885695178
+    },
+    "decisions": 373,
+    "deals": 200
+  },
+  "verdict": "inconclusive: more rollouts",
+  "rollouts_run": {
+    "net": "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4",
+    "deals": 200,
+    "seed": 22,
+    "every": 16,
+    "rollouts": 512,
+    "workers": 4,
+    "rows": 373,
+    "played_is_top": 373,
+    "seconds": 16721.375903125037,
+    "git_commit": "90df7a78da5e1155a0a3c21002a56aebfc7303b1",
+    "uncommitted_code": true
+  },
+  "git_commit": "68db4391ae77415dc0739ac638b546953c32882b",
+  "uncommitted_code": false
+}

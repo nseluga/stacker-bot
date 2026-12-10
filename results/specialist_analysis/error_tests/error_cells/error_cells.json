@@ -1,0 +1,23 @@
+{
+  "playout_files": [
+    "playouts_self_dev_n1000_seed22.jsonl",
+    "playouts_heuristic_dev_n500_seed22.jsonl"
+  ],
+  "min_decisions": 100,
+  "counts": {
+    "self": {
+      "cells": 191,
+      "cells_read": 89,
+      "error": 0,
+      "one field": 0
+    },
+    "heuristic": {
+      "cells": 181,
+      "cells_read": 54,
+      "error": 0,
+      "one field": 0
+    }
+  },
+  "git_commit": "d383e66502511772d7fc9bd727c1af393ffbd5ad",
+  "uncommitted_code": true
+}

@@ -1,0 +1,46 @@
+{
+  "runs": [
+    "sure_wins_self_dev_n1000_seed22",
+    "sure_wins_heuristic_dev_n500_seed22",
+    "sure_wins_styles_dev_n1000_seed22"
+  ],
+  "max_sure_win_cards": 6,
+  "table": [
+    {
+      "field": "self",
+      "spots": 1217,
+      "misses": 95,
+      "miss_rate": 0.0780608052588332,
+      "low": 0.0625978936947485,
+      "high": 0.09441707717569786,
+      "points_lost_per_miss": 0.0,
+      "net_games": 4000,
+      "points_lost_per_1000_games": 0.0
+    },
+    {
+      "field": "heuristic",
+      "spots": 799,
+      "misses": 121,
+      "miss_rate": 0.15143929912390489,
+      "low": 0.1234898516339763,
+      "high": 0.1799271112257837,
+      "points_lost_per_miss": 0.008264462809917356,
+      "net_games": 2000,
+      "points_lost_per_1000_games": 0.5
+    },
+    {
+      "field": "styles",
+      "spots": 2189,
+      "misses": 214,
+      "miss_rate": 0.09776153494746459,
+      "low": 0.0844938194433203,
+      "high": 0.11136800159437937,
+      "points_lost_per_miss": 0.014018691588785047,
+      "net_games": 4000,
+      "points_lost_per_1000_games": 0.75
+    }
+  ],
+  "confirmed_error": true,
+  "git_commit": "921d816e4ee5912bdbac61bd6c23f512228221b8",
+  "uncommitted_code": false
+}
