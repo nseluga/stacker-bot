@@ -79,7 +79,7 @@ RANK_GROUPS = (TWOS, ACES_KINGS, LOW_RANKS)
 TWO_RANK = 12
 LOWEST_HIGH_RANK = 10
 # Readings drawn on the slice plot (all are in by_slice.csv).
-SLICE_READINGS = (RAW_MLP, STATE, HISTORY_SUMMARY, "h1", "h1" + MLP_SUFFIX)
+SLICE_READINGS = (RAW_MLP, STATE, HISTORY, HISTORY + MLP_SUFFIX, HISTORY_SUMMARY, "h1")
 
 # Learning curve: shares of the training deals refit; the full set comes from the main fit.
 LEARNING_SHARES = (0.25, 0.5)
@@ -148,8 +148,8 @@ def deal_bootstrap(scores_by_reading, row_deals):
 
 def reading_inputs(rows):
     """
-    The input each probe reads, in plot order: raw, raw-mlp, state, history, z, z-mlp, then each
-    hidden layer h1 to hL followed by its MLP reading.
+    The input each probe reads, in plot order: raw, raw-mlp, state, state-mlp, history,
+    history-mlp, z, z-mlp, then each hidden layer h1 to hL followed by its MLP reading.
     rows: the collected .npz (as np.load gives it). Returns a list of (name, features [N, F],
     nonlinear), nonlinear True for the MLP probe and False for the low-rank linear probe.
     """
@@ -159,7 +159,11 @@ def reading_inputs(rows):
         (RAW, raw, False),
         (RAW_MLP, raw, True),
         (STATE, rows["state"], False),
+        (STATE + MLP_SUFFIX, rows["state"], True),
         (HISTORY, rows["history"], False),
+        # The MLP on the 15-move window asks whether the window holds move patterns that the
+        # net's LSTM summary z drops: it beats z only if it does.
+        (HISTORY + MLP_SUFFIX, rows["history"], True),
         (HISTORY_SUMMARY, rows["history_summary"], False),
         (HISTORY_SUMMARY + MLP_SUFFIX, rows["history_summary"], True),
     ]
