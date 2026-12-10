@@ -3,7 +3,8 @@
 import math
 
 import numpy as np
-from owner_probe.fit import fit_owner_probe, floor_log_loss
+import torch
+from owner_probe.fit import build_probe, fit_owner_probe, floor_log_loss
 from owner_probe.labels import NOT_UNSEEN
 
 from stacker.encode import CARD_GRID_SIZE
@@ -23,9 +24,16 @@ TEST_BATCH_SIZE = 64
 CONTROL_TOLERANCE = 0.03
 # Planted signal: the probe must get its mean log-loss per card below this.
 PLANTED_MAX_LOSS = 0.1
-# ... and its top guess right on at least this share of unseen cards (a few (card, owner)
-# pairs never appear in the train rows, so their weight stays at 0).
+# ... and its top guess right on at least this share of unseen cards.
 PLANTED_MIN_ACCURACY = 0.99
+
+# The planted signal lives in NUM_RIVALS x NUM_RIVALS features (which rival holds which card
+# block), so a probe of PLANTED_RANK, above that 9, can represent it exactly.
+PLANTED_RANK = 16
+BLOCK_SIZE = CARD_GRID_SIZE // NUM_RIVALS
+# Low-rank shape check: a probe of rank SMALL_RANK on WIDE_FEATURES inputs.
+WIDE_FEATURES = 64
+SMALL_RANK = 4
 
 # Owner card counts for the known answer: owner 0 holds half of the 12 unseen cards.
 KNOWN_COUNTS = (6, 3, 3, 0)
@@ -53,14 +61,16 @@ def test_floor_matches_the_hand_computed_prior():
 
 def synthetic_probe_data():
     """
-    Random decision rows with a planted linear signal.
-    Returns (features float32 [N, CARD_GRID_SIZE * NUM_OWNERS], labels int64 [N, CARD_GRID_SIZE],
-    cards_left int64 [N, NUM_OWNERS], deals int64 [N]). features is the one-hot of (card, owner)
-    for every unseen card, so a linear map can read each card's owner straight off it.
+    Random decision rows with a planted low-rank linear signal.
+    The card grid is cut into NUM_RIVALS blocks of BLOCK_SIZE cells; each row deals every rival
+    its cards from one block, the blocks assigned to rivals in a random order.
+    Returns (features float32 [N, NUM_RIVALS * NUM_RIVALS], labels int64 [N, CARD_GRID_SIZE],
+    cards_left int64 [N, NUM_OWNERS], deals int64 [N]). features is the one-hot of
+    (block, rival) for each block, so a linear map of rank <= 9 reads every card's owner off it.
     """
     rng = np.random.default_rng(SYNTHETIC_SEED)
     num_rows = SYNTHETIC_DEALS * ROWS_PER_DEAL
-    features = np.zeros((num_rows, CARD_GRID_SIZE * NUM_OWNERS), dtype=np.float32)
+    features = np.zeros((num_rows, NUM_RIVALS * NUM_RIVALS), dtype=np.float32)
     labels = np.full((num_rows, CARD_GRID_SIZE), NOT_UNSEEN, dtype=np.int64)
     cards_left = np.zeros((num_rows, NUM_OWNERS), dtype=np.int64)
     deals = np.zeros(num_rows, dtype=np.int64)
@@ -68,15 +78,15 @@ def synthetic_probe_data():
     for row in range(num_rows):
         deals[row] = row // ROWS_PER_DEAL
         counts = rng.integers(1, MAX_RIVAL_CARDS + 1, size=NUM_RIVALS)
-        cells = rng.permutation(CARD_GRID_SIZE)
-        next_cell = 0
+        block_of_rival = rng.permutation(NUM_RIVALS)
         for owner in range(NUM_RIVALS):
+            block = block_of_rival[owner]
             cards_left[row, owner] = counts[owner]
-            for card in range(counts[owner]):
-                cell = cells[next_cell]
+            features[row, block * NUM_RIVALS + owner] = 1.0
+            # This rival's cards: a random subset of its block's cells.
+            cells = block * BLOCK_SIZE + rng.permutation(BLOCK_SIZE)[:counts[owner]]
+            for cell in cells:
                 labels[row, cell] = owner
-                features[row, cell * NUM_OWNERS + owner] = 1.0
-                next_cell = next_cell + 1
     return features, labels, cards_left, deals
 
 
@@ -103,12 +113,30 @@ def test_shuffled_labels_leave_the_probe_at_the_floor():
 
 # catches: a fitting, masking or softmax-axis bug that hides real signal (softmax over cards
 # instead of owners, the mask dropping unseen cards, labels read against the wrong owner axis,
-# weights never updated). The features carry each card's owner linearly, so the held-out loss
-# must fall close to 0.
+# weights never updated, both probe layers started at zero so neither gets a gradient). The
+# features carry each card's owner through a rank-9 linear map, so at PLANTED_RANK the held-out
+# loss must fall close to 0.
 def test_planted_linear_signal_is_recovered():
     features, labels, cards_left, deals = synthetic_probe_data()
     result = fit_owner_probe(features, labels, cards_left, deals,
-                             learning_rate=TEST_LEARNING_RATE, batch_size=TEST_BATCH_SIZE)
+                             learning_rate=TEST_LEARNING_RATE, batch_size=TEST_BATCH_SIZE,
+                             ranks=(PLANTED_RANK,))
     probe_mean = result["loss_sums"].sum() / result["card_counts"].sum()
     assert probe_mean < PLANTED_MAX_LOSS
     assert result["correct_counts"].sum() / result["card_counts"].sum() > PLANTED_MIN_ACCURACY
+
+
+# catches: a probe that silently runs at full width (the rank limit is what stops it memorizing
+# games), or one that does not start at the floor. The map from inputs to logits is L @ R, so
+# its rank can be at most SMALL_RANK, and with L at zero every logit correction starts at 0.
+def test_low_rank_probe_is_rank_limited_and_starts_at_the_floor():
+    num_outputs = CARD_GRID_SIZE * NUM_OWNERS
+    probe = build_probe(WIDE_FEATURES, num_outputs, SMALL_RANK)
+    with torch.no_grad():
+        corrections = probe(torch.randn(8, WIDE_FEATURES))
+        # Give L random weights to read the map's rank; at its zero start the rank would be 0.
+        torch.nn.init.normal_(probe[1].weight)
+        full_map = probe[1].weight @ probe[0].weight
+    assert bool((corrections == 0).all())
+    assert full_map.shape == (num_outputs, WIDE_FEATURES)
+    assert torch.linalg.matrix_rank(full_map) <= SMALL_RANK

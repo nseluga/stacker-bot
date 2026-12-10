@@ -149,13 +149,14 @@ def probe_summary(rows):
         readings.append(name)
         scores_by_reading[name] = (result["loss_sums"], result["correct_counts"], result["card_counts"])
         fits[name] = {
+            "rank": result["rank"],
             "weight_decay": result["weight_decay"],
             "epochs": result["epochs"],
             "validation_loss": result["validation_loss"],
             "seconds": seconds,
         }
         print(f"{name}: test log-loss {result['loss_sums'].sum() / result['card_counts'].sum():.4f}, "
-              f"weight decay {result['weight_decay']}, epochs {result['epochs']}, {seconds:.0f}s")
+              f"rank {result['rank']}, weight decay {result['weight_decay']}, epochs {result['epochs']}, {seconds:.0f}s")
 
     # The floor needs no fit; it is scored on the same test rows.
     scores_by_reading[FLOOR] = floor_log_loss(cards_left[test_rows], labels[test_rows])
@@ -191,16 +192,18 @@ def write_report(record, rows_path, output_dir):
                "gap_to_floor", "gap_to_floor_low", "gap_to_floor_high"]
     with open(output_dir / "by_input.csv", "w", newline="") as csv_file:
         writer = csv.writer(csv_file)
-        writer.writerow(["reading"] + columns + ["weight_decay", "epochs"])
+        writer.writerow(["reading"] + columns + ["rank", "weight_decay", "epochs"])
         for name in readings:
             line = [name]
             for column in columns:
                 line.append(f"{stats[name][column]:.5f}")
             # The floor has no fit, so its fit columns are blank.
             if name in record["fits"]:
+                line.append(record["fits"][name]["rank"])
                 line.append(record["fits"][name]["weight_decay"])
                 line.append(record["fits"][name]["epochs"])
             else:
+                line.append("")
                 line.append("")
                 line.append("")
             writer.writerow(line)
