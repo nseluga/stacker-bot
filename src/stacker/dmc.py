@@ -51,6 +51,7 @@ from stacker.agents import greedy_agent, random_agent
 from stacker.encode import HISTORY_WINDOW, encode_decision
 from stacker.game import apply_action, legal_actions, new_hand, observe, play_out, points
 from stacker.heuristic import heuristic_agent
+from stacker.oracle import NO_ORACLE, oracle_dim_of, oracle_owner_block, oracle_ranks_of
 from stacker.net import (
     DEFAULT_HIDDEN_LAYERS,
     DEFAULT_HISTORY_HIDDEN,
@@ -212,12 +213,15 @@ def load_checkpoint_net(path, config):
     # the window is returned from the same config instead of left to a default.
     # The head is read from the run's own config: only a classifier run has the key, so any
     # other run, older ones included, is an mse net. A wrong head also fails loudly, since the
-    # last layer's size (1 or 3 outputs) would not match the saved weights.
+    # last layer's size (1 or 3 outputs) would not match the saved weights. The oracle width is
+    # read the same way: only an oracle arm's config has oracle_ranks, and a wrong width fails
+    # on the first layer's size.
     net = QNet(
         width=net_config["width"],
         hidden_layers=net_config["hidden_layers"],
         history_hidden=net_config["history_hidden"],
         head=config.get("head", HEAD_MSE),
+        oracle_dim=oracle_dim_of(oracle_ranks_of(config)),
     )
     # map_location: a checkpoint is saved from the CPU copy, but loading must not depend on it.
     # weights_only: the file holds tensors only, so torch refuses to run any code stored in it.
@@ -242,6 +246,37 @@ def checkpoint_agent(net, history_window, observation, actions, rng):
     # then never takes the random branch. The draw is the same on every replay of a deal.
     index = choose_action(net, decision, EVAL_EPSILON, rng)
     return actions[index]
+
+
+class OracleCheckpointAgent:
+    """
+    checkpoint_agent for an oracle-input arm (decision log 2026-12-10): each decision's state also
+    carries the true owners of the unseen cards of the arm's ranks, read from the real hand.
+    play_out hands an agent only the Observation, so the evaluator binds the hand itself:
+    stacker.evaluate.bind_true_state sets true_state on every agent whose needs_true_state is
+    True, right after it deals. Only this agent reads it; every other seat sees what it always did.
+    net, history_window: as load_checkpoint_net returns them. oracle_ranks: the run's rank group.
+    Called as agent(observation, actions, rng) -> one of actions, like checkpoint_agent.
+    """
+
+    needs_true_state = True
+
+    def __init__(self, net, history_window, oracle_ranks):
+        self.net = net
+        self.history_window = history_window
+        self.oracle_ranks = oracle_ranks
+        # The HandState of the hand being played; None until the evaluator binds one.
+        self.true_state = None
+
+    def __call__(self, observation, actions, rng):
+        # Without a bound hand the block would be missing, and the net would play blind.
+        if self.true_state is None:
+            raise ValueError("an oracle agent was called before a hand was bound to it")
+        # play_out changes the bound state in place, so this is the position the seat faces.
+        oracle_block = oracle_owner_block(self.true_state, observation.seat, self.oracle_ranks)
+        decision = encode_decision(observation, actions, self.history_window, oracle_block)
+        index = choose_action(self.net, decision, EVAL_EPSILON, rng)
+        return actions[index]
 
 
 def batched_choices(net, decisions, device):
@@ -317,7 +352,14 @@ def choose_actions_batched(q_net, decisions, epsilon, rngs, device):
 
 
 def self_play_hand(
-    state, q_net, epsilon, rng, history_window=HISTORY_WINDOW, fixed_seats=(), fixed_agent=None
+    state,
+    q_net,
+    epsilon,
+    rng,
+    history_window=HISTORY_WINDOW,
+    fixed_seats=(),
+    fixed_agent=None,
+    oracle_ranks=NO_ORACLE,
 ):
     """
     Plays one dealt hand with q_net in every seat and returns a training sample per decision
@@ -333,6 +375,10 @@ def self_play_hand(
       net (the control).
     fixed_agent: an agent (observation, actions, rng) -> action that plays every fixed seat;
       None exactly when fixed_seats is empty.
+    oracle_ranks: tuple of rank indices (stacker.oracle.ORACLE_GROUPS). Set, every net decision's
+      state also carries the true owners of the unseen cards of those ranks (oracle-input arms,
+      decision log 2026-12-10), and state_vector below is STATE_DIM + ORACLE_DIM wide.
+      NO_ORACLE, the default, is every other run.
     Returns (samples, trace).
       samples: list in play order, one per net decision, forced turns included. Each is
         (state_vector [STATE_DIM], history [H, MOVE_DIM], history_mask [H],
@@ -359,7 +405,12 @@ def self_play_hand(
     records = []
 
     def recording_agent(observation, actions, agent_rng):
-        decision = encode_decision(observation, actions, history_window)
+        # The oracle block is read from `state`, the real hand: play_out changes it in place,
+        # so at this call it is the position the deciding seat faces.
+        oracle_block = None
+        if len(oracle_ranks) > 0:
+            oracle_block = oracle_owner_block(state, observation.seat, oracle_ranks)
+        decision = encode_decision(observation, actions, history_window, oracle_block)
         index = choose_action(q_net, decision, epsilon, agent_rng)
         state_vector, history, history_mask, action_matrix = decision
 
@@ -876,6 +927,7 @@ def actor_loop(
     history_window,
     heuristic_chair=False,
     frozen_agent=None,
+    oracle_ranks=NO_ORACLE,
 ):
     """
     Plays hands forever and queues their samples: the target function of one actor process
@@ -896,6 +948,7 @@ def actor_loop(
     frozen_agent: None is self-play. Otherwise a best response (stage plan specialist, stage 2):
       each hand one learning seat, drawn after the deal, plays actor_net and gives the samples;
       the other three play frozen_agent, as fixed_policy_agent built it once in train.
+    oracle_ranks: passed to self_play_hand; NO_ORACLE except in an oracle-input arm.
     Raises ValueError for heuristic_chair together with frozen_agent: they are separate arms.
     """
     if heuristic_chair and frozen_agent is not None:
@@ -934,7 +987,14 @@ def actor_loop(
         # in DouZero: a decision can be scored by a mix of the old and new weights, which
         # differ by one small update.
         samples, _ = self_play_hand(
-            state, actor_net, epsilon, hand_rng, history_window, fixed_seats, fixed_agent
+            state,
+            actor_net,
+            epsilon,
+            hand_rng,
+            history_window,
+            fixed_seats,
+            fixed_agent,
+            oracle_ranks,
         )
 
         # put waits while the queue is full. That wait is the brake: actors cannot make
@@ -1047,6 +1107,7 @@ def train(
     reuse_pool_samples=REUSE_POOL_SAMPLES,
     fixed_policy=None,
     start_checkpoint=None,
+    oracle_ranks=NO_ORACLE,
 ):
     """
     Runs the training loop with actors in their own processes (spec parts 7-9 and 12).
@@ -1101,6 +1162,10 @@ def train(
       same folder, must name the same sizes, window and head as this run (ValueError if not).
       The optimizer is built after the load, so it starts fresh on the loaded weights.
       Refused without fixed_policy: warm-started self-play is not a run this project makes.
+    oracle_ranks: NO_ORACLE, or the ranks an oracle-input arm reveals (decision log 2026-12-10):
+      every seat's decisions carry the true owners of the unseen cards of those ranks, and both
+      nets read the wider state. Only the actor_loop self-play path has it, so it is refused
+      with fast_actor, heuristic_chair and fixed_policy.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1121,6 +1186,13 @@ def train(
     # policy is a forgotten fixed_policy, not a new kind of run.
     if start_checkpoint is not None and fixed_policy is None:
         raise ValueError("start_checkpoint is for a best response only: give fixed_policy")
+    # The oracle block is built in self_play_hand only. On any other path the arm would train
+    # without it while its config says it had it.
+    if len(oracle_ranks) > 0:
+        if fast_actor or heuristic_chair or fixed_policy is not None:
+            raise ValueError("oracle_ranks runs on plain self-play only (actor_loop)")
+    oracle_dim = oracle_dim_of(oracle_ranks)
+
     # Built once here, before any actor starts: a frozen checkpoint that cannot be read fails
     # now, and every actor plays the same shared-memory net (fixed_policy_agent).
     frozen_agent = None
@@ -1132,7 +1204,11 @@ def train(
     # own random stream, and weights drawn there would differ from the CPU's for the same seed.
     torch.manual_seed(seed)
     q_net = QNet(
-        width=width, hidden_layers=hidden_layers, history_hidden=history_hidden, head=head
+        width=width,
+        hidden_layers=hidden_layers,
+        history_hidden=history_hidden,
+        head=head,
+        oracle_dim=oracle_dim,
     )
 
     # A best response starts from θ₀ instead (stage plan specialist, stage 2). Loaded into the
@@ -1153,7 +1229,11 @@ def train(
     # The actors' net: the same sizes and weights as the learner's, moved to memory that every
     # process can read. Actors get a handle to that memory, not a copy of the weights.
     actor_net = QNet(
-        width=width, hidden_layers=hidden_layers, history_hidden=history_hidden, head=head
+        width=width,
+        hidden_layers=hidden_layers,
+        history_hidden=history_hidden,
+        head=head,
+        oracle_dim=oracle_dim,
     )
     actor_net.load_state_dict(q_net.state_dict())
     actor_net.share_memory()
@@ -1223,6 +1303,7 @@ def train(
                     history_window,
                     heuristic_chair,
                     frozen_agent,
+                    oracle_ranks,
                 ),
                 daemon=True,
             )

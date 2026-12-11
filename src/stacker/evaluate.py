@@ -50,6 +50,19 @@ def rotated_seats(test_seats, rotation, num_players):
     return tuple(seats)
 
 
+def bind_true_state(agents, state):
+    """
+    Hands the real hand to each agent that asks for it: an oracle-input agent
+    (stacker.dmc.OracleCheckpointAgent, needs_true_state True) reads the true owners of unseen
+    cards from it. Any other agent (a function, a partial) has no such attribute and is left alone,
+    so it still sees only its Observation.
+    agents: the agents of one game, any order, repeats allowed. state: that game's fresh HandState.
+    """
+    for agent in agents:
+        if getattr(agent, "needs_true_state", False):
+            agent.true_state = state
+
+
 def rotation_scores(deck_order, num_players, test_agent, field_agent, test_seats, seed, deal_index):
     """
     Plays one stored deal once per rotation (0 to num_players - 1) and returns the test agent's
@@ -78,6 +91,7 @@ def rotation_scores(deck_order, num_players, test_agent, field_agent, test_seats
         # A fresh state per rotation, because play_out changes the state in place.
         dealt = deal_from_order(deck_order, num_players)
         state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
+        bind_true_state(agents, state)
         agent_rng = random.Random(f"{seed}:{deal_index}:{rotation}")
         _trace, seat_points = play_out(state, agents, agent_rng)
 
@@ -175,6 +189,7 @@ def mixed_table_differences(deck_orders, num_players, test_agent, field_agents, 
                 state = HandState(
                     dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside
                 )
+                bind_true_state(agents, state)
                 agent_rng = random.Random(f"{seed}:{deal_index}:{test_seat}:mixed{shift}")
                 _trace, seat_points = play_out(state, agents, agent_rng)
                 total_points += seat_points[test_seat]

@@ -40,8 +40,9 @@ from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, TEST_SEEDS, git
                              run_results_dir, select_deals)
 from train_dmc import CONFIRM_SLUG, DEFAULT_SLUG, RUN_SLUGS, RUNS_DIR, slug_runs_dir
 
-from stacker.dmc import checkpoint_agent, load_checkpoint_net
+from stacker.dmc import OracleCheckpointAgent, checkpoint_agent, load_checkpoint_net
 from stacker.evaluate import bootstrap_ci, mixed_table_differences, paired_differences
+from stacker.oracle import oracle_ranks_of
 
 # The format: the checkpoint holds seat 0 at rotation 0 and the field agent the other seats
 # (1v3 at four players). paired_differences plays every rotation of it.
@@ -147,6 +148,19 @@ def mixed_table_field(table_name, field_net_agent, listed_net_agents):
     return field_agents
 
 
+def field_net_agent(path, config):
+    """
+    Loads a net that plays field seats and returns it as an agent(observation, actions, rng).
+    path, config: as load_checkpoint_net takes them.
+    Raises ValueError for an oracle-input checkpoint: it would see the true deal from a field
+    seat, and only the test seat may hold the oracle (decision log 2026-12-10).
+    """
+    if len(oracle_ranks_of(config)) > 0:
+        raise ValueError(f"{path} is an oracle-input checkpoint; only the test seat may hold one")
+    net, history_window = load_checkpoint_net(path, config)
+    return functools.partial(checkpoint_agent, net, history_window)
+
+
 def evaluate_checkpoint(task):
     """
     Scores one checkpoint against one field agent on dev deals. Runs in a worker process.
@@ -176,13 +190,18 @@ def evaluate_checkpoint(task):
     # per core, all waiting on each other.
     torch.set_num_threads(1)
 
+    # An oracle-input run (its config names oracle_ranks) plays with the true owners of those
+    # ranks' unseen cards; the evaluator binds each dealt hand to it (bind_true_state).
     net, history_window = load_checkpoint_net(checkpoint_path, run_config)
-    test_agent = functools.partial(checkpoint_agent, net, history_window)
+    oracle_ranks = oracle_ranks_of(run_config)
+    if len(oracle_ranks) > 0:
+        test_agent = OracleCheckpointAgent(net, history_window, oracle_ranks)
+    else:
+        test_agent = functools.partial(checkpoint_agent, net, history_window)
     field_agent = None
     if field_checkpoint is not None:
         field_path, field_config = field_checkpoint
-        field_net, field_window = load_checkpoint_net(field_path, field_config)
-        field_agent = functools.partial(checkpoint_agent, field_net, field_window)
+        field_agent = field_net_agent(field_path, field_config)
 
     # A mixed table seats a list of field agents; any other field is one agent in every seat.
     field_agents = None
@@ -190,8 +209,7 @@ def evaluate_checkpoint(task):
         table_name = field_name[len(MIXED_PREFIX):]
         listed_agents = []
         for listed_path, listed_config in listed_net_checkpoints(table_name):
-            listed_net, listed_window = load_checkpoint_net(listed_path, listed_config)
-            listed_agents.append(functools.partial(checkpoint_agent, listed_net, listed_window))
+            listed_agents.append(field_net_agent(listed_path, listed_config))
         field_agents = mixed_table_field(table_name, field_agent, listed_agents)
     elif field_agent is None:
         field_agent = AGENTS[field_name]

@@ -331,19 +331,29 @@ def encode_state(observation):
     return state
 
 
-def encode_decision(observation, actions, window=HISTORY_WINDOW):
+def encode_decision(observation, actions, window=HISTORY_WINDOW, oracle_block=None):
     """
     Encodes one decision: what the seat sees, plus every action it may take.
     observation: an Observation. actions: the legal actions, as from legal_actions (K of them).
     window: int, history length (HISTORY_WINDOW for the control).
+    oracle_block: None, or float32 [CARD_GRID_SIZE, MAX_PLAYERS] from oracle.oracle_owner_block,
+      the true owners of some unseen cards (oracle-input arms only). The caller builds it, since
+      only the caller can see the real deal.
     Returns (state, history, mask, action_matrix):
-      state float32 [STATE_DIM]; history float32 [window, MOVE_DIM]; mask bool [window];
+      state float32 [STATE_DIM], or [STATE_DIM + CARD_GRID_SIZE * MAX_PLAYERS] with an oracle
+      block; history float32 [window, MOVE_DIM]; mask bool [window];
       action_matrix float32 [K, ACTION_DIM], row i = actions[i], so an argmax over the K
       Q values indexes straight back into actions.
     K is not padded here: padding a batch to its longest K belongs to the learner.
     """
     state = encode_state(observation)
     history, mask = encode_history(observation, window)
+
+    # The oracle block goes after the whole state, card by card (each card's owner columns stay
+    # together), so the first STATE_DIM numbers are the same as without it.
+    if oracle_block is not None:
+        assert oracle_block.shape == (CARD_GRID_SIZE, MAX_PLAYERS)
+        state = np.concatenate([state, oracle_block.reshape(-1)])
 
     action_matrix = np.zeros((len(actions), ACTION_DIM), dtype=np.float32)
     for index, action in enumerate(actions):

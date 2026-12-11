@@ -28,6 +28,9 @@ own net on a GPU, refreshed from the learner every update:
 The heuristic chair (set 8): one random seat of every hand is played by the heuristic, and that
 seat's decisions are not trained on; today's actor only, so it is refused with --fast-actor:
     ... --heuristic-chair --arm heuristic-chair --base-run <the base run's name>
+An oracle-input arm (stage plan specialist_levers, stage 2c): every seat also sees the true
+owners of one rank group's unseen cards (2s, ak, low or all); plain self-play only:
+    ... --oracle-group all --arm oracle-all --base-run <the base run's name>
 An arm needs --base-run: before anything is made, its config is compared with the base run's
 config.json, and the run is refused if a setting differs that no flag on the command line
 named (check_against_base).
@@ -95,6 +98,7 @@ from stacker.net import (
     HEAD_CLASSIFIER,
     HEAD_MSE,
 )
+from stacker.oracle import ORACLE_GROUPS, oracle_ranks_of
 from stacker.sealed import config_name
 
 # Every training run lives under its milestone's slug (manifest: runs/<slug>/<run-name>/).
@@ -137,7 +141,11 @@ NAMED_FIXED_POLICIES = (FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM, FIXED_POLIC
 
 # The flags whose config.json key is not the flag's own name; every other flag's key is its
 # argparse name (--samples-per-update -> samples_per_update).
-CONFIG_KEY_OF_FLAG = {"layers": "hidden_layers", "lr": "learning_rate"}
+CONFIG_KEY_OF_FLAG = {
+    "layers": "hidden_layers",
+    "lr": "learning_rate",
+    "oracle_group": "oracle_ranks",
+}
 
 
 def slug_runs_dir(slug):
@@ -293,6 +301,12 @@ def main():
     parser.add_argument(
         "--start-from", help="checkpoint a best response starts from; sets the net's shape"
     )
+    parser.add_argument(
+        "--oracle-group",
+        choices=list(ORACLE_GROUPS),
+        help="oracle-input arm: every seat also sees the true owners of this rank group's"
+        " unseen cards (decision log 2026-12-10)",
+    )
     parser.add_argument("--arm", help="arm tag, added to the run name: a-z, 0-9 and -")
     parser.add_argument(
         "--base-run", help="the run this arm is compared with, a name under runs/<slug>/"
@@ -363,6 +377,11 @@ def main():
         args.history_window = start_net_config["history_window"]
         # A config without the key is an mse run.
         args.head = start_config.get("head", HEAD_MSE)
+    # The oracle block is built on plain self-play only (dmc.train refuses the rest too, but only
+    # after the run's directory and config exist).
+    if args.oracle_group is not None:
+        if args.fast_actor or args.heuristic_chair or args.best_response_of is not None:
+            raise SystemExit("--oracle-group runs on plain self-play only")
     if fast_actor_settings_use_cuda(fast_entries) and not torch.cuda.is_available():
         raise SystemExit(
             "--actor-devices names a GPU: torch finds no CUDA GPU on this machine"
@@ -470,6 +489,10 @@ def main():
     # existed and still matches the base runs made then.
     if args.head == HEAD_CLASSIFIER:
         config["head"] = HEAD_CLASSIFIER
+    # Only an oracle arm has this key, so every earlier config still loads as a run without it.
+    # A list: JSON has no tuples.
+    if args.oracle_group is not None:
+        config["oracle_ranks"] = list(ORACLE_GROUPS[args.oracle_group])
     # Only a reuse run has these keys, so a control config still matches the base runs. The pool
     # size is part of the arm --reuse-updates names, so it is named with it.
     reuse_named_keys = set()
@@ -539,6 +562,8 @@ def main():
         # Only a best response's config has the keys; without them the run is self-play.
         fixed_policy=config.get("best_response_of"),
         start_checkpoint=config.get("start_from"),
+        # Only an oracle arm's config has the key; without it no block is built.
+        oracle_ranks=oracle_ranks_of(config),
     )
 
     # Summary from the log train wrote. The first update's time includes starting the actor

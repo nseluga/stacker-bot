@@ -62,7 +62,8 @@ def collate_decisions(decisions):
     decisions: list of B tuples (state, history, mask, action_matrix) from encode_decision, all
       encoded with the same history window H. Decision b has K_b actions.
     Returns (state, history, history_mask, actions, action_mask), all torch tensors:
-      state float32 [B, STATE_DIM]; history float32 [B, H, MOVE_DIM]; history_mask bool [B, H];
+      state float32 [B, S], S the decisions' state width (STATE_DIM, or more for an oracle
+      arm); history float32 [B, H, MOVE_DIM]; history_mask bool [B, H];
       actions float32 [B, K, ACTION_DIM] with K = the largest K_b, zero rows after a decision's
       real actions; action_mask bool [B, K], True for real actions.
     Row k of actions[b] is still action k of decision b, so an index into the padded row indexes
@@ -109,6 +110,7 @@ class QNet(nn.Module):
         hidden_layers=DEFAULT_HIDDEN_LAYERS,
         history_hidden=DEFAULT_HISTORY_HIDDEN,
         head=HEAD_MSE,
+        oracle_dim=0,
     ):
         """
         Creates the two parts and their parameters; nothing is computed here.
@@ -116,9 +118,11 @@ class QNet(nn.Module):
         hidden_layers: number of (Linear, ReLU) layers before the output layer (L).
         history_hidden: size of the history summary z (D).
         head: HEAD_MSE (one output, Q) or HEAD_CLASSIFIER (three placement logits; spec part 18).
+        oracle_dim: extra state numbers an oracle-input arm appends (stacker.oracle.ORACLE_DIM),
+          0 for every other run. The state the net reads is then STATE_DIM + oracle_dim wide.
         The defaults are the control net, 2,323,457 parameters.
         history_lstm: reads history rows [B, H, MOVE_DIM] in order, gives [B, H, history_hidden].
-        mlp: reads [..., history_hidden + STATE_DIM + ACTION_DIM], gives [..., 1] or [..., 3]:
+        mlp: reads [..., history_hidden + STATE_DIM + oracle_dim + ACTION_DIM], gives [..., 1] or [..., 3]:
           hidden_layers layers of (Linear, ReLU), width wide, then one Linear to the head's
           outputs with no activation.
         """
@@ -138,7 +142,9 @@ class QNet(nn.Module):
         # The MLP reads [history summary ; state ; action] joined end to end. Only the first
         # layer reads the joined input; every later layer reads the one before it.
         layers = []
-        layer_input_dim = history_hidden + STATE_DIM + ACTION_DIM
+        # An oracle arm's state carries the oracle block after the plain state; with
+        # oracle_dim 0 the first layer has the control's shape and so its starting weights.
+        layer_input_dim = history_hidden + STATE_DIM + oracle_dim + ACTION_DIM
         for _ in range(hidden_layers):
             layers.append(nn.Linear(layer_input_dim, width))
             layers.append(nn.ReLU())
@@ -179,8 +185,8 @@ class QNet(nn.Module):
         """
         The MLP's raw output for every candidate action of every decision (spec part 3,
         equations 3-4). forward turns it into Q; the classifier's learner reads it as logits.
-        state: float32 [B, STATE_DIM]. history: float32 [B, H, MOVE_DIM].
-        history_mask: bool [B, H], True for real moves.
+        state: float32 [B, STATE_DIM + oracle_dim] (oracle_dim as given to __init__, usually 0).
+        history: float32 [B, H, MOVE_DIM]. history_mask: bool [B, H], True for real moves.
         actions: float32 [B, K, ACTION_DIM], padded at the back.
         Returns float32 [B, K, 1] for HEAD_MSE, or [B, K, PLACEMENT_CLASSES] for HEAD_CLASSIFIER:
           the placement logits, in the order CLASS_NEITHER, CLASS_SECOND, CLASS_FIRST. Padded
