@@ -317,18 +317,39 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .vpop p { margin: 0 0 10px; }
 .vpop .btn { width: 100%; margin-top: 4px; }
 
-/* Tutorial (engine/tutorial.js): the coach panel, and the glowing cards of your scripted play. */
-.coach { max-width: 40rem; margin: 0 auto 12px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.coach .kick { flex-basis: 100%; }
-.coach p { flex: 1 1 16rem; margin: 0; }
-.coach .btn { flex: none; }
-.hand .cbtn.hint { filter: drop-shadow(0 0 6px var(--amber)) drop-shadow(0 0 2px var(--amber)); animation: hintglow 1.2s ease-in-out infinite alternate; }
-@keyframes hintglow { from { filter: drop-shadow(0 0 4px var(--amber)) drop-shadow(0 0 1px var(--amber)); } }
-@media (prefers-reduced-motion: reduce) { .hand .cbtn.hint { animation: none; } }
-/* Phones: a compact coach (Skip beside the label, smaller text) so the hand and Play stay near the screen. */
-@media (max-width: 600px) {
-  .coach { padding: 8px 12px; gap: 4px 10px; margin-bottom: 4px; font-size: .85rem; line-height: 1.3; }
-  .coach .kick { flex: 1; }
-  .coach p { order: 1; flex-basis: 100%; }
-  .coach .btn { padding: 4px 10px; font-size: .72rem; min-height: 0; }
-}
+/* Tutorial coach (client/coach.js): an amber card in the app's display type that slides to its target, a spotlight, a bouncing finger. */
+.tip { position: fixed; left: 0; top: 0; z-index: 2002; max-width: min(19rem, calc(100vw - 16px)); padding: 11px 15px 9px; text-wrap: balance;
+  background: var(--amber); color: var(--bg); border-radius: 4px; border-top: 3px solid var(--door);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 18px 40px rgba(0,0,0,.55), 0 0 28px rgba(220,164,87,.25);
+  font: 900 1.35rem/1.05 var(--display); text-transform: uppercase; letter-spacing: .03em;
+  transition: transform .45s cubic-bezier(.2,.8,.2,1); cursor: default; }
+.tip p { margin: 0; }
+.tip.pop { animation: tippop .35s cubic-bezier(.2,.8,.2,1); }
+@keyframes tippop { from { opacity: 0; translate: 0 8px; } }
+.tip::after { content: ""; position: absolute; left: calc(var(--ax) - 9px); border: 9px solid transparent; }
+.tip[data-side="above"]::after { top: 100%; border-top-color: var(--amber); }
+.tip[data-side="below"]::after { bottom: calc(100% + 3px); border-bottom-color: var(--door); }
+.tip[data-side="none"]::after { display: none; }
+.tiprow { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 7px;
+  font: 600 .72rem "Archivo", system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
+.tiprow:empty { display: none; }
+.tiptap { font: 800 .72rem var(--display); letter-spacing: .18em; text-transform: uppercase; opacity: .7; animation: tipblink 1.2s ease-in-out infinite alternate; }
+@keyframes tipblink { to { opacity: .35; } }
+.tipskip { margin-left: auto; background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; text-decoration: underline; opacity: .65; cursor: pointer; }
+.tipskip:hover { opacity: 1; }
+.tipbtns { display: flex; gap: 8px; margin-top: 10px; }
+.tipbtns button { flex: 1; min-height: 40px; padding: 8px 12px; border-radius: 4px; border: 0; cursor: pointer;
+  font: 800 .95rem var(--display); text-transform: uppercase; letter-spacing: .08em; background: var(--bg); color: var(--amber); }
+.tipbtns button:hover { filter: brightness(1.25); }
+.tipbtns button.ghost { background: transparent; color: var(--bg); box-shadow: inset 0 0 0 2px var(--bg); }
+.tipdim { position: fixed; z-index: 2000; border-radius: 6px; pointer-events: none; box-shadow: 0 0 0 200vmax rgba(10,10,14,.62);
+  transition: left .45s, top .45s, width .45s, height .45s; }
+.tipdim.lit { outline: 2px solid var(--amber); animation: tipring 1s ease-in-out infinite alternate; }
+@keyframes tipring { to { outline-offset: 4px; outline-color: rgba(220,164,87,.45); } }
+.tipdim.catch { pointer-events: auto; }
+.tipdim.catch::before { content: ""; position: fixed; inset: 0; }
+.tipfinger { position: fixed; left: 0; top: 0; z-index: 2001; font-size: 30px; pointer-events: none; transition: transform .45s;
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,.6)); animation: tipfinger .7s ease-in-out infinite alternate; }
+@keyframes tipfinger { to { translate: 0 10px; } }
+.hand .cbtn.hint { filter: drop-shadow(0 0 6px var(--amber)) drop-shadow(0 0 2px var(--amber)); }
+@media (prefers-reduced-motion: reduce) { .tip, .tipdim, .tipfinger { transition: none; } .tip.pop, .tipdim.lit, .tipfinger, .tiptap { animation: none; } }

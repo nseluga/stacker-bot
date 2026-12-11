@@ -3,7 +3,8 @@ import { CONFIGS } from "/engine/cards.js";
 import { legalPlays } from "/engine/moves.js";
 import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
 import { decodeScenario } from "/engine/scenario.js";
-import { SAY, SCRIPT, coachLine } from "./tutorial.js";
+import { SCRIPTS, TIPS, TOUR } from "./tutorial.js";
+import { onTipAct, showTip } from "./coach.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isEmote, isSaid, isText, PHRASES } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, saveSession, serverOrigin, unlive } from "./net.js";
@@ -594,6 +595,7 @@ function draw() {
   const key = f?.act ? `[data-act="${f.act}"]${f.seat ? `[data-seat="${f.seat}"]` : ""}` : null;
   drawScreen();
   drawGate();
+  updateCoach();
   if (!emotePop.hidden && !document.querySelector(".emotebtn")) emotePicker(false); // left the table
   if (key && document.activeElement === document.body) document.querySelector(key)?.focus();
 }
@@ -689,14 +691,14 @@ function drawScreen() {
       screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review");
-      screen.innerHTML = coachHtml(false) + handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
+      screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       if (S.reviewing) keepReview(open, $("review"), JSON.stringify(over.record), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, askControl, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
         () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" }))));
     } else if (st) {
       const ending = (phase === "handOver" || phase === "matchOver") && S.final;
       const dealt = performance.now() - (S.dealAt ?? -1e9);
       const was = cardSpots();
-      slideMarker(() => (screen.innerHTML = coachHtml(true) + tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat),
+      slideMarker(() => (screen.innerHTML = tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat),
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
         pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
@@ -920,15 +922,6 @@ screen.addEventListener("click", (e) => {
   else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode });
   else if (act === "view") { S.view = Number(e.target.closest("[data-seat]").dataset.seat); render(); }
   else if (act === "watchAll") { S.view = S.view === null ? S.st?.turn ?? 0 : null; render(); }
-  else if (act === "tutorialEnd") {
-    // Skip or finish the tutorial: give the seat up for good and go home.
-    const s = loadSession();
-    if (s) net.send({ type: "forfeit", code: s.code, token: s.token });
-    clearSession();
-    Object.assign(S, { joined: null, lobby: null, st: null, over: null, final: null, reviewing: false, error: "", seated: null });
-    location.hash = "";
-    render();
-  }
   else if (act === "leave" && S.watch) {
     net.send({ type: "leave" });
     Object.assign(S, { watch: null, view: null, lobby: null, st: null, over: null, final: null, reviewing: false });
@@ -953,28 +946,79 @@ function startTutorial() {
   if (s) { location.hash = ""; S.error = oneTable(s.code); return render(); }
   send({ type: "create", tutorial: true, name: store.get() || "You" });
 }
-// The tutorial's coach panel over the table, or "" off a tutorial table.
-function coachHtml(tableShown) {
-  const { lobby, st, over } = S;
-  if (!lobby?.tutorial) return "";
-  const n = lobby.handNumber;
-  let text = null;
-  if (lobby.phase === "matchOver") text = over?.matchWinner === S.joined?.seat ? SAY.won : SAY.lost;
-  else if (lobby.phase === "handOver") text = n === 1 ? SAY.hand1Over : null;
-  else if (n === 1 && st) text = coachLine(st.history.length);
-  else if (n === 2 && st?.history.every((h) => h.seat !== st.seat || h.action === "pass")) text = SAY.hand2; // until your first play
-  if (!text) return "";
-  const end = lobby.phase === "matchOver" ? `<button type="button" data-act="tutorialEnd" class="btn">Play for real</button>`
-    : `<button type="button" data-act="tutorialEnd" class="btn ghost">Skip tutorial</button>`;
-  return `<section class="panel coach${tableShown ? " ontable" : ""}" aria-live="polite"><span class="kick">Tutorial</span><p>${esc(text)}</p>${end}</section>`;
+// Leave the tutorial (skip or finish): give the seat up for good and go home, then the site tour if tour is set.
+function endTutorial(tour) {
+  // Leave first, so the forfeit doesn't bounce a "seat gone" notice back to this connection.
+  const s = loadSession();
+  net.send({ type: "leave" });
+  if (s) net.send({ type: "forfeit", code: s.code, token: s.token });
+  clearSession();
+  Object.assign(S, { joined: null, lobby: null, st: null, over: null, final: null, reviewing: false, error: "", seated: null, tour: tour ? 0 : null });
+  location.hash = "";
+  setTab("play");
 }
-// Hand 1 of the tutorial: the cards of your scripted play glow.
+// Your scripted step's cards glow.
 function hintCards() {
   const { lobby, st } = S;
-  const step = lobby?.tutorial && lobby.handNumber === 1 && lobby.phase === "hand" && st ? SCRIPT[st.history.length] : null;
+  const step = lobby?.tutorial && lobby.phase === "hand" && st ? SCRIPTS[lobby.handNumber - 1]?.[st.history.length] : null;
   if (!step || step.seat !== st.seat || step.action === "pass") return;
   for (const id of step.action) screen.querySelector(`.hand button[data-card="${id}"]`)?.classList.add("hint");
 }
+
+// The coach (client/coach.js): what it says now, as { key, tips, ... }, or null. key changes when the moment does;
+// tips show one at a time (S.tipI). step: your scripted step. tour: a site tour step.
+Object.assign(S, { tour: null, tipKey: null, tipI: 0, soloSeen: false });
+function coachNow() {
+  if (S.tour !== null) {
+    if (!route().home || S.joined) return null;
+    while (TOUR[S.tour] && !TOUR[S.tour].tap && TOUR[S.tour].tab === S.tab) S.tour++; // you opened the tab it asked for
+    const tour = TOUR[S.tour];
+    return tour ? { key: `tour${S.tour}`, tips: [tour], tour } : ((S.tour = null), null);
+  }
+  const { lobby, st, over, joined } = S;
+  if (!lobby?.tutorial || !joined) return null;
+  const h = lobby.handNumber, me = joined.seat;
+  if (lobby.phase === "matchOver") return { key: "end", tips: over?.matchWinner === me ? TIPS.won : TIPS.lost, end: true };
+  if (lobby.phase === "handOver") return h === 1 ? { key: "h1over", tips: TIPS.hand1Over, press: true } : null;
+  if (lobby.phase !== "hand" || !st) return null;
+  const n = st.history.length, script = SCRIPTS[h - 1] ?? [], step = script[n];
+  if (step?.seat === me && st.turn === me) return { key: `${h}:${n}`, tips: step.tips, step };
+  if (h === 1 && n >= script.length) return { key: "out", tips: TIPS.out };
+  if (h === 2 && n >= script.length && st.turn === me && !S.soloSeen) return { key: "solo", tips: TIPS.solo, solo: true };
+  return null;
+}
+// Where a tip points: a name below, seatN (that seat's pod), or a CSS selector.
+const TARGETS = { cards: ".hand button.hint", play: '[data-act="play"]', pass: '[data-act="pass"]', pile: ".pile > *", scores: ".scores, .scoring", next: '[data-act="nextHand"]' };
+const targets = (at) => (at ? [...document.querySelectorAll(at.startsWith("seat") ? `.pod[data-seat="${at.slice(4)}"]` : TARGETS[at] ?? at)] : []);
+function updateCoach() {
+  const c = coachNow();
+  if (!c) return showTip(null);
+  if (c.key !== S.tipKey) (S.tipKey = c.key), (S.tipI = 0);
+  const i = Math.min(S.tipI, c.tips.length - 1), last = i === c.tips.length - 1;
+  let { at, say } = c.tips[i];
+  // The last tip of your step points at what to do; once the glowing cards are picked, it moves to Play.
+  const picked = c.step && c.step.action !== "pass" && S.selected.size === c.step.action.length && c.step.action.every((id) => S.selected.has(id));
+  if (last && picked) (at = "play"), (say = "Tap Play");
+  const tap = !last || c.solo || !!c.tour?.tap;
+  const press = last && !tap && !!(c.step || c.press || (c.tour && !c.tour.done));
+  const html = c.end ? `<div class="tipbtns"><button type="button" data-act="tour">Show me around</button><button type="button" class="ghost" data-act="home">Skip</button></div>`
+    : c.tour?.done ? `<div class="tipbtns"><button type="button" data-act="tourEnd">Let's play</button></div>` : "";
+  const skip = c.end || c.tour?.done ? null : c.tour ? "Skip tour" : "Skip tutorial";
+  showTip({ els: targets(at), say, tap, press, html, skip }, () => {
+    if (c.tour) S.tour++;
+    else if (last && c.solo) S.soloSeen = true;
+    else S.tipI++;
+    updateCoach();
+  });
+}
+onTipAct((b) => {
+  const act = b.dataset.act;
+  if (S.tour !== null) return (S.tour = null), updateCoach();
+  endTutorial(act === "tour" || act === "tipSkip");
+});
+// Re-place on resize, and every half second so the bubble follows cards that are still flying in.
+addEventListener("resize", () => updateCoach());
+setInterval(updateCoach, 500); // ponytail: polling; hook animationend if it ever costs anything
 
 // A short message at the bottom of the screen for 5 s.
 function notice(text) {

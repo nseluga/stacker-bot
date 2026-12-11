@@ -14,7 +14,7 @@ import { CONFIGS, DECK_CHOICE, buildDeck } from "../engine/cards.js";
 import { PASS, applyAction, legalActions, newHand, observe, points } from "../engine/game.js";
 import { BOMB, isTopSingle, mustPass } from "../engine/patterns.js";
 import { scenarioState, validateScenario } from "../engine/scenario.js";
-import { BOT_NAMES as TUTOR_NAMES, DEALS as TUTOR_DEALS, SCRIPT as TUTOR_SCRIPT } from "../client/tutorial.js";
+import { BOT_NAMES as TUTOR_NAMES, DEALS as TUTOR_DEALS, SCRIPTS as TUTOR_SCRIPTS } from "../client/tutorial.js";
 import { isEmote, isPhrase, isCustom, isText, NUTS } from "../client/emote.js";
 import { openGames } from "./games.js";
 import { openLeaderboard } from "./leaderboard.js";
@@ -55,7 +55,10 @@ const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as t
 const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
 // How long a bot "thinks" before it plays, in seconds: a uniform draw from [lo, hi]. Picked per table.
 export const BOT_WAITS = { "1": [1, 1], "3-5": [3, 5], "6-8": [6, 8] };
-const TUTOR_AGENT = "greedy"; // the tutorial's bots: easy, so its strong hand 2 wins
+// The tutorial's bots off the script: the ranked net when served (a real game), else greedy. Its strong hand 2 still wins.
+const TUTOR_AGENT = "greedy";
+// Tutorial bot think time, seconds: quick on the script, a real table's pace off it.
+const TUTOR_WAITS = { scripted: [1, 1], free: [2, 4] };
 const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
 // The one ranked setup; any other table is casual. The client's RANKED (render.js) must match.
 const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
@@ -578,9 +581,11 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   }
 
 
-  // Tutorial hand 1: the scripted next action (engine/tutorial.js), or null off the script (once you are out).
+  // Tutorial: this hand's scripted next step (client/tutorial.js), or null off the script.
+  const tutorStep = (l) => (l.tutorial ? TUTOR_SCRIPTS[l.handNumber - 1]?.[l.game.history.length] ?? null : null);
+  // The scripted next action, or null off the script.
   function scriptedAction(l) {
-    const step = l.tutorial && l.handNumber === 1 ? TUTOR_SCRIPT[l.game.history.length] : null;
+    const step = tutorStep(l);
     if (!step || step.seat !== l.game.state.turn) return null;
     const key = wireKey(step.action);
     return legalActions(l.game.state).find((a) => wireKey(wire(a)) === key) ?? null;
@@ -644,7 +649,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         }
         l.thinking = seat;
         sendStates(l);
-        const [lo, hi] = BOT_WAITS[l.botWait] ?? BOT_WAITS["3-5"];
+        const [lo, hi] = l.tutorial ? TUTOR_WAITS[scriptedAction(l) ? "scripted" : "free"] : BOT_WAITS[l.botWait] ?? BOT_WAITS["3-5"];
         await sleep((lo + Math.random() * (hi - lo)) * botDelayMs); // Math.random, not random: that one feeds the deals
         const actions = legalActions(g.state);
         let chosen = actions[0];
@@ -767,7 +772,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         const l = newLobby(4, 3, 0, 1, null, "1");
         l.tutorial = true;
         takeHuman(l.seats[0], m.name, undefined);
-        TUTOR_NAMES.forEach((name, i) => Object.assign(l.seats[i + 1], { kind: "bot", agent: TUTOR_AGENT, name }));
+        const agent = standIn(l) ?? TUTOR_AGENT;
+        TUTOR_NAMES.forEach((name, i) => Object.assign(l.seats[i + 1], { kind: "bot", agent, name }));
         attach(ws, l, 0);
         return startHand(l, TUTOR_DEALS[0]);
       }
@@ -957,7 +963,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       const key = wireKey(m.action === PASS ? PASS : [...m.action].sort((a, b) => a - b));
       const chosen = legalActions(l.game.state).find((a) => wireKey(wire(a)) === key);
       if (!chosen) return fail(ws, "illegal move");
-      const step = l.tutorial && l.handNumber === 1 ? TUTOR_SCRIPT[l.game.history.length] : null;
+      const step = tutorStep(l);
       if (step && wireKey(step.action) !== key) return fail(ws, "tutorial: play the highlighted cards");
       if (now() - (l.turnAt ?? now()) > SLOW_MS) troll(l, onSlow());
       scorePick(l, seat, chosen);

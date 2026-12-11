@@ -40,7 +40,7 @@ const seatMenu = (i, m) => `<div class="seatmenu"><button type="button" data-act
 function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap = false, menu = null }) {
   const [x, y] = pos(d, n);
   const nm = tap ? `<button type="button" class="nm" data-act="seatMenu" data-seat="${i}" aria-haspopup="menu">${esc(name)}</button>` : `<span class="nm">${esc(name)}</span>`;
-  return `<div class="pod ${cls}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="av" aria-hidden="true">${plaque(i)}</div>` +
+  return `<div class="pod ${cls}" data-seat="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="av" aria-hidden="true">${plaque(i)}</div>` +
     `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
 }
 // A rating's rank as a chip: tier colour, "Gold II". Unranked under 5 rated matches.
