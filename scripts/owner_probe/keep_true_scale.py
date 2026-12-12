@@ -28,6 +28,9 @@ from owner_probe.report import BOOTSTRAP_SEED, FLOOR, reading_inputs
 from stacker.style_profiles import CI_HIGH_PERCENT, CI_LOW_PERCENT, draw_deals
 
 
+# Calibration bins: equal-width slices of the stated probability, 0-0.1 up to 0.9-1.
+NUM_CALIBRATION_BINS = 10
+
 def keep_true_equivalent(card_losses, floor_card_losses, unseen):
     """
     The keep_true value that matches a predictor's mean probability on the true owner.
@@ -132,3 +135,48 @@ def keep_true_summary(rows, reading_names):
               f"p_eq {stats['p_equivalent']:.4f} [{stats['p_equivalent_low']:.4f}, {stats['p_equivalent_high']:.4f}], "
               f"accuracy {stats['accuracy']:.4f}")
     return summary
+
+
+def calibration_table(probabilities, labels, cards_left):
+    """
+    Reliability table: does a stated P(owner j) of q come true about q of the time?
+    Every (unseen card, rival with cards left) pair is one guess, true when that rival owns the
+    card; a rival with no cards left is skipped (its P is 0 and it is never the owner, a free hit).
+    probabilities float [T, C, O]: P(owner j) per cell and rival. labels int [T, C]: the true
+    owner, NOT_UNSEEN on other cells. cards_left int [T, O].
+    Returns a list of NUM_CALIBRATION_BINS dicts (bin_low, bin_high, guesses, mean_stated,
+    share_true); mean_stated and share_true are nan for an empty bin.
+    """
+    num_owners = probabilities.shape[2]
+    unseen_cells = labels != NOT_UNSEEN
+    # Guesses [T, C, O]: an unseen card paired with a rival who still holds cards.
+    rival_has_cards = cards_left > 0
+    is_guess = unseen_cells[:, :, None] & rival_has_cards[:, None, :]
+    # True when rival j is the card's owner; labels on seen cells never match a rival index.
+    owner_index = np.arange(num_owners)
+    came_true = labels[:, :, None] == owner_index[None, None, :]
+
+    stated = probabilities[is_guess]
+    outcomes = came_true[is_guess]
+    # Bin index 0..NUM_CALIBRATION_BINS-1; a stated 1.0 goes in the top bin.
+    bin_of_guess = np.floor(stated * NUM_CALIBRATION_BINS).astype(int)
+    bin_of_guess = np.minimum(bin_of_guess, NUM_CALIBRATION_BINS - 1)
+
+    table = []
+    for bin_index in range(NUM_CALIBRATION_BINS):
+        in_bin = bin_of_guess == bin_index
+        guesses = int(in_bin.sum())
+        if guesses > 0:
+            mean_stated = float(stated[in_bin].mean())
+            share_true = float(outcomes[in_bin].mean())
+        else:
+            mean_stated = float("nan")
+            share_true = float("nan")
+        table.append({
+            "bin_low": bin_index / NUM_CALIBRATION_BINS,
+            "bin_high": (bin_index + 1) / NUM_CALIBRATION_BINS,
+            "guesses": guesses,
+            "mean_stated": mean_stated,
+            "share_true": share_true,
+        })
+    return table

@@ -260,6 +260,8 @@ def fit_owner_probe(features, labels, cards_left, deals,
       loss_sums, correct_counts, card_counts: float64 [T], per test row, as floor_log_loss.
       card_losses, card_correct: float64 [T, CARD_GRID_SIZE], the same scores per card (0 on cells
         that are not unseen), so the report can score any slice of the cards.
+      test_probabilities: float64 [T, CARD_GRID_SIZE, O], the probe's P(owner j) for every cell
+        and owner, so a calibration check can score every guess, not only the true owner's.
       test_rows: int [T], the row indices scored. train_rows: int [R], the rows fit on.
       probe_kind: LINEAR_PROBE or MLP_PROBE. size, weight_decay, epochs: the chosen fit.
       validation_loss: mean log-loss per unseen card on the validation deals at the chosen fit.
@@ -361,12 +363,14 @@ def fit_owner_probe(features, labels, cards_left, deals,
     with torch.no_grad():
         log_probabilities = probe_log_probabilities(best["probe"], inputs[test_rows], log_prior[test_rows])
         card_losses, card_correct, unseen = card_scores(log_probabilities, label_tensor[test_rows])
+        test_probabilities = log_probabilities.exp().double().numpy()
     return {
         "loss_sums": card_losses.sum(axis=1),
         "correct_counts": card_correct.sum(axis=1),
         "card_counts": unseen.sum(axis=1),
         "card_losses": card_losses,
         "card_correct": card_correct,
+        "test_probabilities": test_probabilities,
         "test_rows": test_rows,
         "train_rows": train_rows,
         "probe_kind": probe_kind,

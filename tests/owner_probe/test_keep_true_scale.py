@@ -2,7 +2,7 @@
 
 import numpy as np
 from owner_probe.fit import floor_card_scores
-from owner_probe.keep_true_scale import keep_true_equivalent, keep_true_with_ci
+from owner_probe.keep_true_scale import calibration_table, keep_true_equivalent, keep_true_with_ci
 from owner_probe.labels import NOT_UNSEEN
 
 from stacker.encode import CARD_GRID_SIZE
@@ -69,3 +69,27 @@ def test_ci_resamples_pool_cards_like_the_point_estimate():
     floor_stats = keep_true_with_ci(floor_losses, floor_losses, unseen, ROW_DEALS, uneven_resamples)
     assert abs(floor_stats["p_equivalent_low"]) < 1e-12
     assert abs(floor_stats["p_equivalent_high"]) < 1e-12
+
+
+def test_floor_odds_read_exactly_calibrated():
+    # catches: binning only the true owner's probability (every bin would read share_true 1), and
+    # counting a rival with no cards left as a guess (the guess count would include its cells).
+    # A 4th row adds a rival with no cards; the floor's n_j / N odds hold exactly in every row
+    # (6 of 12 cards really are Left's), so each bin's stated mean equals its share true.
+    cards_left = np.vstack([CARDS_LEFT, [[4, 4, 0]]])
+    labels = np.full((NUM_ROWS + 1, CARD_GRID_SIZE), NOT_UNSEEN)
+    labels[:NUM_ROWS] = build_labels()
+    labels[NUM_ROWS, :4] = 0
+    labels[NUM_ROWS, 4:8] = 1
+    # Floor odds [T, C, O]: the same n_j / N on every card of a row.
+    floor_odds = cards_left / cards_left.sum(axis=1, keepdims=True)
+    probabilities = np.repeat(floor_odds[:, None, :], CARD_GRID_SIZE, axis=1)
+
+    table = calibration_table(probabilities, labels, cards_left)
+    total_guesses = 0
+    for row in table:
+        total_guesses = total_guesses + row["guesses"]
+        if row["guesses"] > 0:
+            assert np.isclose(row["mean_stated"], row["share_true"])
+    # 30 unseen cards x 3 rivals, plus 8 cards x the 2 rivals who hold cards.
+    assert total_guesses == 30 * 3 + 8 * 2
