@@ -12,16 +12,19 @@ known this well.
 
 field_game_decisions (piece 12b) plays the games the ceiling is read on and snapshots every turn
 with a choice. guess_log_likelihood (piece 12c-1) scores one guessed deal by how well it explains
-the rivals' moves.
+the rivals' moves. weighted_owner_odds (piece 12c-2) turns K such guesses into owner odds per
+card, with the effective sample size (ESS) that says how many guesses the answer really rests on.
 """
 
 import math
 import random
 
-from oracle_arms.cheating_search import field_move_probabilities, noisy_specialist
+import numpy as np
+
+from oracle_arms.cheating_search import field_move_probabilities, noisy_specialist, partial_redeal
 
 from stacker.cards import CONFIGS, deal_from_order, find_opening
-from stacker.encode import STATE_UNSEEN, encode_decision
+from stacker.encode import CARD_GRID_SIZE, STATE_UNSEEN, encode_decision
 from stacker.game import PASS, HandState, apply_action, legal_actions, observe
 from stacker.oracle import NOT_UNSEEN, owner_labels
 
@@ -33,6 +36,10 @@ FIELD_EPSILON = 0.25
 FIELD_GAME_LABEL = "weighted-guess-field"
 # A turn with one legal move is forced: the seat does not choose, so it gives no snapshot.
 MIN_CHOICES = 2
+# keep_true 0 in partial_redeal: a uniform guess among the deals that fit the card counts.
+UNIFORM_GUESS = 0.0
+# ESS recorded when every guess is ruled out and the odds fall back to the card-count floor.
+NO_EFFECTIVE_GUESSES = 0.0
 # The log-likelihood of a guess that cannot have produced the moves seen: weight exactly 0.
 IMPOSSIBLE = -math.inf
 
@@ -150,3 +157,63 @@ def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsil
         history.append((seat, action))
         apply_action(state, action)
     return log_likelihood
+
+
+def weighted_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, samples, rng):
+    """
+    The weighted guess: owner odds for every card the deciding seat cannot see (Rebstock et al.
+    2019, Alg. 1, with ESS added). Draws `samples` uniform guesses that fit the card counts,
+    weights each by how well it explains the rivals' moves, and reads each card's odds of sitting
+    with each owner as the weighted share of guesses that put it there.
+    net, history_window: the field's net. epsilon: the field's noise level.
+    state: HandState at the decision (the real game); not changed. Only the deciding seat's view of
+      it reaches the odds: each guess re-deals every card that seat cannot see.
+    trace: list of (seat, action), every move before the decision.
+    deciding_seat: the seat to act. samples: K, the number of guesses. rng: random.Random.
+    Returns (odds, ess):
+      odds: float64 [CARD_GRID_SIZE, num_players]; row c is card cell c laid out as owner_labels,
+        column j the odds that owner label j holds it (rivals, then the aside). Rows of cards the
+        seat can see are all 0; rows of unseen cards sum to 1.
+      ess: float, (sum of weights)^2 / sum of weights^2, in [1, K]; NO_EFFECTIVE_GUESSES when every
+        guess is ruled out, in which case all guesses count equally (the card-count floor).
+    """
+    # Draw the guesses and score each. Each guess's labels record where it puts every unseen card.
+    guess_labels = []
+    log_likelihoods = []
+    for unused_sample in range(samples):
+        guess = partial_redeal(state, deciding_seat, UNIFORM_GUESS, rng)
+        guess_labels.append(owner_labels(guess, deciding_seat))
+        log_likelihoods.append(guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsilon))
+
+    # Turn log-likelihoods into weights. Subtracting the best one first keeps exp from rounding
+    # every weight to 0; it scales all weights by the same factor, which the sum to 1 removes.
+    best_log_likelihood = max(log_likelihoods)
+    weights = []
+    if best_log_likelihood == IMPOSSIBLE:
+        for unused_sample in range(samples):
+            weights.append(1.0)
+    else:
+        for log_likelihood in log_likelihoods:
+            weights.append(math.exp(log_likelihood - best_log_likelihood))
+    total_weight = sum(weights)
+    for index in range(samples):
+        weights[index] = weights[index] / total_weight
+
+    # Each guess adds its weight to the owner it gives each unseen card.
+    odds = np.zeros((CARD_GRID_SIZE, len(state.hands)), dtype=np.float64)
+    for index in range(samples):
+        for cell in range(CARD_GRID_SIZE):
+            owner = guess_labels[index][cell]
+            if owner != NOT_UNSEEN:
+                odds[cell, owner] = odds[cell, owner] + weights[index]
+
+    # ESS: with weights summing to 1 it is 1 / sum of squared weights. Equal weights give K; one
+    # guess holding all the weight gives 1.
+    if best_log_likelihood == IMPOSSIBLE:
+        ess = NO_EFFECTIVE_GUESSES
+    else:
+        sum_of_squares = 0.0
+        for weight in weights:
+            sum_of_squares = sum_of_squares + weight * weight
+        ess = 1.0 / sum_of_squares
+    return odds, ess
