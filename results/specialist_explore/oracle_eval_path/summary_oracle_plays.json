@@ -1,0 +1,37 @@
+{
+  "decisions": 9373,
+  "deals": 200,
+  "base": {
+    "mse": 0.2911658549985934,
+    "mse_low": 0.2623273185852919,
+    "mse_high": 0.32072566171491734
+  },
+  "oracle_true": {
+    "mse": 0.2696462589552234,
+    "mse_low": 0.24120452546396703,
+    "mse_high": 0.2994989304905419
+  },
+  "oracle_fake": {
+    "mse": 0.3040889470389256,
+    "mse_low": 0.2741142104706076,
+    "mse_high": 0.3349567257936152
+  },
+  "true_minus_base": {
+    "gap": -0.021519596043370004,
+    "gap_low": -0.030396053901604016,
+    "gap_high": -0.012690818975976731
+  },
+  "true_minus_fake": {
+    "gap": -0.03444268808370221,
+    "gap_low": -0.04253909038713313,
+    "gap_high": -0.02651316750705904
+  },
+  "player": "oracle",
+  "base_run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4",
+  "oracle_run": "4p1d_dmc_teapot_a24_u37500_seed20_oracle-all",
+  "checkpoint": "checkpoint_037500.pt",
+  "seed": 22,
+  "seconds": 22.87403245799942,
+  "git_commit": "e8b45dc261a6f43f268bec0d85207583da214e0c",
+  "uncommitted_code": false
+}
