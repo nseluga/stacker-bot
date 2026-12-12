@@ -1,0 +1,5 @@
+family,label,seed,run,field,verdict,mean,ci_low,ci_high
+oracle,Oracle all,20,4p1d_dmc_teapot_a24_u37500_seed20_oracle-all,heuristic,tie,0.005138888888888891,-0.009166666666666665,0.019695138888888887
+oracle,Oracle all,20,4p1d_dmc_teapot_a24_u37500_seed20_oracle-all,greedy,tie,0.002277777777777779,-0.010055555555555552,0.014111805555555556
+oracle,Oracle all,20,4p1d_dmc_teapot_a24_u37500_seed20_oracle-all,mixed-styles,loses,-0.010731481481481479,-0.01893518518518518,-0.002351620370370367
+oracle,Oracle all,20,4p1d_dmc_teapot_a24_u37500_seed20_oracle-all,mixed-nets,loses,-0.017527777777777774,-0.025324074074074072,-0.009351620370370368
