@@ -38,7 +38,9 @@ async function playMatch({ pid, numPlayers = 4, target = 6, moveSecs = 30, ranke
   for (let s = 1; s < numPlayers; s++) send({ type: "setSeat", seat: s, agent: "greedy" });
   await new Promise((r) => setTimeout(r, 200));
   send({ type: "start" });
-  const m = await Promise.race([over, new Promise((_, rej) => setTimeout(() => rej(new Error("no match end")), 60000))]);
+  // The give-up timer is cleared once the match ends: a live timer keeps the test process open for its full 60 s.
+  let giveUp;
+  const m = await Promise.race([over, new Promise((_, rej) => { giveUp = setTimeout(() => rej(new Error("no match end")), 60000); })]).finally(() => clearTimeout(giveUp));
   ws.close();
   return { m, msgs };
 }

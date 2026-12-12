@@ -11,7 +11,7 @@ export const isEmote = (s) =>
 export const lastEmote = (text) => { const g = graphemes(String(text ?? "")).pop(); return isEmote(g) ? g : null; };
 
 // Fixed phrases sent the same way as an emoji, shown as a speech bubble. The picker shows each as a button.
-export const PHRASES = ["Keep it calm", "Go high", "beech"];
+export const PHRASES = ["Keep it calm", "Go high", "beech", "nudie watch", "not calm enough", "chajo", "cyp", "water"];
 export const isPhrase = (s) => PHRASES.includes(s);
 // Emoji every picker offers as a button, before your recent ones. 🥜 is the opposite of "Keep it calm" (server/index.js).
 export const NUTS = "🥜";
@@ -20,6 +20,12 @@ export const DEFAULT_EMOJI = [NUTS];
 // Picture emotes: a token on the wire, an image (under client/) on screen. A client from before a token shows its text.
 export const CUSTOM = { "drop-sack": "emotes/drop-sack.svg" };
 export const isCustom = (s) => typeof s === "string" && Object.hasOwn(CUSTOM, s);
+
+// Favorites (pref `emoteFav`, client only): a JSON array of emoji, phrases and picture tokens. Anything else is dropped.
+const isFav = (s) => isEmote(s) || isPhrase(s) || isCustom(s);
+export const parseFavs = (raw) => { try { const a = JSON.parse(raw); return Array.isArray(a) ? [...new Set(a.filter(isFav))] : []; } catch { return []; } };
+export const toggleFav = (favs, e) => (favs.includes(e) ? favs.filter((f) => f !== e) : isFav(e) ? [...favs, e] : favs);
+export const serializeFavs = (favs) => JSON.stringify(favs.filter(isFav));
 
 // A typed message: 1 to 60 characters after trimming, one line, no control characters. Shown as a speech bubble.
 export const TEXT_MAX = 60;

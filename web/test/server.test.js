@@ -1423,6 +1423,104 @@ test("server: a client older than MIN_CLIENT_VERSION is told it is outdated and 
   assert.equal((await first("")).type, "hello");
 });
 
+// catches: setTable taking a guest's change, an out-of-range value, a change on a set-up, tutorial or started table;
+// not telling every seat; the deal ignoring the new settings.
+test("setTable: host changes play-to, clock, bot wait and decks in the lobby", async () => {
+  const errorAfter = (client, msg) => {
+    const from = client.msgs.length;
+    client.send(msg);
+    return client.type("error", { from });
+  };
+  const server = await boot();
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "host", numPlayers: 5 });
+  const code = (await host.type("joined")).code;
+  const guest = await Client.make(server);
+  guest.send({ type: "join", name: "guest", code });
+  await guest.type("joined");
+  assert.match((await errorAfter(guest, { type: "setTable", target: 3 })).message, /host/);
+
+  // Each value is checked the way `create` checks it; a refused message changes nothing.
+  assert.match((await errorAfter(host, { type: "setTable", target: 0 })).message, /target/);
+  assert.match((await errorAfter(host, { type: "setTable", target: 1001 })).message, /target/);
+  assert.match((await errorAfter(host, { type: "setTable", moveSecs: 7 })).message, /moveSecs/);
+  assert.match((await errorAfter(host, { type: "setTable", botWait: "9" })).message, /botWait/);
+  assert.match((await errorAfter(host, { type: "setTable", numDecks: 3 })).message, /numDecks/);
+  assert.match((await errorAfter(host, { type: "setTable", target: 77, moveSecs: 7 })).message, /moveSecs/);
+  // Wrong types are refused too, not coerced.
+  for (const bad of [{ target: "6" }, { target: 6.5 }, { moveSecs: "30" }, { botWait: "toString" }, { botWait: 1 }, { numDecks: "2" }, { numDecks: [2] }])
+    assert.equal((await errorAfter(host, { type: "setTable", ...bad })).type, "error");
+
+  // One field at a time or several: every seat hears the new table, and the fields left out stay.
+  let mark = guest.msgs.length;
+  // A refused message changes nothing, not even its valid fields: an empty setTable only rebroadcasts the table.
+  host.send({ type: "setTable" });
+  assert.equal((await guest.waitFor((m) => m.type === "lobby", { from: mark })).target, 6);
+  mark = guest.msgs.length;
+  host.send({ type: "setTable", target: 9, moveSecs: null });
+  let heard = await guest.waitFor((m) => m.type === "lobby", { from: mark });
+  assert.deepEqual([heard.target, heard.moveSecs, heard.botWait, heard.numDecks], [9, 0, "3-5", 1]); // 77 above never landed; null keeps
+  mark = guest.msgs.length;
+  host.send({ type: "setTable", moveSecs: 10, botWait: "1", numDecks: 2 });
+  heard = await guest.waitFor((m) => m.type === "lobby" && m.numDecks === 2, { from: mark });
+  assert.deepEqual([heard.target, heard.moveSecs, heard.botWait], [9, 10, "1"]);
+
+  // A 4-seat table has one deck: setSize still works after setTable and resets the deck count; 2 decks is refused there.
+  mark = host.msgs.length;
+  host.send({ type: "setSize", numPlayers: 4 });
+  const four = await host.waitFor((m) => m.type === "lobby" && m.numPlayers === 4, { from: mark });
+  assert.deepEqual([four.numDecks, four.target, four.moveSecs, four.botWait], [1, 9, 10, "1"]);
+  assert.match((await errorAfter(host, { type: "setTable", numDecks: 2 })).message, /numDecks/);
+  host.send({ type: "setSize", numPlayers: 5 });
+  host.send({ type: "setTable", numDecks: 2 });
+  for (const seat of [2, 3, 4]) host.send({ type: "setSeat", seat, agent: "greedy" });
+  await host.waitFor((m) => m.type === "lobby" && m.numDecks === 2 && m.seats.every((s) => s.kind !== "open"));
+
+  // The deal uses them: two decks over 5 seats is 20 cards each (one deck deals 10).
+  const TWO_DECK_HAND = 20;
+  host.send({ type: "start" });
+  const st = await guest.waitFor((m) => m.type === "state");
+  assert.equal(st.hand.length, TWO_DECK_HAND);
+  const playing = await guest.waitFor((m) => m.type === "lobby" && m.phase !== "lobby");
+  assert.deepEqual([playing.target, playing.moveSecs, playing.botWait, playing.numDecks], [9, 10, "1", 2]);
+  assert.match((await errorAfter(host, { type: "setTable", target: 2 })).message, /lobby/);
+  host.close();
+  guest.close();
+
+  // A set-up position and the tutorial table keep their settings.
+  const { host: setup } = await makeLobby(server, { numPlayers: 3, scenario: scenario3(), seats: [null, "greedy"] });
+  assert.match((await errorAfter(setup, { type: "setTable", target: 2 })).message, /set-up/);
+  setup.close();
+  const tutor = await Client.make(server);
+  tutor.send({ type: "create", name: "newbie", tutorial: true });
+  await tutor.type("joined");
+  assert.match((await errorAfter(tutor, { type: "setTable", target: 2 })).message, /tutorial/);
+  tutor.close();
+});
+
+// catches: a ranked-setup table changed after the deal (the match would be rated under other rules), or the
+// rated flag not following a lobby change.
+test("setTable: a ranked table is fixed once dealt; in the lobby the change makes it casual", async () => {
+  const server = await boot();
+  const pid = "pid-settable-ranked";
+  await pick(server, pid, "Ranker");
+  const host = await Client.make(server);
+  host.send({ type: "create", name: "host", pid, numPlayers: 4, target: 6, moveSecs: 30 });
+  await host.type("joined");
+  for (const seat of [1, 2, 3]) host.send({ type: "setSeat", seat, agent: "greedy" });
+  await host.waitFor((m) => m.type === "lobby" && m.seats.every((s) => s.kind !== "open"));
+  let mark = host.msgs.length;
+  host.send({ type: "setTable", target: 7 });
+  assert.equal((await host.waitFor((m) => m.type === "lobby" && m.target === 7, { from: mark })).rated, false);
+  host.send({ type: "setTable", target: 6 });
+  host.send({ type: "start" });
+  await host.waitFor((m) => m.type === "state");
+  mark = host.msgs.length;
+  host.send({ type: "setTable", target: 1 });
+  assert.match((await host.type("error", { from: mark })).message, /lobby/);
+  host.close();
+});
+
 // catches: setSize dropping a person, not renumbering a moved seat, leaving stale scores/decks, letting a guest
 // or a mid-hand table resize, shrinking below the people seated.
 test("setSize: host resizes the lobby; people keep their seats in order", async () => {

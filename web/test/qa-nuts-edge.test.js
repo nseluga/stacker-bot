@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import WebSocket from "ws";
 
 import { card } from "../engine/cards.js";
-import { PASS } from "../engine/game.js";
+import { PASS, legalActions } from "../engine/game.js";
 import { classify } from "../engine/patterns.js";
 import { DEFAULT_EMOJI, NUTS, isEmote } from "../client/emote.js";
 import { lowestAction, startServer, strongestAction } from "../server/index.js";
@@ -296,7 +296,8 @@ test("im chopped: never on a set-up position, exactly once per bot on a fresh de
 
 // catches: the hand ending/dealing again without the line; or the stale-deal guard dropping the second deal's line.
 test("im chopped: speaks again at the next deal", async () => {
-  const server = await startServer({ botDelayMs: 0, agents: { fake: rank0 }, models: [{ agent: "fake", numPlayers: [4] }], rulers: { "fake-4p": ruler(0, 100) }, calmRandom: () => 1 });
+  // boot() puts the server on the after() list: a failure here used to leave it open, and the file never exited (the CI hang).
+  const server = await boot({ agents: { fake: rank0 }, models: [{ agent: "fake", numPlayers: [4] }], rulers: { "fake-4p": ruler(0, 100) }, calmRandom: () => 1 });
   const host = new Client(server);
   await host.opened;
   host.send({ type: "create", name: "host", numPlayers: 4, target: 6 });
@@ -305,7 +306,11 @@ test("im chopped: speaks again at the next deal", async () => {
   host.ws.on("message", (d) => {
     const m = JSON.parse(d);
     if (m.type === "state" && m.turn === m.seat && !m.sweep) {
-      host.send({ type: "move", action: PASS });
+      // The host passes when it may. On a lead (it holds the opening card, or everyone passed) a pass is illegal, so it plays its first legal move.
+      const hands = m.cardsLeft.map(() => []); hands[m.seat] = m.hand;
+      const legal = legalActions({ hands, numDecks: m.numDecks, table: m.table, turn: m.turn, openingCard: m.openingCard });
+      const move = legal.includes(PASS) ? PASS : legal[0].cards;
+      host.send({ type: "move", action: move });
     }
   });
   host.send({ type: "start" });

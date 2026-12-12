@@ -37,9 +37,11 @@ export function cardSvg(id, { selected = false, dim = false, small = false } = {
   classes.push(bad ? "bad-copy" : "good-copy");
   const big = small ? 1.5 : 1;
   // 2-deck games (.decks2 on a parent): the whole face carries a light wash, red on the good copy and black on
-  // the bad (lower) one, whatever the suit, and the good copy gets a bright inset rim. One-deck games hide both.
-  // The rim sits inside the face so the selected outline (on .cf) still reads on a good copy.
-  const tint = `<rect class="tint" x=".6" y=".6" width="58.8" height="82.8" rx="5"/><rect class="rim" x="2.8" y="2.8" width="54.4" height="78.4" rx="3.5"/>`;
+  // the bad (lower) one, whatever the suit. One-deck games hide it.
+  const tint = `<rect class="tint" x=".6" y=".6" width="58.8" height="82.8" rx="5"/>`;
+  // The deck colour is the card's own border: the rim has the face's outline and is drawn last (over the band),
+  // and CARD_CSS hides the face's 1px stroke under .decks2. Red on the good copy, black on the bad one.
+  const rim = `<rect class="rim" x=".6" y=".6" width="58.8" height="82.8" rx="5" stroke="${bad ? "#1a1a1a" : "#c8443a"}" stroke-width="3.2"/>`;
   const ix = (extra = "") =>
     `<g ${extra}><text class="rk" x="5" y="${17 * big}" font-size="${(rank === "10" ? 14 : 16) * big}">${rank}</text>` +
     `<text class="su" x="5.5" y="${30 * big + (small ? 3 : 0)}" font-size="${12 * big}">${suit}</text></g>`;
@@ -49,7 +51,7 @@ export function cardSvg(id, { selected = false, dim = false, small = false } = {
   return (
     `<svg class="${classes.join(" ")}" data-card="${id}" viewBox="0 0 60 84" role="img" aria-label="${cardName(id)}">` +
     `<rect class="cf" x=".6" y=".6" width="58.8" height="82.8" rx="5"/>${tint}<rect class="band" x=".6" y=".6" width="15" height="82.8" rx="4.5"/>` +
-    `${ix()}${center}${small ? "" : ix('transform="rotate(180 30 42)"')}</svg>`
+    `${ix()}${center}${small ? "" : ix('transform="rotate(180 30 42)"')}${rim}</svg>`
   );
 }
 
@@ -74,8 +76,9 @@ export const CARD_CSS = `
 .card.red text, .card.red .band { fill: #a63a30; } .card.black text, .card.black .band { fill: #262833; }
 .card .tint { opacity: 0; pointer-events: none; } .decks2 .card .tint { opacity: .12; }
 .card.good-copy .tint { fill: #c0392b; } .card.bad-copy .tint { fill: #111; }
-.card .rim { fill: none; stroke: #ff2a4f; stroke-width: 2.6; opacity: 0; pointer-events: none; } .decks2 .card.good-copy .rim { opacity: 1; }
+.card .rim { fill: none; opacity: 0; pointer-events: none; } .decks2 .card .rim { opacity: 1; }
 .card.selected .cf { stroke: #dca457; stroke-width: 3.5; }
+.decks2 .card .cf { stroke: none; } .decks2 .card.selected .rim { stroke: #dca457; }
 .card.dim { opacity: .32; }
 .card.back .back-fill { fill: #5a3028; } .card.back .back-door { fill: #6e3a30; stroke: #dca457; stroke-width: 1; }
 `;

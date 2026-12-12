@@ -7,7 +7,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>Stacker</title>
 <link rel="preload" href="/fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/extras.css">
 <link rel="stylesheet" href="/skins.css">
@@ -18,7 +18,7 @@
 <p id="error" class="wrap" role="alert" hidden></p>
 <p id="notice" role="status" hidden></p>
 <main id="screen" class="wrap"></main>
-<div id="emotepop" class="emotepop" hidden><form id="emoteform"><input id="emotein" aria-label="Type an emoji or a short message" placeholder="Emoji, or a message and Send" maxlength="60" autocomplete="off" enterkeyhint="send"></form><div id="emoterecent" class="emoterecent"></div></div>
+<div id="emotepop" class="emotepop" hidden><form id="emoteform"><input id="emotein" aria-label="Type an emoji or a short message" placeholder="Emoji or a message" maxlength="60" autocomplete="off" enterkeyhint="send"></form><div class="pk-hd"><span>Favorites</span><button type="button" id="emoteedit" class="pk-edit">Edit</button></div><div id="emotefav" class="emoterecent favs"></div><div class="pk-hd"><span id="emoteallhd">All</span></div><div id="emoterecent" class="emoterecent"></div></div>
 <div id="gate" class="gate" hidden></div>
 <script type="module" src="/app.js"></script>
 <script type="module" src="/dropdown.js"></script>
