@@ -1,0 +1,367 @@
+{
+  "readings": {
+    "floor": {
+      "mean_true_probability": 0.39254920135398047,
+      "chance_hit_rate": 0.39254920135398047,
+      "p_equivalent": 0.0,
+      "p_equivalent_low": 0.0,
+      "p_equivalent_high": 0.0,
+      "accuracy": 0.4426696842425957
+    },
+    "raw": {
+      "mean_true_probability": 0.40226609308540745,
+      "chance_hit_rate": 0.39254920135398047,
+      "p_equivalent": 0.01599617903719197,
+      "p_equivalent_low": 0.014680500847515486,
+      "p_equivalent_high": 0.017330495863090902,
+      "accuracy": 0.4531042586991056,
+      "calibration": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "guesses": 23925,
+          "mean_stated": 0.061957902791428154,
+          "share_true": 0.05170323928944619
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "guesses": 49826,
+          "mean_stated": 0.15606431675432547,
+          "share_true": 0.15425681371171676
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "guesses": 150573,
+          "mean_stated": 0.261781394609915,
+          "share_true": 0.27878172049437816
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "guesses": 342997,
+          "mean_stated": 0.3456887064084,
+          "share_true": 0.3477406507928641
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "guesses": 122046,
+          "mean_stated": 0.4416639455510259,
+          "share_true": 0.42933811841436836
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "guesses": 49665,
+          "mean_stated": 0.5429737128004571,
+          "share_true": 0.5270109735226014
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "guesses": 21318,
+          "mean_stated": 0.6430898532124596,
+          "share_true": 0.6244488225912375
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "guesses": 10074,
+          "mean_stated": 0.7443723182356828,
+          "share_true": 0.7272185824895772
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "guesses": 5288,
+          "mean_stated": 0.8456580356079042,
+          "share_true": 0.8316944024205749
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "guesses": 2068,
+          "mean_stated": 0.9294267185824983,
+          "share_true": 0.9356866537717602
+        }
+      ]
+    },
+    "raw-mlp": {
+      "mean_true_probability": 0.40194375088545836,
+      "chance_hit_rate": 0.39254920135398047,
+      "p_equivalent": 0.015465531615758706,
+      "p_equivalent_low": 0.014204886816770056,
+      "p_equivalent_high": 0.016740643038918,
+      "accuracy": 0.45178406923015546,
+      "calibration": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "guesses": 23145,
+          "mean_stated": 0.06262492289077382,
+          "share_true": 0.04895225750702095
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "guesses": 49539,
+          "mean_stated": 0.15540640662373714,
+          "share_true": 0.15020488907729262
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "guesses": 144445,
+          "mean_stated": 0.2615796693557354,
+          "share_true": 0.2742497144241753
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "guesses": 352391,
+          "mean_stated": 0.3449642891129856,
+          "share_true": 0.34841411954334817
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "guesses": 120873,
+          "mean_stated": 0.44181938806936844,
+          "share_true": 0.4309730047239665
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "guesses": 49179,
+          "mean_stated": 0.5431166195271205,
+          "share_true": 0.5286402732873787
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "guesses": 21582,
+          "mean_stated": 0.6431414830310165,
+          "share_true": 0.6243628950050968
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "guesses": 9722,
+          "mean_stated": 0.744034815352043,
+          "share_true": 0.7421312487142563
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "guesses": 5057,
+          "mean_stated": 0.8467564574809845,
+          "share_true": 0.8356733241052007
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "guesses": 1847,
+          "mean_stated": 0.9279273757111013,
+          "share_true": 0.944775311315647
+        }
+      ]
+    },
+    "state": {
+      "mean_true_probability": 0.4022345113264309,
+      "chance_hit_rate": 0.39254920135398047,
+      "p_equivalent": 0.01594418839194639,
+      "p_equivalent_low": 0.014637403936717322,
+      "p_equivalent_high": 0.01728341806170441,
+      "accuracy": 0.4513996184507359,
+      "calibration": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "guesses": 23485,
+          "mean_stated": 0.061997447613775826,
+          "share_true": 0.048286140089418776
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "guesses": 49120,
+          "mean_stated": 0.1557576744271145,
+          "share_true": 0.15046824104234527
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "guesses": 150019,
+          "mean_stated": 0.262022832944735,
+          "share_true": 0.27628500389950605
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "guesses": 345627,
+          "mean_stated": 0.34594434514597483,
+          "share_true": 0.34840449386188
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "guesses": 122832,
+          "mean_stated": 0.44137090194756373,
+          "share_true": 0.43136153445356257
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "guesses": 48901,
+          "mean_stated": 0.5433191337523725,
+          "share_true": 0.5266763460869921
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "guesses": 20605,
+          "mean_stated": 0.6429568502949847,
+          "share_true": 0.6303809754913856
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "guesses": 9933,
+          "mean_stated": 0.7443594647344357,
+          "share_true": 0.7338165710258734
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "guesses": 5264,
+          "mean_stated": 0.8464712818637263,
+          "share_true": 0.8413753799392097
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "guesses": 1994,
+          "mean_stated": 0.9298249098697421,
+          "share_true": 0.9428284854563691
+        }
+      ]
+    },
+    "z": {
+      "mean_true_probability": 0.3958562396828259,
+      "chance_hit_rate": 0.39254920135398047,
+      "p_equivalent": 0.005444125411007236,
+      "p_equivalent_low": 0.004877527364790109,
+      "p_equivalent_high": 0.0060463622005605365,
+      "accuracy": 0.44763490232774067,
+      "calibration": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "guesses": 18293,
+          "mean_stated": 0.06503882810768423,
+          "share_true": 0.058218990870824903
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "guesses": 43338,
+          "mean_stated": 0.15817775779808912,
+          "share_true": 0.15372190687156767
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "guesses": 132599,
+          "mean_stated": 0.2616148580979272,
+          "share_true": 0.2657712350771876
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "guesses": 386968,
+          "mean_stated": 0.3448248844565961,
+          "share_true": 0.34567974612887886
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "guesses": 119306,
+          "mean_stated": 0.4410748168122424,
+          "share_true": 0.43856972826178064
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "guesses": 46488,
+          "mean_stated": 0.5422947875600205,
+          "share_true": 0.5400748580278781
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "guesses": 18064,
+          "mean_stated": 0.6428186622562928,
+          "share_true": 0.6344109831709478
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "guesses": 7369,
+          "mean_stated": 0.741520445428365,
+          "share_true": 0.7397204505360293
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "guesses": 3986,
+          "mean_stated": 0.8482179586395688,
+          "share_true": 0.8502257902659307
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "guesses": 1369,
+          "mean_stated": 0.918088742117537,
+          "share_true": 0.914536157779401
+        }
+      ]
+    }
+  },
+  "curve": [
+    {
+      "keep_true": 0.0,
+      "gap": -0.03,
+      "gap_low": -0.08875,
+      "gap_high": 0.03
+    },
+    {
+      "keep_true": 0.25,
+      "gap": -0.00375,
+      "gap_low": -0.0625,
+      "gap_high": 0.05625
+    },
+    {
+      "keep_true": 0.5,
+      "gap": 0.03375,
+      "gap_low": -0.0225,
+      "gap_high": 0.09
+    },
+    {
+      "keep_true": 0.75,
+      "gap": 0.1,
+      "gap_low": 0.04375,
+      "gap_high": 0.1575
+    },
+    {
+      "keep_true": 1.0,
+      "gap": 0.1075,
+      "gap_low": 0.06,
+      "gap_high": 0.155
+    }
+  ],
+  "rows_file": "/Users/nateseluga/stacker-bot/runs/specialist_analysis/owner_probe_rows_dev_n2000_seed22.npz",
+  "git_commit": "db0d24f9eab73da12ca2170b0ef106104a5d70e2",
+  "uncommitted_code": false
+}
