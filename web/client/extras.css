@@ -245,6 +245,22 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 /* Picture emotes (client/emote.js CUSTOM): the same float as an emoji, drawn from an image. */
 .pod img.emote { width: 46px; height: 46px; }
 .emoterecent button.pic img { width: 30px; height: 30px; display: block; margin: auto; }
+/* Compact picker: 236px, positioned by app.js placeEmotePop (fixed; left/top or bottom set when it opens). */
+.emotepop { left: 0; top: 0; translate: none; width: 236px; padding: 8px; border-radius: 14px; background: #1d1b1a; }
+.emotepop input { min-height: 34px; padding: 4px 10px; }
+.emotepop .emoterecent { gap: 4px; margin-top: 6px; }
+.emotepop .emoterecent:not(.favs) { max-height: 64px; overflow-y: auto; } /* 2 rows of chips, then scroll */
+.emotepop .emoterecent button { width: 30px; height: 30px; font-size: 19px; border-radius: 8px; }
+.emotepop .emoterecent button.phrase { width: auto; height: 28px; padding: 0 9px; font-size: 12.5px; border-radius: 14px; }
+.emotepop .emoterecent button.pic img { width: 22px; height: 22px; }
+.emotepop .emoterecent:empty { display: none; }
+.emotepop .emoterecent .aside { font-size: 12px; opacity: .7; }
+.pk-hd { display: flex; justify-content: space-between; align-items: center; margin: 8px 2px 0; font-size: 11px; font-weight: 600; opacity: .8; }
+.pk-edit { border: 0; background: none; color: var(--amber, #dca457); font: inherit; font-size: 13px; cursor: pointer; padding: 4px; }
+.emotepop .emoterecent button.pinned { box-shadow: inset 0 0 0 2px var(--amber, #dca457); }
+.emotepop.editing #emoterecent button { animation: pkwig .25s ease-in-out infinite alternate; }
+@keyframes pkwig { from { rotate: -2deg; } to { rotate: 2deg; } }
+@media (prefers-reduced-motion: reduce) { .emotepop.editing #emoterecent button { animation: none; } }
 /* Typed messages: the phrase bubble, wrapping to a second line, for 4 s. Seats near a side edge (.l, .r) keep
    the bubble on screen by growing inward from the seat instead of centred on it. */
 .pod .emote.say.typed { white-space: normal; width: max-content; max-width: min(220px, 56vw); line-height: 1.25; text-align: left; overflow-wrap: anywhere; animation-duration: 4s; }
@@ -353,3 +369,49 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 @keyframes tipfinger { to { translate: 0 10px; } }
 .hand .cbtn.hint { filter: drop-shadow(0 0 6px var(--amber)) drop-shadow(0 0 2px var(--amber)); }
 @media (prefers-reduced-motion: reduce) { .tip, .tipdim, .tipfinger { transition: none; } .tip.pop, .tipdim.lit, .tipfinger, .tiptap { animation: none; } }
+
+/* ---------- lobby table settings: host-only gear popover in the "Your table" header ---------- */
+.sthead { display: flex; align-items: center; justify-content: space-between; } .sthead h2 { margin: 0 0 .5rem; }
+.stwrap { position: relative; }
+.gear { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); cursor: pointer; transition: rotate .4s; }
+.gear[aria-expanded="true"] { rotate: 60deg; }
+.gear svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.stpop { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: min(340px, calc(100vw - 40px)); padding: 14px 16px 6px; border-radius: 16px;
+  background: color-mix(in srgb, var(--bg) 90%, var(--ink)); box-shadow: 0 0 0 1px var(--line), 0 20px 50px rgba(0,0,0,.55);
+  transform-origin: top right; opacity: 0; scale: .95; translate: 0 -8px; pointer-events: none; transition: opacity .18s, scale .26s cubic-bezier(.3,.7,.2,1), translate .26s cubic-bezier(.3,.7,.2,1); }
+.stpop.open { opacity: 1; scale: 1; translate: 0 0; pointer-events: auto; }
+.stpop :is(input, select, .seg span) { min-height: 40px; }
+.stpop .seg span { font-size: 1rem; }
+.sthd { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.xbtn { width: 32px; height: 32px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--mute); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .gear, .stpop { transition: none; } }
+
+/* ---------- friends: compact rows, each with a chevron that slides its actions open; the lobby's Friends sheet ---------- */
+.fl2 { list-style: none; margin: 0 0 12px; padding: 0; }
+.frow { border-bottom: 1px solid var(--line); }
+.frow-hd { display: flex; align-items: center; gap: 10px; padding: .35rem 2px; min-height: 52px; }
+.frow-tog { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.frow.req .fn { flex: 1; }
+.frow .fn { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; } .frow .fn .aside { margin: 0; }
+.fprim { display: flex; gap: 6px; align-items: center; }
+.fl2 .btn, .frow-acts .btn { min-height: 36px; padding: .35rem .9rem; font-size: .85rem; text-decoration: none; }
+.chevbtn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.chev { width: 9px; height: 9px; border-right: 2px solid var(--mute); border-bottom: 2px solid var(--mute); rotate: 45deg; translate: 0 -3px; transition: rotate .25s, translate .25s; }
+.frow.open .chev { rotate: 225deg; translate: 0 2px; }
+.frow-dd { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s cubic-bezier(.3,.7,.2,1); }
+.frow-dd > div { overflow: hidden; }
+.frow.open .frow-dd { grid-template-rows: 1fr; }
+.frow-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 12px 20px; }
+.btn.danger { color: var(--error); border-color: color-mix(in srgb, var(--error) 50%, transparent); }
+.fbtn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: 600 .9rem var(--ui, inherit); cursor: pointer; }
+.fbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.fbtn .badge { font-style: normal; }
+.lfr { margin-top: 14px; } .lfr .fbtn { flex: 0 0 auto; }
+.fsheet { position: fixed; z-index: 80; top: 62px; right: clamp(12px, 2.5vw, 40px); width: min(400px, calc(100vw - 24px)); max-height: calc(100svh - 140px); overflow: auto; padding: 14px 18px 8px;
+  border-radius: 18px; background: color-mix(in srgb, var(--bg) 90%, var(--ink)); box-shadow: 0 0 0 1px var(--line), 0 24px 60px rgba(0,0,0,.5);
+  transform-origin: top right; opacity: 0; scale: .96; translate: 0 -10px; pointer-events: none; transition: opacity .2s, scale .28s cubic-bezier(.3,.7,.2,1), translate .28s cubic-bezier(.3,.7,.2,1); }
+.fsheet.open { opacity: 1; scale: 1; translate: 0 0; pointer-events: auto; }
+.scrim { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.scrim.open { opacity: 1; pointer-events: auto; }
+@media (max-width: 600px) { .fsheet { top: 8px; left: 8px; right: 8px; width: auto; transform-origin: top center; } }
+@media (prefers-reduced-motion: reduce) { .chev, .frow-dd, .fsheet, .scrim { transition: none; } }

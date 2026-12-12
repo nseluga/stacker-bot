@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, lastEmote } from "../client/emote.js";
+import { emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, lastEmote, parseFavs, serializeFavs, toggleFav } from "../client/emote.js";
 import { maskText } from "../server/names.js";
 import { startServer } from "../server/index.js";
 
@@ -136,4 +136,15 @@ test("report: appends both names, the reported seat's last messages and t to rep
   const { t: _, ...second } = read()[1];
   assert.deepEqual(second, { code, by: { name: "third", lb: null }, about: { name: "next", lb: null }, messages: [] });
   for (const c of [host, guest, third, next]) c.ws.close();
+});
+
+// catches: a new phrase missing from PHRASES; a pinned favorite lost across a reload; invalid or duplicate saved entries kept.
+test("emote: new phrases, and favorites survive a pref round-trip", () => {
+  for (const p of ["nudie watch", "not calm enough", "chajo", "cyp", "water"]) assert.ok(isPhrase(p) && isSaid(p), p);
+  let favs = toggleFav(toggleFav(toggleFav([], "water"), "🥜"), "drop-sack");
+  assert.deepEqual(parseFavs(serializeFavs(favs)), ["water", "🥜", "drop-sack"]);
+  assert.deepEqual(toggleFav(favs, "🥜"), ["water", "drop-sack"]);
+  assert.deepEqual(toggleFav(favs, "random text"), favs);
+  assert.deepEqual(parseFavs(JSON.stringify(["water", "water", "nope", 5, null, "😀😀"])), ["water"]);
+  for (const bad of [null, "", "{", "{}", '"x"', "5"]) assert.deepEqual(parseFavs(bad), [], String(bad));
 });

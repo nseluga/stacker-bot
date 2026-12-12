@@ -55,6 +55,16 @@ const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as t
 const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
 // How long a bot "thinks" before it plays, in seconds: a uniform draw from [lo, hi]. Picked per table.
 export const BOT_WAITS = { "1": [1, 1], "3-5": [3, 5], "6-8": [6, 8] };
+// The checks `create` and `setTable` share: the message for the client, or null when the table settings are fine.
+// Set-up positions keep their table size's deck count; other tables of 5 to 8 may pick 1 or 2.
+function settingsProblem({ numPlayers, target, moveSecs, botWait, numDecks, scenario }) {
+  if (!Number.isInteger(target) || target < 1 || target > 1000) return "target must be a whole number from 1 to 1000";
+  if (!MOVE_SECS.includes(moveSecs)) return `moveSecs must be one of ${MOVE_SECS.join(", ")}`;
+  if (typeof botWait !== "string" || !Object.hasOwn(BOT_WAITS, botWait)) return `botWait must be one of ${Object.keys(BOT_WAITS).join(", ")}`;
+  if (numDecks !== CONFIGS[numPlayers].numDecks && (scenario || !DECK_CHOICE.includes(numPlayers) || ![1, 2].includes(numDecks)))
+    return "numDecks must be 1 or 2, and only 5 to 8 player tables can change it";
+  return null;
+}
 // The tutorial's bots off the script: the ranked net when served (a real game), else greedy. Its strong hand 2 still wins.
 const TUTOR_AGENT = "greedy";
 // Tutorial bot think time, seconds: quick on the script, a real table's pace off it.
@@ -790,13 +800,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (scenario.numPlayers !== numPlayers) return fail(ws, "scenario player count does not match numPlayers");
       }
       if (!Number.isInteger(numPlayers) || numPlayers < 3 || numPlayers > 8) return fail(ws, "numPlayers must be 3 to 8");
-      if (!Number.isInteger(target) || target < 1 || target > 1000) return fail(ws, "target must be a whole number from 1 to 1000");
-      if (!MOVE_SECS.includes(moveSecs)) return fail(ws, `moveSecs must be one of ${MOVE_SECS.join(", ")}`);
-      if (typeof botWait !== "string" || !Object.hasOwn(BOT_WAITS, botWait)) return fail(ws, `botWait must be one of ${Object.keys(BOT_WAITS).join(", ")}`);
-      // Set-up positions keep their table size's deck count; other tables of 5 to 8 may pick 1 or 2.
       const numDecks = m.numDecks ?? CONFIGS[numPlayers].numDecks;
-      if (numDecks !== CONFIGS[numPlayers].numDecks && (scenario || !DECK_CHOICE.includes(numPlayers) || ![1, 2].includes(numDecks)))
-        return fail(ws, "numDecks must be 1 or 2, and only 5 to 8 player tables can change it");
+      const problem = settingsProblem({ numPlayers, target, moveSecs, botWait, numDecks, scenario });
+      if (problem) return fail(ws, problem);
       // Bounds memory and keeps free lobby codes plentiful.
       if (lobbies.size >= MAX_LOBBIES) return fail(ws, "server full, try again later");
       // The table name is just for this table; the leaderboard name is the season name (rename).
@@ -881,6 +887,19 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       Object.assign(l, { numPlayers: n, numDecks: CONFIGS[n].numDecks, seats, scores: Array(n).fill(0), host: seats.indexOf(hostSeat) });
       // A person whose seat number moved is told their new one (the browser keys its view off it).
       seats.forEach((s, i) => s.ws?.binding && s.ws.binding.seat !== i && ((s.ws.binding.seat = i), sendTo(s.ws, { type: "joined", code: l.code, token: s.token, seat: i })));
+      sendLobby(l);
+    },
+    // setTable: the host changes play-to, time per move, bot thinking time or decks before the deal. Any of the four
+    // may be sent; the rest stay. Same guards as setSize, and the checks `create` runs. The table size is setSize's.
+    setTable(ws, m, { l, seat }) {
+      if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
+      if (l.tutorial) return fail(ws, "the tutorial table keeps its settings");
+      if (l.phase !== "lobby") return fail(ws, "table settings can only change in the lobby");
+      if (l.scenario) return fail(ws, "a set-up position keeps its settings");
+      const next = { target: m.target ?? l.target, moveSecs: m.moveSecs ?? l.moveSecs, botWait: m.botWait ?? l.botWait, numDecks: m.numDecks ?? l.numDecks };
+      const problem = settingsProblem({ ...next, numPlayers: l.numPlayers });
+      if (problem) return fail(ws, problem);
+      Object.assign(l, next);
       sendLobby(l);
     },
     // emote: one emoji, a fixed phrase (PHRASES), a picture token (CUSTOM) or a short typed message, shown over your

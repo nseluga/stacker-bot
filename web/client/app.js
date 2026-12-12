@@ -6,7 +6,7 @@ import { decodeScenario } from "/engine/scenario.js";
 import { SCRIPTS, TIPS, TOUR } from "./tutorial.js";
 import { onTipAct, showTip } from "./coach.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
-import { CUSTOM, DEFAULT_EMOJI, emoteMs, isEmote, isSaid, isText, PHRASES } from "./emote.js";
+import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, saveSession, serverOrigin, unlive } from "./net.js";
 import { GUIDES, TABS, esc, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, tableHtml, updateHtml } from "./render.js";
 
@@ -110,14 +110,45 @@ if (skinBtn) showSkin();
 // as one-tap buttons, after the fixed phrases and pictures.
 const emotePop = $("emotepop"), emoteIn = $("emotein");
 const recentEmotes = () => { try { return (JSON.parse(pref.get("emoteRecent")) ?? []).filter(isEmote); } catch { return []; } };
+// Favorites (pref emoteFav) sit in a row above All; Edit makes a tap pin / unpin instead of send.
+let emoteFavs = [], emoteEditing = false;
+const emoteChip = (e) => {
+  const pin = emoteEditing && emoteFavs.includes(e) ? " pinned" : "";
+  if (isCustom(e)) return `<button type="button" class="pic${pin}" data-emoji="${e}" aria-label="${e.replace("-", " ")}"><img src="${CUSTOM[e]}" alt=""></button>`;
+  return `<button type="button" class="${isPhrase(e) ? "phrase" : ""}${pin}" data-emoji="${esc(e)}">${esc(e)}</button>`;
+};
+function drawEmotes() {
+  $("emoteedit").textContent = emoteEditing ? "Done" : "Edit";
+  $("emoteallhd").textContent = emoteEditing ? "Tap to pin or unpin" : "All";
+  emotePop.classList.toggle("editing", emoteEditing);
+  $("emotefav").innerHTML = emoteFavs.map(emoteChip).join("") || `<span class="aside">Tap Edit, then tap any emote to pin it here.</span>`;
+  $("emoterecent").innerHTML = [...PHRASES, ...Object.keys(CUSTOM), ...new Set([...DEFAULT_EMOJI, ...recentEmotes()])].map(emoteChip).join("");
+}
+// Wide screens: in the margin right of the table, top level with the 😀, kept on screen. Phones: just above it, right edges level.
+function placeEmotePop() {
+  const btn = document.querySelector(".emotebtn"); if (emotePop.hidden || !btn) return;
+  const b = btn.getBoundingClientRect(), w = emotePop.offsetWidth, s = emotePop.style;
+  if (innerWidth > 600) {
+    s.left = `${Math.max(8, Math.min(b.right + 10, innerWidth - w - 12))}px`;
+    s.top = `${Math.max(8, Math.min(b.top, innerHeight - emotePop.offsetHeight - 8))}px`; s.bottom = "auto";
+  } else {
+    // Phone: above the 😀 when there is room (the lobby); in a game the 😀 sits near the top, so the picker drops below it.
+    const h = emotePop.offsetHeight, above = b.top - 8 - h;
+    s.left = `${Math.max(8, b.right - w)}px`; s.bottom = "auto";
+    s.top = `${above >= 8 ? above : Math.min(b.bottom + 8, innerHeight - h - 8)}px`;
+  }
+}
+addEventListener("resize", placeEmotePop);
+addEventListener("scroll", placeEmotePop, { passive: true }); // the 😀 moves with the page, the picker is fixed
 function emotePicker(open) {
   emotePop.hidden = !open;
   if (!open) return emoteIn.blur();
   emoteIn.value = "";
-  $("emoterecent").innerHTML = PHRASES.map((p) => `<button type="button" class="phrase" data-emoji="${esc(p)}">${esc(p)}</button>`).join("") +
-    Object.entries(CUSTOM).map(([k, src]) => `<button type="button" class="pic" data-emoji="${k}" aria-label="${k.replace("-", " ")}"><img src="${src}" alt=""></button>`).join("") + [...new Set([...DEFAULT_EMOJI, ...recentEmotes()])].map((e) => `<button type="button" data-emoji="${esc(e)}">${esc(e)}</button>`).join("");
+  emoteFavs = parseFavs(pref.get("emoteFav")); emoteEditing = false;
+  drawEmotes(); placeEmotePop();
   emoteIn.focus(); // inside the tap, so iOS raises the keyboard
 }
+$("emoteedit").addEventListener("click", () => { emoteEditing = !emoteEditing; drawEmotes(); });
 function sendEmote(emoji) {
   net.send({ type: "emote", emoji });
   if (isEmote(emoji)) pref.set("emoteRecent", JSON.stringify([emoji, ...recentEmotes().filter((e) => e !== emoji)].slice(0, 8)));
@@ -125,10 +156,32 @@ function sendEmote(emoji) {
 }
 emoteIn.addEventListener("input", () => { const e = emoteIn.value.trim(); if (isEmote(e)) sendEmote(e); });
 $("emoteform").addEventListener("submit", (e) => { e.preventDefault(); const t = emoteIn.value.trim(); if (isText(t)) sendEmote(t); });
-emotePop.addEventListener("click", (e) => { const b = e.target.closest("[data-emoji]"); if (b) sendEmote(b.dataset.emoji); });
+emotePop.addEventListener("click", (e) => { const b = e.target.closest("[data-emoji]"); if (!b) return; if (!emoteEditing) return sendEmote(b.dataset.emoji); emoteFavs = toggleFav(emoteFavs, b.dataset.emoji); pref.set("emoteFav", serializeFavs(emoteFavs)); drawEmotes(); });
 addEventListener("keydown", (e) => e.key === "Escape" && !emotePop.hidden && emotePicker(false));
 // Seat menu: a click anywhere else, or Escape, closes it.
 const closeMenu = () => S.menu !== null && ((S.menu = null), render());
+// The lobby's two popups: table settings (host only, key "settings") and the Friends sheet ("fsheet"). Opened and
+// closed in place, not by a re-render, so the CSS transition runs; S[key] keeps the state for the next render.
+function setPop(key, on) {
+  S[key] = on;
+  for (const el of screen.querySelectorAll(`[data-pop="${key}"]`)) { el.classList.toggle("open", on); el.inert = !on; }
+  for (const el of screen.querySelectorAll(`[data-act="${key}"][aria-expanded]`)) el.setAttribute("aria-expanded", on);
+}
+addEventListener("click", (e) => S.settings && !e.target.closest?.(".stwrap") && setPop("settings", false));
+// Escape closes an open dropdown list first (dropdown.js); only an Escape with no list open closes the popup.
+let ddOpenAtKey = false;
+addEventListener("keydown", () => (ddOpenAtKey = !!document.querySelector(".dd[data-open]")), true);
+addEventListener("keydown", (e) => e.key === "Escape" && !ddOpenAtKey && ["settings", "fsheet"].forEach((k) => S[k] && setPop(k, false)));
+// A friend row's actions slide open under it; opening one closes the others.
+function toggleFriendRow(name) {
+  S.openRow = S.openRow === name ? null : name;
+  for (const li of screen.querySelectorAll(".frow:not(.req)")) {
+    const b = li.querySelector(".chevbtn"), on = b.dataset.name === S.openRow;
+    li.classList.toggle("open", on);
+    b.setAttribute("aria-expanded", on);
+    li.querySelector(".frow-dd").inert = !on;
+  }
+}
 addEventListener("click", (e) => !e.target.closest?.('.seatmenu, [data-act="seatMenu"]') && closeMenu());
 addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
 // Mute is kept by leaderboard name, so it follows the person from table to table (their table name when they have none).
@@ -505,7 +558,7 @@ function mountExtra(name, el, opts, fn, then) {
 const onForm = () => route().scenario === undefined && !(S.joined && S.lobby && route().lobbyCode === S.joined.code);
 function bar() {
   $("status").textContent = S.status;
-  const toast = !!S.error && !(onForm() && S.errAt);
+  const toast = !!S.error && !((onForm() && S.errAt) || (S.fsheet && S.errAt === "friend")); // the lobby Friends sheet shows its own
   $("error").hidden = !toast;
   $("error").textContent = toast ? S.error : "";
 }
@@ -593,7 +646,14 @@ function render() {
 function draw() {
   const f = document.activeElement?.dataset;
   const key = f?.act ? `[data-act="${f.act}"]${f.seat ? `[data-seat="${f.seat}"]` : ""}` : null;
+  // A field in the lobby's settings popover or Friends sheet keeps focus and its half-typed text when a push
+  // (an emote, someone joining) redraws the lobby: without this the host's typed "Play to" is lost unsent.
+  const a = document.activeElement, field = a?.matches?.(".stpop input, .fsheet input") ? a : null;
+  const fieldSel = field && (field.id ? `#${field.id}` : `input[name="${field.name}"]:checked`), typed = field?.type === "radio" ? null : field?.value;
   drawScreen();
+  const again = fieldSel ? screen.querySelector(fieldSel) : null;
+  if (again) { if (typed != null && !S.clearFname) again.value = typed; again.focus(); } // a just-added friend's name clears, focus stays
+  S.clearFname = false; // the lobby's Friends sheet has an #fname too; the home screen resets this itself
   drawGate();
   updateCoach();
   if (!emotePop.hidden && !document.querySelector(".emotebtn")) emotePicker(false); // left the table
@@ -688,7 +748,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited });
+      screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, settings: !!S.settings, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review");
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
@@ -717,7 +777,11 @@ function drawScreen() {
   const fin = $("fname"), fname = fin?.value, ffocus = fin && document.activeElement === fin && [fin.selectionStart, fin.selectionEnd]; // a half-typed friend name survives list pushes
   screen.innerHTML = r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
-    : homeHtml({ ...form, pending: S.pending, banner, err, tab: (S.tab = err.at === "code" ? "join" : err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile, friends: S.friends });
+    : homeHtml({ ...form, pending: S.pending, banner, err, tab: (S.tab = err.at === "code" ? "join" : err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile, friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode() });
+  // the thumb was drawn at the last tab; move it two frames later so the slide plays across the re-render
+  const tabsEl = screen.querySelector(".home .tabs"), tabNow = TABS.indexOf(S.tab);
+  if (tabsEl && S.tabFrom !== S.tab) requestAnimationFrame(() => requestAnimationFrame(() => tabsEl.style.setProperty("--i", tabNow)));
+  S.tabFrom = S.tab;
   if (fname && $("fname") && !S.clearFname) $("fname").value = fname;
   if (ffocus && $("fname")) $("fname").focus(), $("fname").setSelectionRange(...ffocus);
   S.clearFname = false;
@@ -870,6 +934,8 @@ screen.addEventListener("click", (e) => {
     Object.assign(S, { seated: null, error: "" });
     render();
   }
+  else if (act === "settings" || act === "fsheet") setPop(act, !S[act]);
+  else if (act === "frow") toggleFriendRow(e.target.closest("[data-act]").dataset.name);
   else if (act === "copy") {
     const link = $(e.target.dataset.src || "sharelink");
     navigator.clipboard?.writeText(link.value).then(() => { e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy"), 1500); }, () => link.select());
@@ -1063,6 +1129,15 @@ screen.addEventListener("change", (e) => {
   // Only the lobby's seat pickers; the practice editor's inputs carry data-seat too.
   if (e.target.matches(".lobbygrid select[data-seat]")) send({ type: "setSeat", seat: Number(e.target.dataset.seat), agent: e.target.value || null });
   if (e.target.name === "tableSize") send({ type: "setSize", numPlayers: Number(e.target.value) });
+  if (e.target.name === "tableDecks") send({ type: "setTable", numDecks: Number(e.target.value) });
+  if (e.target.id === "sttarget") {
+    // An empty or non-number box sends nothing and goes back to the table's value.
+    const t = Math.round(Number(e.target.value));
+    if (e.target.value.trim() === "" || !Number.isFinite(t)) e.target.value = S.lobby.target;
+    else send({ type: "setTable", target: (e.target.value = Math.min(1000, Math.max(1, t))) }); // the box shows what was sent
+  }
+  if (e.target.id === "stclock") send({ type: "setTable", moveSecs: Number(e.target.value) });
+  if (e.target.id === "stbot") send({ type: "setTable", botWait: e.target.value });
 });
 screen.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "fname") return void screen.querySelector("[data-act=addFriend]:not([data-name])")?.click();

@@ -75,21 +75,10 @@ test("hand-over text: record.numDecks wins over lobby.numDecks; missing both fal
   assert.doesNotMatch(text(handOverHtml({ lobby: lb, over: { ...over, matchWinner: 0 }, seat: 0 })), /went out first/);
 });
 
-test("learn tab: mentions 3-2-1 / +3 +2 +1 and the red outline", () => {
+test("learn tab: mentions 3-2-1 / +3 +2 +1 and the deck-colour border", () => {
   const all = text(HOWTO.map(([, body]) => body).join(" "));
   assert.match(all, /With 6\+ players \(two decks\) the hand runs until three are out: \+3, \+2, \+1/);
-  assert.match(all, /bright red outline/);
-});
-
-test("rim: both copies get a .rim rect, CSS shows it only for .decks2 .good-copy; selected outline stays on .cf", () => {
-  const good = cardSvg(6 * 8 + 3 * 2 + 1), bad = cardSvg(6 * 8 + 3 * 2 + 0);
-  assert.match(good, /good-copy/); assert.match(bad, /bad-copy/);
-  assert.match(good, /class="rim"/); assert.match(bad, /class="rim"/);
-  assert.match(CARD_CSS, /\.card \.rim \{[^}]*opacity: 0/);
-  assert.match(CARD_CSS, /\.decks2 \.card\.good-copy \.rim \{ opacity: 1; \}/);
-  assert.doesNotMatch(CARD_CSS, /\.card\.bad-copy \.rim \{[^}]*opacity: 1/);
-  assert.match(CARD_CSS, /\.card\.selected \.cf \{ stroke: #dca457; stroke-width: 3\.5; \}/);
-  assert.match(cardSvg(6 * 8 + 3 * 2 + 1, { selected: true }), /selected/);
+  assert.match(all, /card border shows the copy: black on the second, red on the first/);
 });
 
 test("phone CSS present: opaque gate panel, click-through notice, <=860px dropdown height, one focus ring, lobby 'open seat'", () => {
@@ -102,4 +91,21 @@ test("phone CSS present: opaque gate panel, click-through notice, <=860px dropdo
   assert.match(style, /\.panel > \.rankchip \{ margin: 14px 0 10px/);
   const render = readFileSync(new URL("../client/render.js", import.meta.url), "utf8");
   assert.doesNotMatch(render, /bots coming soon/);
+});
+
+// catches: the deck colour drifting back to an inset rim, the band covering it, the bad copy losing its border,
+// one-deck games showing it, or a selected card losing its amber outline.
+test("two decks: the rim is the card's own border, drawn last, red on the good copy and black on the bad", () => {
+  const twin = 6 * 8 + 3 * 2; // 9 of hearts: +1 is the good copy, +0 the bad one
+  for (const [id, cls, colour] of [[twin + 1, "good-copy", "#c8443a"], [twin, "bad-copy", "#1a1a1a"]]) {
+    const svg = cardSvg(id);
+    assert.match(svg, new RegExp(cls));
+    assert.match(svg, new RegExp(`<rect class="rim" x=".6" y=".6" width="58.8" height="82.8" rx="5" stroke="${colour}" stroke-width="3.2"/></svg>$`));
+    assert.equal(svg.match(/class="rim"/g).length, 1);
+  }
+  assert.match(CARD_CSS, /\.card \.rim \{[^}]*opacity: 0/);
+  assert.match(CARD_CSS, /\.decks2 \.card \.rim \{ opacity: 1; \}/);
+  assert.match(CARD_CSS, /\.decks2 \.card \.cf \{ stroke: none; \}/);
+  assert.match(CARD_CSS, /\.card\.selected \.cf \{ stroke: #dca457; stroke-width: 3\.5; \}/);
+  assert.match(CARD_CSS, /\.decks2 \.card\.selected \.rim \{ stroke: #dca457; \}/);
 });
