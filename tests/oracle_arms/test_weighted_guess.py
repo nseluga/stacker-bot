@@ -12,6 +12,7 @@ from oracle_arms.weighted_guess import (
     IMPOSSIBLE,
     field_game_decisions,
     guess_log_likelihood,
+    swap_unseen_cards,
     weighted_owner_odds,
 )
 
@@ -134,3 +135,18 @@ def test_equal_weights_give_ess_k(monkeypatch):
     unused_odds, ess = weighted_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
                                            TEST_SAMPLES, random.Random(GUESS_SEED))
     assert abs(ess - TEST_SAMPLES) < 1e-9
+
+
+# catches: a card dropped or duplicated by the swap, or two cards swapped within one place.
+def test_swap_moves_two_cards_and_keeps_counts():
+    state, unused_trace, seat = mid_game_decision()
+    before = owner_labels(state, seat)
+    rng = random.Random(GUESS_SEED)
+    for unused_step in range(TEST_SAMPLES):
+        after = owner_labels(swap_unseen_cards(state, seat, rng), seat)
+        changed = 0
+        for cell in range(len(before)):
+            if before[cell] != after[cell]:
+                changed = changed + 1
+        assert changed == 2
+        assert sorted(before.tolist()) == sorted(after.tolist())

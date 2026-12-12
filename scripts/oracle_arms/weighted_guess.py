@@ -14,14 +14,20 @@ field_game_decisions (piece 12b) plays the games the ceiling is read on and snap
 with a choice. guess_log_likelihood (piece 12c-1) scores one guessed deal by how well it explains
 the rivals' moves. weighted_owner_odds (piece 12c-2) turns K such guesses into owner odds per
 card, with the effective sample size (ESS) that says how many guesses the answer really rests on.
+
+Uniform guesses almost never explain mid-game moves (decision log 2026-12-12, "uniform guessing
+cannot read the ceiling"), so the guesses move to Markov chain Monte Carlo (MCMC): start from one
+guess and change it a little at a time, keeping changes that explain the moves about as well.
+swap_unseen_cards (piece 13a) is that small change.
 """
 
+import copy
 import math
 import random
 
 import numpy as np
 
-from oracle_arms.cheating_search import field_move_probabilities, noisy_specialist, partial_redeal
+from oracle_arms.cheating_search import ASIDE, cards_at, field_move_probabilities, noisy_specialist, partial_redeal
 
 from stacker.cards import CONFIGS, deal_from_order, find_opening
 from stacker.encode import CARD_GRID_SIZE, STATE_UNSEEN, encode_decision
@@ -217,3 +223,67 @@ def weighted_owner_odds(net, history_window, state, trace, deciding_seat, epsilo
             sum_of_squares = sum_of_squares + weight * weight
         ess = 1.0 / sum_of_squares
     return odds, ess
+
+
+def swap_unseen_cards(guess, seat, rng):
+    """
+    One MCMC proposal: a copy of the guessed deal with two unseen cards in different places swapped.
+    guess: HandState, a guessed deal; not changed. seat: the deciding seat; its hand is never touched.
+    rng: random.Random the caller owns.
+    Returns a new HandState. Every place (each rival, the aside) keeps its card count.
+
+    The pair is drawn uniformly from all pairs of unseen cards in different places: draw two cards
+    at random, and draw again if they share a place. Every such pair is then equally likely, so
+    the swap back is exactly as likely as the swap there. The MCMC acceptance rule relies on that
+    symmetry. Picking a card, then a card from some other place, would not be symmetric: a card in
+    a small hand would be picked as the second card more often than one in a big hand.
+    """
+    new_guess = copy.deepcopy(guess)
+
+    # The places an unseen card can sit: each rival in seat order, then the aside.
+    places = []
+    for other_seat in range(len(new_guess.hands)):
+        if other_seat != seat:
+            places.append(other_seat)
+    places.append(ASIDE)
+
+    # Every unseen card with its place, and how many places still hold cards.
+    unseen_cards = []
+    place_of_card = []
+    places_with_cards = 0
+    for place in places:
+        if len(cards_at(new_guess, place)) > 0:
+            places_with_cards = places_with_cards + 1
+        for card in cards_at(new_guess, place):
+            unseen_cards.append(card)
+            place_of_card.append(place)
+
+    # With every unseen card in one place there is no swap to make; the chain stays put.
+    if places_with_cards < 2:
+        return new_guess
+
+    first = rng.randrange(len(unseen_cards))
+    second = rng.randrange(len(unseen_cards))
+    while place_of_card[first] == place_of_card[second]:
+        first = rng.randrange(len(unseen_cards))
+        second = rng.randrange(len(unseen_cards))
+
+    # Move each card to the other's place, keeping hands sorted lowest first as the deal does.
+    first_card = unseen_cards[first]
+    second_card = unseen_cards[second]
+    first_place = place_of_card[first]
+    second_place = place_of_card[second]
+    first_place_cards = list(cards_at(new_guess, first_place))
+    second_place_cards = list(cards_at(new_guess, second_place))
+    first_place_cards.remove(first_card)
+    first_place_cards.append(second_card)
+    first_place_cards.sort()
+    second_place_cards.remove(second_card)
+    second_place_cards.append(first_card)
+    second_place_cards.sort()
+    for place, new_cards in [(first_place, first_place_cards), (second_place, second_place_cards)]:
+        if place == ASIDE:
+            new_guess.aside = new_cards
+        else:
+            new_guess.hands[place] = new_cards
+    return new_guess
