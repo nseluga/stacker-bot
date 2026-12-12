@@ -1,0 +1,18 @@
+{
+  "deals": 200,
+  "gap": 0.54375,
+  "gap_low": 0.505,
+  "gap_high": 0.5825,
+  "searched_turns": 6197,
+  "overrides": 391,
+  "override_rate": 0.06309504598999516,
+  "threshold": 0.05,
+  "reading": "large: knowing the hands is worth a lot to a planner",
+  "specialist_run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4",
+  "checkpoint": "checkpoint_037500.pt",
+  "top_moves": 3,
+  "seed": 22,
+  "seconds": 192.09471633399517,
+  "git_commit": "7303c165be2680bd2245e1384ad47bebd092ec9f",
+  "uncommitted_code": false
+}
