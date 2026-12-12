@@ -51,7 +51,7 @@ FIGURE_DPI = 150
 TARGET_KEEP_TRUE = 0.75
 TARGET_ALPHA = 0.15
 # Where the cluster's label sits, in data coordinates (keep_true, gap).
-CLUSTER_LABEL_POSITION = (0.12, -0.08)
+CLUSTER_LABEL_POSITION = (0.32, -0.08)
 # Calibration bins with fewer guesses than this are left off the plot: their share is noise.
 FEWEST_PLOTTED_GUESSES = 200
 
