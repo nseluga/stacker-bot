@@ -502,7 +502,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     const left = st.cardsLeft[i];
     return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls, emote: emotes[i], tap: s.kind !== "open" && i !== you, menu: menu?.seat === i ? menu : null });
   }).join("");
-  const plays = st.table ? (pile.length ? pile : [{ seat: st.tableSeat, cards: st.table.cards }]) : [];
+  const plays = pile.length ? pile : st.table ? [{ seat: st.tableSeat, cards: st.table.cards }] : [];
   const what = st.table ? describePlay(st.table.cards, st.table.pattern) : "";
   const caption = st.table ? `${name(st.tableSeat)} · ${what}` : st.turn === null ? "" : `${name(st.turn)} ${mine ? "lead" : "leads"}`;
   // Deal: card backs fly from a deck in the middle to every seat, then your hand lands one card at a time.
