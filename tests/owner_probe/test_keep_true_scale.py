@@ -2,7 +2,7 @@
 
 import numpy as np
 from owner_probe.fit import floor_card_scores
-from owner_probe.keep_true_scale import keep_true_equivalent
+from owner_probe.keep_true_scale import keep_true_equivalent, keep_true_with_ci
 from owner_probe.labels import NOT_UNSEEN
 
 from stacker.encode import CARD_GRID_SIZE
@@ -10,6 +10,9 @@ from stacker.encode import CARD_GRID_SIZE
 # Hand-built rows: 3 rivals with unequal hand counts, so the chance hit rate is not 1/3.
 CARDS_LEFT = np.array([[6, 3, 3], [10, 1, 1], [2, 2, 2]])
 NUM_ROWS = 3
+# Rows 0 and 1 come from one deal, row 2 from another: deals hold unequal card counts.
+ROW_DEALS = np.array([5, 5, 9])
+HALF_SURE_PROBABILITY = 0.6
 
 
 def build_labels():
@@ -42,3 +45,27 @@ def test_floor_reads_zero_and_perfect_reads_one():
     perfect_losses = np.zeros(labels.shape)
     _, _, perfect_p = keep_true_equivalent(perfect_losses, floor_losses, unseen)
     assert np.isclose(perfect_p, 1.0)
+
+
+def test_ci_resamples_pool_cards_like_the_point_estimate():
+    # catches: per-deal sums that count seen cells (exp(0) = 1 each), or that average per-deal
+    # means instead of pooling cards; either makes the all-deals resample miss the point value.
+    # Also: the floor must read 0 in every resample, so its CI is exactly [0, 0].
+    labels = build_labels()
+    floor_losses, _ = floor_card_scores(CARDS_LEFT, labels)
+    unseen = (labels != NOT_UNSEEN).astype(float)
+    # A predictor that puts 0.6 on the true owner of every unseen card; seen cells stay at loss 0.
+    predictor_losses = np.where(unseen > 0, -np.log(HALF_SURE_PROBABILITY), 0.0)
+
+    # One resample that picks each of the 2 deals once is the full sample.
+    all_deals_once = np.ones((1, 2), dtype=int)
+    stats = keep_true_with_ci(predictor_losses, floor_losses, unseen, ROW_DEALS, all_deals_once)
+    _, _, point = keep_true_equivalent(predictor_losses, floor_losses, unseen)
+    assert np.isclose(stats["p_equivalent_low"], point)
+    assert np.isclose(stats["p_equivalent_high"], point)
+
+    # Uneven resamples: only the first deal, then only the second, then the second twice.
+    uneven_resamples = np.array([[1, 0], [0, 1], [0, 2]])
+    floor_stats = keep_true_with_ci(floor_losses, floor_losses, unseen, ROW_DEALS, uneven_resamples)
+    assert abs(floor_stats["p_equivalent_low"]) < 1e-12
+    assert abs(floor_stats["p_equivalent_high"]) < 1e-12
