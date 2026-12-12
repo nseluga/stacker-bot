@@ -13,12 +13,15 @@ The field net is the curve's specialist (run_cheating_search BASE_RUN, checkpoin
 weighted guess's likelihood is exactly the field the curve was run against.
 
 Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_weighted_guess.py \
-       --deals N --samples K --stride S --workers W
+       --deals N --stride S --workers W --sampler weighted --samples K
+     or --sampler mcmc --chains C --steps S (decision log 2026-12-12: uniform guessing fails the
+     ESS bar, so the ceiling is read with MCMC)
 Output: results/specialist_analysis/weighted_guess/<run name>.{npz,json,csv}
 """
 
 import argparse
 import csv
+import functools
 import json
 import multiprocessing
 import random
@@ -34,7 +37,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluate_agents import git_state, select_deals
 from oracle_arms.run_cheating_search import BOOTSTRAP_SEED, DEV_DEAL_SEED, load_worker_net, worker_net
 from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT
-from oracle_arms.weighted_guess import FIELD_EPSILON, FOUR_PLAYERS, field_game_decisions, weighted_owner_odds
+from oracle_arms.weighted_guess import (
+    FIELD_EPSILON,
+    FOUR_PLAYERS,
+    field_game_decisions,
+    mcmc_owner_odds,
+    weighted_owner_odds,
+)
 from owner_probe.fit import floor_card_scores
 from owner_probe.keep_true_scale import calibration_table, keep_true_with_ci
 
@@ -57,11 +66,13 @@ ROW_FIELDS = ["card_losses", "floor_losses", "labels", "cards_left", "odds", "es
 MIN_MEDIAN_ESS = 20.0
 
 
-def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, samples, stride):
+def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride):
     """
     The weighted guess at every `stride`-th field decision of one dev game, scored like the probe.
     net, history_window: the field net. deck_order, deal_index, seed: the dev deal.
-    samples: K guesses per decision. stride: keep decisions 0, stride, 2 * stride, ...
+    sampler: owner odds at one decision, called as
+      sampler(net, history_window, state, trace, deciding_seat, epsilon, rng=rng) -> (odds, ess);
+      weighted_owner_odds or mcmc_owner_odds with its sizes fixed (functools.partial). stride: keep decisions 0, stride, 2 * stride, ...
     Raises AssertionError if a rebuilt state does not match its snapshot.
     Returns a dict of arrays, one row per kept decision (D rows):
       card_losses float64 [D, CARD_GRID_SIZE]: -log of the weighted guess's odds on the true owner,
@@ -92,8 +103,8 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, samples
         assert owner_labels(state, snapshot["seat"]).tolist() == snapshot["labels"].tolist()
 
         guess_rng = random.Random(f"{seed}:{deal_index}:{decision}:{GUESS_LABEL}")
-        decision_odds, decision_ess = weighted_owner_odds(
-            net, history_window, state, snapshot["trace"], snapshot["seat"], FIELD_EPSILON, samples, guess_rng)
+        decision_odds, decision_ess = sampler(
+            net, history_window, state, snapshot["trace"], snapshot["seat"], FIELD_EPSILON, rng=guess_rng)
 
         # Score each unseen card by the odds given to its true owner, as the probe's card losses.
         decision_labels = snapshot["labels"]
@@ -135,10 +146,10 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, samples
 
 def ceiling_deal_job(job):
     """Pool job: ceiling_deal_rows for one deal on the worker's field net. job is
-    (deck_order, deal_index, seed, samples, stride)."""
-    deck_order, deal_index, seed, samples, stride = job
+    (deck_order, deal_index, seed, sampler, stride)."""
+    deck_order, deal_index, seed, sampler, stride = job
     net, history_window = worker_net["net"]
-    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, samples, stride)
+    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride)
 
 
 def main(argv=None):
@@ -149,17 +160,32 @@ def main(argv=None):
     """
     parser = argparse.ArgumentParser(description="Weighted-guess ceiling on the keep_true ruler, dev deals.")
     parser.add_argument("--deals", type=int, required=True, help="number of dev deals N")
-    parser.add_argument("--samples", type=int, required=True, help="guesses K per decision")
+    parser.add_argument("--sampler", choices=["weighted", "mcmc"], required=True, help="how guesses are drawn")
+    parser.add_argument("--samples", type=int, help="weighted: guesses K per decision")
+    parser.add_argument("--chains", type=int, help="mcmc: chains C per decision")
+    parser.add_argument("--steps", type=int, help="mcmc: proposed swaps S per chain")
     parser.add_argument("--stride", type=int, required=True, help="keep every stride-th decision")
     parser.add_argument("--workers", type=int, default=1, help="processes; deals are split among them")
     parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, >= 10")
     args = parser.parse_args(argv)
 
+    # The sampler with its sizes fixed, and a run name that says which one and how big.
+    if args.sampler == "weighted":
+        if args.samples is None:
+            parser.error("--sampler weighted needs --samples")
+        sampler = functools.partial(weighted_owner_odds, samples=args.samples)
+        sampler_name = f"k{args.samples}"
+    else:
+        if args.chains is None or args.steps is None:
+            parser.error("--sampler mcmc needs --chains and --steps")
+        sampler = functools.partial(mcmc_owner_odds, chains=args.chains, steps=args.steps)
+        sampler_name = f"mcmc_c{args.chains}_s{args.steps}"
+
     # confirm=False: dev shuffles from the seed; select_deals refuses a test seed (0-2).
     deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
     jobs = []
     for deal_index in range(len(deck_orders)):
-        jobs.append((deck_orders[deal_index], deal_index, args.seed, args.samples, args.stride))
+        jobs.append((deck_orders[deal_index], deal_index, args.seed, sampler, args.stride))
 
     # Each field becomes one list of per-deal arrays, in deal order (imap keeps job order).
     start = time.perf_counter()
@@ -189,7 +215,7 @@ def main(argv=None):
     median_ess = float(np.median(arrays["ess"]))
     share_no_guesses = float(np.mean(arrays["ess"] == 0.0))
 
-    run_name = f"ceiling_dev_n{args.deals}_seed{args.seed}_k{args.samples}_stride{args.stride}"
+    run_name = f"ceiling_dev_n{args.deals}_seed{args.seed}_{sampler_name}_stride{args.stride}"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     np.savez(OUTPUT_DIR / (run_name + ".npz"), **arrays)
 
@@ -206,7 +232,10 @@ def main(argv=None):
         "checkpoint": CHECKPOINT,
         "deals": args.deals,
         "seed": args.seed,
+        "sampler": args.sampler,
         "samples": args.samples,
+        "chains": args.chains,
+        "steps": args.steps,
         "stride": args.stride,
         "workers": args.workers,
         "decisions": num_rows,
