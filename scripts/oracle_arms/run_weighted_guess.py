@@ -11,24 +11,50 @@ to an equivalent keep_true p_eq unchanged.
 
 The field net is the curve's specialist (run_cheating_search BASE_RUN, checkpoint 37500), so the
 weighted guess's likelihood is exactly the field the curve was run against.
+
+Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_weighted_guess.py \
+       --deals N --samples K --stride S --workers W
+Output: results/specialist_analysis/weighted_guess/<run name>.{npz,json,csv}
 """
 
+import argparse
+import csv
+import json
+import multiprocessing
 import random
+import sys
+import time
+from pathlib import Path
 
 import numpy as np
 
+# The script lives in scripts/oracle_arms/; its siblings in scripts/ are imported by name.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from evaluate_agents import git_state, select_deals
+from oracle_arms.run_cheating_search import BOOTSTRAP_SEED, DEV_DEAL_SEED, load_worker_net, worker_net
+from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT
 from oracle_arms.weighted_guess import FIELD_EPSILON, FOUR_PLAYERS, field_game_decisions, weighted_owner_odds
 from owner_probe.fit import floor_card_scores
+from owner_probe.keep_true_scale import calibration_table, keep_true_with_ci
 
 from stacker.cards import CONFIGS, deal_from_order
 from stacker.encode import CARD_GRID_SIZE
 from stacker.game import HandState, apply_action
 from stacker.oracle import NOT_UNSEEN, owner_labels
+from stacker.style_profiles import draw_deals
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+OUTPUT_DIR = REPO_ROOT / "results" / "specialist_analysis" / "weighted_guess"
 
 # The loss of a card whose true owner got odds 0: -log 0. keep_true_scale reads exp(-loss) = 0.
 RULED_OUT_LOSS = np.inf
 # Label of each decision's guess rng, so guesses never share draws with the game's own rng.
 GUESS_LABEL = "weighted-guess-guesses"
+# Every array ceiling_deal_rows returns; main stacks each one over all deals.
+ROW_FIELDS = ["card_losses", "floor_losses", "labels", "cards_left", "odds", "ess", "deal", "decision"]
+# The pre-registered readability bar (decision log 2026-12-12): median ESS at least this.
+MIN_MEDIAN_ESS = 20.0
 
 
 def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, samples, stride):
@@ -105,3 +131,108 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, samples
         "deal": np.array(deal, dtype=np.int64),
         "decision": np.array(decisions, dtype=np.int64),
     }
+
+
+def ceiling_deal_job(job):
+    """Pool job: ceiling_deal_rows for one deal on the worker's field net. job is
+    (deck_order, deal_index, seed, samples, stride)."""
+    deck_order, deal_index, seed, samples, stride = job
+    net, history_window = worker_net["net"]
+    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, samples, stride)
+
+
+def main(argv=None):
+    """
+    Runs the weighted guess over N dev deals in parallel workers, stacks the rows into one .npz,
+    and writes the reading: p_eq with a 95% deal-bootstrap CI, the ESS checks of the
+    pre-registered rule (.json), and the calibration table (.csv). Returns the .json path.
+    """
+    parser = argparse.ArgumentParser(description="Weighted-guess ceiling on the keep_true ruler, dev deals.")
+    parser.add_argument("--deals", type=int, required=True, help="number of dev deals N")
+    parser.add_argument("--samples", type=int, required=True, help="guesses K per decision")
+    parser.add_argument("--stride", type=int, required=True, help="keep every stride-th decision")
+    parser.add_argument("--workers", type=int, default=1, help="processes; deals are split among them")
+    parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, >= 10")
+    args = parser.parse_args(argv)
+
+    # confirm=False: dev shuffles from the seed; select_deals refuses a test seed (0-2).
+    deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
+    jobs = []
+    for deal_index in range(len(deck_orders)):
+        jobs.append((deck_orders[deal_index], deal_index, args.seed, args.samples, args.stride))
+
+    # Each field becomes one list of per-deal arrays, in deal order (imap keeps job order).
+    start = time.perf_counter()
+    columns = {}
+    for field in ROW_FIELDS:
+        columns[field] = []
+    with multiprocessing.Pool(args.workers, initializer=load_worker_net) as pool:
+        for deal_rows in pool.imap(ceiling_deal_job, jobs):
+            for field in ROW_FIELDS:
+                columns[field].append(deal_rows[field])
+            print(f"deal done: {len(columns['deal'])} of {args.deals}", flush=True)
+    seconds = time.perf_counter() - start
+
+    # Concatenate along axis 0, so row i of every array is decision i of the run.
+    arrays = {}
+    for field in ROW_FIELDS:
+        arrays[field] = np.concatenate(columns[field])
+
+    # p_eq with a CI from resampling whole deals, read exactly as the owner probe was.
+    unseen = (arrays["labels"] != NOT_UNSEEN).astype(np.float64)
+    times_picked = draw_deals(args.deals, np.random.default_rng(BOOTSTRAP_SEED))
+    reading = keep_true_with_ci(arrays["card_losses"], arrays["floor_losses"], unseen, arrays["deal"], times_picked)
+    calibration = calibration_table(arrays["odds"], arrays["labels"], arrays["cards_left"])
+
+    # ESS checks: an ESS of 0 marks a decision where every guess was ruled out.
+    num_rows = len(arrays["deal"])
+    median_ess = float(np.median(arrays["ess"]))
+    share_no_guesses = float(np.mean(arrays["ess"] == 0.0))
+
+    run_name = f"ceiling_dev_n{args.deals}_seed{args.seed}_k{args.samples}_stride{args.stride}"
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    np.savez(OUTPUT_DIR / (run_name + ".npz"), **arrays)
+
+    calibration_path = OUTPUT_DIR / (run_name + ".csv")
+    with open(calibration_path, "w", newline="") as calibration_file:
+        writer = csv.DictWriter(calibration_file, fieldnames=list(calibration[0].keys()))
+        writer.writeheader()
+        for row in calibration:
+            writer.writerow(row)
+
+    commit, uncommitted_code = git_state(REPO_ROOT)
+    summary = {
+        "field_net": BASE_RUN,
+        "checkpoint": CHECKPOINT,
+        "deals": args.deals,
+        "seed": args.seed,
+        "samples": args.samples,
+        "stride": args.stride,
+        "workers": args.workers,
+        "decisions": num_rows,
+        "seconds": seconds,
+        "seconds_per_decision_per_worker": seconds * args.workers / num_rows,
+        "mean_true_probability": float(reading["mean_true_probability"]),
+        "chance_hit_rate": float(reading["chance_hit_rate"]),
+        "p_equivalent": float(reading["p_equivalent"]),
+        "p_equivalent_low": float(reading["p_equivalent_low"]),
+        "p_equivalent_high": float(reading["p_equivalent_high"]),
+        "median_ess": median_ess,
+        "share_ess_zero": share_no_guesses,
+        "median_ess_clears_bar": median_ess >= MIN_MEDIAN_ESS,
+        "git_commit": commit,
+        "uncommitted_code": uncommitted_code,
+    }
+    summary_path = OUTPUT_DIR / (run_name + ".json")
+    summary_path.write_text(json.dumps(summary, indent=2))
+
+    print(f"decisions: {num_rows}")
+    print(f"seconds: {seconds:.1f} ({summary['seconds_per_decision_per_worker']:.2f} per decision per worker)")
+    print(f"p_eq: {summary['p_equivalent']:.3f} [{summary['p_equivalent_low']:.3f}, {summary['p_equivalent_high']:.3f}]")
+    print(f"median ESS: {median_ess:.1f}; share with ESS 0: {share_no_guesses:.3f}")
+    print(f"output: {summary_path}")
+    return summary_path
+
+
+if __name__ == "__main__":
+    main()
