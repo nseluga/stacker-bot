@@ -18,7 +18,8 @@ card, with the effective sample size (ESS) that says how many guesses the answer
 Uniform guesses almost never explain mid-game moves (decision log 2026-12-12, "uniform guessing
 cannot read the ceiling"), so the guesses move to Markov chain Monte Carlo (MCMC): start from one
 guess and change it a little at a time, keeping changes that explain the moves about as well.
-swap_unseen_cards (piece 13a) is that small change.
+swap_unseen_cards (piece 13a) is that small change; mcmc_owner_odds (piece 13b) runs independent
+chains of it and reads owner odds from where they end.
 """
 
 import copy
@@ -233,10 +234,9 @@ def swap_unseen_cards(guess, seat, rng):
     Returns a new HandState. Every place (each rival, the aside) keeps its card count.
 
     The pair is drawn uniformly from all pairs of unseen cards in different places: draw two cards
-    at random, and draw again if they share a place. Every such pair is then equally likely, so
-    the swap back is exactly as likely as the swap there. The MCMC acceptance rule relies on that
-    symmetry. Picking a card, then a card from some other place, would not be symmetric: a card in
-    a small hand would be picked as the second card more often than one in a big hand.
+    at random, and draw again if they share a place. A swap never changes how many cards each
+    place holds, so the same pair is just as likely to be drawn from the new deal: the swap back
+    is exactly as likely as the swap there. The MCMC acceptance rule relies on that symmetry.
     """
     new_guess = copy.deepcopy(guess)
 
@@ -287,3 +287,71 @@ def swap_unseen_cards(guess, seat, rng):
         else:
             new_guess.hands[place] = new_cards
     return new_guess
+
+
+def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, chains, steps, rng):
+    """
+    Owner odds per unseen card from MCMC chains over guessed deals (Metropolis-Hastings).
+    Drop-in for weighted_owner_odds: same inputs, with chains and steps in place of samples.
+    state: HandState at the decision; trace: the move list so far; deciding_seat: whose view.
+    chains: C independent chains. steps: S proposed swaps per chain. rng: random.Random.
+    Returns (odds, ess): odds float64 [CARD_GRID_SIZE, len(state.hands)], P(owner j) per cell, 0 on
+    cells the seat can see; ess float, the number of chains that end on a deal explaining every
+    rival move (decision log 2026-12-12, "ESS and burn-in for the MCMC ceiling").
+
+    Each chain starts from its own uniform guess, never the true deal, so it cannot start at the
+    answer. Each step proposes swap_unseen_cards and keeps it with probability
+    min(1, L_new / L_old), L = the field's odds of every rival move in that deal. Because the swap
+    is symmetric and every deal fitting the seat's view is equally likely before the moves are
+    seen, this rule makes a long chain visit each deal in proportion to L: the weighted guess's
+    answer, without wasting draws on deals the moves rule out. A swap that breaks a move has
+    L_new = 0 and is never kept. A chain whose deal is still ruled out keeps every swap, so it
+    can wander out.
+    If no chain ends on an explaining deal, every endpoint counts equally (about the card-count
+    floor) and ess is NO_EFFECTIVE_GUESSES, as in weighted_owner_odds.
+    """
+    endpoint_labels = []
+    feasible_endpoint_labels = []
+    for unused_chain in range(chains):
+        guess = partial_redeal(state, deciding_seat, UNIFORM_GUESS, rng)
+        log_likelihood = guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsilon)
+        for unused_step in range(steps):
+            proposal = swap_unseen_cards(guess, deciding_seat, rng)
+            proposal_log_likelihood = guess_log_likelihood(net, history_window, proposal, trace, deciding_seat, epsilon)
+
+            # Keep the swap: always while ruled out; never into a ruled-out deal; else by the ratio.
+            if log_likelihood == IMPOSSIBLE:
+                keep = True
+            elif proposal_log_likelihood == IMPOSSIBLE:
+                keep = False
+            elif proposal_log_likelihood >= log_likelihood:
+                keep = True
+            else:
+                keep = rng.random() < math.exp(proposal_log_likelihood - log_likelihood)
+
+            if keep:
+                guess = proposal
+                log_likelihood = proposal_log_likelihood
+
+        labels = owner_labels(guess, deciding_seat)
+        endpoint_labels.append(labels)
+        if log_likelihood != IMPOSSIBLE:
+            feasible_endpoint_labels.append(labels)
+
+    # The endpoints that count: the explaining ones, or all of them if none explains the moves.
+    if len(feasible_endpoint_labels) > 0:
+        counted_labels = feasible_endpoint_labels
+        ess = float(len(feasible_endpoint_labels))
+    else:
+        counted_labels = endpoint_labels
+        ess = NO_EFFECTIVE_GUESSES
+
+    # Each counted endpoint adds an equal share to the owner it gives each unseen card.
+    share = 1.0 / len(counted_labels)
+    odds = np.zeros((CARD_GRID_SIZE, len(state.hands)), dtype=np.float64)
+    for labels in counted_labels:
+        for cell in range(CARD_GRID_SIZE):
+            owner = labels[cell]
+            if owner != NOT_UNSEEN:
+                odds[cell, owner] = odds[cell, owner] + share
+    return odds, ess

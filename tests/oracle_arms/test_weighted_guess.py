@@ -1,5 +1,6 @@
 """Tests for scripts/oracle_arms/weighted_guess.py (stage plan `specialist_levers`, stage 2c piece 12)."""
 
+import math
 import random
 
 import torch
@@ -12,6 +13,7 @@ from oracle_arms.weighted_guess import (
     IMPOSSIBLE,
     field_game_decisions,
     guess_log_likelihood,
+    mcmc_owner_odds,
     swap_unseen_cards,
     weighted_owner_odds,
 )
@@ -150,3 +152,75 @@ def test_swap_moves_two_cards_and_keeps_counts():
                 changed = changed + 1
         assert changed == 2
         assert sorted(before.tolist()) == sorted(after.tolist())
+
+
+# MCMC test sizes: enough steps that every chain reaches an explaining deal, enough chains for a
+# tight known-answer check; the stub likelihoods are cheap, so this stays fast.
+MCMC_TEST_CHAINS = 16
+MCMC_TEST_STEPS = 400
+KNOWN_ANSWER_CHAINS = 2000
+KNOWN_ANSWER_STEPS = 200
+# Likelihood ratio the stub gives a deal with card X held by rival A.
+FAVOURED_RATIO = 2.0
+STANDARD_ERRORS = 4.0
+
+
+def first_unseen_cell(labels):
+    """The first cell of an owner-label vector that the seat cannot see."""
+    for cell in range(len(labels)):
+        if labels[cell] != NOT_UNSEEN:
+            return cell
+
+
+# catches: a swap into a ruled-out deal being kept. Once a chain explains the moves it must stay
+# explaining them, so every chain ends feasible (ESS = chains) and card X is always with its true
+# owner; a chain that may step back out ends ruled out about as often as X sits elsewhere.
+def test_mcmc_never_keeps_a_ruled_out_swap(monkeypatch):
+    state, trace, seat = mid_game_decision()
+    true_labels = owner_labels(state, seat)
+    card_x = first_unseen_cell(true_labels)
+
+    def keeps_card_x(net, history_window, guess, guess_trace, deciding_seat, epsilon):
+        if owner_labels(guess, deciding_seat)[card_x] == true_labels[card_x]:
+            return 0.0
+        else:
+            return IMPOSSIBLE
+
+    monkeypatch.setattr(weighted_guess, "guess_log_likelihood", keeps_card_x)
+    odds, ess = mcmc_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
+                                MCMC_TEST_CHAINS, MCMC_TEST_STEPS, random.Random(GUESS_SEED))
+    assert ess == MCMC_TEST_CHAINS
+    assert abs(odds[card_x, true_labels[card_x]] - 1.0) < 1e-12
+
+
+# catches: a wrong acceptance ratio (inverted, or ignoring L_old).
+# With L doubled whenever card X sits with rival A, and every count-consistent deal equally likely
+# before that, X is with A with probability 2 n_A / (2 n_A + (N - n_A)) = 2 n_A / (n_A + N).
+def test_mcmc_matches_the_known_posterior(monkeypatch):
+    state, trace, seat = mid_game_decision()
+    true_labels = owner_labels(state, seat)
+    card_x = first_unseen_cell(true_labels)
+    rival_a = 0
+    cards_of_a = 0
+    unseen_cards = 0
+    for owner in true_labels:
+        if owner != NOT_UNSEEN:
+            unseen_cards = unseen_cards + 1
+            if owner == rival_a:
+                cards_of_a = cards_of_a + 1
+    expected = FAVOURED_RATIO * cards_of_a / ((FAVOURED_RATIO - 1.0) * cards_of_a + unseen_cards)
+
+    favoured_log_likelihood = math.log(FAVOURED_RATIO)
+
+    def favours_a(net, history_window, guess, guess_trace, deciding_seat, epsilon):
+        if owner_labels(guess, deciding_seat)[card_x] == rival_a:
+            return favoured_log_likelihood
+        else:
+            return 0.0
+
+    monkeypatch.setattr(weighted_guess, "guess_log_likelihood", favours_a)
+    odds, unused_ess = mcmc_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
+                                       KNOWN_ANSWER_CHAINS, KNOWN_ANSWER_STEPS, random.Random(GUESS_SEED))
+    standard_error = math.sqrt(expected * (1.0 - expected) / KNOWN_ANSWER_CHAINS)
+    print(f"expected {expected:.3f}, measured {odds[card_x, rival_a]:.3f}, se {standard_error:.3f}")
+    assert abs(odds[card_x, rival_a] - expected) < STANDARD_ERRORS * standard_error
