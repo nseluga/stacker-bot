@@ -15,6 +15,9 @@ its mean playout over several guessed deals. A guess keeps each unseen card with
 with probability keep_true and shuffles the rest. keep_true 0 is a fair guess (only the seat's own
 view is used); keep_true 1 is the cheating search. The points in between measure how good a guess
 about the rivals' hands must be before search beats the plain specialist.
+
+field_move_probabilities (stage 2c piece 12a) gives the noisy field's odds of each legal move, the
+likelihood the weighted-guess ceiling multiplies over past rival moves (Rebstock et al. 2019).
 """
 
 import copy
@@ -71,6 +74,39 @@ def noisy_specialist(net, history_window, epsilon):
         return actions[rng.choice(off_top)]
 
     return agent
+
+
+def field_move_probabilities(net, history_window, observation, actions, epsilon):
+    """
+    The chance noisy_specialist(net, history_window, epsilon) plays each legal move here: the
+    likelihood the weighted-guess ceiling multiplies over every past rival move (stage 2c piece
+    12a; Rebstock et al. 2019 §III). It mirrors noisy_specialist step by step, ranking with the
+    same ranked_move_indices, so a guessed deal is weighted by the field's real odds.
+    observation, actions: as play_out passes them to the field seat.
+    Returns a list of len(actions) floats, one per move in actions order, summing to 1.
+    """
+    probabilities = []
+    for _action in actions:
+        probabilities.append(0.0)
+
+    # A forced turn draws nothing: the only move is played for sure.
+    if len(actions) == 1:
+        probabilities[0] = 1.0
+        return probabilities
+
+    # The top move by Q is played whenever the noise draw stays below 1 - epsilon.
+    ranking = ranked_move_indices(net, history_window, observation, actions)
+    probabilities[ranking[0]] = 1.0 - epsilon
+
+    # Otherwise epsilon is split evenly over the 2nd and 3rd moves that exist on this turn,
+    # so a turn with only two moves gives the 2nd all of epsilon.
+    off_top = []
+    for rank in NOISY_RANKS:
+        if rank < len(ranking):
+            off_top.append(ranking[rank])
+    for index in off_top:
+        probabilities[index] = probabilities[index] + epsilon / len(off_top)
+    return probabilities
 
 
 class CheatingSearchAgent:
