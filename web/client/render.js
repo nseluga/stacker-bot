@@ -300,12 +300,13 @@ export function profileHtml(p, pid, codeErr = "", saved = null) {
   const you = pid !== null;
   const body = p === undefined ? `<p class="aside">Loading…</p>`
     : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
-    : `<p class="pname">${esc(p.name ?? "") || "You"}${p.bot ? ` <span class="tag">bot</span>` : ""}</p>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}${statsHtml(p, you)}
-${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}`;
+    : `<div class="pcol"><p class="pname">${esc(p.name ?? "") || "You"}${p.bot ? ` <span class="tag">bot</span>` : ""}</p>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}${statsHtml(p, you)}</div>
+<div class="pcol">${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}</div>`;
   const nav = you
     ? `<a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#games">Past games</a><a class="btn ghost" href="#leaderboard">Leaderboard</a>`
     : `<a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#leaderboard">Leaderboard</a><a class="btn ghost" href="#profile">You</a>`;
-  const panel = `<div class="narrow"><section class="panel"><h2>${you ? "Profile" : "Player"}</h2>${body}<div class="actions start">${nav}</div></section>`;
+  // Laptop: the page spans the screen, the main panel splits stats | matches, your settings sit in a side column (extras.css).
+  const panel = `<div class="narrow profilepage${you ? " you" : ""}"><section class="panel pmain"><h2>${you ? "Profile" : "Player"}</h2><div class="pgrid">${body}</div><div class="actions start">${nav}</div></section>`;
   if (!you) return panel + `</div>`;
   const ok = (what) => (saved === what ? ` <span class="aside">Saved</span>` : "");
   const edit = `
@@ -316,13 +317,13 @@ ${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `
 <p class="aside">Up to 120 characters. Anyone can see it, so keep it friendly. Clear it and save to remove it.</p>
 <label class="field" for="pcode"><span>Your table code</span></label><div class="linkrow"><input id="pcode" class="link" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="Picked when you first host" value="${esc(p?.code ?? "")}">${btn("setCode", "Save", { cls: "ghost" })}</div>${ok("setCode")}
 <p class="aside">Every table you start opens at this code, so your group can keep the same link. 3 to 8 letters or digits, and nobody else can take it.</p></section>`;
-  return panel + edit + `
+  return panel + `<div class="pside">` + edit + `
 <section class="panel"><h2>Your player code</h2>
 <p class="aside">There are no accounts. This code is how Stacker knows you: it holds your name and rating. Save it somewhere private. If you clear your browser, reinstall the app or switch devices, paste it below to get them back. Anyone with the code can play as you.</p>
 <div class="linkrow"><input id="mycode" readonly value="${esc(pid)}" class="link" aria-label="Your player code" onfocus="this.select()"><button type="button" data-act="copy" data-src="mycode" class="btn ghost">Copy</button></div>
 <label class="field" for="usecode"><span>Use a saved code</span></label><div class="linkrow"><input id="usecode" class="link" autocomplete="off"${codeErr ? ' aria-invalid="true"' : ""}><button type="button" data-act="useCode" class="btn ghost">Use</button></div>
 ${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}</section>
-<p class="aside"><a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
+<p class="aside"><a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div></div>`;
 }
 
 // Past games: pick one of your recent matches or type a table code, then a hand; the review stepper mounts in #review.
@@ -413,7 +414,7 @@ ${DECK_CHOICE.includes(n) ? `<fieldset class="field"><legend>Decks</legend><div 
 ${bots ? `<label class="field"><span>Bot thinking time</span><select id="stbot" class="stbot">${opts([["1", "1 second"], ["3-5", "3 to 5 seconds"], ["6-8", "6 to 8 seconds"]], lobby.botWait)}</select></label>` : ""}
 <p class="aside">Only the host can change these. Ranked needs 4 players, first to 6, 30 seconds.</p>`;
 }
-const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5"/></svg>`;
+const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set(), emotes = {}, menu = null, settings = false, fsheet = false, openRow = null, err = {} }) {
   const n = lobby.seats.length;
   const isHost = lobby.host === seat || (seat !== null && !lobby.seats[lobby.host].connected); // the host away: anyone runs the lobby

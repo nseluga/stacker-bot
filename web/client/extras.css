@@ -415,3 +415,14 @@ body::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; rig
 .scrim.open { opacity: 1; pointer-events: auto; }
 @media (max-width: 600px) { .fsheet { top: 8px; left: 8px; right: 8px; width: auto; transform-origin: top center; } }
 @media (prefers-reduced-motion: reduce) { .chev, .frow-dd, .fsheet, .scrim { transition: none; } }
+
+/* ---------- profile / player page: whole screen on laptops, columns scroll on their own; phones keep the narrow stack ---------- */
+.pside, .pside > .panel + .panel { margin-top: 16px; } /* the side column keeps the .narrow stack gap */
+@media (min-width: 861px) {
+  .narrow.profilepage { max-width: none; margin: 8px 0 0; display: grid; gap: 16px; height: calc(100svh - 110px); }
+  .profilepage.you { grid-template-columns: minmax(0, 2.2fr) minmax(320px, 1fr); }
+  .profilepage > .pmain, .profilepage > .pside { min-height: 0; overflow-y: auto; margin: 0; }
+  .profilepage .pgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .profilepage .pmain > .actions { max-width: calc(50% - 16px); }
+}
+@media (min-width: 861px) { body:has(.profilepage) #screen { max-width: min(100vw, 94rem); padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); } }
