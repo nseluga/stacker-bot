@@ -164,6 +164,9 @@ const closeMenu = () => S.menu !== null && ((S.menu = null), render());
 // closed in place, not by a re-render, so the CSS transition runs; S[key] keeps the state for the next render.
 function setPop(key, on) {
   S[key] = on;
+  // The Friends sheet opens on the Friends button's side: its left edge lines up with the button (phones: CSS centers it).
+  const fb = on && key === "fsheet" && screen.querySelector('.fbtn[data-act="fsheet"]');
+  if (fb) screen.style.setProperty("--fs-left", `${Math.max(12, Math.min(fb.getBoundingClientRect().left, innerWidth - 412))}px`);
   for (const el of screen.querySelectorAll(`[data-pop="${key}"]`)) { el.classList.toggle("open", on); el.inert = !on; }
   for (const el of screen.querySelectorAll(`[data-act="${key}"][aria-expanded]`)) el.setAttribute("aria-expanded", on);
 }
