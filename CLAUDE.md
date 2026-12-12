@@ -12,21 +12,10 @@
 Per `/research-partner`: Claude writes, one piece (one function) at a time — planned with Nate
 first, checkpointed by Nate after. Reviews run as fresh-context subagents. No `dt-*` workers.
 
-## Structure
-```
-stacker-bot/
-├── src/stacker/          # the package; modules land per milestone:
-│                         #   engine → agents, harness (baselines) → net, dmc (specialist) → search (belief_search)
-├── tests/                # pytest; the rules suite is the engine check
-├── scripts/              # rerunnable producers of every reported number
-├── data/sealed-deals/    # per-config sealed deal sets + hashes (baselines), tracked
-├── results/              # tables and plots that get reviewed, tracked
-├── runs/                 # checkpoints and training logs, gitignored
-├── scratch/              # one-off exploration, gitignored
-└── docs/                 # manifest, decision log, notebook, stage plans; gitignored
-```
-`dashboard/` (GitHub Pages, ONNX) is created at the `dashboard` milestone, not before.
-`web/` is a playable web app: a software add-on, not research. The rules below do not apply to it, its output is never evidence, and it never reads sealed deals. See `web/README.md`.
+## Repo notes
+`docs/` (manifest, decision log, notebook, stage plans) is gitignored. `web/` is a playable web app:
+a software add-on, not research. The rules below do not apply to it, its output is never evidence,
+and it never reads sealed deals. See `web/README.md`.
 
 ## Rules that block
 - **Rules of evidence** (plan §3) are frozen: sealed deals, test seeds 0–2 only in confirm runs,
