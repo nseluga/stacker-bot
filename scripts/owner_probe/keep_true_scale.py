@@ -98,7 +98,8 @@ def keep_true_summary(rows, reading_names):
     places each on the keep_true scale.
     rows: the collected .npz. reading_names: names from report.reading_inputs, e.g. raw, state.
     Returns dict reading name -> keep_true_with_ci's dict plus accuracy (argmax hit rate on the
-    test cards, to check the refit against summary.json); the floor is always included.
+    test cards, to check the refit against summary.json) and calibration (calibration_table);
+    the floor is always included, with accuracy but no calibration (its odds are n_j / N).
     """
     labels = rows["labels"]
     cards_left = rows["cards_left"]
@@ -130,6 +131,8 @@ def keep_true_summary(rows, reading_names):
 
         stats = keep_true_with_ci(result["card_losses"], floor_losses, unseen, deals[test_rows], times_picked)
         stats["accuracy"] = float(result["card_correct"].sum() / unseen.sum())
+        # p_eq trusts the stated probabilities; the table shows whether they come true as stated.
+        stats["calibration"] = calibration_table(result["test_probabilities"], test_labels, cards_left[test_rows])
         summary[name] = stats
         print(f"{name}: m {stats['mean_true_probability']:.4f}, u {stats['chance_hit_rate']:.4f}, "
               f"p_eq {stats['p_equivalent']:.4f} [{stats['p_equivalent_low']:.4f}, {stats['p_equivalent_high']:.4f}], "
