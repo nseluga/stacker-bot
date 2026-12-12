@@ -345,12 +345,24 @@ const net = createNet({
       if (S.watch && S.view === null) S.view = m.turn ?? 0;
       // A chime when the turn comes to you (not on every re-send of the same turn, nor a turn the server passes for you).
       if (m.seat !== null && m.turn === m.seat && (S.st?.turn !== m.seat || S.st.history.length !== m.history.length) && !mustPass(m.hand.length, m.table, m.numDecks)) chime();
+      const prev = S.st;
       S.st = m; S.error = "";
       S.turnEnds = m.clockMs == null ? null : performance.now() + m.clockMs;
       // The pile is this trick's plays, oldest first; the server only sends the top one.
       const key = (c) => [...c].sort((a, b) => a - b).join(",");
-      if (!m.table) S.pile = [];
-      else if (key(S.pile.at(-1)?.cards ?? []) !== key(m.table.cards)) { S.pile = [...S.pile, { seat: m.tableSeat, cards: m.table.cards, fx: m.table.cards.includes(TOP_CARD) ? "crown" : m.table.pattern.kind === BOMB ? "bomb" : "" }].slice(-6); S.landAt = performance.now(); }
+      const fx = (cards, kind) => cards.includes(TOP_CARD) ? "crown" : kind === BOMB ? "bomb" : "";
+      const last = m.history.at(-1);
+      if (!m.table) {
+        // A play with everyone else already passed ends the round at once (the table comes back empty):
+        // land it on the pile and hold it HOLD_MS before clearing, so it doesn't look skipped.
+        if (prev && m.history.length === prev.history.length + 1 && last.action !== "pass") {
+          S.pile = [...(prev.table ? S.pile : []), { seat: last.seat, cards: last.action, fx: fx(last.action, null) }].slice(-6);
+          S.landAt = performance.now(); S.holdUntil = S.landAt + HOLD_MS; setTimeout(render, HOLD_MS + 20);
+        } else if (!(performance.now() < S.holdUntil)) S.pile = [];
+      } else {
+        if (!prev?.table) (S.pile = []), (S.holdUntil = 0); // a new trick: drop a held one
+        if (key(S.pile.at(-1)?.cards ?? []) !== key(m.table.cards)) { S.pile = [...S.pile, { seat: m.tableSeat, cards: m.table.cards, fx: fx(m.table.cards, m.table.pattern.kind) }].slice(-6); S.landAt = performance.now(); }
+      }
       S.selected = new Set([...S.selected].filter((c) => m.hand?.includes(c)));
       autoPass();
     } else if (m.type === "handOver") {
@@ -763,7 +775,7 @@ function drawScreen() {
       const was = cardSpots();
       slideMarker(() => (screen.innerHTML = tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat),
         lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
-        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : S.pile, autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
+        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : st.table || performance.now() < S.holdUntil ? S.pile : [], autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
         land: performance.now() - S.landAt < LAND_MS ? performance.now() - S.landAt : null,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null,
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
