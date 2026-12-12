@@ -22,6 +22,12 @@ Dev deals only; select_deals refuses the test seeds.
 Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_cheating_search.py --deals 200 --workers 4 --field-epsilon 0.1
 Output: results/specialist_explore/oracle_cheating_search/summary_field-eps<epsilon>.json and
 per_deal_field-eps<epsilon>.csv (the first run, epsilon 0, is summary.json and per_deal.csv).
+
+Stage 2c piece 9, the keep_true curve (--samples k > 0): the honest search (HonestSearchAgent) in place of the
+cheating search, scoring each move over k guessed deals where each unseen card keeps its true
+owner with probability --keep-true p. Files get an _honest-k<k>-p<p> tag. The reading rule above
+is the cheating search's; honest runs carry no reading (the +0.05 rule at p 0 and the curve are
+read by Nate from the plot).
 """
 
 import argparse
@@ -39,7 +45,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state, select_deals
-from oracle_arms.cheating_search import CheatingSearchAgent, DEFAULT_TOP_MOVES, noisy_specialist
+from oracle_arms.cheating_search import CheatingSearchAgent, DEFAULT_TOP_MOVES, HonestSearchAgent, noisy_specialist
 from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT, load_run
 
 from stacker.dmc import checkpoint_agent
@@ -131,13 +137,20 @@ def paired_gap(deck_order, deal_index, seed, test_agent, baseline_agent, field_a
 
 def deal_job(job):
     """
-    One deal's record for cheating_summary. job: (deck_order, deal_index, seed, field_epsilon).
+    One deal's record for cheating_summary.
+    job: (deck_order, deal_index, seed, field_epsilon, samples, keep_true); samples 0 runs the
+    cheating search, above 0 the honest search with that many guesses (seeded by the deal index).
     The gap is the search's points per hand minus the greedy specialist's, against the noisy field
     (paired_gap). At epsilon 0 the specialist's side is exactly its fair share, 0.75.
     """
-    deck_order, deal_index, seed, field_epsilon = job
+    deck_order, deal_index, seed, field_epsilon, samples, keep_true = job
     net, history_window = worker_net["net"]
-    search_agent = CheatingSearchAgent(net, history_window, DEFAULT_TOP_MOVES)
+    # Each deal's guesses get their own seed (the deal index), so a deal replays the same alone or
+    # in a pool.
+    if samples == 0:
+        search_agent = CheatingSearchAgent(net, history_window, DEFAULT_TOP_MOVES)
+    else:
+        search_agent = HonestSearchAgent(net, history_window, DEFAULT_TOP_MOVES, samples, deal_index, keep_true)
     field_agent = noisy_specialist(net, history_window, field_epsilon)
 
     def specialist(observation, actions, rng):
@@ -158,12 +171,17 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, ≥ 10")
     parser.add_argument("--field-epsilon", type=float, default=0.0, help="field's off-top move rate")
+    parser.add_argument("--samples", type=int, default=0, help="guesses per turn; 0 = cheating search")
+    parser.add_argument("--keep-true", type=float, default=0.0, help="honest search: chance a card keeps its owner")
     args = parser.parse_args(argv)
+    # keep_true only means something for the honest search.
+    if args.samples == 0 and args.keep_true != 0.0:
+        parser.error("--keep-true needs --samples > 0")
 
     deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
     jobs = []
     for deal_index in range(len(deck_orders)):
-        jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon))
+        jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon, args.samples, args.keep_true))
 
     start = time.perf_counter()
     deal_records = []
@@ -172,11 +190,17 @@ def main(argv=None):
             deal_records.append(record)
     seconds = time.perf_counter() - start
 
+    # Which player sat in the search seat: samples 0 is the cheating search.
+    if args.samples == 0:
+        agent_name = "cheating"
+    else:
+        agent_name = "honest"
     summary = cheating_summary(deal_records)
     commit, uncommitted_code = git_state(REPO_ROOT)
     summary.update({
         "specialist_run": BASE_RUN, "checkpoint": CHECKPOINT, "top_moves": DEFAULT_TOP_MOVES,
         "seed": args.seed, "field_epsilon": args.field_epsilon, "seconds": seconds,
+        "agent": agent_name, "samples": args.samples, "keep_true": args.keep_true,
         "git_commit": commit, "uncommitted_code": uncommitted_code,
     })
     # The first run (epsilon 0) kept the plain names; each noisy field gets its own files.
@@ -184,6 +208,11 @@ def main(argv=None):
         suffix = ""
     else:
         suffix = f"_field-eps{args.field_epsilon:.2f}"
+    # Each honest point of the curve gets its own files, and no reading: the cheating search's
+    # rule does not apply to it (Nate reads the curve from the plot).
+    if args.samples > 0:
+        suffix = f"_honest-k{args.samples}-p{args.keep_true:.2f}" + suffix
+        summary["reading"] = None
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUTPUT_DIR / f"summary{suffix}.json").write_text(json.dumps(summary, indent=2) + "\n")
 

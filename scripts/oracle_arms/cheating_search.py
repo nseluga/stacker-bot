@@ -1,17 +1,20 @@
 """
-The cheating search player (stage plan `specialist_levers`, stage 2c, piece 8; decision log
-2026-12-11).
+The cheating search player and the honest search player (stage plan `specialist_levers`,
+stage 2c pieces 8 and 9; decision log 2026-12-11).
 
 Piece 7 showed that knowing every hand sharpens the specialist's value estimate but not its play.
-This player asks what the same knowledge is worth to a player that plans with it. At each turn
-with a choice it takes the specialist's top moves by Q, plays the rest of the hand out after each
-one from the true cards, with the specialist in every seat, and keeps the move whose playout
+The cheating search asks what the same knowledge is worth to a player that plans with it. At each
+turn with a choice it takes the specialist's top moves by Q, plays the rest of the hand out after
+each one from the true cards, with the specialist in every seat, and keeps the move whose playout
 scored its seat the most points. This is perfect-information Monte Carlo search (Long et al.
 2010) with the net as the playout policy. The net plays greedily, so with every hand visible a
 playout is deterministic and one per move is enough.
 
-Its gain over the plain specialist is an upper bound on what a search over guessed hands
-(belief_search) could gain with the same moves and playout policy.
+The honest search (stage 2c piece 9) is the same player without the true cards: it scores each move by
+its mean playout over several guessed deals. A guess keeps each unseen card with its true owner
+with probability keep_true and shuffles the rest. keep_true 0 is a fair guess (only the seat's own
+view is used); keep_true 1 is the cheating search. The points in between measure how good a guess
+about the rivals' hands must be before search beats the plain specialist.
 """
 
 import copy
@@ -27,6 +30,13 @@ DEFAULT_TOP_MOVES = 3
 PLAYOUT_SEED = 0
 # The noisy field's off-top moves: Q ranks 2 and 3 (indices 1 and 2 of the ranking).
 NOISY_RANKS = (1, 2)
+# The honest search's own rng seed for guessed deals; the game rng is never drawn for guesses.
+REDEAL_SEED = 0
+# Guessed deals per turn: 16 is one of the budgets M5 belief_search ran (16x), and keeps a
+# point near an estimated 70 worker-seconds a deal (scaled from a k=2 laptop smoke run).
+DEFAULT_SAMPLES = 16
+# partial_redeal's name for the aside among the places a hidden card can sit (seats are ints).
+ASIDE = "aside"
 
 
 def ranked_move_indices(net, history_window, observation, actions):
@@ -96,7 +106,15 @@ class CheatingSearchAgent:
         all from the true cards. observation: the acting seat's Observation (its history is the
         hand's trace so far). Returns 0, 1 or 2.
         """
-        branch_state = copy.deepcopy(self.true_state)
+        return self.playout_from(self.true_state, observation, move)
+
+    def playout_from(self, start_state, observation, move):
+        """
+        The acting seat's points when it plays `move` from start_state (a HandState, not
+        changed) and the specialist plays every seat after. The honest search passes guessed
+        deals here; the cheating search passes the true one. Returns 0, 1 or 2.
+        """
+        branch_state = copy.deepcopy(start_state)
         branch_trace = list(observation.history)
         branch_trace.append((observation.seat, move))
         apply_action(branch_state, move)
@@ -145,3 +163,122 @@ class CheatingSearchAgent:
         if best_index != candidates[0]:
             self.overrides += 1
         return actions[best_index]
+
+
+
+def partial_redeal(state, seat, keep_true, rng):
+    """
+    A guessed deal for `seat`: a copy of the state in which each card the seat cannot see keeps
+    its true place (a rival's hand or the aside) with probability keep_true, and the other unseen
+    cards are shuffled into the places left free. Every rival keeps its card count and the aside
+    its size, so the guess matches everything the seat can see.
+    state: HandState of a game in progress; not changed.
+    seat: the seat whose view is kept; its own hand is copied unchanged.
+    keep_true: float in [0, 1]; 0 is a uniform re-deal, 1 returns the true deal.
+    rng: random.Random the caller owns, so one seed replays the same guess.
+    Returns a new HandState.
+    """
+    new_state = copy.deepcopy(state)
+
+    # The places a hidden card can sit: each rival in seat order, then the aside.
+    places = []
+    for other_seat in range(len(new_state.hands)):
+        if other_seat != seat:
+            places.append(other_seat)
+    places.append(ASIDE)
+
+    # Where each unseen card truly sits. Cards carry their deck, so each card is in one place.
+    true_place = {}
+    for place in places:
+        for card in cards_at(new_state, place):
+            true_place[card] = place
+
+    # Walk the unseen cards in sorted order, not by owner, so at keep_true 0 the rng draws (and
+    # so the guess) cannot depend on who truly holds what. Each card stays put with chance
+    # keep_true; the others go into one pool.
+    kept_cards = {}
+    for place in places:
+        kept_cards[place] = []
+    pooled_cards = []
+    for card in sorted(true_place):
+        if rng.random() < keep_true:
+            kept_cards[true_place[card]].append(card)
+        else:
+            pooled_cards.append(card)
+
+    # Shuffle the pool and fill each place's free spots from it, keeping hands sorted lowest
+    # first as the deal leaves them.
+    rng.shuffle(pooled_cards)
+    position = 0
+    for place in places:
+        free_spots = len(cards_at(new_state, place)) - len(kept_cards[place])
+        new_cards = kept_cards[place] + pooled_cards[position:position + free_spots]
+        new_cards.sort()
+        position = position + free_spots
+        if place == ASIDE:
+            new_state.aside = new_cards
+        else:
+            new_state.hands[place] = new_cards
+    return new_state
+
+
+def cards_at(state, place):
+    """The cards at one place of partial_redeal: a seat's hand, or the aside."""
+    if place == ASIDE:
+        return state.aside
+    else:
+        return state.hands[place]
+
+
+class HonestSearchAgent(CheatingSearchAgent):
+    """
+    The cheating search with guessed hands (stage plan `specialist_levers`, stage 2c piece 9): each of
+    the specialist's top moves is scored by its mean playout over `samples` guessed deals
+    (partial_redeal). keep_true 0 guesses uniformly from the seat's own view; keep_true above 0
+    leaks part of the truth on purpose, to measure how good a guess must be for search to pay;
+    keep_true 1 is the cheating search. Every move of a turn is scored on the same guesses
+    (common random numbers). Ties keep the higher Q.
+    Guesses come from the agent's own rng (seeded REDEAL_SEED and seed), so the game rng stays in
+    step with the specialist's.
+    """
+
+    def __init__(self, net, history_window, top_moves=DEFAULT_TOP_MOVES, samples=DEFAULT_SAMPLES, seed=0,
+                 keep_true=0.0):
+        super().__init__(net, history_window, top_moves)
+        self.samples = samples
+        self.keep_true = keep_true
+        # A string seed mixes REDEAL_SEED and the caller's seed into one deterministic stream.
+        self.redeal_rng = random.Random(f"{REDEAL_SEED}:{seed}")
+        self.sampled_states = []
+
+    def sample_states(self, seat):
+        """
+        The turn's `samples` guessed deals for `seat`, as a list of HandStates. Drawn once per
+        turn and shared by every candidate move, so the moves differ only by the move played
+        (common random numbers), not by luck of the guess.
+        """
+        guesses = []
+        for _sample in range(self.samples):
+            guesses.append(partial_redeal(self.true_state, seat, self.keep_true, self.redeal_rng))
+        return guesses
+
+    def playout_points(self, observation, move):
+        """The mean playout points of `move` over this turn's guessed deals (a float in [0, 2])."""
+        total = 0
+        for state in self.sampled_states:
+            total += self.playout_from(state, observation, move)
+        return total / len(self.sampled_states)
+
+    def __call__(self, observation, actions, rng):
+        """
+        The honest search's move: the same interface and pick rule as the cheating search, with
+        playouts run over this turn's guessed deals instead of the true one.
+        """
+        if self.true_state is None:
+            raise ValueError("an honest search agent was called before a hand was bound to it")
+        # Guess only on turns the base class will search (a choice with at least 2 candidates);
+        # cleared first, so a forced turn never reuses the last turn's guesses.
+        self.sampled_states = []
+        if len(actions) > 1 and self.top_moves > 1:
+            self.sampled_states = self.sample_states(observation.seat)
+        return super().__call__(observation, actions, rng)
