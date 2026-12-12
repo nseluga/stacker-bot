@@ -25,6 +25,42 @@ from stacker.game import apply_action, legal_actions, observe, points
 DEFAULT_TOP_MOVES = 3
 # The playout agents' rng: the specialist plays greedily, so its draws never change a move.
 PLAYOUT_SEED = 0
+# The noisy field's off-top moves: Q ranks 2 and 3 (indices 1 and 2 of the ranking).
+NOISY_RANKS = (1, 2)
+
+
+def ranked_move_indices(net, history_window, observation, actions):
+    """
+    Indices into actions, highest Q first. Equal Q keeps the lower index first, as the
+    specialist's argmax does, so ranking[0] is always the specialist's own move.
+    """
+    q_values = net_q_values(net, history_window, observation, actions)
+    return sorted(range(len(actions)), key=lambda index: (-q_values[index], index))
+
+
+def noisy_specialist(net, history_window, epsilon):
+    """
+    A field agent: the specialist, except on a turn with a choice it plays its 2nd or 3rd best move
+    by Q (each equally likely, of those that exist) with probability epsilon. A stand-in for an
+    opponent the search's greedy playouts do not predict exactly (decision log 2026-12-11).
+    Returns agent(observation, actions, rng) -> one of actions. Its noise comes from the game rng:
+    one draw per turn with a choice, as checkpoint_agent, plus one more when it goes off-top.
+    """
+    def agent(observation, actions, rng):
+        if len(actions) == 1:
+            return actions[0]
+        ranking = ranked_move_indices(net, history_window, observation, actions)
+        if rng.random() >= epsilon:
+            return actions[ranking[0]]
+
+        # Off-top: the 2nd or 3rd best move, among those this turn has.
+        off_top = []
+        for rank in NOISY_RANKS:
+            if rank < len(ranking):
+                off_top.append(ranking[rank])
+        return actions[rng.choice(off_top)]
+
+    return agent
 
 
 class CheatingSearchAgent:
@@ -89,10 +125,7 @@ class CheatingSearchAgent:
         # game rng in step, so a duplicate deal replays the same for every other seat.
         rng.random()
 
-        # Move indices ranked by Q, highest first; equal Q keeps the lower index first, as the
-        # specialist's argmax does.
-        q_values = net_q_values(self.net, self.history_window, observation, actions)
-        ranked = sorted(range(len(actions)), key=lambda index: (-q_values[index], index))
+        ranked = ranked_move_indices(self.net, self.history_window, observation, actions)
         candidates = ranked[:self.top_moves]
         # One candidate leaves nothing to compare: the specialist's own move.
         if len(candidates) == 1:

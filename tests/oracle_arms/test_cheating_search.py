@@ -6,7 +6,8 @@ import random
 import torch
 
 from evaluate_agents import select_deals
-from oracle_arms.cheating_search import CheatingSearchAgent
+from oracle_arms.cheating_search import CheatingSearchAgent, noisy_specialist, ranked_move_indices
+from oracle_arms.run_cheating_search import paired_gap
 
 from stacker.cards import CONFIGS, deal_from_order
 from stacker.dmc import HISTORY_WINDOW, checkpoint_agent
@@ -127,3 +128,52 @@ def test_search_leaves_the_hand_alone_and_plays_the_best_playout():
             if index == chosen_index:
                 chosen_points = move_points
         assert chosen_points == best_points
+
+
+# catches: noise applied at epsilon 0, and an index mismatch between the ranking and the moves.
+def test_noisy_specialist_at_zero_is_the_specialist():
+    net = untrained_net()
+    deals = select_deals(NUM_PLAYERS, TEST_DEALS, DEV_SEED, confirm=False)
+
+    def specialist(observation, actions, rng):
+        return checkpoint_agent(net, HISTORY_WINDOW, observation, actions, rng)
+
+    for deal_index in range(TEST_DEALS):
+        noisy_trace = play_deal(deals[deal_index], deal_index, noisy_specialist(net, HISTORY_WINDOW, 0.0))
+        specialist_trace = play_deal(deals[deal_index], deal_index, specialist)
+        assert noisy_trace == specialist_trace
+
+
+# catches: noise landing on the top move, or on ranks other than 2nd and 3rd.
+def test_noisy_specialist_at_one_plays_only_ranks_two_and_three():
+    net = untrained_net()
+    deals = select_deals(NUM_PLAYERS, TEST_DEALS, DEV_SEED, confirm=False)
+    noisy_agent = noisy_specialist(net, HISTORY_WINDOW, 1.0)
+    choice_turns = []
+
+    def checked_agent(observation, actions, rng):
+        action = noisy_agent(observation, actions, rng)
+        if len(actions) > 1:
+            ranking = ranked_move_indices(net, HISTORY_WINDOW, observation, actions)
+            choice_turns.append(ranking.index(actions.index(action)))
+        return action
+
+    for deal_index in range(TEST_DEALS):
+        play_deal(deals[deal_index], deal_index, checked_agent)
+    assert choice_turns
+    for rank in choice_turns:
+        assert rank == 1 or rank == 2
+
+
+# catches: the two games of a pair drawing different field noise (the pairing would then add
+# noise, or bias, instead of cancelling it).
+def test_paired_gap_is_zero_for_the_specialist_against_itself():
+    net = untrained_net()
+    deals = select_deals(NUM_PLAYERS, TEST_DEALS, DEV_SEED, confirm=False)
+    field_agent = noisy_specialist(net, HISTORY_WINDOW, 0.5)
+
+    def specialist(observation, actions, rng):
+        return checkpoint_agent(net, HISTORY_WINDOW, observation, actions, rng)
+
+    for deal_index in range(TEST_DEALS):
+        assert paired_gap(deals[deal_index], deal_index, DEV_SEED, specialist, specialist, field_agent) == 0.0

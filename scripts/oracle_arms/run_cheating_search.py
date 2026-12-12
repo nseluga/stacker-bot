@@ -2,10 +2,16 @@
 Runs the cheating search check (stage plan `specialist_levers`, stage 2c, piece 8; decision log
 2026-12-11) and writes its summary.
 
-The cheating search (oracle_arms.cheating_search.CheatingSearchAgent) sits in one seat, the
-specialist in the other three; evaluate.paired_differences rotates it through all 4 seats of each
-dev deal. With the specialist as the only field, each deal's difference is the search's points per
-hand minus what the specialist scores in the same seats. The CI resamples whole deals.
+The cheating search (oracle_arms.cheating_search.CheatingSearchAgent) sits in one seat, the field
+in the other three; evaluate.rotation_scores rotates it through all 4 seats of each dev deal. The
+same deal is played again with the greedy specialist in that seat, on the same rng names, and each
+deal's difference is the search's points per hand minus the specialist's. The CI resamples whole
+deals.
+
+The field (--field-epsilon): the specialist, playing its 2nd or 3rd best move with probability
+epsilon (noisy_specialist). At epsilon 0 the search's playouts are an exact copy of the field, so
+the gap mixes knowing the hands with knowing the opponents exactly; epsilon above 0 breaks the
+second part, as real opponents would.
 
 Reading rule, set before the run (2026-12-11): lower CI bound above READING_THRESHOLD points per
 hand means knowing the hands is worth a lot to a planner (belief_search is the next lever); upper
@@ -13,8 +19,9 @@ bound below it means it is worth little even with planning (points to the genera
 straddles it is inconclusive (1,000 deals next).
 
 Dev deals only; select_deals refuses the test seeds.
-Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_cheating_search.py --deals 200 --workers 4
-Output: results/specialist_explore/oracle_cheating_search/summary.json and per_deal.csv.
+Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_cheating_search.py --deals 200 --workers 4 --field-epsilon 0.1
+Output: results/specialist_explore/oracle_cheating_search/summary_field-eps<epsilon>.json and
+per_deal_field-eps<epsilon>.csv (the first run, epsilon 0, is summary.json and per_deal.csv).
 """
 
 import argparse
@@ -32,11 +39,11 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state, select_deals
-from oracle_arms.cheating_search import CheatingSearchAgent, DEFAULT_TOP_MOVES
+from oracle_arms.cheating_search import CheatingSearchAgent, DEFAULT_TOP_MOVES, noisy_specialist
 from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT, load_run
 
 from stacker.dmc import checkpoint_agent
-from stacker.evaluate import POINTS_PER_HAND, bootstrap_ci, rotation_scores
+from stacker.evaluate import bootstrap_ci, rotation_scores
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = REPO_ROOT / "results" / "specialist_explore" / "oracle_cheating_search"
@@ -109,26 +116,36 @@ def load_worker_net():
     worker_net["net"], unused_config = load_run(BASE_RUN)
 
 
+def paired_gap(deck_order, deal_index, seed, test_agent, baseline_agent, field_agent):
+    """
+    Points per hand of test_agent minus baseline_agent, each in the test seat of the deal's 4
+    rotations against field_agent. Both games use the same rng names (seed, deal_index, rotation),
+    so the field's random draws line up as long as the two seat agents draw alike.
+    """
+    test_scores = rotation_scores(deck_order, FOUR_PLAYERS, test_agent, field_agent, TEST_SEATS, seed, deal_index)
+    baseline_scores = rotation_scores(
+        deck_order, FOUR_PLAYERS, baseline_agent, field_agent, TEST_SEATS, seed, deal_index
+    )
+    return (sum(test_scores) - sum(baseline_scores)) / FOUR_PLAYERS
+
+
 def deal_job(job):
     """
-    One deal's record for cheating_summary. job: (deck_order, deal_index, seed).
-    Plays the deal's 4 rotations (evaluate.rotation_scores) with a fresh search agent; the gap is
-    its mean points per hand minus the specialist's own share of the same seats (the field share
-    of evaluate.paired_differences, called per deal here so each deal keeps its own deal_index
-    in the rng name).
+    One deal's record for cheating_summary. job: (deck_order, deal_index, seed, field_epsilon).
+    The gap is the search's points per hand minus the greedy specialist's, against the noisy field
+    (paired_gap). At epsilon 0 the specialist's side is exactly its fair share, 0.75.
     """
-    deck_order, deal_index, seed = job
+    deck_order, deal_index, seed, field_epsilon = job
     net, history_window = worker_net["net"]
     search_agent = CheatingSearchAgent(net, history_window, DEFAULT_TOP_MOVES)
+    field_agent = noisy_specialist(net, history_window, field_epsilon)
 
     def specialist(observation, actions, rng):
         return checkpoint_agent(net, history_window, observation, actions, rng)
 
-    scores = rotation_scores(deck_order, FOUR_PLAYERS, search_agent, specialist, TEST_SEATS, seed, deal_index)
-    field_share = len(TEST_SEATS) * POINTS_PER_HAND / FOUR_PLAYERS
     return {
         "deal": deal_index,
-        "gap": sum(scores) / FOUR_PLAYERS - field_share,
+        "gap": paired_gap(deck_order, deal_index, seed, search_agent, specialist, field_agent),
         "searched_turns": search_agent.searched_turns,
         "overrides": search_agent.overrides,
     }
@@ -140,12 +157,13 @@ def main(argv=None):
     parser.add_argument("--deals", type=int, default=DEFAULT_DEALS)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, ≥ 10")
+    parser.add_argument("--field-epsilon", type=float, default=0.0, help="field's off-top move rate")
     args = parser.parse_args(argv)
 
     deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
     jobs = []
     for deal_index in range(len(deck_orders)):
-        jobs.append((deck_orders[deal_index], deal_index, args.seed))
+        jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon))
 
     start = time.perf_counter()
     deal_records = []
@@ -158,13 +176,18 @@ def main(argv=None):
     commit, uncommitted_code = git_state(REPO_ROOT)
     summary.update({
         "specialist_run": BASE_RUN, "checkpoint": CHECKPOINT, "top_moves": DEFAULT_TOP_MOVES,
-        "seed": args.seed, "seconds": seconds,
+        "seed": args.seed, "field_epsilon": args.field_epsilon, "seconds": seconds,
         "git_commit": commit, "uncommitted_code": uncommitted_code,
     })
+    # The first run (epsilon 0) kept the plain names; each noisy field gets its own files.
+    if args.field_epsilon == 0.0:
+        suffix = ""
+    else:
+        suffix = f"_field-eps{args.field_epsilon:.2f}"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    (OUTPUT_DIR / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (OUTPUT_DIR / f"summary{suffix}.json").write_text(json.dumps(summary, indent=2) + "\n")
 
-    with open(OUTPUT_DIR / "per_deal.csv", "w", newline="") as handle:
+    with open(OUTPUT_DIR / f"per_deal{suffix}.csv", "w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["deal", "gap", "searched_turns", "overrides"])
         for record in deal_records:
