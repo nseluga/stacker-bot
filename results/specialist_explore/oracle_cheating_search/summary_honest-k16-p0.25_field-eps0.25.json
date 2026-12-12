@@ -1,0 +1,22 @@
+{
+  "deals": 200,
+  "gap": -0.00375,
+  "gap_low": -0.0625,
+  "gap_high": 0.05625,
+  "searched_turns": 6129,
+  "overrides": 1825,
+  "override_rate": 0.2977647250775004,
+  "threshold": 0.05,
+  "reading": null,
+  "specialist_run": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4",
+  "checkpoint": "checkpoint_037500.pt",
+  "top_moves": 3,
+  "seed": 22,
+  "field_epsilon": 0.25,
+  "seconds": 771.4746711589396,
+  "agent": "honest",
+  "samples": 16,
+  "keep_true": 0.25,
+  "git_commit": "b2e2b21ecb7fb9dcae7caa0516ee0872cfa994b3",
+  "uncommitted_code": false
+}
