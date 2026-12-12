@@ -11,16 +11,18 @@ the honest search curve was run against, so the ceiling is generous: real oppone
 known this well.
 
 field_game_decisions (piece 12b) plays the games the ceiling is read on and snapshots every turn
-with a choice.
+with a choice. guess_log_likelihood (piece 12c-1) scores one guessed deal by how well it explains
+the rivals' moves.
 """
 
+import math
 import random
 
-from oracle_arms.cheating_search import noisy_specialist
+from oracle_arms.cheating_search import field_move_probabilities, noisy_specialist
 
-from stacker.cards import CONFIGS, deal_from_order
+from stacker.cards import CONFIGS, deal_from_order, find_opening
 from stacker.encode import STATE_UNSEEN, encode_decision
-from stacker.game import HandState, apply_action, legal_actions, observe
+from stacker.game import PASS, HandState, apply_action, legal_actions, observe
 from stacker.oracle import NOT_UNSEEN, owner_labels
 
 FOUR_PLAYERS = 4
@@ -31,6 +33,8 @@ FIELD_EPSILON = 0.25
 FIELD_GAME_LABEL = "weighted-guess-field"
 # A turn with one legal move is forced: the seat does not choose, so it gives no snapshot.
 MIN_CHOICES = 2
+# The log-likelihood of a guess that cannot have produced the moves seen: weight exactly 0.
+IMPOSSIBLE = -math.inf
 
 
 def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsilon):
@@ -90,3 +94,59 @@ def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsi
         trace.append((acting_seat, action))
         apply_action(state, action)
     return snapshots
+
+
+def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsilon):
+    """
+    How well one guessed deal explains the rivals' moves: the log of the chance that the field,
+    holding the guessed cards, would have made every rival move in the trace.
+    net, history_window: the field's net, as dmc.load_checkpoint_net returns them.
+    guess: HandState at the decision, with the deciding seat's real hand and guessed rival hands
+      and aside (e.g. from partial_redeal). Not changed.
+    trace: list of (seat, action), every move before the decision, in play order.
+    deciding_seat: the seat whose view the guess fits; its own moves are skipped.
+    epsilon: the field's noise level.
+    Returns a float: the sum of log field odds over the rival moves, or IMPOSSIBLE when the guess
+    cannot have produced the trace.
+
+    The deciding seat's own moves are skipped because its hand is the same in every guess, so they
+    multiply every guess's weight by the same factor, which cancels when weights are scaled to sum
+    to 1. Logs are summed rather than odds multiplied, since a product of dozens of odds rounds to 0.
+    """
+    # Rebuild the guessed deal: each seat's start hand is what it holds now plus what it played.
+    # Played cards are public and never in the guessed pool, so no card is counted twice.
+    start_hands = []
+    for seat in range(len(guess.hands)):
+        start_hands.append(list(guess.hands[seat]))
+    for seat, action in trace:
+        if action != PASS:
+            start_hands[seat].extend(action.cards)
+    for hand in start_hands:
+        hand.sort()
+
+    # The guessed deal picks its own leader and opening card; the replay below rejects the guess
+    # if they differ from the real game (wrong seat to act, or a first play that is now illegal).
+    leader_seat, opening_card = find_opening(start_hands)
+    state = HandState(start_hands, guess.num_decks, leader_seat, opening_card, guess.aside)
+
+    log_likelihood = 0.0
+    history = []
+    for seat, action in trace:
+        if state.turn != seat:
+            return IMPOSSIBLE
+
+        if seat != deciding_seat:
+            actions = legal_actions(state)
+            if action not in actions:
+                return IMPOSSIBLE
+            observation = observe(state, history)
+            probabilities = field_move_probabilities(net, history_window, observation, actions, epsilon)
+            move_probability = probabilities[actions.index(action)]
+            # The field never plays a move below its top 3, so such a move rules the guess out.
+            if move_probability == 0.0:
+                return IMPOSSIBLE
+            log_likelihood = log_likelihood + math.log(move_probability)
+
+        history.append((seat, action))
+        apply_action(state, action)
+    return log_likelihood
