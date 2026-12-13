@@ -2,9 +2,6 @@
 .claude/
 !CLAUDE.md
 
-# Research docs stay local (manifest, decision log, notebook, stage plans)
-docs/
-
 # Python
 .venv/
 __pycache__/

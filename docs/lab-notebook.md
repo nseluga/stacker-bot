@@ -1,0 +1,989 @@
+# Lab notebook — stacker-bot
+
+One entry per working session. Format: research-standards §5 (Did / Why / Learned / Next).
+
+## 2026-10-23 — M0a `engine_rules`: cards, deal, patterns, beats
+- **Did:** Wrote the `engine_rules` stage plan (`docs/stage-plans/engine_rules.md`) and built all 11 pieces:
+  `src/stacker/cards.py` (Card, build_deck, find_opening, CONFIGS, deal), `src/stacker/patterns.py`
+  (Pattern, classify, beats), tests in `tests/` (helpers, test_cards, test_deal, test_patterns,
+  test_beats), 52 passing. End-of-stage mutation check passed: all 4 deliberate rule breaks turned
+  the suite red (Outcome section of the stage plan; script `scratch/mutation_run.py`). Tracker steps
+  1-5 ticked. Committed by Nate through `1426c25`. Added "Plain control flow" (if/else, no ternaries,
+  no comprehensions) to research-code-standards.
+- **Why:** Rules ambiguities were settled with Nate before code (stage plan "Rules confirmed"): 6-7 on
+  lead at every group size, K-A-2 multi-runs, bomb-sized groups inside multi-runs, bad copy of the lowest
+  card leads, pass locks the seat. Card is a (rank, suit, deck) tuple so Python's tuple order is the
+  game's card order, which makes the opening leader just min() over dealt cards. Pattern stores
+  (kind, group size, ranks spanned, top card), so 6-7 is a 3-rank run topped by its 7 and 2-deck quads
+  are ordinary sets; beats() then needs no special cases. Only classify sees the deck count.
+- **Learned:** Tuple ordering as a free total order; dealing contiguous blocks from a uniform shuffle is
+  as fair as round-robin; passing a seeded random.Random in (not creating it inside) is what makes later
+  replay deterministic; a mutation check (break a rule on a scratch copy, the suite must go red) tests
+  the tests.
+- **Next:** Write the M0b `engine_play` stage plan: legal-move enumeration (opening must include the lowest
+  card, leader can't pass, pass lock incl. bombs), hand loop to 2nd place with 2/1/0 points, deterministic
+  replay from one seed, and the rest of the rules suite. Open: stale tracker text (step 1 names
+  `engine.md`, step 3 says good copy leads, step 9 says Nate writes first tests); stale `tracker/state`
+  doc in the tracker's database.
+
+## 2026-10-23 — M0b `engine_play`: legal moves, hand loop, replay, rules suite (M0 done)
+- **Did:** Wrote the `engine_play` stage plan (`docs/stage-plans/engine_play.md`), fixed three stale
+  tracker texts (step 1 file names, step 3 bad copy leads, step 9 test authorship), and built all 13
+  pieces: `src/stacker/moves.py` (rank-by-rank move generator, `legal_plays`), `src/stacker/game.py`
+  (`HandState`, `legal_actions`, `next_seat`, `apply_action`, `points`, `play_hand`), tests
+  `test_moves.py`, `test_game.py` (random sweep 50 seeds × 6 configs with per-step checks, plus 8
+  scripted turn-order positions), `test_replay.py`, and 3 gap tests from the coverage pass. Suite: 392
+  passed in ~5–8 s. Mutation check: 10/10 breaks red (4 engine_rules + 6 engine_play). Outcome,
+  coverage table and mutation table are in the stage plan. No decision-log entries.
+- **Why:** Testing every subset of a 17-card hand is 131k checks per decision, so moves are built rank
+  by rank and checked against a slow brute force in the tests only. Pass lives in the game loop, not
+  the move list, so a leader can never pass and a passed seat is never asked (bombs included). One
+  `random.Random` drives the deal and the agent, so a seed replays the hand; the replay test also runs
+  in two processes with different `PYTHONHASHSEED`s, because sealed deals must replay on any run.
+- **Learned:** A fast generator plus a brute-force oracle on the same inputs, including on real game
+  positions from the sweep, catches gaps a hand-written list misses (the bomb-sized multi-run hole
+  showed only after the coverage pass). A full-circle `next_seat` checks its start seat last, which
+  caused the one bug of the stage (round winner lookup, piece 8). `turn = None` as the end-of-hand
+  marker keeps the loop to one condition. Mutation-check pitfalls: stale `.pyc` files with the same
+  size and mtime survive a fresh copy (fix: `PYTHONDONTWRITEBYTECODE=1`), and a broken pass lock
+  makes the hand loop hang (fix: per-break timeout counted as caught).
+- **Next:** Plan stage 2, M1 `baselines` + `harness`: seal and hash deal sets, random / greedy /
+  heuristic agents, paired duplicate-deal 1v3 eval with bootstrap CI. Open: agents currently see the
+  full `HandState` (all hands), so M1 must define what an agent observes. Nate to tick tracker steps
+  8–9 and commit `tests/test_replay.py` plus the `test_moves.py` / `test_patterns.py` additions.
+
+## 2026-10-24 — M1 planning + `harness` pieces 1–6 (observation, per-seat play, sealed deals)
+- **Did:** Wrote two stage plans, `docs/stage-plans/harness.md` and `baselines.md` (draft). Wrote five
+  decision-log entries: observation contents, greedy = lowest legal, M1 N from a dev-deal pilot,
+  sealed deals stored as card order + sha256, and a sealed cap of 50,000 for every config. Shelved
+  `burch-2017-aivat-variance-reduction` and added citations to three shelf notes. Added the M1 steps
+  and gate to the tracker. Built `harness` pieces 1–6: `Observation` + `observe` and `play_out`
+  (per-seat agents that get only the observation) in `game.py`; `play_hand` is now `new_hand` +
+  `play_out`; `src/stacker/agents.py` with `random_agent` (replaces `tests/helpers.choose_random`);
+  `deal_from_order` split out of `deal`; `src/stacker/sealed.py` (`encode_deck` / `decode_deck`,
+  `config_name`, `write_sealed` / `load_sealed`); `scripts/seal_deals.py`, run once: 6 configs ×
+  50,000 deals, 45 MB, 41 s, `shasum -c` OK on all six, all 50,000 4p1d deals distinct. Suite: 392
+  passed. Checks for each piece are in `scratch/check_*.py`; tests for them come at piece 11.
+- **Why:** An agent that reads hidden hands makes every ladder result invalid, so agents get only the
+  public observation. Sealed deals are stored as card order because Python does not guarantee
+  `shuffle` across versions. The seal seeds are strings, so no integer dev seed can replay a sealed
+  set. The cap covers every confirm through M6, not only M1: a cap that is too small forces an
+  underpowered confirm or a second seal, and a cap that is too large costs only disk space.
+- **Learned:** The pilot σ cannot set the sealed cap. It measures one comparison (heuristic vs greedy),
+  and later comparisons between learned agents have smaller gaps (N grows with 1/δ²). Literature gives
+  the method (N from σ and δ), not a test-set size. Under the strict reading of rule 1, all configs must
+  be sealed before M3, so sealing them later gives no gain. Averaged over all seat rotations, an
+  all-field table gives each seat exactly 3/n points, so the paired difference needs no second table.
+- **Next:** `harness` pieces 7–11: `rotation_scores`, `paired_differences`, `bootstrap_ci`,
+  `scripts/evaluate_agents.py` (sealed only behind `--confirm`), then `tests/test_harness.py` + the
+  mutation check. Then `baselines`. Open: Nate to commit the sealed sets, `scripts/seal_deals.py` and
+  the `src/` + test changes (the commit date proves sealing came before training); tick tracker M0
+  steps 8–9 and M1 steps 1–3. At `baselines` piece 8: deterministic agents vs rule 4's "≥ 3 seeds".
+
+## 2026-11-02 — M1 `baselines` pieces 5–10: heuristic follow rules, tests, probe + pilot, N
+- **Did:** Finished the heuristic (`choose_follow`: out → danger → R1 → R8 → R3; `heuristic_agent`)
+  and registered it in `scripts/evaluate_agents.py`. Skipped piece 7 (replay + fresh hands), Nate's
+  call. Wrote `tests/test_heuristic.py`: 23 hand-built positions, one per rule, each beat chance at 0
+  or near 1 so no answer depends on the sampling seed; passes under seeds 10–59. Added 4 heuristic
+  breaks to `scratch/mutation_run.py`; all 20 breaks turn the suite red (baseline 478 passed). Ran
+  on dev deals, 4p1d, 1v3, test seat vs a greedy field:
+  probe heuristic vs greedy, seed 10, n=400: +0.669 [+0.634, +0.704], σ 0.361, 106 s;
+  sanity greedy vs random, seed 10, n=400: +0.600 [+0.566, +0.634], σ 0.345, 3 s;
+  pilot heuristic vs greedy, seed 11, n=1,000: +0.655 [+0.633, +0.678], **σ = 0.366**, 268 s
+  (0.268 s per deal). Files in `results/baselines/`; chart `results/baselines/pilot.png` from
+  `scripts/plot_pilot.py`. Nate chose **δ = 0.10 points per hand, N = 150** after viewing the chart.
+- **Why:** The pilot measures σ, the spread of one deal's result, because N for the confirm follows
+  from it: N = (2.8 · σ / δ)², where 2.8 = 1.96 (two-sided 5% false alarm) + 0.84 (80% power). At
+  σ = 0.366 and δ = 0.10 that gives N ≈ 105. 150 rounds it up generously (Colas 2018: use a larger N
+  than power analysis prescribes). Cost is small: 150 × 3 seeds × 0.268 s ≈ 2 min. δ = 0.10 is
+  about 1/6 of the observed edge, so the confirm is powered even if the pilot overstates the edge
+  several times over.
+- **Learned:** σ is stable (0.361 probe vs 0.366 pilot, different seeds and sizes), so the N is not
+  resting on a lucky sample. The heuristic beats a greedy field by +0.655 points per hand; greedy
+  beats a random field by +0.600. The two are measured against different fields, so they don't
+  compare. Per-deal differences move in steps of 0.25 (one rotation's point split over 4 rotations);
+  about 8% of pilot deals are ≤ 0. Dev-deal numbers are exploration, not evidence: only the sealed
+  confirm counts.
+- **Next:** Piece 11, pre-registration in the decision log: hypothesis "heuristic beats greedy 1v3,
+  95% CI lower bound > 0", metric = mean 1v3 per-deal difference (points per hand), N = 150, test
+  seeds 0–2, sealed `4p1d` first 150 deals, budget ≈ 2 min. Then piece 12, `--confirm`. Open: the
+  sampling ignores what passes reveal (known limit of the danger rule); 98 s seal load at 8p; Nate
+  to delete `results/scratch-check/` and commit pieces 5–10.
+
+## 2026-11-07 — M1 `baselines` pieces 11–12: pre-register, confirm, review (M1 done)
+- **Did:** Wrote the pre-registration (decision log 2026-11-07; pass = CI lower bound > 0 at every
+  test seed) and `scripts/summarize_confirm.py`. Ran the confirm at commit `afde2d7`: **PASS**,
+  seeds 0/1/2 at +0.655 / +0.657 / +0.655, every CI lower bound about +0.60; sealed σ 0.342–0.352.
+  Ran `/research-review` as a fresh-context subagent: sound with fixes. Applied fixes Nate chose:
+  heuristic rationale (plays like Nate, not tuned to beat a field), references (DouZero quote;
+  Maia and Sugiyanto logged unreachable), bootstrap wording for N = 150, the append-only override
+  entry, `results/scratch-check/` removed, `bomb-rate.md` moved to `results/baselines/`,
+  `play_human.py` comments, this notebook's field comparison.
+- **Why:** Rule 5 fixes the test before any sealed deal is played; rule 3 needs the gate on sealed
+  deals. The review is the phase-boundary check before M2.
+- **Learned:** The seed only drives the heuristic's sampling, so 143 of 150 deals give the same
+  result at every seed: the per-deal CI (about ±0.055) is the real uncertainty, not the 0.001 spread
+  across seeds. `evaluate_agents.py` counts untracked result files as uncommitted changes, so seeds
+  1–2 record `uncommitted_changes: true` though the code was unchanged.
+- **Next:** M2 `characterization`: write its stage plan from plan §5/§7. Open (not done this
+  session): narrow the `uncommitted_changes` flag to code paths; commit pre-registrations at future
+  confirms; test the heuristic against a combo-leading field. Nate to commit the fixes.
+
+## 2026-11-07 — M2 `characterization` pieces 0–6: game shape, deal luck, σ → N, throughput
+- **Did:** Wrote `docs/stage-plans/characterization.md`. Piece 0: `git_state` counts only changes
+  under src/, scripts/, tests/. Pieces 1–2: `counting_agent` and `game_shape` with
+  `scripts/characterize_game.py`; 12 runs (6 configs × heuristic, greedy; 1,000 dev hands, seed 13).
+  Piece 3: `deal_luck_share` with `scripts/deal_luck.py`; 1,000 dev 4p1d deals, seed 12. Piece 4:
+  `deals_needed` with `scripts/sigma_to_n.py`. Piece 5: `decisions_per_second` with
+  `scripts/throughput.py`, laptop probe. Piece 6: Nate mirrored the repo to teapot (rsync with
+  .git, uv Python 3.15, 491 tests passed there) and ran the same sweep at commit `729dc32`.
+  Findings logged in the decision log (2026-11-07). Research review (fresh-context subagent):
+  FAIL with 4 mistakes, 5 questions; fixed in pieces 7–10 (seat/deal variance split, throughput
+  context fields, forced vs choice decisions with p99/max moves, σ → N table named by pair) and
+  correction entries. All 12 game-shape runs and the deal-luck run rerun on teapot at `29e4701`,
+  no uncommitted code, every earlier number reproduced. Q1 (hyperthread gain) deferred to M3.
+  Shelved OpenHoldem (Li et al. 2021); AAMAS 2013 duplicate-baseline paper logged unreachable.
+- **Why:** Plan §5 M2: measure the game before M3 picks a history window, action batching and N.
+- **Learned:** Hands run up to about 160 moves (2-deck, p90; p99 176, longest 189, so M3's window
+  is about 190); a quarter to two-fifths of turns are forced (one legal action, no forward pass);
+  real choices offer about 5–19 actions on average (p90 9–41) with a tail to 1,194. The heuristic
+  passes on 42–54% of turns where it could play; greedy never does. Deal-luck share is about 0 for heuristic vs greedy, but not for lack of
+  seat luck: seat luck is 74% of one hand's variance and pairing cancels it; deal luck (0.141) is
+  as large as 4 unrelated hands would leave (correction entry, 2026-11-07; v1 saw about half). σ 0.376 replicates M1's 0.366.
+  M1's N ≈ 105 is 106 rounded up. The engine runs about 37k decisions/s per core; teapot scales
+  linearly to its 24 physical cores (about 726k/s) and hyperthreads add only 5%, so M3 plans about
+  24 actors there and about 4 on the laptop.
+- **Next:** `/research-review` on M2, then the M3 stage plan. Open: does the deal-luck share
+  rise for near-equal agents (measure in the first net-vs-net pilot at M3)? How strong is a net
+  against a mixed field, not a uniform one? Training against the heuristic as an M3 arm (rule 6
+  ablation). Do teapot's hyperthreads add real throughput: the 24 → 38 process gain (+5%) is one
+  10 s run each, run-to-run noise unmeasured, and per-worker rates at 24 spread 22.6k–31.6k
+  (repeat 3×, maybe pinned with taskset, in M3's net throughput run).
+
+## 2026-11-08/09 — M3 `specialist_explore` stage plan and stage 1 `encoding`
+- **Did:** Wrote docs/stage-plans/specialist_explore.md (5 stages; stage 1 detailed). Built
+  src/stacker/encode.py in 6 pieces: card_grid + relative_slot, encode_action, encode_history,
+  played_by_seat + unseen_cards, encode_state, encode_decision; tests/test_encode.py (29 tests,
+  522 total). Stage 1 check PASS. Five decision-log entries (2026-11-08): history window 15
+  (190 an arm), transformer as stage 5 encoder arm, padded history + mask, factored action
+  pattern one-hot, state scalars and move blocks.
+- **Why:** Plan §6: one config-agnostic encoding, so the specialist's layout carries to the
+  generalist. Every block has the same shape in all six configs; per-seat blocks are in
+  relative slot order, padded to 8. Played-card memory lives in the state grids, so the
+  history window only has to carry recent order.
+- **Learned:** Relative slots (seat counted from the viewer) make "the player after me" one
+  input across seats. Action-as-input: the net scores each legal action's vector next to the
+  state, so a combinatorial move set needs no fixed output head. One-hot counts let the net
+  treat "1 card left" as its own case. Card.deck stores good = 1, so the grid channel is
+  looked up explicitly.
+- **Next:** M3 stage 2: Q-net (state + LSTM(history) → MLP, per candidate action), torch
+  added; /ml-engineer Mode 2 spec as the plan; gates (masking, overfit a tiny batch,
+  gradient flow) before any training. Open: BOMB_CAP = 6 is a guess, so check bomb counts in
+  stage 4 logs. Nate to commit encode.py + test_encode.py.
+
+## 2026-11-09/12 — M3 `specialist_explore` stage 2 `net + gates`
+- **Did:** Added torch 2.15.0 (pyproject.toml + uv.lock). Wrote the `/ml-engineer` Mode 2 spec
+  into the stage plan (symbols, equations 1–5, term → module map). Built src/stacker/net.py in
+  pieces: `collate_decisions`, `QNet.__init__`, `summarize_history`, `forward`, `q_loss`;
+  tests/test_net.py (12 gates, 534 total). Stage 2 check PASS 2026-11-12. Decision-log entries:
+  dependencies in pyproject.toml; control net (LSTM 128 + 6×512 MLP, concatenated input); MSE on
+  Monte-Carlo returns as control; terminal 2/1/0/0 reward as control. Shelved Farebrother 2024
+  (classification vs regression value heads).
+- **Why:** Plan §6: a DouZero-shaped Q-net as the control, the same weights for every config,
+  with the gates passing before any training exists to hide a wiring bug.
+- **Learned:** 2,323,457 parameters. A padded action's Q is exactly 0, which is not a score:
+  any argmax over a padded batch must apply the action mask. Q alone vs in a batch agrees to
+  1e-6, not bit-exact (float rounding order changes with batch shape); masking is bit-exact.
+  No dropout or normalization, so `train()` and `eval()` compute the same function. Initial loss
+  1.284 against mean(return²) 1.25; 8 decisions overfit to 1.7e-08 in 200 Adam steps (lr 1e-3,
+  the gate's tool only). Five planted bugs were each caught; the batch-independence,
+  initial-loss, determinism and overfit gates were not mutation-checked.
+- **Next:** M3 stage 3: DMC loop (planned 2026-11-12, stage plan). Open: auxiliary
+  opponent-hand prediction loss for `belief_search` (unsourced; source it before that
+  milestone's plan); reward-form arm candidates, to source at stage 5 planning; split-boundary
+  gate due in stage 3, label-shuffle in stage 4; Mode 4 audit of net.py at the M3 phase boundary.
+
+## 2026-11-12 — M3 `specialist_explore` stage 3 `DMC loop`
+- **Did:** Wrote the Mode 2 loop spec (eq. 6–12) into the stage plan. Built src/stacker/dmc.py
+  in pieces: `choose_action`, `self_play_hand`, `collate_samples`, `learner_step`,
+  `train_one_process`, `actor_loop`, `train`, `hand_stream_name`; scripts/train_dmc.py;
+  scripts/throughput.py `--agent net`, `--repeats`, learner timing. tests/test_dmc.py (16
+  gates, 551 total). Ran the throughput probe on laptop and teapot, debugged its poor scaling,
+  fixed the probe, reran. Results in results/specialist_explore/ (4 JSONs: shared and
+  private-weights, per box); debugging notes in scratch/2026-11-12_teapot_*.txt. Decision-log
+  entries: loop control (DouZero defaults); forced turns stored; loop plumbing; three findings
+  (laptop, teapot, private weight copies); one correction (teapot's 39 CPUs). No training run.
+- **Why:** Plan §6: Deep Monte-Carlo as the control. Actors play with a slightly random policy
+  and label every decision with the hand's real final score; the learner fits Q to those
+  labels. The probe sizes stage 4: how many samples per second each side of the loop makes.
+- **Learned:** Storing only the taken action's row (K = 1) leaves the loss unchanged. One
+  process is bit-repeatable; several are not (queue arrival order). A net decision costs about
+  25× an engine decision, so the net sets the actor rate. Cache contention: teapot's cores share
+  a 32 MB L3 cache in groups of 6; a private 9 MB weight copy per worker halves the rate at 24
+  workers, one shared copy does not. A measuring tool can differ from the thing it measures:
+  training already shared the weights, the probe did not. `nproc` 39 on teapot is a quota for
+  all users. CPU time from `time` cannot show that workers wait; `top` per process can. Teapot,
+  shared weights: 23,263 decisions/s at 24 actors, 26,512 at 38; learner alone 19,514
+  samples/s. Laptop: 4,268 at 4 actors; learner about 15,900.
+- **Next:** M3 stage 4: first real DMC run on 4p1d. Plan it first: 2-minute budget probe of
+  `train` on teapot (actors and learner together), actor count, learner placement (CPU or
+  GPU, needs a source), label-shuffle gate, dev-eval schedule. Open: clean rerun of the probe
+  after the shared-weights commit; does the net's cost reopen the control net's D3 (separate
+  state trunk); first learner repeat is slow on teapot (cause unknown); laptop learner read
+  20,500 then 15,900 the same day (cause unknown); stage 3 gates not mutation-checked; stale
+  "39 of 48" comment in scripts/throughput.py; RMSprop is built in four places (tidy);
+  auxiliary opponent-hand loss for `belief_search` (unsourced); reward-form arm candidates and
+  AdamW for the transformer arm, to source at stage 5 planning; Mode 4 audit of net.py and
+  dmc.py at the M3 phase boundary.
+
+## 2026-11-13/17 — M3 `specialist_explore` stage 4 `learning signal`
+- **Did:** Pieces 1–15 of the stage plan. Code: batch to the learner's device, `train` with a
+  device argument and checkpoint 0, `shuffle_returns`, `scripts/evaluate_checkpoints.py`,
+  `scripts/plot_checkpoint_curve.py`, new gates and a mutation check of them (11 of 11). Runs on
+  teapot at `7a4a9d5`: budget probe, 10M smoke run, 10M label-shuffle control, 60M run, each
+  scored on 1,000 dev deals. Decision-log entries: three findings (budget probe, label-shuffle
+  control, 60M run) and the actor-throughput stage. The tracker's Model page now shows, per
+  module, a drawing of its insides and its control-run settings with the planned arm.
+- **Why:** The milestone's first question: does the control net learn at all on 4p1d, or is it a
+  Tier-1 stop. The label-shuffle control checks that the edge comes from the labels.
+- **Learned:** The control learns: +1.08 against random and +0.81 against greedy at 60M. Random
+  is beaten by 4M; the curve against greedy is still rising at 60M, so a comparison at 60M
+  measures learning speed. The actors set the training rate: the learner waits about 70% of the
+  time and could take about 3.2× more samples. An untrained net scores below random (−0.14) and
+  a net trained on shuffled labels scores lower still (−0.49, it passes 61% of the time). Eval
+  takes about 2× the probe's estimate. Multi-actor runs are not repeatable bit for bit.
+- **Next:** Actor-throughput stage: the ceiling probe on teapot (15 min), then the design choice.
+  Arms stage: the arm list and order are decided in a separate grilling session; it starts with
+  a repeat of the control for the noise floor. Open: the older stage 4 decision entries are
+  offered, not written (learner on GPU, run plan and flat rule, label-shuffle form, eval
+  schedule, D3 deferred, CUDA-only device gate, teapot suite at the run's commit); the shuffled
+  net's pass lean is untested; long-run results and the plot script are not committed; Mode 4
+  audit of net.py and dmc.py at the M3 phase boundary.
+
+## 2026-11-22/23 — M3 `specialist_explore` stage 5 `exploration arms`, Sitting A and the throughput ceiling probe
+- **Did:** Sitting A pieces 1–9 of stage 5 (commits `d5f3da4`–`412911b`). `QNet` takes width,
+  hidden layers and LSTM size as arguments; `train` takes learning rate, ε, optimizer
+  (RMSprop | Adam), history window and the net sizes, all written to `config.json`;
+  `scripts/train_dmc.py` gained the matching flags plus `--arm`. The history window runs end to
+  end (window 0 gives no history rows; the LSTM accepts it). Checkpoints load the net their
+  run's config names and refuse a config missing a flag. `scripts/evaluate_checkpoints.py`
+  scores net against net (`--field-run`, `--field-checkpoint`), each net built from its own
+  config and fed decisions at its own window. `src/stacker/arms.py` holds the arm rule
+  (candidate / loses / tie); `scripts/plot_arms.py` draws the six plots. Mutation check
+  (`scripts/mutation_check.py`): 39 bugs planted on laptop, 42 on teapot with CUDA, none missed
+  (`6d3ae10`). Piece 13, the actor-throughput ceiling probe (`scripts/throughput_ceiling.py`,
+  two gates), ran on teapot at `6d3ae10`; result at `594a8a0`. Decision-log Finding written.
+  Stage plan amended with a round-trip probe (actor-throughput piece 1b, stage 5 step 13b);
+  tracker step `m3-stage-5-roundtrip-probe` added. Explainer artifact on the batched-actor flow.
+- **Why:** The arms need every setting they vary to be an argument, recorded in the run's config
+  and honoured at eval, or an arm's result could come from the control's settings. The mutation
+  check proves the gates fail when that wiring breaks. The ceiling probe asks whether a faster
+  actor is worth building before the 300M arms burn teapot hours at today's speed.
+- **Learned:** A mutation check plants one known bug per throwaway copy and requires a gate to
+  fail; an anchor that no longer matches exactly once silently plants nothing, so it is checked
+  first. Amdahl's law: only the part you speed up gets faster, so batching the net call (78% of
+  an actor's time) is bounded by the 22% left over and by the learner cap, (wait + learn) ÷
+  learn = ×3.56. CPU batching barely helps on one core (×1.23 at best); the GPU does (actor
+  ×5.14 at B 256). Central GPU inference: actors send decisions to one server that scores them
+  in a batch. Its gain depends on latency hiding: an actor with one hand idles for the whole
+  round trip, so the projection (cost ÷ B) holds only if each actor plays several hands at
+  once. Break-even round trip about 895 µs; ×3.56 needs about 110 µs; a B 32 GPU call alone is
+  about 760 µs. The learner and server would share one GPU, an unmeasured slowdown.
+- **Next:** Plan and build the round-trip probe (13b) one function at a time, run it on teapot
+  (about 15 min), then the actor-throughput design choice with the SEED RL library step. Then
+  budget probes (14) and the same-curve run (15). Open: walkthrough of the net-against-net eval
+  changes; piece 9 checkpoint and plots review; whether the winner's second seed needs a
+  mutation; older stage 4 decision entries still offered; M3 Mode 4 audit; os README next step
+  is stale.
+
+## 2026-11-23/25 — M3 `specialist_explore` stage 5 `exploration arms`, round-trip probes and the overnight plan
+- **Did:** Built and ran the round-trip probe (`scripts/round_trip_probe.py`, commits
+  `2becb70`–`55f257d`, gates and mutation checks with each design) on teapot, seed 14, 60 s
+  rows. Designs, best learner-on run speedup each: one central server, one decision per message
+  ×0.27 (`2becb70`); bulk messages ×0.46 (`fbf84e8`); several servers ×1.32 (`fda0886`); a net
+  in each actor on 2 GPUs, no weight copy, ×3.07 (`fda0886`); the same with the learner's weights
+  copied in, B (shared net read in place) ×2.21, C (private net, refreshed when the version
+  moves) every update ×2.28, every 10 ×2.27, no-copy ceiling ×2.77 (`36ab286`); C every update
+  at 64 hands by actor count: 24 ×1.98, 16 ×2.74, 12 ×2.18 (`55f257d`). Built
+  `scripts/same_curve_check.py` with three tests (`1ee216d`). Set the overnight plan for pieces
+  14–17 with Nate.
+- **Why:** The ceiling probe said a faster actor could pay; the round-trip probe asks which
+  design actually delivers it before the 300M runs burn teapot hours. The same-curve check is
+  the plan's guard that a code change did not bend the learning curve.
+- **Learned:** A central server loses: each actor idles for the whole round trip, and message
+  cost eats the batching gain. A net in each actor wins because it removes the round trip. Run
+  speedup = min(actor speedup, learner cap 3.56 ÷ learner slowdown): with 24 actors the actors
+  are fast (×4.27) but crowd the learner (slowdown ×1.80), so the run is learner-bound; 16 is
+  about where the two limits meet. Copying weights costs the learner mostly the write to GPU 1
+  (about 2–3 ms per update). Same setting, two runs: ×2.28 then ×1.98, so treat ±0.3 as noise.
+  Stage 4's 10M and 60M seed-20 runs agree at all 3 shared checkpoints (same-curve pass).
+- **Decided (Nate):** Fast-actor build pick: C every update, 64 hands, 16 actors. Pieces 14–17
+  run overnight on today's actor, by hand against a pre-agreed rule table: gates fail → stop; 14
+  control probe under 15k samples/s → wait 30 min, re-probe once; 15+16+17 over 8 h → 15 and 16
+  only; budget pre-approved at ≤ 8 h and under the 60 h cap; 15 strict (any point outside stage
+  4's 95% CI → no 17; 16 still runs); 16 rescores the 60M run with random, greedy and heuristic
+  into the same file, old random/greedy rows must come back identical; 17 checkpoints every
+  1,250 updates, stopped only on a loss blow-up, relaunched once if the process dies and it
+  still fits 8 h. Fast-actor smoke test: green (all four checks, run ×2.2 or better) → build it
+  into `dmc.py` and use it for the arms; ×1.5–×2.2 → use it with a Finding; under ×1.5 → arms
+  on today's actor.
+- **Next:** Overnight 14 → 15 → 16 → 17; morning report artifact (what happened, diffs of any
+  code written without Nate, next-step recommendation). Then plot 6 and Nate sets the arm
+  length; build the fast actor piece by piece. Open: decision-log Finding for the round-trip
+  probes and the overnight decision are recorded here instead, at Nate's call; piece 9 review;
+  older stage 4 entries; M3 Mode 4 audit; os README next step stale.
+
+## 2026-11-25 — M3 `specialist_explore` stage 5 `exploration arms`, overnight pieces 14–17 (set 1, the 300M control)
+- **Did:** Ran pieces 14–17 by hand overnight on teapot at `1ee216d` (clean), each judged against
+  the pre-agreed rule table. Gates 616 passed, 1 skipped. Piece 14: six 750-update probes, one
+  per net shape, plus a heuristic eval probe; budget written to the stage plan ("Budget, piece 14
+  probes"). Piece 15: 10M same-curve run `4p1d_dmc_teapot_a24_u3125_seed20_same-curve`, scored
+  vs random and greedy, checked with `same_curve_check.py`. Piece 16: stage 4's 60M run
+  `4p1d_dmc_teapot_a24_u18750_seed20` re-scored vs random, greedy and heuristic into its curve
+  file. Piece 17 (set 1): `4p1d_dmc_teapot_a24_u93750_seed20`, seed 20, default settings,
+  93,750 updates (300M samples), a checkpoint every 1,250, all 76 scored vs heuristic and
+  greedy; plot 6 (`arms_6_repeat.png`) drawn from a hand-written `arms.json` (repeat pair
+  only). Morning report: https://claude.ai/artifact/7GnwBSUmR1TQFd8Fivpifv.
+- **Results:** Control probe 24,484 samples/s (width 256 ×1.27, width 1024 ×0.40, depth 3
+  ×1.09, window 0 ×1.28, window 96 ×0.56). Heuristic eval about 12× greedy per deal, about
+  13 min per checkpoint at 1,000 deals. Piece 15: 26/26 points inside stage 4's 95% CI (pass;
+  closest 0.99 of the half-width at checkpoint 125 vs random); vs random only, since stage 4's
+  10M curve has no greedy rows. Piece 16: 32/32 old random/greedy rows identical; heuristic at
+  60M +0.015 [−0.007, +0.036]. Piece 17: no NaN, loss 1.19 → 0.28; training 4.6 h (estimate
+  3.9 h; median samples/s 23.0k first quarter, 17.9–18.6k last half, shared box), eval 47 min on
+  48 workers. vs heuristic: −0.70 at 0, +0.12 at 120M, +0.175 at 180M, +0.19 at 200M, +0.219
+  [+0.199, +0.239] at 300M. vs greedy: about 0.85 from about 100M on, moving 0.81–0.91 between
+  checkpoints. Extra checks, not in the rule table: piece 15 vs the 60M run 1/6 miss (greedy at
+  2,500, by 0.008, new run higher); 300M vs 60M 2/32 misses (greedy at 13,750 by 0.004, at 16,250
+  by 0.027).
+- **Learned:** Greedy saturates near 100M and cannot rank arms past it; the heuristic still
+  climbs at 300M (slower after 200M) and is the field that separates arms. Checkpoint-to-
+  checkpoint jitter (greedy up to 0.09 between neighbours) is larger than one eval interval
+  (±0.02), so a single end checkpoint is noisier than its CI shows. Mean-vs-other-run's-CI misses
+  about 16% of points for identical code (the gap of two noisy means is √2 wider), so the extra
+  checks' misses read as noise; same-seed runs differ because 24 actors race. Eval is
+  deterministic (piece 16). No schedule in `dmc.py` depends on run length. The arms do not fit
+  the 60 h cap at today's speed: about 54 h left after set 1 (5.4 h), about 2.1 h per 120M arm
+  with heuristic eval, 27 runs ≈ 58 h before the slower wide and long-window arms.
+- **Run-command change:** piece 15 used `--run-name`, not `--arm`: `--arm` needs `--base-run`,
+  and the guard refuses stage 4 as a base because its config predates the new keys (None). A
+  config diff vs stage 4 showed only the commit and the new keys, each at stage 4's built-in
+  value. No code changed overnight.
+- **Decided (Nate, 2026-11-25, from the morning report):** No redo. Arm length 37,500 updates
+  (120M). Build the fast actor before the arms. Base-run guard: option A, arms launched with
+  `--arm` re-base on the 300M run `4p1d_dmc_teapot_a24_u93750_seed20`, whose config has every
+  new key; no code change. Cap eval workers at teapot's 39 usable cores for arm evals.
+- **Next:** Fast-actor build piece by piece (C every update, 64 hands, 16 actors), then its
+  smoke test on real actors and learner (same hands, no cross-talk, same curve, run speedup
+  ≥ ×2.2). Set `arm_length_updates` in `arms.json`. Open: commit of the
+  overnight results; decision-log Finding for set 1 not yet offered as an entry; teapot's
+  pre-existing modified `mutation_check_arms_cuda.json`; piece 9 review; M3 Mode 4 audit; os
+  README next step stale.
+
+## 2026-11-25 — M3 `specialist_explore` stage 5 `exploration arms`, fast-actor checks and smoke test
+- **Did:** Teapot full suite and mutation check on the fast-actor build (`def4e8b`); laptop
+  mutation check finished on `45d71cb` with the new `--first-red` and `--resume-log` flags (the
+  laptop crash had stopped it at 42 of 59). Smoke S1 on teapot at `45d71cb`: 300 updates, seed 20,
+  `--fast-actor`, 2 GPUs, at 16 × 64, then 32 × 64 and 32 × 32 (actors × hands). S2 and S3 not run.
+  Explainer: https://claude.ai/artifact/5tKkkuFaTiYDyeT6VVKowS.
+- **Results:** Teapot suite 624 passed, 1 skipped. Mutation check: laptop 60 planted, 0 missed;
+  teapot 63 planted, 1 missed ("fast actor's net left where its copy was made": the `.to(device)`
+  at `dmc.py:721` is a no-op, since `make_shared_nets` already puts each shared net on its actor's
+  device, so the mutation is equivalent). Smoke, updates 150–300, against today's actor at
+  24,484 samples/s (learner waits 0.093 s, computes 0.039 s per update):
+
+  | Actors × hands | Samples/s | vs today | Learner wait | Mean lag |
+  |---|---|---|---|---|
+  | 16 × 64 | 15,408 | ×0.63 | 0.183 s | 1.4 |
+  | 32 × 64 | 16,798 | ×0.69 | 0.167 s | 1.7 |
+  | 32 × 32 | 21,015 | ×0.86 | 0.131 s | 1.6 |
+
+- **Learned:** Actors limit speed in every setup, today's included (learner idle about 70% of
+  each update). The fast actor makes samples more slowly, not faster. Doubling actors added
+  about 9%; halving hands per actor added about 25%, so whatever batching more hands costs grows
+  with batch size. Where the time goes inside an actor pass is not measured. Candidate causes,
+  untested: padding every hand's move list to the batch's longest; 16–32 processes
+  time-slicing 2 GPUs (one also holds the learner); a weight refresh from the shared net every
+  update; CUDA tensors sent between processes; per-process thread oversubscription; Python game
+  logic per hand that batching does not touch. The ×2.7 ceiling probe left out some of these
+  costs; the gap between it and the build is the open question.
+- **Decided (Nate, 2026-11-25):** The arms run on today's actor (rule: under ×1.5). Fast-actor
+  code stays, off unless `--fast-actor`. A timed actor pass, a revisit of the fast actor, or a
+  DouZero-style actor is a later choice, not this stage.
+- **Next:** A1 arm budget at today's speed for Nate's yes, then set 2 (control seeds 21, 23).
+  Open: commit both mutation-check JSONs (teapot's is on teapot only); drop or mark the
+  equivalent mutation; add `tests/test_mutation_check.py` to the gates list;
+  `same_curve_check.py` fails on any miss vs the ≤ 2 decision (moot unless the fast actor
+  returns); the web app is a separate add-on (handoff written).
+
+## 2026-11-26 — M3 `specialist_explore` stage 5 `exploration arms`, Adam base, mixed tables, sample reuse, queue C
+- **Did:** Landed Adam lr 3e-4 and W512 lr 1e-3 evals; built mixed-table eval (`--mixed-table
+  styles|weak`, plots 7–8) and ran styles tables on 8 nets. Read the body of Fedus 2020 and
+  updated its shelf note. Built sample reuse (set 12) in 4 pieces: `ReusePool`, the extra
+  updates in `train()` (log `reuse_loss`, `reuse_gradient_norm`; `samples_total` counts fresh
+  samples only), `--reuse-updates` / `--reuse-pool-samples`, 4 mutations (all red on laptop).
+  Merged classifier head + sample reuse to main (`621afb9`, results committed). Queue C1 (depth
+  3) and C2 launched on teapot; C2 runs from worktree `stacker-bot-queuec` at `621afb9`.
+- **Results:** Laptop suite 644 passed, 3 skipped. 300M control vs heuristic: +0.068 from 140M
+  to 188M, then +0.018 and +0.011 — bending, plateau call is Nate's. All 8 queue-C2 arm
+  commands pass `check_against_base` against the Adam base config (dry run, train stubbed).
+- **Learned:** Fedus 2020 holds total updates fixed: fresher data per update helps (Fig. 15),
+  and a younger oldest policy helps (§3.2); it never tests reuse at a fixed amount of data
+  (that is D'Oro 2023). Expected extra views per sample ≈ reuse_updates for any pool size; pool
+  size only sets data age (1M ≈ 310 batches, ~15 GB). Adam runs' learner waits ~1.1 h and works
+  ~0.42 h, so one reuse update should mostly hide in the wait.
+- **Decided (Nate, 2026-11-26):** Base for sets 5–9 is W512 + Adam lr 3e-4, compared against
+  the 3-seed Adam base (seeds 20, 21, 23). Final net trains at W1024 and must be shown to beat
+  W512 at the 512-tuned settings. Weak table not needed now. Reuse: pool 1M, 1 extra update per
+  fresh batch from the first batch, 37,500 fresh batches, fresh-sample x-axis; no decision-log
+  entry for it. ε 0.05 and near-best exploration come after this queue.
+- **Next:** Queue C2 order: CUDA gates (stops on any miss), Adam seeds 21 and 23, window 0,
+  window 96, ε 0, heuristic chair, classifier head, reuse probe (runs reuse only if ≤ 3 h
+  projected training), reuse arm; ALL_DONE ~tomorrow 15:30. Land W1024 seed 21 and depth 3
+  (depth-8 decision), then every arm in `arms.json` vs the Adam base, replot, second seeds for
+  winners, combined runs. Open: ε 0.05 / near-best design (needs a resume flag and a
+  near-best picker); set-11 cap; stage-plan arms table update; os README next step.
+
+## 2026-11-27/28 — M3 `specialist_explore` stage 5 `exploration arms`, Adam-base arms landed, styles tables, queue D
+- **Did:** Queue C3–C5 finished on teapot (21:12 PST): Adam seeds 21 and 23, window 0, window
+  96, ε 0, heuristic chair, classifier head, reuse 1 and depth 8 (added by Nate after depth 3
+  lost). Each got heuristic and greedy at every checkpoint and the styles table at checkpoints
+  35000/36250/37500. Review page (artifact `DugbiNLmcVv8oGs5EaU6sy`, built from
+  `scratch/arms_review_template.html` + `scratch/arms_review_data.py`) now holds every Adam arm,
+  with smoothed curves (score 5 checkpoints, loss 21 blocks of 100 updates; display only).
+  Queue D launched 22:54 PST (`scratch/queue_d.sh`): styles at every checkpoint for the 11
+  Adam-base nets, then seed 21 of chair and classifier head with heuristic, greedy and styles.
+- **Results:** Arm minus the 3-seed base mean, end score = mean of the 3 end checkpoints,
+  95% bootstrap CI over 1,000 dev deals (seed 22). One seed per arm; labels, not claims.
+
+  | Arm | vs heuristic | vs greedy | vs styles | train h |
+  |---|---|---|---|---|
+  | Classifier head | +0.016 candidate | +0.006 tie | −0.004 tie [−0.012, +0.004] | 1.6 |
+  | Chair | +0.033 candidate | +0.051 candidate | −0.022 loses [−0.031, −0.014] | 4.2 |
+  | Window 0 | +0.002 tie | +0.012 candidate | −0.010 loses | 1.2 |
+  | Depth 8 | −0.016 loses | +0.016 candidate | −0.009 loses | 1.9 |
+  | Reuse 1 | +0.011 tie | −0.047 loses | −0.008 tie [−0.016, +0.000] | 1.9 |
+  | Window 96 | −0.013 tie | +0.002 tie | −0.011 loses | 2.5 |
+  | ε 0 | −0.013 tie | −0.023 loses | −0.008 loses | 1.6 |
+  | Depth 3 | −0.007 tie | −0.017 loses | −0.017 loses | 1.4 |
+
+  Base seed spread: 0.007 vs heuristic, 0.021 vs greedy, about 0.010 on styles. No arm beats
+  the base on styles; 6 lose by 0.008–0.022. Chair wins per sample but costs 2.7× the hours.
+  Styles setup check: every net played the same deals, seed and field net (seed-20 60M,
+  checkpoint 18,750); base seed 20 ran at `a913b17`, the rest at `621afb9`, and the only eval
+  change between them (head config) does not touch MSE nets.
+- **Why:** Heuristic and greedy are single fixed opponents, so an arm can learn to exploit one
+  style. The styles table seats heuristic, greedy and an older net together, which is closer to
+  the deliverable (play against mixed humans). Chair is the clean example: trained against the
+  heuristic, it beats both bots by the most and loses most on styles. So the styles table is
+  the tiebreaker when the single-bot curves disagree, and it now gets a full curve (queue D).
+- **Learned:** Paired arm comparison: every net plays the same deals, so the per-deal
+  difference removes deal luck; the CI says nothing about training luck, which is what the
+  3 base seeds and a second arm seed are for. Display smoothing: centered rolling mean whose
+  window shrinks evenly at the ends, so the curve never shifts sideways; raw points stay faint
+  underneath. `evaluate_checkpoints.py` runs one task per checkpoint × field and caps workers
+  at the task count, so a 3-checkpoint styles table ran on 3 of 39 cores (~17 min per net);
+  a full curve costs about the same wall time. Opponent quality matters (chair), but that is
+  not expert iteration: ExIt imitates a search's moves, which belongs at `belief_search`.
+- **Decided (Nate, 2026-11-28):** Styles tables go on the learning curves (every checkpoint,
+  Adam nets). Second seeds (seed 21) for chair and classifier head. ε 0.05 and near-best
+  exploration run once near-best is built.
+- **Open questions:** Opponent mixing (heuristic + past checkpoints as training opponents) as a
+  cheaper step than ExIt; does chair's styles loss mean it overfits the heuristic, or does it
+  hold at seed 21? Does any arm's styles curve still rise at 37,500 when the base's has
+  flattened? ε 0.05 / near-best design: resume from a plateaued checkpoint (decision log
+  2026-11-22) or fresh from update 0 like the other arms.
+- **Next:** Land queue D (styles curves ~3.3 h, then chair seed 21 ~5 h and classifier seed 21
+  ~2.2 h; ALL_DONE ~09:15 PST): the 3 replayed end checkpoints must match C4 exactly; add a
+  styles column to the page's learning curves. Plan the near-best picker as one piece with Nate.
+  Finding entry for the Adam-arms run set in the decision log (offered, not written).
+  `plot_arms.py --out-dir` for Adam repo plots (offered).
+
+## 2026-11-28 — M3 `specialist_explore` stage 5 `exploration arms`, queue D/E landed, second seeds, final-combination page
+- **Did:** Queue D finished 16:40 PST: styles at every checkpoint for the 11 Adam-base nets, then
+  seed 21 of chair and classifier head (train, heuristic, greedy, styles curve). Queue E
+  (`scratch/queue_e.sh`) ran reuse seed 21 after D, ALL_DONE 19:29 PST. Landed W1024 lr3e-4
+  seed 21 from teapot (it had finished in queue 3b but was never copied). `arms_adam.json`
+  `second_seed_run` set for chair, classifier and reuse. Review page v30 with a new
+  `final.html` (final combination, setting by setting). Queue F launched 22:08 PST
+  (`scratch/queue_f.sh`): window 0 seeds 21 and 23, same evals.
+- **Results:** End score minus the 3-seed base mean, last 3 checkpoints, 95% bootstrap CI over
+  1,000 dev deals (seed 22). Width rows against the RMSprop control.
+
+  | Arm | Seed | vs heuristic | vs greedy | vs styles |
+  |---|---|---|---|---|
+  | W1024 lr3e-4 | 21 | +0.057 [+0.042, +0.071] | +0.023 [+0.011, +0.036] | – |
+  | Chair | 21 | +0.052 [+0.036, +0.067] | +0.035 [+0.023, +0.047] | −0.014 [−0.023, −0.006] |
+  | Classifier head | 21 | +0.008 [−0.006, +0.022] | −0.011 [−0.023, +0.001] | −0.005 [−0.013, +0.003] |
+  | Reuse 1 | 21 | −0.014 [−0.029, +0.001] | −0.024 [−0.036, −0.013] | −0.014 [−0.021, −0.006] |
+
+  Labels: chair WINNER (both seeds candidate on heuristic and greedy), loses styles on both.
+  Classifier not a winner (seed 21 ties on all three). Reuse ties/loses on both seeds. W1024
+  lr3e-4 repeats seed 20 (+0.062, +0.023), so the 1024 final stays on.
+  Styles curves, arm minus base at updates 7,500 / 13,750 / 26,250 / 37,500: reuse seed 20
+  +0.056 / +0.062 / +0.038 / −0.007, seed 21 +0.070 / +0.055 / +0.008 / −0.027; every other
+  arm stays within about ±0.03 of the base throughout. Chair seed 21 trained about 7 h while
+  another user loaded teapot (load ~51); its hours do not compare.
+- **Why:** A second seed tests training luck, which the per-deal CI cannot see. Only an arm
+  that passes twice is a winner, so seed-20 gaps near the base's seed spread (0.007 heuristic)
+  are not trusted alone; the classifier's +0.016 was that case.
+- **Learned:** Reuse (two passes per sample) speeds early learning and then caps it, on both
+  seeds: it leads the styles table by +0.06 at 7,500 updates and ends below the base. Fits a
+  net fitting its own recent samples harder (inference). It could suit a short budget, never
+  the final. The styles table holds heuristic and greedy too, so chair's loss there is not
+  explained by those two seats; the learned-net seat is the likely cause.
+- **Decided (Nate, 2026-11-28):** Window 0 gets seeds 21 and 23; it goes in if all 3 seeds tie
+  or beat the base on heuristic, styles and the nets table (drop the LSTM: decision-log entry
+  then; nets added to the rule before its data, Nate). Chair
+  goes in only if it holds on a learned-net table (decision log 2026-11-28). ε 0.05 is
+  dropped (exploration is a small lever: ε 0 costs only 0.013–0.023). Near-best is forgone
+  for this version (decision-log entry pending Nate's confirm of the revisit trigger).
+  Classifier head and reuse are out.
+- **Open questions:** Does the 28% window-0 speedup hold at width 1024, where the MLP share
+  grows (2-minute probe)? 1024 vs 512 comparison at length L or at 120M. Checkpoint rule for
+  the final (best on dev, or last).
+- **Next:** Land queue F (~5.5 h, ALL_DONE about 03:30 PST). Plan the learned-net table piece
+  in `evaluate_checkpoints.py` (3 net seats), its test, then run it on chair and base.
+
+## 2026-11-29/30 — M3 `specialist_explore` stage 5 `exploration arms`, nets table, window 0 seeds, set 11 width check
+- **Did:** Queue F (window 0 seeds 21, 23) and queue G (nets table: W1024 lr3e-4 s20, W512 lr3e-4
+  s20 and the 300M control in the other seats, on the 3 Adam base seeds, chair s20/s21, window 0
+  s20/21/23) landed. Arms page gained figure 1c (nets table, per seed). Queue H
+  (`scratch/queue_h.sh`, teapot `stacker-bot-nets` at 53d3ba8): gates (649 passed, 1 skipped),
+  a 2-minute probe (9,750 samples/s), then width 1024 + Adam 3e-4, base settings, seeds 20, 21,
+  23 at 120M, each with heuristic, greedy, styles and nets. 08:33 → 23:28 PST, no FAIL.
+  Real cost per seed: 3.9 h training, 1.0 h evals.
+- **Results:** Arm minus the 3 Adam 512 base seeds' mean, last 3 checkpoints, 95% bootstrap CI
+  over 1,000 dev deals (seed 22).
+
+  | Run | Seed | vs heuristic | vs greedy | styles | nets |
+  |---|---|---|---|---|---|
+  | Window 0 | 20 | +0.002 tie | +0.012 cand. | −0.010 loses | −0.016 [−0.024, −0.008] loses |
+  | Window 0 | 21 | +0.006 tie | −0.009 tie | +0.006 tie | +0.002 tie |
+  | Window 0 | 23 | +0.009 tie | −0.023 loses | +0.003 tie | −0.016 loses |
+  | Chair | 20 | +0.033 cand. | +0.051 cand. | −0.022 loses | −0.067 [−0.076, −0.057] loses |
+  | Chair | 21 | +0.052 cand. | +0.035 cand. | −0.014 loses | −0.050 loses |
+  | W1024 Adam | 20 | +0.016 [+0.002, +0.028] | +0.020 cand. | +0.013 cand. | +0.014 cand. |
+  | W1024 Adam | 21 | +0.023 [+0.010, +0.037] | +0.011 tie | +0.017 cand. | +0.020 cand. |
+  | W1024 Adam | 23 | +0.035 [+0.022, +0.048] | −0.021 loses | +0.019 cand. | +0.030 cand. |
+
+- **Why:** The nets table tests play against learned opponents, which the deliverable faces;
+  heuristic and greedy alone can reward a net tuned to simple bots. Set 11 compares the final
+  config at both widths; with no arm winner, 512's side is the Adam base itself.
+- **Learned:** Chair is the clearest case: best of any arm against heuristic and greedy, worst
+  against learned nets. Training beside a fixed bot fits that bot (inference). Window 0 ties
+  simple bots but loses to nets on 2 of 3 seeds, so history carries some value against learned
+  play. Width 1024's gain under Adam is a quarter of its RMSprop gain (+0.016 to +0.035 vs
+  +0.062 heuristic) but holds on every seed on heuristic, styles and nets. Greedy is the noisiest
+  field: it splits 3 ways on W1024.
+- **Decided (Nate, 2026-11-29/30):** Chair out, window 0 out, set 11 = base config at 1024 with
+  no leave-one-out (decision log 2026-11-29). Width comparison at 120M; the 300M long run moves
+  to the next stage. Width 1024 kept (decision log 2026-11-30). No teapot-hour cap for set 11
+  (stage total about 74 h training against the 60 h placeholder).
+- **Open questions:** Checkpoint rule for the final (best on dev, or last), set from the 300M
+  curve. Is greedy worth keeping as a reported field? The set-11 verdicts come from
+  `scratch/window0_verdicts.py` (gitignored); a committed producer is owed.
+- **Next:** Stage outcome and stage-plan arms table with real hours; `/research-review` at the
+  stage boundary (plus an `/ml-engineer` Mode 4 audit, since the stage changed model and
+  pipeline code); then the 300M long run, pre-registration and confirm.
+
+## 2026-12-01 — M3 `specialist_explore` stage 5 `exploration arms`, stage close
+- **Did:** Stage-close review and `/ml-engineer` audit (fresh context), fixes for their findings
+  (deal-index checks, nets self-seat guard, results folder reorg into `runs/` and `checks/`,
+  M5/M6 and Adam mutations), paired width test (`scripts/width_paired.py`), decision-log
+  Findings for every run set plus four corrections, tracker model page brought to the final
+  config. Full suite 656 passed, 3 skipped; re-audit of the failed checks passes.
+- **Results:** Set 11 paired by seed (W1024 sN − W512 sN, bootstrap over seeds then deals):
+  heuristic +0.025 [+0.010, +0.041], greedy +0.003 [−0.029, +0.026], styles +0.017
+  [+0.007, +0.025], nets +0.021 [+0.007, +0.034].
+- **Learned:** Adam helps only at the higher rate (3e-4). Width 1024 gains about a quarter of
+  its RMSprop gain under Adam, likely because Adam already raised the 512 base (inference).
+  Chair beats simple bots and loses to learned nets. No other arm earned a place.
+- **Decided (Nate, 2026-12-01):** Width 1024 kept, fields judged together with greedy least
+  (decision log 2026-12-01). Final config: width 1024, Adam 3e-4, everything else at the base.
+- **Open questions:** Styles verdicts lean on base seed 20: dropping it (`arms_adam_base2123`)
+  flips 4 styles labels from loses to tie (depth 8, window 0 s20, window 96, ε 0) and one tie to
+  candidate (window 0 s21). Nets labels do not change. Styles results are fragile; nets and
+  heuristic carry the decisions. lr 3e-4 untuned at width 1024. Checkpoint rule for the final.
+- **Next:** The 300M long run at the final config (sets L and the checkpoint rule), then
+  pre-register with a W512 arm and confirm on seeds 0–2 and the sealed deals.
+
+## 2026-12-01 — M7 `dashboard` (stackerbot.org), pieces 4–7
+- **Did:** Piece 4 `net_bot.py` sidecar (encoder fingerprint, window read from the .onnx, error
+  replies; seed 23 re-exported). Piece 5 `startNetBot` JS wrapper (lazy start, replies by id,
+  rejects at once when the sidecar cannot answer, restart at most once per 10 s, fake Node
+  sidecar for `npm test`). Piece 6 `models.json` entry `specialist-v0.1` (Nate's name), label
+  "Specialist v0.1 · early training, not the final bot", 4-player only (server refuses it
+  elsewhere, lobby hides it), greedy and random taken off the site, other sizes say bots are
+  coming soon. Piece 7 `deploy.sh` ships `src/stacker`, `runs/web/` and builds the `web/net`
+  venv; deploy from `web-net` launched, waiting on a live match.
+- **Results:** Piece 4: 4,157/4,157 fixture decisions same move as torch through the running
+  sidecar, 9 mutations caught; laptop median 0.5 ms a move. Piece 5: one 4-player hand on the
+  real sidecar, 52 moves, 0 fallbacks; 5 mutations caught. Piece 6: `npm test` 34/34, `web/net`
+  9 passed, 5 mutations caught.
+- **Learned:** The first local hand on the real server fell back on every move after the first:
+  the server keeps history in wire form and `sidecarMessage` converted it a second time. Every
+  test passed because each one built history its own way (the piece 3 dump from engine objects,
+  the piece 5 fake sidecar ignoring it). Tests at a boundary must feed what the real caller
+  sends; the dump now mirrors the server and the fake sidecar rejects an unreadable history.
+  Python run by a systemd service user cannot live in `/root` (uv's default).
+- **Decided (Nate, 2026-12-01):** Agent name `specialist-v0.1` (M4's confirmed net becomes
+  `specialist-v1`); site offers only served nets; non-4p tables humans only; deploy from
+  `web-net` before the main merge, shipping the uncommitted client CSS edits. Software choices,
+  no decision-log entries (research decisions only).
+- **Open questions:** `/status` counts a table sitting between hands as playing, so an abandoned
+  match can hold a deploy until its 30 min idle timeout. The "What the bot would play" panel now
+  lists only `specialist-v0.1`, which has no `rank` and answers "no list"; give the net a `rank`
+  (Q per move) or hide the panel. Leaderboard no longer reserves the names greedy and random.
+- **Next:** Deploy finishes, probe hand on stackerbot.org, `journalctl` shows `net_bot ready`;
+  then the stage gate (Nate plays a full 4-player hand vs the net), merge `web-net` into main,
+  retire `web-app`.
+
+## 2026-12-02 — M7 `dashboard` (stackerbot.org), hand strength, and a chaining weakness in specialist-v0.1
+Software work plus an anecdotal finding. Web-app output is never evidence (plan §3): everything
+below is a hypothesis for M5 `belief_search` and a possible expert-iteration (ExIt) milestone.
+- **Did:** Built and deployed a blind hand-strength score (0–100) for the review and the editor.
+  It is the mean best-Q at seat 0's first decision over 32 seeded openings, as a percentile
+  against 1,000 random 4p hands (`web/server/strength.js`, ruler
+  `web/strength/specialist-v0.1-4p.json`). It is on stackerbot.org from branch `web-review`,
+  which merged `web-net` first. Nate flagged a hand the score called weak:
+  3♣3♦3♥ 4♠4♣4♦ 5♠5♣5♦ 6♠6♣6♦ 2♥ (4p) scored 8/100. Probed why. Scripts are in
+  `docs/probes/2026-12-02-chaining/` (run from the `stacker-bot-web-review` worktree):
+  `sim-hand.mjs` compares scripted play with net play, `why.mjs` ranks the first move over the
+  32 openings, `lead.mjs` ranks moves with the lead, and `rollout.mjs` compares Q with a rollout.
+- **Results:** All results are for specialist-v0.1 (the seed-23 W1024 M3 net), with net
+  opponents. Rollouts play on the sampled true deal, not a belief sample.
+  - Playing out the hand, 300 deals:
+    - Scripted plan (2♥ on any single, then the 12-card run): 1.83 points, first out 89%.
+    - The net playing the seat: 0.97 points, first out 44%.
+    - The net's own estimate: 0.23 points (8th percentile).
+  - With the lead, the net ranks the 12-card run first of 302 moves, at Q 1.92.
+  - 200 openings where a single was led to this hand (`rollout.mjs`, seed 11):
+
+    | Move | Net Q | Rollout |
+    |---|---|---|
+    | 2♥ | 0.00 | 1.77 |
+    | The net's choice | 0.17 | 1.00 |
+
+    The net picks 2♥ in 49/200.
+- **Learned (hypothesis, not tested):**
+  - **The pattern: the net does not chain "spend the control card to take the lead" with "then
+    go out".** It values the second move correctly once it holds the lead. It undervalues the
+    first move, which looks costly on its own because it burns the top single.
+  - **Second example**, from Nate's play on the site (not measured): with Q + 2 left at the end
+    of a hand, the net plays the Q rather than the 2. Playing the 2 wins the trick and lets it
+    lead the Q to go out.
+  - **These are the cases we ran into.** They are likely not all the situations where the net
+    acts wrong in this way.
+  - **Suspected cause: rare situations get too little exploration under DMC.**
+    - A move's Q is corrected only by returns from hands where that move was played.
+    - In rare positions, the net seldom reaches the position and, at ε 0.01, seldom tries the
+      alternative there. So it never sees which option is right.
+    - A general rule learned from common positions ("don't spend the top single early") then
+      carries over unchecked.
+  - **Untested alternative:** the net may misjudge whether the top card actually wins the trick
+    under pass-lock, not only the value of leading after it.
+- **Why search and ExIt fit:**
+  - The net already plays the follow-up correctly. So a one-move search that rolls out with the
+    net finds the plan; the table above is a crude version of that.
+  - Belief search (M5) does this over deals consistent with what the seat has seen.
+  - ExIt trains the net toward the search's values, so the fix stays in the net without search
+    at run time. It improves step by step, because each better net improves the next search.
+  - **Limit:** search can only bring back what the net already plays correctly downstream.
+    Chains with several wrong steps need repeated rounds.
+- **Decided (Nate, 2026-12-02):** Nothing changes now: no targeted fine-tuning on these hands,
+  and M4 stays as planned. ExIt is not in the plan. If M5 shows a search gain, ExIt would be its
+  own milestone with a decision-log entry.
+- **Open questions:**
+  - Measure the Q + 2 case with `rollout.mjs`.
+  - Collect a probe set of known failure positions, scored by rollout, and track it per
+    checkpoint (diagnostic only). The 300M long run may close some of them.
+  - How often these positions occur, and what they cost on the sealed deals.
+  - Whether a higher ε, or starting training from rare positions, is a cheaper fix for the same
+    cause.
+  - The strength score shows the net's own estimate, so it inherits this weakness. Consider
+    relabeling it "the bot's read of this hand".
+- **Next:** The ExIt/M5 window references this entry. Before deploying from `web-net` again,
+  merge `web-review` into it, or the hand-strength feature is lost.
+
+## 2026-12-02 — M4 `specialist` stage 2 `exploitability rung`, known answer and budget probe
+- **Did:** BR known-answer check vs greedy on teapot (3M samples, seed 33); M3 re-scored vs
+  random and greedy; `scripts/br_known_answer.py`. Budget probe (piece 3) for the BR vs M3 nets
+  and vs heuristic. Reviewed the earlier throughput findings, found the BR's frozen net was
+  loaded once per actor, and shared it (`a3506fd`); re-probed.
+- **Results:** Known answer passes: gap over M3 +0.151 [+0.133, +0.169], flat after 1M.
+  BR vs M3 nets 798 → 1,543 samples/s with the shared frozen net (×1.93); vs heuristic 1,082.
+- **Learned:**
+  - Any net read by many actor processes must be one shared-memory copy on teapot, frozen nets
+    included: private copies of a W1024 net do not fit in a 6-core L3 group (2026-11-12
+    Finding, now hit a second time).
+  - My earlier speed-up claims were wrong: more actors added nothing in M3 self-play, and the
+    built fast actor ran slower (×0.63–0.86), so neither is a lever without a new measurement.
+  - A best-response hand pays for 4 net seats and keeps 1 seat's samples, so its ceiling is
+    about self-play ÷ 4.
+- **Decided (Nate, 2026-12-02):** Share the frozen net. Dev BR to 20M, not 120M (decision log).
+- **Confirmed:** alternated repeats on teapot reproduce it (833–836 vs 1,535–1,597, ×1.89);
+  pinned to one cache group ×1.50; 36 actors add nothing; no effect on the laptop.
+- **Open questions:** Pinned shared actors run at 101 samples/s each, unpinned at 65. Tested
+  2026-12-03 (24 actors on CPUs 0–23, one thread per physical core, alternated ×2, GPU 1, box
+  shared at load 4): 1,458 · 1,489 pinned vs 1,383 · 1,419 unpinned, +5%. Not the ×1.5; SMT
+  sharing is not the main cause. Runs stay unpinned (`results/specialist/checks/br_pin_probes_teapot.json`). The remaining ~25% gap to self-play ÷ 4 is unexplained. Heuristic BR (1,082/s) has
+  no net to share; its cost is the heuristic's Python per move.
+- **Next:** The 20M dev BR on teapot (Nate's yes).
+
+## 2026-12-03 — M4 `specialist` stage 2 `exploitability rung`, dev BR and the BR budget
+- **Did:** Pinning probe (24 actors on physical cores vs unpinned, alternated ×2). Dev BR to 20M
+  vs the M3 net on teapot GPU 1 (seed 33, 10:40–14:35 PST, 1,432 samples/s), beside Nate's M5
+  eval on GPU 0. Scored every 2M checkpoint vs the M3 net field on the dev deals as it landed.
+  Added tab 7 (curve + table) to the Exploration Arms Review artifact.
+- **Results:** Pinning +5%, runs stay unpinned. Dev BR edge flat after about 8M: +0.0135 mean
+  over 8–20M, points swing 0 to +0.027, about ±0.016 each; 3 of 10 trained points clear 0.
+- **Learned:**
+  - The M3 net is about 10× harder to exploit than greedy for this BR (+0.013 vs +0.151).
+  - Single checkpoint CIs mislead on a flat curve: 10M looked like a real climb, 12M undid it.
+    Read the run of points, not one point.
+  - `evaluate_checkpoints.py` parallelizes per (checkpoint, field), so scoring one checkpoint at
+    a time uses one worker (about 20 min each), whatever `--workers` says.
+- **Decided (Nate, 2026-12-03):** BR budget 20M for all 6 confirm BRs (decision log).
+- **Open questions:** The heuristic BR's own curve is unmeasured; it may flatten later than the
+  specialist's. Stage 3 BR cost is about 27 h (both BR kinds), not the stage plan's 6.5 h.
+- **Next:** Stage 3 pre-registration with Nate.
+
+## 2026-12-03/05 — M5 `belief_search` stages 1–2 `sampler and pimc`, `fan-out`, pause
+Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (seed 22) only.
+- **Did:** Fixed the rollout tie rule (ties to the net's Q, 335a874); re-ran k=1/4 on 1,000 deals
+  and k=16 on 300. Stage 2: chunked rollouts (cap 1,024 per batch), workers spread over both
+  GPUs, a paired-compare script, a 2-deal k=64 probe, then k=64 on deals 0–299 (6 workers, 3 per
+  GPU, beside M4 BR training, with a guard that would kill the eval if GPU 0 passed 23,800 MiB).
+  Curve plot `results/belief_search/runs/<dev run>/belief_search_curve.png`.
+- **Results (search minus raw net, deals 0–299, 95% CI):** k=1 −0.106 [−0.138, −0.075], k=4
+  −0.160 [−0.194, −0.127], k=16 −0.072 [−0.104, −0.038], k=64 −0.014 [−0.048, +0.019]. Paired:
+  k4 − k1 −0.046 (1,000 deals), k16 − k4 +0.088, k64 − k16 +0.058 [+0.020, +0.095]. Net-move
+  agreement 80.5 / 68.1 / 65.0 / 66.5%; k=64's choice is in the net's top 8 on 99.0% of turns.
+  Cost grows linearly with k: 85 worker-seconds per deal at k=64.
+- **Learned:**
+  - With whole-number rollout scores, ties are common at small k; the tie rule decides whether
+    search improves on the net or overrides it at random (−0.48 vs −0.12 at k=1).
+  - The curve dips before it climbs: k=4 leaves the net more often but cannot yet tell real gains
+    from lucky ones (winner's curse, inference). Noise explains most of the loss; search reaches
+    the net at k=64 but does not beat it.
+  - A 2-deal probe gets time per deal right (85 s predicted and measured) but not peak GPU memory
+    (7.2 GB probed, 10.4 GB real): the largest turns are rare.
+  - The eval writes nothing until it ends; an 84-minute run that crashes keeps nothing.
+- **Decided (Nate, 2026-12-05):** M5 pauses; stage 3 waits for the M4 net analysis (decision log
+  2026-12-05). No k=256.
+- **Open questions (for the M4 net analysis, then M5 stage 3):**
+  - How accurate is the net's Q as a value estimate (calibration of Q against realized points)?
+    Depth-limited rollouts lean on it.
+  - How reliable is the net's move ranking, especially where it is weak? Top-8 pruning leans on it.
+  - Where does the net go wrong: which phases, hand shapes, legal-move counts? The chaining
+    pattern (2026-12-02) is one; how common is it on dev deals?
+  - When search departs from the net, does it lose on close calls or confident ones? Needs
+    per-turn logging (chosen move, net move, both values, deal).
+  - Does the dev net's search curve transfer to the M4 confirm specialists?
+- **Next:** M4 net analysis (window `m4.5`), then M5 stage 3 with Nate.
+
+## 2026-12-03/06 — M4 `specialist` stage 3 `pre-register, confirm, ladder`
+- **Did:** Pre-registered the confirm (2026-12-03, clarified 12-04); built `train_dmc --confirm` (11f64a5) and `evaluate_checkpoints --confirm` (a116621); ran the queue on teapot: W1024 and W512 × seeds 0–2 to 300M, then a specialist BR and a heuristic BR per W1024 net (BR seeds 30–32, 20M); scored all 12 final checkpoints once on the first 1,000 sealed deals. Results in the tracker artifact tab "8 · Confirm".
+- **Results:** Ladder pass at every seed: random +1.112, greedy +0.865, heuristic +0.256 (± sd 0.006 / 0.013 / 0.010). Rung 4 pass: +0.593, +0.578, +0.551; specialist BR edge −0.016 / +0.004 / +0.012, all CIs covering 0. Width no loss, no gain: heuristic −0.010 [−0.023, +0.003], styles +0.005, nets +0.012 [+0.001, +0.023]. About 75 teapot hours of 75 estimated (sealed scoring 6.3 h summed, not 1–2 h).
+- **Learned:**
+  - The dev width gain (+0.025 at 120M) did not hold at 300M on test seeds: a dev-only arm choice would have kept a 2.5× cost for nothing. The W512 arm earned its 12 h.
+  - A 20M BR exploits the heuristic by about +0.57 but the specialist by about 0: at this BR budget, the specialist has no weakness a single learner finds.
+  - Real teapot rate ran about 6% under the 2-minute probe on a shared box.
+- **Decided (Nate):** pre-registration and its clarification (decision log 2026-12-03, 12-04).
+- **Open questions:**
+  - Final width (W1024 vs W512) for M5, the analysis and the dashboard: Nate's judgment call, to log.
+  - Is the specialist's near-zero exploitability a BR-budget limit? Only a longer or stronger BR answers that; rung 4 claims 20M only.
+  - The confirm summary tables come from a scratch script (no committed producer, Nate's call).
+- **Next:** Phase boundary: `/research-review` walk and the `/ml-engineer` Mode 4 audit; then the width judgment call, then `specialist_analysis`.
+
+## 2026-12-06 — M4 `specialist` phase-boundary review: PASS
+- **Did:** `/research-review` walk with Nate on all three M4 stages, plus a fresh-context `/ml-engineer` Mode 4 audit (gates 674 passed, 3 CUDA skips; known-answer, mutation, claim→run, ablation, readability all pass). Fixed the three mistakes: confirm results uncommitted (73e57ef), no committed producer of the summary tables (`scripts/summarize_confirm_specialist.py`, 9c0a587, rerun byte-identical; decision-log Reference corrected), stale `model/main` (Model page version 72). Ran the BR label-shuffle control (Q3; 01e7556, a3bc808).
+- **Results:** BR label-shuffle control, BR of the M3 W1024 seed-20 net vs 3 greedy seats, returns shuffled in every batch, 313 updates (about 1M samples), dev seed 34, laptop, 1,000 dev deals (seed 22): gap vs the base net −1.645 [−1.664, −1.626] (shuffled BR edge −0.746, base +0.900); the real BR at 313 updates gained +0.131. Pass (CI high < +0.1125). `results/specialist/checks/br_label_shuffle.json`.
+- **Learned:**
+  - Shuffled returns do not merely fail to gain: the BR unlearns toward chance-like play (inference; random vs greedy not scored on these deals). The BR's gains come from the real returns, not from the sample path's wiring.
+  - The eval probe timed one field only; the heuristic and mixed fields are slower per deal, so sealed scoring took 6.3 h summed against 1–2 h estimated.
+- **Decided (Nate):** decision log 2026-12-06: the eval probe times every field (Q2); W1024 is the final config, W512 the fallback (Q4, judgment call); the M3 post-hoc width Correction is closed by the pre-registered confirm (Q5).
+- **Review answers:**
+  - Q1, is rung 4 only a weak search? Partly answered: the dev BR curve is flat from about 8M to 20M (+0.0135, CI ±0.016), so rung 4's +0.58 margin is not a short-budget artifact for this BR method. One curve, one seed, one net; a stronger BR (e.g. with search) is untested. Claim wording from here on: "no exploit found by a 20M DMC BR".
+  - Q3: answered by the control above.
+- **Gaps carried (not blocking):**
+  - `results/specialist/checks/br_loss_scale.json` was produced from a dirty tree (`uncommitted_changes: true`); its gate passed at 0.847.
+  - Seed-0 specialist BR CI is borderline: the audit's bootstrap gave [−0.0320, +0.0000], the summary [−0.0315, +0.0005]. Reported as "covers 0"; the reading does not change.
+  - The Model page's `fixed` draw line still says "on dev deals" for the BR score; fix at the next `model/main` rewrite.
+- **Open questions:** Does a stronger best response (search-based, or longer than 20M) find an exploit? Deferred; not in M4's claim.
+- **Next:** `specialist_analysis` (M4.5) on the W1024 confirm nets and the dev net, then M5 stage 3.
+
+## 2026-12-05/07 — M4.5 `specialist_analysis` stage 1 `decision table`
+- **Did:** Built the decision table (one row per decision: position, choice, pattern, Q per legal move, final points) in `stacker.decision_table` and `scripts/build_decision_table.py`; copied the six confirm nets and the dev net from teapot (sha256 match, the BR queue untouched); built 1,000-dev-deal tables (seed 22, agent in all four seats) for the 7 nets and the heuristic, plus the site rows. Commits b2a081c … ed96979.
+- **Results:** heuristic 40,645 rows; nets 41,994–42,916 each; site 9,862 rows from 683 hands. Stage check passes: every row of all 8 tables matches a plain `play_out` replay, and on every turn with a choice the net plays its best-Q move. Every site move is legal in the Python engine, every hand's replayed points match, and 29 away seat-hands and 6,085 choices kept equal the census. Full suite 683 passed, 3 skipped. Build about 22 min, check about 14 min, laptop.
+- **Learned:**
+  - The Python and web engines agree on 683 human hands: same legal moves, same legal-move order (the away count matches the JS census), same points.
+  - Per deal, W1024 costs about 3–4× W512 to play on the laptop; the heuristic costs as much as a W1024 net.
+- **Decided (Nate):** decision log 2026-12-07: forced turns get Q; away seat-hands dropped; cards left in absolute seat order.
+- **Open questions:** none new.
+- **Next:** plan stage 2 (style: N1, N2, N5, N6).
+
+## 2026-12-07 — M6 `generalist` spec walk (no code)
+- **Did:** Specced M6 with /ml-engineer, one decision at a time, transformer basics first (tokens, attention, CLS, seat and global tokens, padding masks). Two explainer artifacts. Shelved Zhou 2022, Schmitt 2018, Rusu 2016, DouZero+ 2022; updated the Sudhakar 2025 and Patwa 2026 notes (App. B, C). Wrote 17 decision-log entries (titles start "M6"), `docs/stage-plans/generalist_explore.md` (5 explore stages, then confirm), the `generalist_explore` manifest slug, and the tracker M6 tab. Checked the plan against `llm_play`.
+- **Results:** none (no runs). Planning inputs: moves per heuristic hand 32 / 41 / 48 / 79 / 86 / 102 (3p1d … 8p2d), giving the config mix 28 / 22 / 19 / 11.5 / 10.5 / 9%.
+- **Learned:**
+  - Window 15 was tested in M3 (my earlier claim that it wasn't was wrong): window 96 tied it vs heuristic and greedy and lost on nets at 1.6× the hours (2026-11-29 Finding, sets 5–9). The whole-hand arm is kept as a 2-deck / attention-extraction test; expect a tie on 4p1d.
+  - Zhou 2022: Deep Sets extrapolate better than attention on most tasks. Dropping Deep Sets is the project's choice, not a sourced one.
+  - Kickstarting evidence (Schmitt) is actor-critic with a PBT-tuned weight; Rusu is supervised distillation; DouZero+'s card prediction is a separate input model. None tests our exact processes, so each is an arm against vanilla.
+  - The 2026-12-06 LLM arm's training data ("specialist decisions across configs") doesn't exist: the specialist plays 4p1d only.
+- **Decided (Nate):** decision log 2026-12-07 M6 entries: scope (3 arms, report-only, no per-config specialists, plan §5/§10 reopened); MLP arms; tokens; history arm; processes 1–3; size and lr grid; T5 deferred to stage 4; slug; batching + padding-invariance gate; AdamW; throughput floor; config mix; 600M cap; warm start / teacher; eval + heuristic > greedy check; no hour cap; no ExIt; LLM arm open until `llm_play` finishes, rules prompt covers all six configs.
+- **Open questions:**
+  - T5: pre-LN vs GTrXL, deep dive at stage 4.
+  - Kickstart τ needs a probe.
+  - LLM arm and its teacher, after `llm_play`.
+  - Nate amends plan §5 M6 and §10.
+- **Next:** stage 1 `mixed-config DMC`, piece 1: the config draw per hand.
+
+## 2026-12-07 — M4.5 `specialist_analysis` stage 2 `style`
+- **Did:** Built the style analysis on 1,000 dev deals (seed 22), choices only (2+ legal moves): `stacker.style_profiles` (pattern labels, phase bins, ranks played, deal-bootstrap share CI and paired gap CI) and `scripts/plot_style_profiles.py` with three modes: `heuristic` (N1 pattern shares + per-play situation figures with the paired net − heuristic gap, N2 card timing, gap summary), `widths` (N6, W1024 vs W512), `seeds` (N5). N5 also needed `seed_agreement_rows` and `scripts/build_seed_agreement.py`: the dev net plays, and the dev net plus W1024 seeds 0–2 each score the same position. Commits ebd3d81, 5ec324f, 93a6b17, 73fa1dc, 60beab7.
+- **Results** (diagnostic only; dev deals; the site copy is never evidence; no claims about the confirm nets):
+  - N1, leads: the net's mix matches the heuristic (single 36 / 36%, pair 25 / 24%, run 31 / 32%). The site leads fewer singles (31%) and more pairs (30%).
+  - N1, follows: the net passes 31% of choices, the heuristic 44%, the site 30%. The difference is late in the hand: with 1–3 own cards and the nearest rival on 4–13, the net plays a single where the heuristic passes (+56 to +61 pts single, −38 to −42 pass, CIs clear 0). The heuristic's n in those cells is small (41–241). 153 of 312 net − heuristic gap cells clear 0.
+  - N2: the net plays 2s latest (mean 6.99 cards left vs heuristic 7.72, CIs apart) and holds aces longer (7.93 vs 8.57). It plays 3s earlier (10.42 vs 10.83). The site's 2s (6.93) sit with the net. Dropping the site's top player (40.7% of site choices) barely moves any site share or timing.
+  - N6: W1024 and W512 play almost alike: 31 of 312 gap cells clear 0, all under 7 pts. The largest is +7 for W1024 on pair leads at own 1–3 / rival 1. Card timing is nearly identical; W1024 holds K and A slightly longer.
+  - N5: every pair of the 4 nets agrees on 69.5–70.1% of choices (chance 25.3%); the dev net agrees with the seeds as often as they agree with each other. Agreement falls from 88% at 2 legal moves to 47% at 17+, rises from 55% on early leads to 89–92% with 1–3 cards, and goes from 38–45% when the dev net's top-2 Q margin is smallest to 97–98% when it is largest (≥ 0.22). The seeds disagree mainly where the dev net's two best moves score almost the same.
+  - Build 375 s laptop; dev self-agreement 28,013 / 28,013; replay equals the stage 1 table 42,252 / 42,252. Full suite 709 passed, 3 skipped.
+- **Learned:**
+  - A share as a ratio of sums, bootstrapped over whole deals: one deal's cards shape all of its choices, so rows are not independent draws. A paired gap reuses the same resampled deals for both agents, so deal luck cancels out.
+  - Chance agreement is the mean of 1/K over rows, not 1 over the mean K. Mixing 2-move and 20-move turns makes these very different.
+  - Binning by one net's margin selects that net's near-coin-flips, so its own pairs read lower in the closest bin (38% vs 45%). That is a selection effect, not lower consistency.
+- **Decided (Nate):** in the stage plan, 2026-12-07: own-cards 1 merged into 1–3; the per-play situation figures replace the pressure map; the site gets a second bar without its top player rather than dropping them; N5 bins are legal moves 2 / 3–4 / 5–8 / 9–16 / 17+ and margin quintiles. No decision-log entries.
+- **Open questions:**
+  - Does the late-hand "play a single, don't pass" habit win points, or is it a net error? This is a stage 3 value question.
+  - Are close-call disagreements between seeds between moves of truly equal value (harmless) or between moves one seed misjudges? Stage 3 reliability (N3, A2) can tell.
+  - Should the gap summary rank gaps by the CI edge nearest 0? Not answered.
+- **Next:** plan stage 3 (value and ranking: N3, A2, A3).
+
+## 2026-12-07 — Long-term plan reorg (planning sitting, no code)
+- **Did:** Read the plan, manifest, decision log, stage plans and tracker against each other; Nate ranked aims and set the order (decision log 2026-12-07, long-term order). Updated plan §0/§1/§5/§10, the manifest slug map (Phase A row, `llm_tune` candidate, M7 row, header), status lines in `generalist_explore.md` (on hold) and `belief_search.md` (paused), the os project README, and the tracker (meta, M4.6, M5, M6, M7, new Review and Phase A stages; ticks untouched).
+- **State at the sitting:** M4.5 stages 1–3 done, stage 4 unplanned. M4.6: Sonnet vs heuristic −0.002 [−0.061, +0.057]; Qwen3-8B untuned vs heuristic −0.538 [−0.576, −0.498]; Sonnet vs specialist running. M5 paused after stage 2.
+- **Next:** finish M4.5 stage 4 and M4.6 in parallel, then the review point.
+
+## 2026-12-08 — M4.6 `llm_play` stages 2–3 closed
+- **Did:** Sonnet (`claude -p`, $0) and untuned Qwen3-8B (vLLM on one teapot 4090, thinking off) each played 144 dev deals (seed 10) on every ladder rung, 1v3 paired. Built `vllm_complete` (stdlib POST, reply schema enforced, 1,024-token cap) and `evaluate_llm.py --model`. Merged `llm_play` into main (`bad214d`, full suite 681 passed).
+- **Results:** Sonnet: random +0.92, greedy +0.56, heuristic −0.00 [−0.06, +0.06], specialist −0.27 [−0.32, −0.22], 0 fallbacks in 16,945 calls. Qwen3-8B: random +0.65, greedy −0.19, heuristic −0.54, fallback < 0.1%. Order: specialist > Sonnet ≈ heuristic > greedy > Qwen > random (decision log 2026-12-08 Finding).
+- **Learned:** An untuned 8B model follows the format (near-zero fallbacks) but plays below the one-line greedy bot: it leads its highest cards early and misreads who has passed. A reply without a token cap can run away inside its reasoning text; the cap turns that into a counted fallback.
+- **Open:** M6 Qwen fine-tuning arm (promise criterion met, yet below greedy), `llm_tune`, and the stage 4 live LLM opponent: all go to the joint review. The paired Sonnet − Qwen gap needs a committed `--compare` script before it is quoted.
+- **Next:** finish M4.5 `specialist_analysis`, then the joint review.
+
+## 2026-12-08 — M4.5 `specialist_analysis` stage 3 + headroom closed
+- **Did:** Stage 3 (4c5a231): N3 calibration, real-deal playouts (self 1,000 dev deals, heuristic 500 × 4), opening-strength add-on. Headroom: H1 skill ladder (27b36fb), H2 agency by hand strength (ead67e7), H3 hindsight headroom (d383e66). A2/A3 rebuilt as their own scripts with a stricter A3 flag rule; old copies removed (a4908da). Stage check passed; full suite 722 passed, 3 skipped.
+- **Results** (diagnostic, dev deals): nothing built beats the net by more than about 0.014 per hand; rank 1 beats every lower rank; 0 error cells (both-fields rule); vs heuristics 1.00 points per hand against a fair 0.75.
+- **Learned:**
+  - A max picked in hindsight is inflated by luck, and summed one-decision swaps overlap, so H3 can pass the 2-point maximum. Means of (alternative − chosen) are unbiased: both moves meet the same hidden cards.
+  - With about 190 cells per field, one-field flags at 95% are expected by chance; requiring both fields guards against that.
+  - A2/A3 were rebuilt without first checking they already existed; the rebuild served as a replication.
+- **Open questions:** does the net mis-plan across moves (the "connection between hands")? Does it fail in rare situations that the ≥ 100-decision rule skips? Tracker `active` is stale.
+- **Next:** R1 and R2 (minutes), then plan the endgame two-move swap (stage 4 rescope).
+
+## 2026-12-08 — M4.5 `specialist_analysis` stage 4: rare cells (R1, R2) and missed sure wins
+- **Did:** Styles field playouts (1,000 dev deals × 4 seatings; net in one seat, styles table in three: heuristic, greedy, 60M seed-20 net), 34,455 choices, 10,232 s laptop. `build_rare_cells.py` (R1 gaps, R2 Q honesty) over self / heuristic / styles. `build_sure_wins.py`: sure-win spots (net lead, ≤ 6 cards, a line of unbeatable plays exists, and some legal lead would lose it), replayed per field. Fast `cannot_be_beaten` builds only beater shapes (one call was 24 s with 39 unseen cards via `legal_plays`; 3 deals now 0.6 s). Commit 8d34705 plus this sitting's results commit.
+- **Results** (diagnostic, dev deals seed 22):
+  - R1, negative: in rare cells (under 100 self-play decisions) the alternative scores 0.34–0.43 points *below* the net's choice; rare − common is below 0 in all 3 fields for both gaps (rank 2 − rank 1, pass swap). No weakness, no outright error.
+  - R2, negative: Q's squared error is lower in rare cells (rare − common −0.06 to −0.18). Side finding: Q runs low against weaker fields (common-cell bias points − Q: self +0.01, heuristic +0.14, styles +0.27).
+  - Sure wins: miss rate 7.8% [6.3, 9.4] self (95 of 1,217), 15.1% [12.3, 18.0] heuristic (121 of 799), 9.8% [8.4, 11.1] styles (214 of 2,189): the pre-set rule calls it a confirmed error. Cost is near zero: 0.0 / 0.5 / 0.8 points per 1,000 net seat-games; 2 of 430 misses lost a place. Replayed leads = playout run moves on every checked spot.
+  - Full suite 742 passed, 3 skipped.
+- **Learned:**
+  - `legal_plays` on a large pooled hand explodes (3.5M plays from 39 cards, nearly all runs): a lead can only be beaten by a bomb or a same-shape play, so only those need building.
+  - A spot where no lead can miss (one card left) only adds certain hits; counting it would pull the miss rate down.
+  - The net gambles late in the hand (e.g. leads a low card before its unbeatable 2), and rivals almost never punish it. A confirmed error in rate, not in points.
+  - Rare-by-bins is not "unusual hand": the coarse A3 grid may hide true oddities.
+- **Decided (Nate):** a spot counts only when some legal lead would miss (2026-12-08, this sitting).
+- **Open questions:**
+  - Does the sure-win gamble cost points against stronger or exploitative players (humans online)?
+  - Nate's leads: risky top leads (2♦ with 2♥ out), not blocking a rival near out, bomb use, bomb-hand value (T1–T4, planned, not approved).
+  - Q too low vs weaker fields: does it change choices or only the scale?
+- **Next:** discuss next-step options (T1–T4, other tests, stage 4 close and the joint review).
+
+## 2026-12-08 — M4.5 `specialist_analysis`: behavior tests T1–T5, error search closed
+- **Did:** Five pre-set behavior tests on dev deals (seed 22), self / heuristic / styles fields, gaps paired at the same decision: T1 risky leads, T2 blocking, T3 bomb use, T4 bomb-hand value, T5 pattern bias. Code split into `scripts/error_tests/` (one module per test, plus replay, report, CLI) with tests in `tests/error_tests/`; earlier error tests (sure wins, rare cells, error cells, rank value) moved in too. csv byte-identical to before the split; full suite 748 passed, 3 skipped. Figures in `results/specialist_analysis/error_tests/behavior_tests/`. Commit daa0f3a.
+- **Why:** Nate's suspected habits were the last named candidates for a systematic error. A rate says whether the net does something; only the paired gap (alternative − chosen, same deal, same hidden cards) says whether it costs points.
+- **Results** (diagnostic, not evidence):
+  - T1, negative: risky leads are its normal play (52–69% of spots); the top-Q safe lead scores 0.32–0.33 less in every field.
+  - T2, negative: the net blocks less than every other player (near − far pass rate −0.05 self vs heuristic −0.34, 60M −0.20, site people −0.13), yet its passes beat its best play by 0.08–0.16 (self, styles). When likely second, racing beats blocking.
+  - T3: holding a bomb back is right (−0.25 to −0.31). Spending is field-specific, heuristic only: +0.30 [+0.02, +0.57], n = 44; likely chance among ~40 gap rows, and about 0.007 points per hand even if real.
+  - T4, negative: no Q bias on bomb hands (+0.01, −0.00, +0.07; all CIs cross 0).
+  - T5: no shift in both fields; 5 of 22 shifts clear 0 in one field only.
+- **Section summary (stages 3–4 + T1–T5):** no systematic points-losing error found at a resolution of about 0.01–0.03 points per hand against bot fields. One confirmed rate error (missed sure wins, 8–15%) costs about 0 points because bots do not punish it. Headroom from fixing habits looks small; this agrees with M5 search not beating the net.
+- **Learned:**
+  - A habit that differs from people (light blocking) is not an error unless the gap says so; with 2/1/0/0 scoring, racing for second beats blocking.
+  - With ~40 gap checks at 95%, about 2 clear 0 by chance; a lone one-field flag on a small n is the expected shape of noise.
+  - Limits: alternatives are the net's own top-Q moves, playouts continue with the current policies, and every field is bots.
+- **Open:**
+  - Axis labels wrong in `blocking.png` (near − far rows are share differences) and `bomb_hand_value.png` (bias differences); fix in `report.py`.
+  - T3 spent vs heuristic: real or chance? More deals would settle it.
+  - Do the gambles and light blocking cost points against punishing players (humans, exploit bots)?
+  - T1–T5 pre-set rules: decision-log entry not yet written.
+- **Next:** phase-boundary research review, then choose between architecture changes and more analysis.
+
+
+## 2026-12-08 — M4.5 `specialist_analysis`: review fixes, pooled verdicts, seed checks (corrects the T1–T5 entry)
+- **Did:** Fresh-context research review of stages 3–4; fixed: verdicts no longer read the heuristic agent's pass-rate row as the heuristic field (M2; it was the bug, the verdicts did not change); one axis unit per panel (M1); per-hand columns and 80% MDE (M3); small-n flag (N4); pooled T1–T3 rows bootstrapped by deal (Q1); new `scripts/error_tests/seed_checks.py` (Q2). Per-field CIs unchanged.
+- **Corrections to the T1–T5 entry:**
+  - Claim restated: no one-move deviation gains more than about 0.015 points per hand in any cell, against bot fields (was "0.01–0.03").
+  - T4 and T5 test Q calibration (playout − Q), not points lost.
+  - Oracle scope: one move changed, then every seat plays on with its current policy; bot fields only.
+  - T2 wording: in the heuristic field the net's near − far pass rate is −0.202, about the 60M net's −0.201; it is the self and styles fields where the net blocks least (−0.05). The heuristic-field gap with the rival on 1 card has n = 11.
+  - T5 single-field rows clearing 0: follow single heuristic +0.028, lead multi-run styles +0.113, lead pair styles +0.023. Unresolved, not errors.
+  - Provenance: results came from a dirty tree; replays at b5a7b83, self and heuristic playouts at 60beab7.
+- **Results:** pooled T1–T3: no gap clears 0. Seed checks: seeds 0–2 disagree with the dev net on 30–32% of choices, and their moves score no better there (all 9 gaps ≤ +0.005, none above 0): the disagreements are near-ties, not a better policy the dev net misses. Q margin tracks the playout gap; at margins ≥ 0.3 Q overstates the loss vs weaker fields (styles −0.62 vs −0.78).
+- **Next:** finish the stage; new window for the review check and the next-steps plan.
+
+## 2026-12-11 — `specialist_levers` stage 2c: oracle arms, eval-path check, cheating search
+- **Did:**
+  - Oracle-all arm (seed 20, 120M samples, W512 Adam 3e-4): the specialist trained with the true owner of every unseen card appended to its state (block B_R, 104 × 8). End checkpoint vs control seeds 20/21/23 on 1,000 dev deals: heuristic +0.005 (tie), greedy +0.002 (tie), styles −0.011 (loses), nets −0.018 (loses). No play gain, so oracle-2s, oracle-ak and oracle-low were not run. Results in `results/specialist_explore/arms_oracle*`; commit e8b45dc.
+  - Eval-path check (`scripts/oracle_arms/eval_path.py`, `run_eval_path.py`): per decision, the played move's Q vs the seat's final points (squared error) for the base net, the oracle net with the true block, and the oracle net with a fake block (hidden cards re-dealt by count). 200 dev deals seed 22, run once with each net playing every seat. Commits e8b45dc, c556a11.
+  - Cheating search check (`scripts/oracle_arms/cheating_search.py`, `run_cheating_search.py`): a player that sees every hand, takes the specialist's top 3 moves by Q, plays the hand out after each with the specialist in every seat, and plays the best. Scored against the greedy specialist in the same seat, 4 rotations per deal, 200 dev deals seed 22. Then repeated against a noisy field that plays its 2nd or 3rd best move with probability ε, while the search's playouts still assume the greedy net. Commits 7303c16, 1b4ef46, 76bee3c, 0a0810a.
+- **Why:** the owner probe showed the specialist barely knows where the hidden cards are. The oracle arm asked whether knowing them would make it play better if it learned to use them; the eval-path check asked whether the oracle net was actually using the block at eval; the cheating search asked what the same knowledge is worth to a player that plans with it, which bounds what `belief_search` could gain.
+- **Results** (dev deals, diagnostic, not evidence):
+  - Eval path, base plays: MSE base 0.290, oracle true 0.287, oracle fake 0.314; true − fake −0.027 [−0.034, −0.020].
+  - Eval path, oracle plays: base 0.291, oracle true 0.270, oracle fake 0.304; true − base −0.022 [−0.030, −0.013]; true − fake −0.034 [−0.043, −0.027]. The block reaches the net and sharpens its value estimate by about 7%, but play does not improve.
+  - Cheating search − specialist, points per hand (fair share 0.75):
+
+    | Field noise ε | Gap | 95% CI | Overrides of the top move |
+    |---|---|---|---|
+    | 0 (playouts exact) | +0.544 | [+0.505, +0.583] | 6.3% |
+    | 0.1 | +0.286 | [+0.241, +0.334] | 8.2% |
+    | 0.25 | +0.108 | [+0.060, +0.155] | 10.1% |
+
+    Pre-set reading rule (+0.05): "large" at every ε. Null check: with k = 1 the gap is exactly 0 on all 20 deals tried. At ε = 0, 191 of 200 deals gain and none lose.
+- **Learned:**
+  - Better information in the input does not mean better play: the oracle net predicts points better but picks the same moves. Card locations are not what limits the specialist's choices.
+  - A Q value is only fairly judged on games its own net plays (on-policy), so the eval-path check ran once per playing net.
+  - Perfect-information Monte Carlo search (Long et al. 2010): fix the hidden cards, play each candidate out, pick the best. With true hands and a deterministic field equal to the playout policy, each playout is the exact future, so the gap mixes knowing the hands with knowing the opponents exactly.
+  - Most of the ε = 0 gain is the exact opponent model: 10% field noise removes about half, 25% removes about 80%. What remains (+0.11 at ε = 0.25) is the value of knowing the hands with a wrong opponent model.
+  - Search gains come from a few turning points: about 1 searched turn in 10–16 changes the move.
+- **Open:**
+  - Averaging several playouts of a noisy opponent model, instead of one greedy playout, might recover part of the ε > 0 gain. Not tested.
+  - The gap between true hands and guessed hands: M5 belief search (guessed hands, exact opponent model) tied the net at k = 64. How much of the remaining +0.11 a better hand guess could keep is unmeasured.
+  - How far people deviate from the net (their ε) is unknown, so the ceiling against people is unknown; it is likely below the ε = 0.25 value.
+  - No notebook entries yet for 2026-12-09 (match-aware check) and 2026-12-10 (owner probe); both are in the decision log and the tracker.
+  - `pa-s2c-cheat-search` was ticked before the run; piece 8 is now done.
+- **Next:** talk through next steps with Nate: `belief_search` with a learned hand guess, the generalist, or the stage 3 arm decision.
+
+## 2026-12-09 — `specialist_levers` stage 1 match-aware check; stage 2b owner probe start (backfill, written 2026-12-11)
+- **Did:** Match-aware check (`scripts/match_aware/`): on 373 sampled decisions of 200 dev deals, the top 3 moves by Q were rolled out (R = 512, uniform re-deal of hidden cards) and each move's finish orders priced at every match score under an equal-skill match model. Owner probe pieces 1–7 (`scripts/owner_probe/`): labels, row collection (2,000 dev deals), floor, linear probe, report; run (a) full width memorized; low-rank probe (A = L R) picked. Commits 68db439, acbf2e5, 4dccea0, f07954f.
+- **Why:** match-aware asks whether playing for match wins instead of points changes picks enough to matter; the owner probe asks how much the net knows about who holds each hidden card, to size an aux-head arm.
+- **Learned:** a held-out price is biased low when the choosing half is noisy, so the park rule became a bracket rule. Linear probes memorize at small data; a rank constraint is the control that works (Hewitt & Liang 2019 §3).
+- **Results:** match-aware inconclusive: held-out 1.39 pp [0.53, 2.38], in-sample 2.44 pp [1.75, 3.20] per match; kept as a lever.
+- **Next:** rerun all probe readings with the low-rank probe.
+
+## 2026-12-10 — `specialist_levers` stage 2b owner probe readings; stage 2c oracle arms planned (backfill, written 2026-12-11)
+- **Did:** All readings with the low-rank and MLP probes, slices by hand phase × card rank, learning curve (commits e698eca, 6b75bcf, 7d299a9, 0850364, ba4ce59, e0a8024, 057b713). Stage 2c planned: oracle-input arms; dmc.py default-off oracle path, oracle block and eval agent built and gated.
+- **Why:** the probe gap tells what is observable; an oracle arm tells whether perfect knowledge would change play.
+- **Results:** gain over the count floor in nats per card: raw-mlp −0.0135, state −0.0138, z −0.0054, h1 −0.0051, h3–h5 ≈ 0. Late-hand 2s carry most of it (raw-mlp −0.124, h1 −0.132). Argmax accuracy floor 0.443, raw 0.453. Learning curve still falling: data-limited.
+- **Learned:** a probe reads what a layer holds, not what the net uses. A floor that starts the probe (log prior plus a zero-initialized map) makes "no signal" read exactly as the floor.
+- **Next:** run oracle-all on teapot.
+
+## 2026-12-11 (cont.) — `specialist_levers` stage 2c piece 9: honest search keep_true curve
+- **Did:** `partial_redeal` and `HonestSearchAgent` in `scripts/oracle_arms/cheating_search.py`; run at k = 16, field ε 0.25, 200 dev deals seed 22, p ∈ {0, 0.25, 0.5, 0.75}. Curve in `results/specialist_explore/oracle_cheating_search/honest_curve_k16_field-eps0.25.{csv,png}`. Commits b2e2b21, 225b64c.
+- **Why:** the cheating search keeps +0.11 at ε 0.25 with true hands. The curve asks how good a hand guess must be to keep it.
+- **Results:** p 0 −0.030 [−0.089, +0.030]; 0.25 −0.004; 0.5 +0.034 [−0.023, +0.090]; 0.75 +0.100 [+0.044, +0.158]; 1 +0.108.
+- **Learned:** keep_true is a knob, not accuracy: a shuffled card still lands right by chance at rate u. A real predictor is placed on the curve by its equivalent keep_true, p_eq = (m − u)/(1 − u), where m is its mean probability on the true owner.
+- **Next:** owner probe → p_eq (floor); pre-register a reading rule; weighted-guess predictor (ceiling).

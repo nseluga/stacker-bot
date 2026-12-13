@@ -1,0 +1,181 @@
+# Stage plan — `specialist`
+
+Milestone: M4 `specialist` · planned 2026-12-01 · several sittings, one stage each
+
+M4 (plan §5): the pre-registered config trains on the 3 test seeds; the ladder (rule 3) runs once on
+the sealed deals; the outcome is logged pass or fail. The manifest's explore → pre-register →
+confirm order applies inside the milestone.
+
+Dev / test split (rules 1–2, unchanged): dev = training seeds ≥ 10 (20, 21, 23 used) and dev deals
+(seed 22, 1,000 deals); test = training seeds 0–2 and `data/sealed-deals/4p1d/` (50,000 deals,
+hashed). Every choice below (L, checkpoint rule, BR settings) is made on dev. Test is touched once.
+
+## Decisions settled with Nate (2026-12-01; decision-log entries offered)
+- The 300M long run at the final config is M4 step 0, M4's explore step. Seed 20, dev deals, no claims.
+- The long run trains W1024 only. Both confirm arms (W1024, W512) train to the same L. The confirm's
+  W512 arm answers the 2026-11-30 revisit-if ("1024 stalling below 512").
+- Checkpoint rule: each confirm seed is scored at its final checkpoint, at a fixed L. No selection
+  step. Weight averaging is deferred (rule 6 would need its own ablation).
+- The long run scores every 2nd checkpoint (every 2,500 updates, about 38 checkpoints).
+- The exploitability rung runs on the 3 W1024 confirm nets only. The W512 arm gets only the paired
+  width comparison.
+- Expert iteration is not part of M4. It stays the open decision at `belief_search` (2026-11-28).
+
+## Stage 1 — long run (step 0)
+
+### Goal
+One W1024 run at the final config to 300M samples on dev, scored by checkpoint, so Nate can read L.
+
+### Pieces (one function or one run each; Claude writes, Nate checkpoints)
+1. Slug argument: runs and their results land under `runs/specialist/` and
+   `results/specialist/`, not `specialist_explore`. Plumbing only, no ML gates.
+2. Budget probe on teapot: 750 updates at W1024 (training) and an eval probe (heuristic and greedy,
+   100 dev deals). Nate's yes before step 3.
+3. Long run: W1024, Adam 3e-4, seed 20, 24 actors, 93,750 updates (300M), checkpoint every 1,250.
+   Config only, so gates are exempt.
+4. Score every 2nd checkpoint vs heuristic, greedy, the styles table and the nets table on 1,000
+   dev deals (seed 22), plot the curves (`scripts/evaluate_checkpoints.py --checkpoints`,
+   `--mixed-table`, `scripts/plot_checkpoint_curve.py`). Styles and nets added 2026-12-01 (Nate):
+   learned-play tables split the M3 arms, and L read from heuristic alone could be too long or
+   too short. Their M3 opponent nets are symlinked read-only into the worktree's `runs/`.
+   Caveat: the nets-table opponents are 120M–300M RMSprop nets; a flat nets curve late in the
+   run may mean the opponents are beaten, not that learning stopped.
+5. Nate reads L (≤ 300M), mainly from heuristic and nets, greedy weighed least. Decision-log
+   Finding for the run and an entry for L.
+
+### Check that fails if the code is wrong
+Piece 1's test (a run named under a slug lands in that slug's folder). The full suite stays green.
+The curve at the end has scored checkpoints from 0 to 93,750.
+
+### Budget
+- Training estimate: about 9.8 h (W1024 Adam 3.9 h per 120M, M3 set 11, real). Replaced by the probe.
+- Eval estimate: 38 checkpoints × 2 fields × 1,000 deals, 1v3 with seat rotations, 39 workers:
+  about 0.8 h. Replaced by the probe.
+- Re-estimated before launch: 2026-12-01, piece 2 probes on teapot at `206de97` (worktree
+  `stacker-bot-m4`; suite 659 passed, 1 skipped). Logs: `scratch/probe_*.out`,
+  `runs/specialist/probe_m4_w1024adam_a24_u750_seed20/`.
+  - Training probe: 750 updates, W1024 Adam 3e-4, seed 20, 24 actors, GPU learner. Median
+    9,729 samples/s over updates 51–750, 255 s wall, no NaN (M3 probes: 9,736 and 9,750).
+  - Eval probe: checkpoints 0 and 750, 100 dev deals (seed 22), one checkpoint per worker.
+    Heuristic 79 s per checkpoint (0.79 s/deal), greedy 16 s (0.16 s/deal).
+  - Training: 300M ÷ 9,729/s = 8.6 h at the probe rate; 9.8 h at set 11's real rate (3.9 h per
+    120M, same config and box). Planned at 9.8 h.
+  - Eval: 39 checkpoints (0 to 92,500 every 2,500, plus 93,750) × 1,000 deals. Heuristic 13 min
+    per checkpoint, one wave on 39 workers; greedy about 3 min more. About 0.3 h, planned 0.5 h.
+  - Styles and nets tables (added after the probe): 20-deal smoke runs on checkpoint 750 pass
+    (styles 24 s, nets 18 s, one worker). M3 W1024 timings per checkpoint per worker: styles
+    about 19 min, nets about 14 min; 39 checkpoints in one wave each, about 0.6 h.
+  - Total: about 10.9 h; about 12 h if the box is shared as in M3's 300M run (+18%).
+
+## Stage 2 — exploitability rung
+Best response (BR): a DMC learner in one seat, trained against 3 frozen copies of the specialist.
+Settled 2026-12-01 (decision log: "ladder rung 4 …" and "BR settings"):
+- Rung 4 passes if (heuristic BR's edge − specialist BR's edge), paired per deal on the same deals,
+  has a 95% CI lower bound > 0. Non-gating: M4 rests on rungs 1–3; a fail is noted as a limitation.
+- BR starts as a copy of the specialist; frozen seats greedy (ε = 0); BR seeds 30–32, one
+  specialist BR and one heuristic BR per seed.
+- BR budget from one dev curve: BR to 120M vs the M3 W1024 seed-20 net (checkpoint 37500),
+  pre-registered where its edge flattens.
+
+### Mode 2 spec (agreed 2026-12-01; model page module `fixed`)
+- π₀: the policy attacked: frozen net Q_θ₀ greedy (a = argmax_k Q_θ₀(s, a_k)), `heuristic_agent`,
+  or `greedy_agent` (known-answer check only; amended 2026-12-02, Nate: was `random_agent`,
+  which leaves M3 too little room, +1.102 of +1.25, and has no fixed habits to exploit).
+- Learning seat i ~ uniform {0..3} per hand, drawn after the deal from the hand rng.
+- BR net Q_φ, φ = θ₀ at start, fresh Adam, ε 0.01. Samples (s_t, a_t, G_i) from seat i only;
+  eq. 5 MSE loss unchanged. Shapes unchanged at every boundary.
+- ê = BR 1v3 duplicate-deal edge vs π₀ (`evaluate_checkpoints.py`).
+- Code pieces: (a) move `load_checkpoint_net`, `checkpoint_agent` into `src/stacker`;
+  (b) `self_play_hand` `chair_seat` → `fixed_seats` + `fixed_agent`, chair tests unchanged;
+  (c) `actor_loop` `fixed_policy` (None | heuristic | random | checkpoint path), frozen net loaded
+  once per actor in eval + no_grad, i drawn per hand; (d) `train` / `train_dmc.py`
+  `--best-response-of` (π₀) and `--start-from` (θ₀), required together, so the three runs can
+  pair any θ₀ with any π₀; net shape and window read only from θ₀'s config.json (net flags
+  refused with it); θ₀ into both nets, `fast_actor` refused. (Amended 2026-12-02, Nate: was
+  `--best-response-of` alone.)
+- Gates (rules for 3 and 6, dev BR seed 33: decision log 2026-12-02): shapes; overfit (re-run);
+  loss scale within 2× of θ₀'s last-10-update mean, over 2,048 samples; determinism incl. frozen seats;
+  split (BR seeds ≥ `DEV_SEED_MIN`, not 0–2); frozen weights bit-identical after 100 hands, in one process; decode
+  (every sample from seat i, count = seat i's turns). Known answer: BR of the M3 net vs 3 greedy
+  seats beats the M3 net's own edge vs greedy (3M samples, teapot; final checkpoint's paired
+  95% CI above 0; 1M and 2M checkpoints are trend only).
+- Risks: slow path at ~¼ samples per hand (fast-actor path only if the probe demands); fresh Adam
+  on warm weights may dip ê early (lr warmup as config if so).
+
+### Pieces (planned one at a time)
+1. `/ml-engineer` Mode 2 spec: equations, shapes, how 3 frozen seats generalize the heuristic chair
+   (today 1 fixed seat, slow actor path only), `model/main`. Nate agrees before code.
+2. Code pieces from the spec, then all 7 gates and the known-answer check (BR vs 3 greedy
+   seats beats the specialist's own score there).
+3. Budget probe on teapot (specialist BR and heuristic BR; heuristic seats may be the slow side).
+4. Dev BR to 20M vs the M3 net (amended 2026-12-02 from 120M; decision log), edge scored by
+   checkpoint (`evaluate_checkpoints.py --field-run`); extended only if still rising at 20M.
+   Nate reads the budget. **Done 2026-12-03:** edge rises by about 8M, flat after (+0.0135 mean
+   over 8–20M, about ±0.016 per point); not rising at 20M. Budget: 20M per confirm BR (decision
+   log 2026-12-03).
+Budget, probed 2026-12-02 on teapot (24 actors, GPU 0, 120 s): BR vs M3 nets 798 samples/s with
+per-actor frozen copies, 1,543 with one shared copy (`a3506fd`); BR vs heuristic 1,082. Dev BR
+20M about 3.6 h; one checkpoint vs the M3 field about 6 min on 39 workers. Real 20M run
+2026-12-03: 3.9 h at 1,432 samples/s; one checkpoint scored on 12 workers took about 20 min
+(the scorer splits work per checkpoint, so one checkpoint uses 1 worker).
+
+## Stage 3 — pre-register, confirm, ladder (outline)
+Pre-registration in the decision log with Nate: hypothesis, metric (1v3 per-deal paired, 95%
+bootstrap CI), N (`results/characterization/4p1d_sigma-to-n_heuristic-vs-greedy_dev_n1000_seed12.csv`, σ = 0.376), seeds 0–2, L,
+final-checkpoint rule, W512 arm, ladder rungs and pass rules, budget (re-probed). Then the confirm
+runs and the ladder, once, on sealed deals; summary across seeds (pattern:
+`scripts/summarize_confirm.py`). The test-seed guard (`DEV_SEED_MIN`) gets its confirm path here.
+Phase boundary: `/research-review` and a fresh-context `/ml-engineer` Mode 4.
+
+Budget (placeholders, re-probed before launch):
+
+| What | Hours |
+|---|---|
+| Confirm W1024 × 3 seeds at L (120M–300M) | 11.7–29.3 |
+| Confirm W512 × 3 seeds at L | 4.8–12.0 |
+| Ladder random / greedy / heuristic, sealed, 6 final checkpoints | under 1 |
+| Specialist BR × 3 (seeds 30–32), 20M at 1,432/s = about 3.9 h each | about 11.7 |
+| Heuristic BR × 3 (seeds 30–32), 20M at 1,082/s = about 5.1 h each | about 15.4 |
+| BR eval, 6 final checkpoints on sealed deals | to probe |
+
+BR rows re-estimated 2026-12-03 for the 20M budget, and the heuristic BRs added (the earlier
+"about 2 h × 3" counted specialist BRs only). Both BRs of a seed start from that seed's W1024
+confirm net (decision log "BR settings"), so they run after the confirm training, not beside it.
+Confirm training at L = 300M is about 46 h (decision log "run length L").
+Stage 3 about 75 teapot hours; M4 total with stages 1–2 (about 20 h spent) about 95. Re-probed before launch.
+
+Re-probed 2026-12-03 on teapot at `11f64a5` (clone `stacker-bot-br`, clean; `scratch/confirm_probe.json`),
+24 actors, GPU learner, median over updates after the first 5: W1024 9,159 samples/s (300M ≈ 9.1 h
+each), W512 24,246 samples/s (300M ≈ 3.4 h each). BR probes: `scratch/br_confirm_probes.log`
+(shared frozen net, `a3506fd`).
+
+Real hours (queue `scratch/confirm_queue.sh`, launched 2026-12-03 17:56 PST):
+
+| Run | Hours | Samples/s | Final loss |
+|---|---|---|---|
+| W1024 seed 0 | 10.1 | 8,528 | 0.267 |
+| W1024 seed 1 | 9.9 | 8,651 | 0.287 |
+| W1024 seed 2 | 9.9 | 8,682 | 0.336 |
+| W512 seed 0 | 4.0 | 21,960 | 0.277 |
+| W512 seed 1 | 4.0 | 22,041 | 0.319 |
+| W512 seed 2 | 4.0 | 22,048 | 0.255 |
+| Specialist BR of seed 0 (BR seed 30) | 3.8 | 1,479 | 0.290 |
+| Heuristic BR of seed 0 (BR seed 30) | 5.2 | 1,064 | 0.414 |
+| Specialist BR of seed 1 (BR seed 31) | 3.6 | 1,569 | 0.253 |
+| Heuristic BR of seed 1 (BR seed 31) | 5.3 | 1,059 | 0.382 |
+| Specialist BR of seed 2 (BR seed 32) | 3.5 | 1,571 | 0.292 |
+| Heuristic BR of seed 2 (BR seed 32) | 5.2 | 1,063 | 0.356 |
+
+Real rate is about 6% under the probe (shared box). All runs done 2026-12-06; sealed scoring at `a116621`.
+
+## Pre-registration (confirm stages only)
+Stage 3. Copied into the decision log before any confirm run starts.
+Logged 2026-12-03: decision log "Pre-registration: M4 confirm, ladder, width arm and rung 4 on 4p1d" (Nate agreed in session).
+
+## Outcome
+**Pass (2026-12-06).** Ladder passes every rung at every seed (heuristic +0.256 ± 0.010); rung 4
+passes (+0.55 to +0.59; specialist BR edge CIs all cover 0); width passes as no loss but shows no
+gain (worst field heuristic −0.010 [−0.023, +0.003]). Real hours: training 41.9, BRs 26.6, sealed
+scoring 6.3 summed over 24 parallel jobs; about 75 of 75 estimated. Results: `results/specialist/runs/` (12 run folders),
+tables `results/specialist/confirm_summary.json`. Decision log 2026-12-06 Finding. Final width:
+Nate's judgment call, open.

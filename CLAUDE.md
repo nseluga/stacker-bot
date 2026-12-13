@@ -13,7 +13,7 @@ Per `/research-partner`: Claude writes, one piece (one function) at a time — p
 first, checkpointed by Nate after. Reviews run as fresh-context subagents. No `dt-*` workers.
 
 ## Repo notes
-`docs/` (manifest, decision log, notebook, stage plans) is gitignored. `web/` is a playable web app:
+`docs/` (manifest, decision log, notebook, stage plans) is tracked; the repo is public. `web/` is a playable web app:
 a software add-on, not research. The rules below do not apply to it, its output is never evidence,
 and it never reads sealed deals. See `web/README.md`.
 
