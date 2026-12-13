@@ -6,7 +6,7 @@ import random
 import torch
 
 from evaluate_agents import select_deals
-from oracle_arms.cheating_search import CheatingSearchAgent, noisy_specialist, ranked_move_indices
+from oracle_arms.cheating_search import CheatingSearchAgent, HonestSearchAgent, noisy_specialist, ranked_move_indices
 from oracle_arms.run_cheating_search import paired_gap
 
 from stacker.cards import CONFIGS, deal_from_order
@@ -19,6 +19,12 @@ DEV_SEED = 22
 NET_SEED = 0
 TEST_DEALS = 2
 SEARCH_SEAT = 0
+# A cutoff below any possible unseen count, so the search never runs.
+NEVER_SEARCH = -1
+# The late-only check's cutoff (decision log 2026-12-12): search at 15 or fewer unseen cards.
+LATE_CUTOFF = 15
+# Guesses per turn for the honest agent in the cutoff test; it should never draw any.
+CUTOFF_TEST_SAMPLES = 2
 
 
 def untrained_net():
@@ -177,3 +183,53 @@ def test_paired_gap_is_zero_for_the_specialist_against_itself():
 
     for deal_index in range(TEST_DEALS):
         assert paired_gap(deals[deal_index], deal_index, DEV_SEED, specialist, specialist, field_agent) == 0.0
+
+
+# catches: search (or guessing) running before the cutoff, and the game rng falling out of step on a
+# skipped turn (the random field seats would then play different moves).
+def test_cutoff_no_turn_reaches_plays_exactly_the_specialist():
+    net = untrained_net()
+    deals = select_deals(NUM_PLAYERS, TEST_DEALS, DEV_SEED, confirm=False)
+
+    def specialist(observation, actions, rng):
+        return checkpoint_agent(net, HISTORY_WINDOW, observation, actions, rng)
+
+    for deal_index in range(TEST_DEALS):
+        late_agent = HonestSearchAgent(net, HISTORY_WINDOW, samples=CUTOFF_TEST_SAMPLES, seed=deal_index,
+                                       search_cutoff=NEVER_SEARCH)
+        late_trace = play_deal(deals[deal_index], deal_index, late_agent)
+        specialist_trace = play_deal(deals[deal_index], deal_index, specialist)
+        assert late_trace == specialist_trace
+        assert late_agent.searched_turns == 0
+
+
+# catches: never searching past the cutoff, an off-by-one at the cutoff, and a wrong unseen count
+# (one that leaves out the aside or counts the seat's own hand). The true count comes from the live
+# state, not the observation the agent reads.
+def test_search_runs_exactly_at_or_below_the_cutoff():
+    net = untrained_net()
+    deals = select_deals(NUM_PLAYERS, TEST_DEALS, DEV_SEED, confirm=False)
+    late_agent = CheatingSearchAgent(net, HISTORY_WINDOW, search_cutoff=LATE_CUTOFF)
+    searched_late = []
+    skipped_early = []
+
+    def check_turn(state, actions, action):
+        # A forced turn never searches; only turns with a choice say anything about the cutoff.
+        if len(actions) == 1:
+            return
+        true_unseen = len(state.aside)
+        for seat in range(len(state.hands)):
+            if seat != SEARCH_SEAT:
+                true_unseen += len(state.hands[seat])
+        searched = len(late_agent.last_values) > 0
+        assert searched == (true_unseen <= LATE_CUTOFF)
+        if searched:
+            searched_late.append(true_unseen)
+        else:
+            skipped_early.append(true_unseen)
+
+    for deal_index in range(TEST_DEALS):
+        play_deal(deals[deal_index], deal_index, late_agent, on_seat_zero_turn=check_turn)
+    # Both sides of the cutoff were reached, so the check above is not empty.
+    assert len(searched_late) > 0
+    assert len(skipped_early) > 0

@@ -16,6 +16,12 @@ with probability keep_true and shuffles the rest. keep_true 0 is a fair guess (o
 view is used); keep_true 1 is the cheating search. The points in between measure how good a guess
 about the rivals' hands must be before search beats the plain specialist.
 
+search_cutoff (late-only check A1, decision log 2026-12-12) limits either search to the late game:
+the player searches only when at most search_cutoff cards are unseen by its seat (the rivals' hands
+plus the aside, a count every seat can make from the cards played), and plays the specialist's own
+move before that. Guesses about the hands are far better late (p_eq 0.47 to 0.87 at 15 or fewer
+unseen cards in the MCMC ceiling), so this asks whether search pays where guessing is easy.
+
 field_move_probabilities (stage 2c piece 12a) gives the noisy field's odds of each legal move, the
 likelihood the weighted-guess ceiling multiplies over past rival moves (Rebstock et al. 2019).
 """
@@ -25,6 +31,7 @@ import random
 
 from stacker.decision_table import net_q_values
 from stacker.dmc import checkpoint_agent
+from stacker.encode import unseen_cards
 from stacker.game import apply_action, legal_actions, observe, points
 
 # How many of the specialist's best moves by Q the search tries.
@@ -38,6 +45,8 @@ REDEAL_SEED = 0
 # Guessed deals per turn: 16 is one of the budgets M5 belief_search ran (16x), and keeps a
 # point near an estimated 70 worker-seconds a deal (scaled from a k=2 laptop smoke run).
 DEFAULT_SAMPLES = 16
+# search_cutoff's value for "search at every turn with a choice", the full-game search.
+NO_CUTOFF = None
 # partial_redeal's name for the aside among the places a hidden card can sit (seats are ints).
 ASIDE = "aside"
 
@@ -116,6 +125,8 @@ class CheatingSearchAgent:
     net, history_window: the specialist, as dmc.load_checkpoint_net returns them; it ranks the
       moves and plays every seat in the playouts.
     top_moves: how many moves to try; 1 plays exactly the specialist's move.
+    search_cutoff: search only when at most this many cards are unseen by the acting seat, and play
+      the specialist's move otherwise; NO_CUTOFF searches every turn with a choice.
     The evaluator binds the live HandState to true_state (evaluate.bind_true_state), as it does
     for OracleCheckpointAgent. The live state is never changed; playouts run on copies.
     last_values: this turn's (action index, playout points) per tried move, in Q order; empty
@@ -127,14 +138,25 @@ class CheatingSearchAgent:
 
     needs_true_state = True
 
-    def __init__(self, net, history_window, top_moves=DEFAULT_TOP_MOVES):
+    def __init__(self, net, history_window, top_moves=DEFAULT_TOP_MOVES, search_cutoff=NO_CUTOFF):
         self.net = net
         self.history_window = history_window
         self.top_moves = top_moves
+        self.search_cutoff = search_cutoff
         self.true_state = None
         self.last_values = []
         self.searched_turns = 0
         self.overrides = 0
+
+    def searches_at(self, observation):
+        """
+        True if this turn is late enough to search: no cutoff, or at most search_cutoff cards
+        unseen by the acting seat. The count uses only the seat's own view (whole deck minus its
+        hand minus every card played), so an honest player could apply the same rule.
+        """
+        if self.search_cutoff is NO_CUTOFF:
+            return True
+        return len(unseen_cards(observation)) <= self.search_cutoff
 
     def playout_points(self, observation, move):
         """
@@ -181,8 +203,11 @@ class CheatingSearchAgent:
 
         ranked = ranked_move_indices(self.net, self.history_window, observation, actions)
         candidates = ranked[:self.top_moves]
-        # One candidate leaves nothing to compare: the specialist's own move.
+        # One candidate leaves nothing to compare, and before the cutoff the search stays out:
+        # either way the specialist's own move, the top by Q.
         if len(candidates) == 1:
+            return actions[candidates[0]]
+        if not self.searches_at(observation):
             return actions[candidates[0]]
 
         # One playout per candidate. Strictly greater replaces, so a tie keeps the higher-Q move.
@@ -279,8 +304,8 @@ class HonestSearchAgent(CheatingSearchAgent):
     """
 
     def __init__(self, net, history_window, top_moves=DEFAULT_TOP_MOVES, samples=DEFAULT_SAMPLES, seed=0,
-                 keep_true=0.0):
-        super().__init__(net, history_window, top_moves)
+                 keep_true=0.0, search_cutoff=NO_CUTOFF):
+        super().__init__(net, history_window, top_moves, search_cutoff)
         self.samples = samples
         self.keep_true = keep_true
         # A string seed mixes REDEAL_SEED and the caller's seed into one deterministic stream.
@@ -312,9 +337,9 @@ class HonestSearchAgent(CheatingSearchAgent):
         """
         if self.true_state is None:
             raise ValueError("an honest search agent was called before a hand was bound to it")
-        # Guess only on turns the base class will search (a choice with at least 2 candidates);
-        # cleared first, so a forced turn never reuses the last turn's guesses.
+        # Guess only on turns the base class will search (a choice with at least 2 candidates,
+        # past the cutoff); cleared first, so a skipped turn never reuses the last turn's guesses.
         self.sampled_states = []
-        if len(actions) > 1 and self.top_moves > 1:
+        if len(actions) > 1 and self.top_moves > 1 and self.searches_at(observation):
             self.sampled_states = self.sample_states(observation.seat)
         return super().__call__(observation, actions, rng)
