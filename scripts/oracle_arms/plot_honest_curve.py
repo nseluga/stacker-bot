@@ -8,6 +8,11 @@ x axis is keep_true, the chance that a guessed deal keeps each unseen card with 
 curve shows how good a guess about the rival hands must be before search beats the specialist.
 The dashed line is the +0.05 reading rule, which is read at keep_true 0 only.
 
+Late-only check (decision log 2026-12-12): the orange points are the same players searching only
+at or below LATE_CUTOFF unseen cards (run_cheating_search --search-cutoff), at keep_true 0.5 and 1.
+Their rule, read by hand: late keep_true 1 upper bound below +0.05 closes the late path; late
+keep_true 0.5 lower bound above 0 says an honest late-only search is worth building.
+
 Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/plot_honest_curve.py
 Output: results/specialist_explore/oracle_cheating_search/honest_curve_k16_field-eps0.25.{csv,png}
 """
@@ -30,6 +35,8 @@ FIELD_EPSILON = 0.25
 CHEATING_KEEP_TRUE = 1.0
 # The +0.05 points-per-hand reading rule (decision log 2026-12-11).
 READING_THRESHOLD = 0.05
+# The late-only runs' cutoff: search at or below this many unseen cards.
+LATE_CUTOFF = 15
 FIGURE_SIZE = (6, 4)
 FIGURE_DPI = 150
 
@@ -54,10 +61,29 @@ def curve_rows():
     return rows
 
 
-def curve_row(keep_true, summary, agent):
-    """One curve point from a run summary."""
+def late_rows():
+    """
+    The late-only points, sorted by keep_true, in the same row form as curve_rows plus a cutoff.
+    The cheating search's late run is the keep_true 1 point.
+    """
+    rows = []
+    pattern = f"summary_late-u{LATE_CUTOFF}_honest-k{SAMPLES}-p*_field-eps{FIELD_EPSILON:.2f}.json"
+    for path in sorted(RESULTS_DIR.glob(pattern)):
+        summary = json.loads(path.read_text())
+        rows.append(curve_row(summary["keep_true"], summary, "honest", LATE_CUTOFF))
+
+    cheating_path = RESULTS_DIR / f"summary_late-u{LATE_CUTOFF}_field-eps{FIELD_EPSILON:.2f}.json"
+    cheating_summary = json.loads(cheating_path.read_text())
+    rows.append(curve_row(CHEATING_KEEP_TRUE, cheating_summary, "cheating", LATE_CUTOFF))
+
+    rows.sort(key=row_keep_true)
+    return rows
+
+
+def curve_row(keep_true, summary, agent, search_cutoff=None):
+    """One curve point from a run summary; search_cutoff None is the whole-game search."""
     return {
-        "keep_true": keep_true, "gap": summary["gap"], "gap_low": summary["gap_low"],
+        "keep_true": keep_true, "search_cutoff": search_cutoff, "gap": summary["gap"], "gap_low": summary["gap_low"],
         "gap_high": summary["gap_high"], "deals": summary["deals"],
         "override_rate": summary["override_rate"], "agent": agent,
     }
@@ -67,16 +93,8 @@ def row_keep_true(row):
     return row["keep_true"]
 
 
-def write_curve(rows):
-    """Writes the curve as a CSV and a PNG beside the run summaries; returns the PNG path."""
-    stem = f"honest_curve_k{SAMPLES}_field-eps{FIELD_EPSILON:.2f}"
-    with open(RESULTS_DIR / f"{stem}.csv", "w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
-
-    # Error bars are drawn as distances below and above each gap.
+def error_bar_series(rows):
+    """keep_trues, gaps, and the distances below and above each gap, for errorbar."""
     keep_trues = []
     gaps = []
     below = []
@@ -86,9 +104,28 @@ def write_curve(rows):
         gaps.append(row["gap"])
         below.append(row["gap"] - row["gap_low"])
         above.append(row["gap_high"] - row["gap"])
+    return keep_trues, gaps, below, above
+
+
+def write_curve(rows, late):
+    """
+    Writes the whole-game curve and the late-only points as one CSV and one PNG beside the run
+    summaries; returns the PNG path.
+    """
+    stem = f"honest_curve_k{SAMPLES}_field-eps{FIELD_EPSILON:.2f}"
+    with open(RESULTS_DIR / f"{stem}.csv", "w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        for row in rows + late:
+            writer.writerow(row)
 
     figure, axis = plt.subplots(figsize=FIGURE_SIZE)
-    axis.errorbar(keep_trues, gaps, yerr=[below, above], marker="o", capsize=4, color="tab:blue")
+    keep_trues, gaps, below, above = error_bar_series(rows)
+    axis.errorbar(keep_trues, gaps, yerr=[below, above], marker="o", capsize=4, color="tab:blue",
+                  label="search every turn")
+    keep_trues, gaps, below, above = error_bar_series(late)
+    axis.errorbar(keep_trues, gaps, yerr=[below, above], marker="s", capsize=4, color="tab:orange",
+                  linestyle="none", label=f"search at ≤ {LATE_CUTOFF} unseen cards")
     axis.axhline(0, color="black", linewidth=0.8)
     axis.axhline(READING_THRESHOLD, color="grey", linestyle="--", linewidth=0.8, label="+0.05 rule (read at 0)")
     axis.set_xlabel("keep_true: chance a guess keeps each unseen card with its owner")
@@ -104,9 +141,11 @@ def write_curve(rows):
 
 def main():
     rows = curve_rows()
-    for row in rows:
-        print(f"keep_true {row['keep_true']:.2f}: {row['gap']:+.3f} [{row['gap_low']:+.3f}, {row['gap_high']:+.3f}]")
-    print(f"figure: {write_curve(rows)}")
+    late = late_rows()
+    for row in rows + late:
+        print(f"keep_true {row['keep_true']:.2f}, cutoff {row['search_cutoff']}: "
+              f"{row['gap']:+.3f} [{row['gap_low']:+.3f}, {row['gap_high']:+.3f}]")
+    print(f"figure: {write_curve(rows, late)}")
 
 
 if __name__ == "__main__":
