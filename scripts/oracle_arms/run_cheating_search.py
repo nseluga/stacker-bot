@@ -28,6 +28,11 @@ cheating search, scoring each move over k guessed deals where each unseen card k
 owner with probability --keep-true p. Files get an _honest-k<k>-p<p> tag. The reading rule above
 is the cheating search's; honest runs carry no reading (the +0.05 rule at p 0 and the curve are
 read by Nate from the plot).
+
+Late-only check A2 (decision log 2026-12-12): --search-cutoff c makes either search run only when at
+most c cards are unseen by its seat, playing the specialist's move before that. Files get a
+_late-u<c> tag. These runs carry no automatic reading: their rule (pre-registered 2026-12-12) is
+read by hand from the two runs' CIs.
 """
 
 import argparse
@@ -45,7 +50,9 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state, select_deals
-from oracle_arms.cheating_search import CheatingSearchAgent, DEFAULT_TOP_MOVES, HonestSearchAgent, noisy_specialist
+from oracle_arms.cheating_search import (
+    CheatingSearchAgent, DEFAULT_TOP_MOVES, HonestSearchAgent, NO_CUTOFF, noisy_specialist,
+)
 from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT, load_run
 
 from stacker.dmc import checkpoint_agent
@@ -138,19 +145,22 @@ def paired_gap(deck_order, deal_index, seed, test_agent, baseline_agent, field_a
 def deal_job(job):
     """
     One deal's record for cheating_summary.
-    job: (deck_order, deal_index, seed, field_epsilon, samples, keep_true); samples 0 runs the
-    cheating search, above 0 the honest search with that many guesses (seeded by the deal index).
+    job: (deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff); samples 0
+    runs the cheating search, above 0 the honest search with that many guesses (seeded by the deal
+    index); search_cutoff NO_CUTOFF searches the whole game, a number only the late game.
     The gap is the search's points per hand minus the greedy specialist's, against the noisy field
     (paired_gap). At epsilon 0 the specialist's side is exactly its fair share, 0.75.
     """
-    deck_order, deal_index, seed, field_epsilon, samples, keep_true = job
+    deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff = job
     net, history_window = worker_net["net"]
     # Each deal's guesses get their own seed (the deal index), so a deal replays the same alone or
     # in a pool.
     if samples == 0:
-        search_agent = CheatingSearchAgent(net, history_window, DEFAULT_TOP_MOVES)
+        search_agent = CheatingSearchAgent(net, history_window, DEFAULT_TOP_MOVES, search_cutoff)
     else:
-        search_agent = HonestSearchAgent(net, history_window, DEFAULT_TOP_MOVES, samples, deal_index, keep_true)
+        search_agent = HonestSearchAgent(
+            net, history_window, DEFAULT_TOP_MOVES, samples, deal_index, keep_true, search_cutoff
+        )
     field_agent = noisy_specialist(net, history_window, field_epsilon)
 
     def specialist(observation, actions, rng):
@@ -173,6 +183,8 @@ def main(argv=None):
     parser.add_argument("--field-epsilon", type=float, default=0.0, help="field's off-top move rate")
     parser.add_argument("--samples", type=int, default=0, help="guesses per turn; 0 = cheating search")
     parser.add_argument("--keep-true", type=float, default=0.0, help="honest search: chance a card keeps its owner")
+    parser.add_argument("--search-cutoff", type=int, default=NO_CUTOFF,
+                        help="search only at or below this many unseen cards; default: whole game")
     args = parser.parse_args(argv)
     # keep_true only means something for the honest search.
     if args.samples == 0 and args.keep_true != 0.0:
@@ -181,7 +193,8 @@ def main(argv=None):
     deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
     jobs = []
     for deal_index in range(len(deck_orders)):
-        jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon, args.samples, args.keep_true))
+        jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon, args.samples, args.keep_true,
+                     args.search_cutoff))
 
     start = time.perf_counter()
     deal_records = []
@@ -201,6 +214,7 @@ def main(argv=None):
         "specialist_run": BASE_RUN, "checkpoint": CHECKPOINT, "top_moves": DEFAULT_TOP_MOVES,
         "seed": args.seed, "field_epsilon": args.field_epsilon, "seconds": seconds,
         "agent": agent_name, "samples": args.samples, "keep_true": args.keep_true,
+        "search_cutoff": args.search_cutoff,
         "git_commit": commit, "uncommitted_code": uncommitted_code,
     })
     # The first run (epsilon 0) kept the plain names; each noisy field gets its own files.
@@ -212,6 +226,10 @@ def main(argv=None):
     # rule does not apply to it (Nate reads the curve from the plot).
     if args.samples > 0:
         suffix = f"_honest-k{args.samples}-p{args.keep_true:.2f}" + suffix
+        summary["reading"] = None
+    # A late-only run gets its own files and no automatic reading: its rule is read by hand.
+    if args.search_cutoff is not NO_CUTOFF:
+        suffix = f"_late-u{args.search_cutoff}" + suffix
         summary["reading"] = None
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUTPUT_DIR / f"summary{suffix}.json").write_text(json.dumps(summary, indent=2) + "\n")
