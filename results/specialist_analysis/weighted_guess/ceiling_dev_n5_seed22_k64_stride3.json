@@ -1,0 +1,22 @@
+{
+  "field_net": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4",
+  "checkpoint": "checkpoint_037500.pt",
+  "deals": 5,
+  "seed": 22,
+  "samples": 64,
+  "stride": 3,
+  "workers": 4,
+  "decisions": 50,
+  "seconds": 8.440707707995898,
+  "seconds_per_decision_per_worker": 0.6752566166396718,
+  "mean_true_probability": 0.39978971082051185,
+  "chance_hit_rate": 0.37663718577486155,
+  "p_equivalent": 0.0371413316888812,
+  "p_equivalent_low": 0.02086887898554838,
+  "p_equivalent_high": 0.05307314065153791,
+  "median_ess": 1.5503750664815463,
+  "share_ess_zero": 0.32,
+  "median_ess_clears_bar": false,
+  "git_commit": "e48a48bda10cf80f745bafd581bf944fdceadeaa",
+  "uncommitted_code": false
+}

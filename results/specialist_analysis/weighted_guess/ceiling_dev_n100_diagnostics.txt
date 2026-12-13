@@ -1,0 +1,15 @@
+burn-in diff s200 - s100: +0.0111 [+0.0040, +0.0186]
+
+S 100: rows 574
+  decisions 0-9: n 200, median ESS 32, ESS0 0%, p_eq 0.015 [0.011, 0.019]
+  decisions 10-19: n 200, median ESS 12, ESS0 12%, p_eq 0.075 [0.059, 0.093]
+  decisions 20-29: n 87, median ESS 18, ESS0 21%, p_eq 0.215 [0.164, 0.276]
+  decisions 30-998: n 87, median ESS 30, ESS0 7%, p_eq 0.493 [0.421, 0.582]
+  excluding ESS 0 (diagnostic): p_eq 0.080 [0.072, 0.088]
+
+S 200: rows 574
+  decisions 0-9: n 200, median ESS 32, ESS0 0%, p_eq 0.012 [0.008, 0.016]
+  decisions 10-19: n 200, median ESS 18, ESS0 8%, p_eq 0.084 [0.068, 0.101]
+  decisions 20-29: n 87, median ESS 26, ESS0 13%, p_eq 0.304 [0.238, 0.379]
+  decisions 30-998: n 87, median ESS 32, ESS0 3%, p_eq 0.551 [0.485, 0.632]
+  excluding ESS 0 (diagnostic): p_eq 0.089 [0.080, 0.099]
