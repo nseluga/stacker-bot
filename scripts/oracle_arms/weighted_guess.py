@@ -20,6 +20,9 @@ cannot read the ceiling"), so the guesses move to Markov chain Monte Carlo (MCMC
 guess and change it a little at a time, keeping changes that explain the moves about as well.
 swap_unseen_cards (piece 13a) is that small change; mcmc_owner_odds (piece 13b) runs independent
 chains of it and reads owner odds from where they end.
+
+Speedup 1b (cutoff dial; decision log 2026-12-14, "two-call guess scoring"): rival_log_likelihoods scores a
+guess with two batched net calls over the rival turns, split by seat; guess_log_likelihood is its sum.
 """
 
 import copy
@@ -27,12 +30,14 @@ import math
 import random
 
 import numpy as np
+import torch
 
-from oracle_arms.cheating_search import ASIDE, cards_at, field_move_probabilities, noisy_specialist, partial_redeal
+from oracle_arms.cheating_search import ASIDE, cards_at, field_odds_from_q, noisy_specialist, partial_redeal
 
 from stacker.cards import CONFIGS, deal_from_order, find_opening
 from stacker.encode import CARD_GRID_SIZE, STATE_UNSEEN, encode_decision
 from stacker.game import PASS, HandState, apply_action, legal_actions, observe
+from stacker.net import collate_decisions
 from stacker.oracle import NOT_UNSEEN, owner_labels
 
 FOUR_PLAYERS = 4
@@ -49,6 +54,12 @@ UNIFORM_GUESS = 0.0
 NO_EFFECTIVE_GUESSES = 0.0
 # The log-likelihood of a guess that cannot have produced the moves seen: weight exactly 0.
 IMPOSSIBLE = -math.inf
+# rival_log_likelihoods scores the first FIRST_CHUNK rival turns with a choice in one net call,
+# then the rest in a second. In running MCMC chains every ruled-out proposal fails the top-3
+# check, never legality, and at 20 to 25 unseen cards 62 to 91% fail within the first 4 rival
+# moves. 2 was fastest of 1, 2, 3, 4, 6 in the profile (decision log 2026-12-14, "two-call guess
+# scoring").
+FIRST_CHUNK = 2
 
 
 def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsilon):
@@ -121,16 +132,40 @@ def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsil
     deciding_seat: the seat whose view the guess fits; its own moves are skipped.
     epsilon: the field's noise level.
     Returns a float: the sum of log field odds over the rival moves, or IMPOSSIBLE when the guess
-    cannot have produced the trace.
+    cannot have produced the trace. The sum over seats of rival_log_likelihoods.
+    """
+    return sum(rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon))
+
+
+def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon):
+    """
+    guess_log_likelihood split by seat, scored with two batched net calls (speedup 1b, decision log
+    2026-12-14 "two-call guess scoring"). Arguments as guess_log_likelihood.
+    Returns a list with one float per seat: the sum of log field odds over that seat's moves, 0.0
+    for the deciding seat. When the guess cannot have produced the trace, every entry is IMPOSSIBLE.
+    The split per seat lets an MCMC chain rescore only the rivals a swap touches (speedup 1c).
 
     The deciding seat's own moves are skipped because its hand is the same in every guess, so they
     multiply every guess's weight by the same factor, which cancels when weights are scaled to sum
     to 1. Logs are summed rather than odds multiplied, since a product of dozens of odds rounds to 0.
+
+    The replay walks the trace under the guessed deal and rules the guess out at the first move
+    that is out of turn or illegal. Each rival turn with a choice is encoded and kept; a forced turn
+    has odds 1 (log 0) and needs no net call. Kept turns are scored in two batched net calls, the
+    first FIRST_CHUNK turns and then the rest, rather than one call per rival move: on a single row
+    nearly all of a net call's time is overhead (Dial 1a profile). One call for the whole trace
+    would lose the early stop, since most ruled-out guesses fail the top-3 check in their first
+    few moves and that check needs the net.
     """
+    num_seats = len(guess.hands)
+    impossible = []
+    for unused_seat in range(num_seats):
+        impossible.append(IMPOSSIBLE)
+
     # Rebuild the guessed deal: each seat's start hand is what it holds now plus what it played.
     # Played cards are public and never in the guessed pool, so no card is counted twice.
     start_hands = []
-    for seat in range(len(guess.hands)):
+    for seat in range(num_seats):
         start_hands.append(list(guess.hands[seat]))
     for seat, action in trace:
         if action != PASS:
@@ -143,27 +178,77 @@ def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsil
     leader_seat, opening_card = find_opening(start_hands)
     state = HandState(start_hands, guess.num_decks, leader_seat, opening_card, guess.aside)
 
-    log_likelihood = 0.0
+    log_likelihoods = []
+    for unused_seat in range(num_seats):
+        log_likelihoods.append(0.0)
+
+    # Replay. For each rival turn with a choice, keep the encoded decision (encoded here, while
+    # the state is at that turn), the seat, and the index of the move it played. Once FIRST_CHUNK
+    # turns are kept they are scored, so a guess the field rules out early stops after one small
+    # net call instead of replaying and encoding the whole trace first.
+    decisions = []
+    decision_seats = []
+    played_indices = []
+    first_chunk_scored = False
     history = []
     for seat, action in trace:
         if state.turn != seat:
-            return IMPOSSIBLE
+            return impossible
 
         if seat != deciding_seat:
             actions = legal_actions(state)
             if action not in actions:
-                return IMPOSSIBLE
-            observation = observe(state, history)
-            probabilities = field_move_probabilities(net, history_window, observation, actions, epsilon)
-            move_probability = probabilities[actions.index(action)]
-            # The field never plays a move below its top 3, so such a move rules the guess out.
-            if move_probability == 0.0:
-                return IMPOSSIBLE
-            log_likelihood = log_likelihood + math.log(move_probability)
+                return impossible
+            if len(actions) > 1:
+                observation = observe(state, history)
+                decisions.append(encode_decision(observation, actions, history_window))
+                decision_seats.append(seat)
+                played_indices.append(actions.index(action))
 
         history.append((seat, action))
         apply_action(state, action)
-    return log_likelihood
+
+        if not first_chunk_scored and len(decisions) == FIRST_CHUNK:
+            first_chunk_scored = True
+            if not add_field_log_odds(net, decisions, decision_seats, played_indices, epsilon, log_likelihoods):
+                return impossible
+            decisions = []
+            decision_seats = []
+            played_indices = []
+
+    # Second call: every kept turn after the first chunk (or all of them, if there were fewer).
+    if len(decisions) > 0:
+        if not add_field_log_odds(net, decisions, decision_seats, played_indices, epsilon, log_likelihoods):
+            return impossible
+    return log_likelihoods
+
+
+def add_field_log_odds(net, decisions, decision_seats, played_indices, epsilon, log_likelihoods):
+    """
+    Scores a batch of rival turns with one net call and adds each turn's log field odds to its
+    seat's total in log_likelihoods (changed in place).
+    decisions: list of B encode_decision tuples, each a rival turn with a choice.
+    decision_seats, played_indices: per turn, the seat that moved and the index of its move.
+    Returns False if any played move is outside the field's top 3 (the guess is ruled out),
+    else True.
+    """
+    # collate_decisions pads each move list to the longest, so row b's first K_b Q values are
+    # turn b's real moves, in actions order.
+    batch = collate_decisions(decisions)
+    # no_grad: scoring never trains, so torch keeps no record for gradients.
+    with torch.no_grad():
+        q_batch = net(*batch)  # [B, longest K]
+
+    for row in range(len(decisions)):
+        num_actions = len(decisions[row][3])
+        q_values = q_batch[row, :num_actions].tolist()
+        move_probability = field_odds_from_q(q_values, epsilon)[played_indices[row]]
+        # The field never plays a move below its top 3, so such a move rules the guess out.
+        if move_probability == 0.0:
+            return False
+        seat = decision_seats[row]
+        log_likelihoods[seat] = log_likelihoods[seat] + math.log(move_probability)
+    return True
 
 
 def weighted_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, samples, rng):

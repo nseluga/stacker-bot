@@ -14,13 +14,16 @@ from oracle_arms.weighted_guess import (
     field_game_decisions,
     guess_log_likelihood,
     mcmc_owner_odds,
+    rival_log_likelihoods,
     swap_unseen_cards,
     weighted_owner_odds,
 )
 
-from stacker.cards import CONFIGS, deal_from_order
+from oracle_arms.cheating_search import field_move_probabilities, partial_redeal
+
+from stacker.cards import CONFIGS, deal_from_order, find_opening
 from stacker.dmc import HISTORY_WINDOW
-from stacker.game import HandState, apply_action
+from stacker.game import PASS, HandState, apply_action, legal_actions, observe
 from stacker.net import QNet
 from stacker.oracle import NOT_UNSEEN, owner_labels
 
@@ -32,6 +35,14 @@ TEST_SAMPLES = 64
 GUESS_SEED = 0
 # A mid-game snapshot, so the seat has rivals with cards and a move list to explain.
 MID_GAME_SNAPSHOT = 10
+# The batched-vs-one-call check: every STRIDE-th snapshot of the test game, and per snapshot the
+# true deal, GUESSES_PER_KIND near-true guesses (keep each card with prob NEAR_TRUE) and as many
+# uniform ones. A batched net call can differ from single calls by about 1e-7 in float.
+SNAPSHOT_STRIDE = 3
+GUESSES_PER_KIND = 4
+NEAR_TRUE = 0.9
+UNIFORM = 0.0
+BATCH_TOLERANCE = 1e-6
 
 
 def untrained_net():
@@ -224,3 +235,82 @@ def test_mcmc_matches_the_known_posterior(monkeypatch):
     standard_error = math.sqrt(expected * (1.0 - expected) / KNOWN_ANSWER_CHAINS)
     print(f"expected {expected:.3f}, measured {odds[card_x, rival_a]:.3f}, se {standard_error:.3f}")
     assert abs(odds[card_x, rival_a] - expected) < STANDARD_ERRORS * standard_error
+
+
+def one_call_per_move_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon):
+    """
+    Reference for rival_log_likelihoods: the pre-1b loop, one field_move_probabilities call (one
+    net call) per rival move, totals kept per seat. Returns None when the guess is ruled out.
+    """
+    start_hands = []
+    for seat in range(len(guess.hands)):
+        start_hands.append(list(guess.hands[seat]))
+    for seat, action in trace:
+        if action != PASS:
+            start_hands[seat].extend(action.cards)
+    for hand in start_hands:
+        hand.sort()
+    leader_seat, opening_card = find_opening(start_hands)
+    state = HandState(start_hands, guess.num_decks, leader_seat, opening_card, guess.aside)
+
+    totals = []
+    for unused_seat in range(len(guess.hands)):
+        totals.append(0.0)
+    history = []
+    for seat, action in trace:
+        if state.turn != seat:
+            return None
+        if seat != deciding_seat:
+            actions = legal_actions(state)
+            if action not in actions:
+                return None
+            probabilities = field_move_probabilities(net, history_window, observe(state, history), actions, epsilon)
+            move_probability = probabilities[actions.index(action)]
+            if move_probability == 0.0:
+                return None
+            totals[seat] = totals[seat] + math.log(move_probability)
+        history.append((seat, action))
+        apply_action(state, action)
+    return totals
+
+
+# catches: Q rows matched to the wrong turn after padding, a forced move dropped or counted twice,
+# a different tie order from the field's, the deciding seat's own moves scored, a move credited to
+# the wrong seat, or a rule-out check lost in the batched path.
+def test_batched_score_matches_one_call_per_move():
+    net = untrained_net()
+    deck_order = select_deals(FOUR_PLAYERS, 1, DEV_SEED, confirm=False)[DEAL_INDEX]
+    snapshots = field_game_decisions(net, HISTORY_WINDOW, deck_order, DEAL_INDEX, DEV_SEED, FIELD_EPSILON)
+    num_decks = CONFIGS[FOUR_PLAYERS].num_decks
+    rng = random.Random(GUESS_SEED)
+
+    possible_guesses = 0
+    ruled_out_guesses = 0
+    for snapshot_index in range(0, len(snapshots), SNAPSHOT_STRIDE):
+        snapshot = snapshots[snapshot_index]
+        dealt = deal_from_order(deck_order, FOUR_PLAYERS)
+        state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
+        for unused_seat, action in snapshot["trace"]:
+            apply_action(state, action)
+
+        guesses = [state]
+        for unused_guess in range(GUESSES_PER_KIND):
+            guesses.append(partial_redeal(state, snapshot["seat"], NEAR_TRUE, rng))
+            guesses.append(partial_redeal(state, snapshot["seat"], UNIFORM, rng))
+
+        for guess in guesses:
+            batched = rival_log_likelihoods(net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], FIELD_EPSILON)
+            reference = one_call_per_move_log_likelihoods(
+                net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], FIELD_EPSILON)
+            if reference is None:
+                ruled_out_guesses = ruled_out_guesses + 1
+                assert batched == [IMPOSSIBLE] * FOUR_PLAYERS
+            else:
+                possible_guesses = possible_guesses + 1
+                assert batched[snapshot["seat"]] == 0.0
+                for seat in range(FOUR_PLAYERS):
+                    assert abs(batched[seat] - reference[seat]) < BATCH_TOLERANCE
+
+    # Both branches must have been exercised, or the check says nothing about one of them.
+    assert possible_guesses > 0
+    assert ruled_out_guesses > 0

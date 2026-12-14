@@ -57,7 +57,16 @@ def ranked_move_indices(net, history_window, observation, actions):
     specialist's argmax does, so ranking[0] is always the specialist's own move.
     """
     q_values = net_q_values(net, history_window, observation, actions)
-    return sorted(range(len(actions)), key=lambda index: (-q_values[index], index))
+    return rank_by_q(q_values)
+
+
+def rank_by_q(q_values):
+    """
+    Indices into q_values (a list of K floats), highest Q first. Equal Q keeps the lower index
+    first, as the specialist's argmax does. Shared by the field and the weighted-guess scorer, so
+    both rank a turn's moves the same way.
+    """
+    return sorted(range(len(q_values)), key=lambda index: (-q_values[index], index))
 
 
 def noisy_specialist(net, history_window, epsilon):
@@ -90,21 +99,32 @@ def field_move_probabilities(net, history_window, observation, actions, epsilon)
     The chance noisy_specialist(net, history_window, epsilon) plays each legal move here: the
     likelihood the weighted-guess ceiling multiplies over every past rival move (stage 2c piece
     12a; Rebstock et al. 2019 §III). It mirrors noisy_specialist step by step, ranking with the
-    same ranked_move_indices, so a guessed deal is weighted by the field's real odds.
+    same rank_by_q, so a guessed deal is weighted by the field's real odds.
     observation, actions: as play_out passes them to the field seat.
     Returns a list of len(actions) floats, one per move in actions order, summing to 1.
     """
+    # A forced turn draws nothing: the only move is played for sure, so no net call is needed.
+    if len(actions) == 1:
+        return [1.0]
+
+    q_values = net_q_values(net, history_window, observation, actions)
+    return field_odds_from_q(q_values, epsilon)
+
+
+def field_odds_from_q(q_values, epsilon):
+    """
+    noisy_specialist's odds of each move on a turn with a choice, given the net's Q for each move.
+    q_values: list of K >= 2 floats, entry i the Q of move i. epsilon: the field's noise level.
+    Returns a list of K floats summing to 1: the top move by Q gets 1 - epsilon, the 2nd and 3rd
+    split epsilon, every other move 0. field_move_probabilities and the batched weighted-guess
+    scorer both call it, so the likelihood always matches the field's real rule.
+    """
     probabilities = []
-    for _action in actions:
+    for unused_q in q_values:
         probabilities.append(0.0)
 
-    # A forced turn draws nothing: the only move is played for sure.
-    if len(actions) == 1:
-        probabilities[0] = 1.0
-        return probabilities
-
     # The top move by Q is played whenever the noise draw stays below 1 - epsilon.
-    ranking = ranked_move_indices(net, history_window, observation, actions)
+    ranking = rank_by_q(q_values)
     probabilities[ranking[0]] = 1.0 - epsilon
 
     # Otherwise epsilon is split evenly over the 2nd and 3rd moves that exist on this turn,
