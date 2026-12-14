@@ -7,6 +7,7 @@ import { SCRIPTS, TIPS, TOUR } from "./tutorial.js";
 import { onTipAct, showTip } from "./coach.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { BOMB_FX, bombFx } from "./bombfx.js";
+import { mountSwitcher } from "./proto-profile-avatar.js"; // PROTOTYPE
 import { crateNote, lockerHtml, lockerOpen, onLocker, onLockerClick } from "./locker.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, saveSession, serverOrigin, unlive } from "./net.js";
@@ -1374,6 +1375,7 @@ window.addEventListener("hashchange", () => {
   if (route().locker) fetchLocker(); // crates earned since the last fetch (a match just won) show up
   S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); startTutorial(); render(); });
 render();
+mountSwitcher(render); // PROTOTYPE
 
 // iOS app: the over-the-air updater rolls a downloaded bundle back if it never reports a good start. Reaching
 // the end of this module is that start.

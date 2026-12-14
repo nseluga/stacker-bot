@@ -9,6 +9,7 @@ import { rankOf } from "./ranks.js";
 import { avatarSvg, tableAvatars } from "./avatars.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 import { helpTip } from "./help.js";
+import { pageAvatar, tabAvatar } from "./proto-profile-avatar.js"; // PROTOTYPE
 export { describePlay };
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -323,7 +324,7 @@ function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait
         : `<p class="empty">No ranked matches yet.</p>`}
 <div class="actions start"><a class="btn ghost" href="#leaderboard">Full leaderboard</a></div>`,
     profile: profile === undefined ? `<p class="aside">Loading…</p>`
-      : `<p class="pname">${esc(profile.name ?? name ?? "") || "You"}${profile.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>${statsHtml(profile)}
+      : `${tabAvatar(`<p class="pname">${esc(profile.name ?? name ?? "") || "You"}${profile.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>`)}${statsHtml(profile)}
 ${profile.recent.length ? `<ol class="recent">${profile.recent.slice(0, 2).map(recentLi).join("")}</ol>` : ""}
 <div class="actions start"><a class="btn ghost" href="#profile">Full profile</a><a class="btn ghost" href="#locker">Locker</a><a class="btn ghost" href="#games">Past games</a></div>`,
     learn: `<div class="learn"><a href="#howto"><b>How to play</b><span>The rules in seven short steps, with real cards.</span></a>
@@ -361,13 +362,13 @@ export function profileHtml(p, pid, codeErr = "", saved = null) {
   const you = pid !== null;
   const body = p === undefined ? `<p class="aside">Loading…</p>`
     : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
-    : `<div class="pcol"><p class="pname">${esc(p.name ?? "") || "You"}${p.bot ? ` <span class="tag">bot</span>` : ""}</p>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}${statsHtml(p, you)}</div>
+    : `<div class="pcol">${((n) => you ? pageAvatar("name", n) : n)(`<p class="pname">${esc(p.name ?? "") || "You"}${p.bot ? ` <span class="tag">bot</span>` : ""}</p>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}`)}${statsHtml(p, you)}</div>
 <div class="pcol">${p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`}</div>`;
   const nav = you
     ? `<a class="btn ghost" href="#">Home</a><a class="btn" href="#locker">Locker</a><a class="btn ghost" href="#games">Past games</a><a class="btn ghost" href="#leaderboard">Leaderboard</a>`
     : `<a class="btn ghost" href="#">Home</a><a class="btn ghost" href="#leaderboard">Leaderboard</a><a class="btn ghost" href="#profile">You</a>`;
   // Laptop: the page spans the screen, the main panel splits stats | matches, your settings sit in a side column (extras.css).
-  const panel = `<div class="narrow profilepage${you ? " you" : ""}"><section class="panel pmain"><h2>${you ? "Profile" : "Player"}</h2><div class="pgrid">${body}</div><div class="actions start">${nav}</div></section>`;
+  const panel = `<div class="narrow profilepage${you ? " you" : ""}"><section class="panel pmain"><h2>${you ? pageAvatar("title") + "Profile" : "Player"}</h2><div class="pgrid">${body}</div><div class="actions start">${nav}</div></section>`;
   if (!you) return panel + `</div>`;
   const ok = (what) => (saved === what ? ` <span class="aside">Saved</span>` : "");
   const edit = `
