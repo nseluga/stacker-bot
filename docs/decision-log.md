@@ -1410,6 +1410,44 @@ plan §0 and §6, dated 2026-10-22.
 - **Reading rule (Nate, set before the runs):** late p 1.0 CI high < +0.05 pts/hand → late-only search has no headroom; the late path closes with no sampler work. Late p 0.5 CI low > 0 → an honest late-only search is worth building (next: a late-game ceiling pre-registered on fresh dev deals, then an honest MCMC search with a paired eval). Otherwise inconclusive → decide with Nate.
 - **Caveat:** the cutoff was chosen on seed-22 ceiling data; the oracle gap is a separate measurement, so this is a dev diagnostic. Any claim about an honest late-only search needs fresh deals.
 
+## 2026-12-12 — Finding: late-only search pays, with perfect hands and with p 0.5 guesses (check A)
+- **Runs (as pre-registered above):** 200 dev deals seed 22, field ε 0.25, top 3, search only at ≤ 15 unseen cards, paired against the greedy specialist; teapot, commit 3aa5518. Files: results/specialist_explore/oracle_cheating_search/{summary,per_deal}_late-u15_*; commit 3f9f0ab.
+- **Numbers (points per hand, 95% deal-bootstrap CI):** cheating (p 1.0) +0.049 [+0.031, +0.068]; honest k 16, keep_true 0.5 +0.034 [+0.011, +0.055]. Searched turns 1,797 / 1,752.
+- **Reading by the pre-registered rule:** p 1.0 CI high (+0.068) is not < +0.05, so the late path has headroom; p 0.5 CI low (+0.011) > 0, so an honest late-only search is worth building.
+- **Context:** full-game p 0.5 was +0.034 [−0.022, +0.090]: the same point, but late-only cuts the noise, because early searches on poor guesses no longer add variance or harm.
+- **Caveats:** dev diagnostic on the seed the cutoff was chosen from. keep_true 0.5 stands in for a real sampler, whose late p_eq (0.47 at 11–15 unseen) is a lower bound from unconverged chains.
+
+## 2026-12-12 — Decision: the cutoff dial (honest late-game MCMC search)
+- **Decision (Nate):** build an honest search that searches only at or below a cutoff of unseen cards, using MCMC guesses, and step the cutoff earlier while it keeps paying. Steps:
+  - **Dial 0:** oracle cutoff sweep (cheating and p 0.5 at cutoffs 20/25/30) to see where the gain lives. Done, see the Finding below.
+  - **Dial 1 (speedups):** 1a profile; 1b batch net calls within a guess; 1c rescore only the rivals a swap touches; 1d batch across chains, only if it pays. Each one exact, tested against the slower path. Nate chose (2026-12-13) to build 1b and 1c before the search, rather than only if tuning shows long runs.
+  - **Dial 2 (the search):** 2a `mcmc_guessed_deals` returns the feasible chain endpoints as full guessed deals, and `mcmc_owner_odds` is rewritten on top of it; 2b `MCMCSearchAgent`, a HonestSearchAgent subclass with search_cutoff (too few feasible endpoints → search over those; none → uniform guesses), with a no-leak test (same observation and rng, true rival hands differ → same move); 2c `--sampler mcmc --chains --steps` in run_cheating_search.
+  - **Dial 3:** tune chain length on a fresh dev seed: raise steps S until p_eq at S and 2S agree within CI; the probe also gives the ETA.
+  - **Dial 4:** pre-register the eval seed, chains and steps, cutoff order 15 → 20 → 25, the stepping rule (step earlier while CI low > 0 and the point is ≥ the previous cutoff's), and the dev pass bar (CI low > 0) and confirm plan.
+  - **Dial 5:** dev paired evals, 200 deals on the eval seed, ε 0.25, top 3, k = the feasible endpoints of 16 chains; a probe, ETA and Nate's yes before each cutoff.
+  - **Dial 6:** confirm the earliest passing cutoff only, as a separate approval: test seeds 0–2, nets from seeds 20/21/23, duplicate-deal paired eval, CI low > 0 pooled.
+- **Dropped:** B4–B6 (full-game ceiling work: 64 chains × 400+ steps, split-half calibration). The full-game ceiling is no longer the question; the late game is. **Deferred:** B7.
+- **Alternatives:** Late-only at 15 with no dial (rejected: Dial 0 shows most of the gain lives at 20–25). Keep reading the full-game ceiling first (rejected: early guesses are near the floor, so it can't pass, and search there hurts).
+- **Rationale:** check A says late search pays with p 0.5 guesses; the remaining question is how early real guesses stay good enough.
+- **⚑ §2 note (off-consensus, accepted):** the search's guesses and playouts assume the field is exactly the ε 0.25 specialist. Against that field the gain is an upper bound on what a real opponent allows; any claim beyond this field needs its own eval.
+- **Revisit if:** tuning (Dial 3) shows chains can't reach feasible deals at a cutoff in a usable time. That is already a risk at 25: 2 of 16 chains were feasible after 100 steps (2026-12-14 entry).
+
+## 2026-12-12 — Finding: most of the perfect-hands gain lives at ≤ 25 unseen cards (Dial 0)
+- **Runs:** 200 dev deals seed 22, field ε 0.25, top 3, paired against the greedy specialist; teapot, commit 3aa5518, 21:31–21:40 PST. Files: results/specialist_explore/oracle_cheating_search/{summary,per_deal}_late-u{20,25,30}_*, honest_curve_k16_field-eps0.25.{csv,png}; commit 76d621b.
+- **Numbers (points per hand, 95% deal-bootstrap CI):**
+
+  | Search at ≤ … unseen | Cheating (p 1.0) | Honest k 16, p 0.5 | Searched turns (cheat / honest) |
+  |---|---|---|---|
+  | 15 | +0.049 [+0.031, +0.068] | +0.034 [+0.011, +0.055] | 1,797 / 1,752 |
+  | 20 | +0.064 [+0.040, +0.089] | +0.044 [+0.010, +0.078] | 2,661 / 2,634 |
+  | 25 | +0.090 [+0.056, +0.124] | +0.066 [+0.029, +0.105] | 3,605 / 3,548 |
+  | 30 | +0.099 [+0.059, +0.140] | not run | 4,555 |
+  | every turn | +0.108 [+0.060, +0.155] | +0.034 [−0.023, +0.090] | |
+
+- **Reading:** about 85% of the full-game cheating gain (+0.090 of +0.108) is at ≤ 25 unseen cards. Honest p 0.5 gains through 25 but loses the gain over the whole game, so early searches on poor guesses hurt.
+- **Caveats:** p 0.5 overstates real guess quality at 20–25 unseen (ceiling p_eq 0.08–0.18 there, a lower bound). Cutoffs are compared by eye; there is no paired test between cutoffs. Dev diagnostic only.
+- **Next:** the cutoff dial (entry above), starting at Dial 1.
+
 ## 2026-12-14 — Decision: two-call guess scoring (speedup 1b)
 - **Decision (Nate):** `rival_log_likelihoods` (weighted_guess.py) scores a guessed deal's rival turns with a choice in two batched net calls, the first FIRST_CHUNK = 2 turns and then the rest, stopping after the first call if a move there is outside the field's top 3. It replaces one net call per rival move. Per-seat totals are returned (for speedup 1c); `guess_log_likelihood` is their sum. The ranking and ε-odds rules are shared with the field through `rank_by_q` and `field_odds_from_q` (cheating_search.py), so the scorer and the field can't drift apart.
 - **Evidence (laptop, dev seed 22, the decisions nearest 15/20/25 unseen cards; scratch/profile_mcmc*.txt, scratch/death_positions.txt; engineering, not evidence):**
