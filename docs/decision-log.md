@@ -1460,3 +1460,8 @@ plan §0 and §6, dated 2026-10-22.
 - **Check:** `test_batched_score_matches_one_call_per_move` (tests/oracle_arms/test_weighted_guess.py): per-seat totals equal the one-call-per-move loop within 1e-6 on true, near-true and uniform guesses, and ruled-out guesses agree exactly. A mutation reading the wrong Q row fails it.
 - **Side finding for Dial 3:** at ~25 unseen, only 2 of 16 chains ended on a deal that explains the rival moves after 100 steps. Chain length or the starting guess must be tuned before an honest search at cutoff 25 means anything.
 - **Revisit if:** 1c changes where the time goes, or the teapot probe shows different per-call overhead.
+
+## 2026-12-14 — Decision: skip speedup 1d (batch net calls across chains) for now
+- **Decision (Nate):** 1d is not built. After 1b and 1c a guess scores in ~2.5 ms at ~20–25 unseen cards and ~8 ms at ~15 (laptop, scratch/profile_mcmc_1c.txt); 1c commit fdf912b.
+- **Rationale:** batching across chains makes the chain loop step all chains in lockstep, which is harder to read and test, for a gain not yet sized. Dial 3's probe gives the real seconds per searched turn.
+- **Revisit if:** the Dial 3 ETA for a 200-deal dev eval is too long to run.
