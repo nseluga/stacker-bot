@@ -27,3 +27,6 @@ data/site-play/
 
 # Local copies of the tracker artifact docs (ArtifactData reads and writes), never committed
 .tracker/
+
+# Raw per-decision arrays from analysis runs: large, rebuilt by their scripts; the json/csv summaries are tracked.
+results/**/*.npz
