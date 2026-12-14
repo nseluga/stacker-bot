@@ -14,6 +14,7 @@ from oracle_arms.weighted_guess import (
     field_game_decisions,
     guess_log_likelihood,
     mcmc_owner_odds,
+    proposal_log_likelihoods,
     rival_log_likelihoods,
     swap_unseen_cards,
     weighted_owner_odds,
@@ -43,6 +44,8 @@ GUESSES_PER_KIND = 4
 NEAR_TRUE = 0.9
 UNIFORM = 0.0
 BATCH_TOLERANCE = 1e-6
+# The reuse check: random swaps proposed from each feasible guess.
+SWAPS_PER_GUESS = 20
 
 
 def untrained_net():
@@ -176,6 +179,23 @@ FAVOURED_RATIO = 2.0
 STANDARD_ERRORS = 4.0
 
 
+def patch_chain_scorer(monkeypatch, stub):
+    """
+    Makes mcmc_owner_odds score every deal with stub(net, history_window, guess, trace, seat,
+    epsilon) -> float. The chain scores a start guess with rival_log_likelihoods and each proposal
+    with proposal_log_likelihoods; both become a one-entry list holding the stub's value, so the
+    accept rule is tested on its own, apart from the per-seat reuse.
+    """
+    def start_scorer(net, history_window, guess, trace, deciding_seat, epsilon):
+        return [stub(net, history_window, guess, trace, deciding_seat, epsilon)]
+
+    def proposal_scorer(net, history_window, guess, guess_totals, proposal, trace, deciding_seat, epsilon):
+        return [stub(net, history_window, proposal, trace, deciding_seat, epsilon)]
+
+    monkeypatch.setattr(weighted_guess, "rival_log_likelihoods", start_scorer)
+    monkeypatch.setattr(weighted_guess, "proposal_log_likelihoods", proposal_scorer)
+
+
 def first_unseen_cell(labels):
     """The first cell of an owner-label vector that the seat cannot see."""
     for cell in range(len(labels)):
@@ -197,7 +217,7 @@ def test_mcmc_never_keeps_a_ruled_out_swap(monkeypatch):
         else:
             return IMPOSSIBLE
 
-    monkeypatch.setattr(weighted_guess, "guess_log_likelihood", keeps_card_x)
+    patch_chain_scorer(monkeypatch, keeps_card_x)
     odds, ess = mcmc_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
                                 MCMC_TEST_CHAINS, MCMC_TEST_STEPS, random.Random(GUESS_SEED))
     assert ess == MCMC_TEST_CHAINS
@@ -229,7 +249,7 @@ def test_mcmc_matches_the_known_posterior(monkeypatch):
         else:
             return 0.0
 
-    monkeypatch.setattr(weighted_guess, "guess_log_likelihood", favours_a)
+    patch_chain_scorer(monkeypatch, favours_a)
     odds, unused_ess = mcmc_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
                                        KNOWN_ANSWER_CHAINS, KNOWN_ANSWER_STEPS, random.Random(GUESS_SEED))
     standard_error = math.sqrt(expected * (1.0 - expected) / KNOWN_ANSWER_CHAINS)
@@ -314,3 +334,48 @@ def test_batched_score_matches_one_call_per_move():
     # Both branches must have been exercised, or the check says nothing about one of them.
     assert possible_guesses > 0
     assert ruled_out_guesses > 0
+
+
+# catches: an untouched rival whose score actually changed (an aside swap mapped to the wrong seat,
+# or a rival's view that depends on another hand), a touched rival left out of the rescore, or
+# totals carried over from the wrong guess.
+def test_proposal_reuse_matches_a_fresh_score():
+    net = untrained_net()
+    deck_order = select_deals(FOUR_PLAYERS, 1, DEV_SEED, confirm=False)[DEAL_INDEX]
+    snapshots = field_game_decisions(net, HISTORY_WINDOW, deck_order, DEAL_INDEX, DEV_SEED, FIELD_EPSILON)
+    num_decks = CONFIGS[FOUR_PLAYERS].num_decks
+    rng = random.Random(GUESS_SEED)
+
+    feasible_proposals = 0
+    ruled_out_proposals = 0
+    for snapshot_index in range(0, len(snapshots), SNAPSHOT_STRIDE):
+        snapshot = snapshots[snapshot_index]
+        seat = snapshot["seat"]
+        trace = snapshot["trace"]
+        dealt = deal_from_order(deck_order, FOUR_PLAYERS)
+        state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
+        for unused_seat, action in trace:
+            apply_action(state, action)
+
+        # Start from the true deal, which always explains the moves, and walk a short chain of
+        # swaps that keeps only explaining deals, so every proposal comes from a feasible guess.
+        guess = state
+        guess_totals = rival_log_likelihoods(net, HISTORY_WINDOW, guess, trace, seat, FIELD_EPSILON)
+        for unused_swap in range(SWAPS_PER_GUESS):
+            proposal = swap_unseen_cards(guess, seat, rng)
+            reused = proposal_log_likelihoods(
+                net, HISTORY_WINDOW, guess, guess_totals, proposal, trace, seat, FIELD_EPSILON)
+            fresh = rival_log_likelihoods(net, HISTORY_WINDOW, proposal, trace, seat, FIELD_EPSILON)
+            if fresh[0] == IMPOSSIBLE:
+                ruled_out_proposals = ruled_out_proposals + 1
+                assert reused == fresh
+            else:
+                feasible_proposals = feasible_proposals + 1
+                for other_seat in range(FOUR_PLAYERS):
+                    assert abs(reused[other_seat] - fresh[other_seat]) < BATCH_TOLERANCE
+                guess = proposal
+                guess_totals = reused
+
+    # Both branches must have been exercised, or the check says nothing about one of them.
+    assert feasible_proposals > 0
+    assert ruled_out_proposals > 0

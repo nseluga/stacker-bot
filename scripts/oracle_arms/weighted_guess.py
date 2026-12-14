@@ -23,6 +23,7 @@ chains of it and reads owner odds from where they end.
 
 Speedup 1b (cutoff dial; decision log 2026-12-14, "two-call guess scoring"): rival_log_likelihoods scores a
 guess with two batched net calls over the rival turns, split by seat; guess_log_likelihood is its sum.
+Speedup 1c: proposal_log_likelihoods rescores only the rivals an MCMC swap touched.
 """
 
 import copy
@@ -60,6 +61,8 @@ IMPOSSIBLE = -math.inf
 # moves. 2 was fastest of 1, 2, 3, 4, 6 in the profile (decision log 2026-12-14, "two-call guess
 # scoring").
 FIRST_CHUNK = 2
+# rival_log_likelihoods' seats_to_score for "every rival": the full score of a guess.
+ALL_RIVALS = None
 
 
 def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsilon):
@@ -137,12 +140,15 @@ def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsil
     return sum(rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon))
 
 
-def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon):
+def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon, seats_to_score=ALL_RIVALS):
     """
     guess_log_likelihood split by seat, scored with two batched net calls (speedup 1b, decision log
-    2026-12-14 "two-call guess scoring"). Arguments as guess_log_likelihood.
+    2026-12-14 "two-call guess scoring"). Arguments as guess_log_likelihood, plus:
+    seats_to_score: ALL_RIVALS, or a list of rival seats; only their moves get the legality check
+      and the field odds (speedup 1c). Turn order is still checked on every move.
     Returns a list with one float per seat: the sum of log field odds over that seat's moves, 0.0
-    for the deciding seat. When the guess cannot have produced the trace, every entry is IMPOSSIBLE.
+    for the deciding seat and for every seat not scored. When the guess cannot have produced the
+    trace, every entry is IMPOSSIBLE.
     The split per seat lets an MCMC chain rescore only the rivals a swap touches (speedup 1c).
 
     The deciding seat's own moves are skipped because its hand is the same in every guess, so they
@@ -182,6 +188,15 @@ def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsi
     for unused_seat in range(num_seats):
         log_likelihoods.append(0.0)
 
+    # The seats whose moves are scored: every rival, unless the caller names a subset.
+    scored_seats = []
+    if seats_to_score is ALL_RIVALS:
+        for seat in range(num_seats):
+            if seat != deciding_seat:
+                scored_seats.append(seat)
+    else:
+        scored_seats = list(seats_to_score)
+
     # Replay. For each rival turn with a choice, keep the encoded decision (encoded here, while
     # the state is at that turn), the seat, and the index of the move it played. Once FIRST_CHUNK
     # turns are kept they are scored, so a guess the field rules out early stops after one small
@@ -195,7 +210,7 @@ def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsi
         if state.turn != seat:
             return impossible
 
-        if seat != deciding_seat:
+        if seat in scored_seats:
             actions = legal_actions(state)
             if action not in actions:
                 return impossible
@@ -249,6 +264,45 @@ def add_field_log_odds(net, decisions, decision_seats, played_indices, epsilon, 
         seat = decision_seats[row]
         log_likelihoods[seat] = log_likelihoods[seat] + math.log(move_probability)
     return True
+
+
+def proposal_log_likelihoods(net, history_window, guess, guess_totals, proposal, trace, deciding_seat, epsilon):
+    """
+    rival_log_likelihoods of an MCMC proposal, rescoring only the rivals the swap touched
+    (speedup 1c, decision log 2026-12-12 "the cutoff dial").
+    guess: HandState, the chain's current guess; guess_totals: its rival_log_likelihoods.
+    proposal: HandState, guess with two unseen cards swapped (swap_unseen_cards).
+    Other arguments as guess_log_likelihood.
+    Returns the proposal's per-seat list, equal to rival_log_likelihoods(proposal) up to float
+    rounding in the batched net calls.
+
+    Why reuse is exact: a swap changes only the hands of the places it touches (one or two rivals,
+    or a rival and the aside). An untouched rival in the replay sees the same own hand, the same
+    public moves and card counts (a swap keeps every count), and so the same unseen-card set: its
+    legal moves, Q values and odds are unchanged. The leader cannot change either, since the
+    opening card is played on the first move and so is never unseen.
+    """
+    # A ruled-out guess's totals do not say which seat broke, so its proposal is scored in full.
+    # This only happens before a chain first reaches a deal that explains the moves.
+    if guess_totals[0] == IMPOSSIBLE:
+        return rival_log_likelihoods(net, history_window, proposal, trace, deciding_seat, epsilon)
+
+    # The rivals whose hand the swap changed (the aside has no moves to score).
+    touched_seats = []
+    for seat in range(len(proposal.hands)):
+        if seat != deciding_seat and sorted(proposal.hands[seat]) != sorted(guess.hands[seat]):
+            touched_seats.append(seat)
+
+    touched_totals = rival_log_likelihoods(
+        net, history_window, proposal, trace, deciding_seat, epsilon, seats_to_score=touched_seats)
+    if touched_totals[0] == IMPOSSIBLE:
+        return touched_totals
+
+    # Untouched rivals keep their totals; touched ones take the new ones.
+    proposal_totals = list(guess_totals)
+    for seat in touched_seats:
+        proposal_totals[seat] = touched_totals[seat]
+    return proposal_totals
 
 
 def weighted_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, samples, rng):
@@ -399,10 +453,14 @@ def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, c
     feasible_endpoint_labels = []
     for unused_chain in range(chains):
         guess = partial_redeal(state, deciding_seat, UNIFORM_GUESS, rng)
-        log_likelihood = guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsilon)
+        # Per-seat totals of the current guess, so a proposal rescores only the rivals it touched.
+        guess_totals = rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon)
+        log_likelihood = sum(guess_totals)
         for unused_step in range(steps):
             proposal = swap_unseen_cards(guess, deciding_seat, rng)
-            proposal_log_likelihood = guess_log_likelihood(net, history_window, proposal, trace, deciding_seat, epsilon)
+            proposal_totals = proposal_log_likelihoods(
+                net, history_window, guess, guess_totals, proposal, trace, deciding_seat, epsilon)
+            proposal_log_likelihood = sum(proposal_totals)
 
             # Keep the swap: always while ruled out; never into a ruled-out deal; else by the ratio.
             if log_likelihood == IMPOSSIBLE:
@@ -416,6 +474,7 @@ def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, c
 
             if keep:
                 guess = proposal
+                guess_totals = proposal_totals
                 log_likelihood = proposal_log_likelihood
 
         labels = owner_labels(guess, deciding_seat)
