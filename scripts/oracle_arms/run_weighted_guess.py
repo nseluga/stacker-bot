@@ -16,6 +16,8 @@ Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_weighted_gu
        --deals N --stride S --workers W --sampler weighted --samples K
      or --sampler mcmc --chains C --steps S (decision log 2026-12-12: uniform guessing fails the
      ESS bar, so the ceiling is read with MCMC)
+     --max-unseen U keeps only decisions with at most U unseen cards (the late-game tuning runs,
+     decision log 2026-12-14 "sampler tuning before building the search")
 Output: results/specialist_analysis/weighted_guess/<run name>.{npz,json,csv}
 """
 
@@ -64,15 +66,19 @@ GUESS_LABEL = "weighted-guess-guesses"
 ROW_FIELDS = ["card_losses", "floor_losses", "labels", "cards_left", "odds", "ess", "deal", "decision"]
 # The pre-registered readability bar (decision log 2026-12-12): median ESS at least this.
 MIN_MEDIAN_ESS = 20.0
+# --max-unseen's default: keep decisions however many cards are unseen.
+EVERY_DECISION = None
 
 
-def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride):
+def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen=EVERY_DECISION):
     """
     The weighted guess at every `stride`-th field decision of one dev game, scored like the probe.
     net, history_window: the field net. deck_order, deal_index, seed: the dev deal.
     sampler: owner odds at one decision, called as
       sampler(net, history_window, state, trace, deciding_seat, epsilon, rng=rng) -> (odds, ess);
       weighted_owner_odds or mcmc_owner_odds with its sizes fixed (functools.partial). stride: keep decisions 0, stride, 2 * stride, ...
+    max_unseen: EVERY_DECISION, or an int; of the stride's decisions, keep only those where the
+      deciding seat has at most this many unseen cards (rivals' hands plus the aside).
     Raises AssertionError if a rebuilt state does not match its snapshot.
     Returns a dict of arrays, one row per kept decision (D rows):
       card_losses float64 [D, CARD_GRID_SIZE]: -log of the weighted guess's odds on the true owner,
@@ -93,6 +99,12 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
     decisions = []
     for decision in range(0, len(snapshots), stride):
         snapshot = snapshots[decision]
+
+        # Late-game runs skip decisions with more unseen cards than the limit.
+        if max_unseen is not EVERY_DECISION:
+            unseen_count = int(np.sum(snapshot["labels"] != NOT_UNSEEN))
+            if unseen_count > max_unseen:
+                continue
 
         # The real state at the decision: the fresh deal with the move list replayed.
         dealt = deal_from_order(deck_order, FOUR_PLAYERS)
@@ -146,10 +158,10 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
 
 def ceiling_deal_job(job):
     """Pool job: ceiling_deal_rows for one deal on the worker's field net. job is
-    (deck_order, deal_index, seed, sampler, stride)."""
-    deck_order, deal_index, seed, sampler, stride = job
+    (deck_order, deal_index, seed, sampler, stride, max_unseen)."""
+    deck_order, deal_index, seed, sampler, stride, max_unseen = job
     net, history_window = worker_net["net"]
-    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride)
+    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen)
 
 
 def main(argv=None):
@@ -167,6 +179,8 @@ def main(argv=None):
     parser.add_argument("--stride", type=int, required=True, help="keep every stride-th decision")
     parser.add_argument("--workers", type=int, default=1, help="processes; deals are split among them")
     parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, >= 10")
+    parser.add_argument("--max-unseen", type=int, default=EVERY_DECISION,
+                        help="keep only decisions with at most this many unseen cards")
     args = parser.parse_args(argv)
 
     # The sampler with its sizes fixed, and a run name that says which one and how big.
@@ -185,7 +199,7 @@ def main(argv=None):
     deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
     jobs = []
     for deal_index in range(len(deck_orders)):
-        jobs.append((deck_orders[deal_index], deal_index, args.seed, sampler, args.stride))
+        jobs.append((deck_orders[deal_index], deal_index, args.seed, sampler, args.stride, args.max_unseen))
 
     # Each field becomes one list of per-deal arrays, in deal order (imap keeps job order).
     start = time.perf_counter()
@@ -216,6 +230,8 @@ def main(argv=None):
     share_no_guesses = float(np.mean(arrays["ess"] == 0.0))
 
     run_name = f"ceiling_dev_n{args.deals}_seed{args.seed}_{sampler_name}_stride{args.stride}"
+    if args.max_unseen is not EVERY_DECISION:
+        run_name = run_name + f"_u{args.max_unseen}"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     np.savez(OUTPUT_DIR / (run_name + ".npz"), **arrays)
 
@@ -237,6 +253,7 @@ def main(argv=None):
         "chains": args.chains,
         "steps": args.steps,
         "stride": args.stride,
+        "max_unseen": args.max_unseen,
         "workers": args.workers,
         "decisions": num_rows,
         "seconds": seconds,

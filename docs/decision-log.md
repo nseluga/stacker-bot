@@ -1465,3 +1465,15 @@ plan §0 and §6, dated 2026-10-22.
 - **Decision (Nate):** 1d is not built. After 1b and 1c a guess scores in ~2.5 ms at ~20–25 unseen cards and ~8 ms at ~15 (laptop, scratch/profile_mcmc_1c.txt); 1c commit fdf912b.
 - **Rationale:** batching across chains makes the chain loop step all chains in lockstep, which is harder to read and test, for a gain not yet sized. Dial 3's probe gives the real seconds per searched turn.
 - **Revisit if:** the Dial 3 ETA for a 200-deal dev eval is too long to run.
+
+## 2026-12-14 — Pre-registered: sampler tuning before building the search (Dial 3 moved ahead of Dial 2)
+- **Decision (Nate):** measure the honest MCMC sampler's accuracy at the late cutoffs first, and build the search (Dials 2a–2c) only for cutoffs whose guesses are good enough. The cheat-knob runs used keep_true 0.5; earlier MCMC readings were 0.47 at 11–15 unseen and 0.08–0.18 at 20–25 (unconverged, 2026-12-12 Finding), so building first would mostly measure that gap the costly way.
+- **Seeds:** tuning seed 40 (dev deals); eval seed 41 reserved for Dial 5. Neither was used before (decision log and notebook searched 2026-12-14).
+- **Decisions measured:** every ε 0.25 field decision with ≤ 25 unseen cards (`run_weighted_guess --max-unseen 25 --stride 1`), BASE_RUN checkpoint 37500 field. Readings over the decisions at ≤ 15, ≤ 20 and ≤ 25 unseen, because a search with cutoff c searches every turn at or below c.
+- **Chains:** 16 per decision (the k the search would use). Steps ladder S = 100 → 200 → 400 → 800, climbed only while some cutoff is not settled.
+- **Settled at S:** for a cutoff, p_eq(2S) − p_eq(S), paired over deals (same bootstrap draws), has a 95% CI containing 0 (the burn-in rule of 2026-12-12). The cutoff is then read at 2S.
+- **Deals:** set from the S 100 probe so the ≤ 15 p_eq CI half-width is about 0.05 (expected ~50 deals); fixed before the ladder runs and recorded in the brief.
+- **Bars, per cutoff, at its settled reading:** p_eq CI low ≥ 0.5 (the keep_true at which late search paid, 2026-12-12) AND median feasible endpoints ≥ 8 of 16 (enough guesses for the search's average).
+- **Reading:** a cutoff passing both bars earns the build (2a–2c), then Dial 4 pre-registration and the Dial 5 paired eval. None passes → a library pass on chain starts (warm start, sequential construction), re-measured with this rule on seed 40; still none → honest search closes for Phase A, logged as a negative result. A cutoff that never settles by S 800 counts as not passing.
+- **§2 caveat:** p_eq scores cards one at a time; playouts use whole deals, so passing earns a paired eval, not a claimed gain.
+- **Output:** results/specialist_analysis/weighted_guess/ (runs) and tuning report files from `scripts/oracle_arms/tuning_report.py`.

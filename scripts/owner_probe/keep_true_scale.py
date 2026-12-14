@@ -52,17 +52,15 @@ def keep_true_equivalent(card_losses, floor_card_losses, unseen):
     return mean_true_probability, chance_hit_rate, p_equivalent
 
 
-def keep_true_with_ci(card_losses, floor_card_losses, unseen, row_deals, times_picked):
+def resampled_keep_true(card_losses, floor_card_losses, unseen, row_deals, times_picked):
     """
-    keep_true_equivalent with a 95% CI from resampling whole deals.
-    card_losses, floor_card_losses, unseen [T, C]: as keep_true_equivalent, over T test rows.
+    p_eq recomputed on each bootstrap resample of whole deals.
+    card_losses, floor_card_losses, unseen [T, C]: as keep_true_equivalent, over T rows.
     row_deals int [T]: the deal of each row. times_picked int [R, D]: from draw_deals, how often
-    each of the D deals (sorted deal ids) is in each of R resamples.
-    Returns dict: mean_true_probability, chance_hit_rate, p_equivalent, and p_equivalent_low,
-    p_equivalent_high.
+    each of the D deals (sorted ids of the deals present in row_deals) is in each of R resamples.
+    Returns float [R]: p_eq of each resample. Two calls with the same times_picked use the same
+    resampled deals, so their difference is a paired difference.
     """
-    mean_true_probability, chance_hit_rate, p_equivalent = keep_true_equivalent(card_losses, floor_card_losses, unseen)
-
     # Per deal: summed P(true owner) for the predictor and the floor, and the unseen cards.
     # Only unseen cells count; the zeros elsewhere would add exp(0) = 1 each.
     _, deal_of_row = np.unique(row_deals, return_inverse=True)
@@ -80,7 +78,20 @@ def keep_true_with_ci(card_losses, floor_card_losses, unseen, row_deals, times_p
     resampled_cards = times_picked @ deal_cards
     resampled_m = (times_picked @ deal_predictor) / resampled_cards
     resampled_u = (times_picked @ deal_floor) / resampled_cards
-    resampled_p = (resampled_m - resampled_u) / (1.0 - resampled_u)
+    return (resampled_m - resampled_u) / (1.0 - resampled_u)
+
+
+def keep_true_with_ci(card_losses, floor_card_losses, unseen, row_deals, times_picked):
+    """
+    keep_true_equivalent with a 95% CI from resampling whole deals.
+    card_losses, floor_card_losses, unseen [T, C]: as keep_true_equivalent, over T test rows.
+    row_deals int [T]: the deal of each row. times_picked int [R, D]: from draw_deals, how often
+    each of the D deals (sorted deal ids) is in each of R resamples.
+    Returns dict: mean_true_probability, chance_hit_rate, p_equivalent, and p_equivalent_low,
+    p_equivalent_high.
+    """
+    mean_true_probability, chance_hit_rate, p_equivalent = keep_true_equivalent(card_losses, floor_card_losses, unseen)
+    resampled_p = resampled_keep_true(card_losses, floor_card_losses, unseen, row_deals, times_picked)
     p_low, p_high = np.percentile(resampled_p, [CI_LOW_PERCENT, CI_HIGH_PERCENT])
 
     return {
