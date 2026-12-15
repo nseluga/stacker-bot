@@ -1477,3 +1477,24 @@ plan §0 and §6, dated 2026-10-22.
 - **Reading:** a cutoff passing both bars earns the build (2a–2c), then Dial 4 pre-registration and the Dial 5 paired eval. None passes → a library pass on chain starts (warm start, sequential construction), re-measured with this rule on seed 40; still none → honest search closes for Phase A, logged as a negative result. A cutoff that never settles by S 800 counts as not passing.
 - **§2 caveat:** p_eq scores cards one at a time; playouts use whole deals, so passing earns a paired eval, not a claimed gain.
 - **Output:** results/specialist_analysis/weighted_guess/ (runs) and tuning report files from `scripts/oracle_arms/tuning_report.py`.
+
+## 2026-12-14 — Finding: sampler tuning, only ≤ 15 unseen cards passes
+- **Runs (as pre-registered above):** 64 dev deals seed 40 (set from the S 100 probe), every ε 0.25 field decision with ≤ 25 unseen cards, 16 chains, S = 100 → 200 → 400 → 800; teapot, commit 046fd2f. Files: results/specialist_analysis/weighted_guess/ceiling_dev_n64_seed40_mcmc_c16_s{100,200,400,800}_stride1_u25.json, tuning_ceiling_dev_n64_seed40_mcmc_c16_s100_stride1_u25.{csv,json,png}.
+- **Numbers (p_eq, 95% deal-bootstrap CI; change = paired p_eq(2S) − p_eq(S)):**
+
+  | Cutoff (decisions) | S 100 | S 200 | S 400 | S 800 | Change 400 → 800 | Median feasible |
+  |---|---|---|---|---|---|---|
+  | ≤ 15 (542) | 0.533 | 0.576 [0.528, 0.625] | 0.593 [0.546, 0.641] | 0.598 [0.549, 0.647] | +0.005 [−0.007, +0.018] | 16 |
+  | ≤ 20 (816) | 0.323 | 0.349 | 0.371 | 0.395 [0.366, 0.426] | +0.024 [+0.011, +0.038] | 16 |
+  | ≤ 25 (1,059) | 0.215 | 0.241 | 0.257 | 0.277 [0.254, 0.300] | +0.020 [+0.008, +0.031] | 16 |
+
+  Changes at ≤ 15: 100 → 200 +0.043 [+0.025, +0.062], 200 → 400 +0.017 [+0.003, +0.032]. Cost on teapot (one core per worker): 40 / 76 / 145 / 283 s per decision at S 100 / 200 / 400 / 800.
+- **Reading by the pre-registered rule:** ≤ 15 settles at S 400 (read at S 800: CI low 0.549 ≥ 0.5, 16 ≥ 8 feasible), so it passes and earns the build (Dials 2a–2c). ≤ 20 and ≤ 25 never settle by S 800, so they do not pass; both are far under 0.5 anyway.
+- **Caveats:** p_eq scores cards one at a time (§2 caveat above). Dev diagnostic; the search's gain is measured only by the Dial 5 paired eval.
+
+## 2026-12-14 — Decision: the ≤ 15 search uses S 200, not the settled S
+- **Decision (Nate):** the honest search runs at cutoff 15 with 16 chains × 200 steps.
+- **Alternatives:** S 400 (the settled S; +0.017 p_eq for 1.9× the cost); S 800.
+- **Rationale:** S 200 still clears the bar (CI low 0.528) and costs half. On the keep_true curve a 0.02 p_eq drop is worth about 0.005 points per searched hand (slope ≈ 0.26 points per unit p between 0.5 and 0.75), well under the eval's CI width.
+- **⚑ Note:** S 200 is not settled by the pre-registered rule (200 → 400 CI excludes 0), so the guess quality at S 200 is a slightly unconverged reading; the paired eval measures the search as built, so this changes no claim.
+- **Revisit if:** the Dial 5 eval at S 200 lands near 0 with CI low ≤ 0 (then S 400 is the next try before closing the cutoff).

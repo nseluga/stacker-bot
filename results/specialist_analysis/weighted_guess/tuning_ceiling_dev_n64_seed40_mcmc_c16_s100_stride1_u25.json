@@ -1,7 +1,9 @@
 {
   "runs": [
     "results/specialist_analysis/weighted_guess/ceiling_dev_n64_seed40_mcmc_c16_s100_stride1_u25.npz",
-    "results/specialist_analysis/weighted_guess/ceiling_dev_n64_seed40_mcmc_c16_s200_stride1_u25.npz"
+    "results/specialist_analysis/weighted_guess/ceiling_dev_n64_seed40_mcmc_c16_s200_stride1_u25.npz",
+    "results/specialist_analysis/weighted_guess/ceiling_dev_n64_seed40_mcmc_c16_s400_stride1_u25.npz",
+    "results/specialist_analysis/weighted_guess/ceiling_dev_n64_seed40_mcmc_c16_s800_stride1_u25.npz"
   ],
   "report": [
     {
@@ -39,6 +41,40 @@
       "settled": false
     },
     {
+      "cutoff": 15,
+      "steps": 400,
+      "mean_true_probability": 0.8168322034390024,
+      "chance_hit_rate": 0.5497262891619594,
+      "p_equivalent": 0.5932078818901302,
+      "p_equivalent_low": 0.5458892667761671,
+      "p_equivalent_high": 0.6405814284809186,
+      "decisions": 542,
+      "median_feasible": 16.0,
+      "clears_p_eq_bar": true,
+      "clears_feasible_bar": true,
+      "difference": 0.01743838055614344,
+      "difference_low": 0.0031702755058666573,
+      "difference_high": 0.03209267205512472,
+      "settled": false
+    },
+    {
+      "cutoff": 15,
+      "steps": 800,
+      "mean_true_probability": 0.8189411820310316,
+      "chance_hit_rate": 0.5497262891619594,
+      "p_equivalent": 0.597891652097598,
+      "p_equivalent_low": 0.548828629262922,
+      "p_equivalent_high": 0.646963104630487,
+      "decisions": 542,
+      "median_feasible": 16.0,
+      "clears_p_eq_bar": true,
+      "clears_feasible_bar": true,
+      "difference": 0.004683770207467797,
+      "difference_low": -0.006930579680941368,
+      "difference_high": 0.017717644505555217,
+      "settled": true
+    },
+    {
       "cutoff": 20,
       "steps": 100,
       "mean_true_probability": 0.6630035788421724,
@@ -73,6 +109,40 @@
       "settled": false
     },
     {
+      "cutoff": 20,
+      "steps": 400,
+      "mean_true_probability": 0.6868664128662649,
+      "chance_hit_rate": 0.5022897783047187,
+      "p_equivalent": 0.3708516050420835,
+      "p_equivalent_low": 0.33827831722373797,
+      "p_equivalent_high": 0.40481846026117874,
+      "decisions": 816,
+      "median_feasible": 16.0,
+      "clears_p_eq_bar": false,
+      "clears_feasible_bar": true,
+      "difference": 0.02153257259935848,
+      "difference_low": 0.007158223878160466,
+      "difference_high": 0.035645478649470694,
+      "settled": false
+    },
+    {
+      "cutoff": 20,
+      "steps": 800,
+      "mean_true_probability": 0.6989364298948578,
+      "chance_hit_rate": 0.5022897783047187,
+      "p_equivalent": 0.3951026983539316,
+      "p_equivalent_low": 0.36570578716256313,
+      "p_equivalent_high": 0.4259791888078592,
+      "decisions": 816,
+      "median_feasible": 16.0,
+      "clears_p_eq_bar": false,
+      "clears_feasible_bar": true,
+      "difference": 0.024251093311848104,
+      "difference_low": 0.01078697469463848,
+      "difference_high": 0.03766251187780909,
+      "settled": false
+    },
+    {
       "cutoff": 25,
       "steps": 100,
       "mean_true_probability": 0.5801092060697676,
@@ -104,6 +174,40 @@
       "difference": 0.02555169952347225,
       "difference_low": 0.013648679986509647,
       "difference_high": 0.0377457465205016,
+      "settled": false
+    },
+    {
+      "cutoff": 25,
+      "steps": 400,
+      "mean_true_probability": 0.6023978454262336,
+      "chance_hit_rate": 0.46479221129019294,
+      "p_equivalent": 0.2571069349864251,
+      "p_equivalent_low": 0.23381311894701703,
+      "p_equivalent_high": 0.28157374117823136,
+      "decisions": 1059,
+      "median_feasible": 16.0,
+      "clears_p_eq_bar": false,
+      "clears_feasible_bar": true,
+      "difference": 0.01609313417783831,
+      "difference_low": 0.006340319241400404,
+      "difference_high": 0.025979184508876936,
+      "settled": false
+    },
+    {
+      "cutoff": 25,
+      "steps": 800,
+      "mean_true_probability": 0.6128494744667106,
+      "chance_hit_rate": 0.46479221129019294,
+      "p_equivalent": 0.2766351056538813,
+      "p_equivalent_low": 0.25410771984959757,
+      "p_equivalent_high": 0.300066475414184,
+      "decisions": 1059,
+      "median_feasible": 16.0,
+      "clears_p_eq_bar": false,
+      "clears_feasible_bar": true,
+      "difference": 0.019528170667456157,
+      "difference_low": 0.008475616422909464,
+      "difference_high": 0.030679774837602307,
       "settled": false
     }
   ]

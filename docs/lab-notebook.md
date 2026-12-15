@@ -987,3 +987,27 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Results:** p 0 −0.030 [−0.089, +0.030]; 0.25 −0.004; 0.5 +0.034 [−0.023, +0.090]; 0.75 +0.100 [+0.044, +0.158]; 1 +0.108.
 - **Learned:** keep_true is a knob, not accuracy: a shuffled card still lands right by chance at rate u. A real predictor is placed on the curve by its equivalent keep_true, p_eq = (m − u)/(1 − u), where m is its mean probability on the true owner.
 - **Next:** owner probe → p_eq (floor); pre-register a reading rule; weighted-guess predictor (ceiling).
+
+## 2026-12-12 to 2026-12-14 — `specialist_levers` prediction ceiling: how good can an honest hand guess get?
+- **Did:**
+  - Owner probe placed on the keep_true curve (`scripts/owner_probe/keep_true_scale.py`; be575d9–36ca5a6).
+  - Weighted-guess ceiling built (`scripts/oracle_arms/weighted_guess.py`, `run_weighted_guess.py`): guesses weighted by how well they explain the rivals' past moves under the ε 0.25 field. Uniform guessing failed the ESS bar; replaced by MCMC (two-card swaps; d8f2fc2, 8c3e4c9).
+  - Late-only check A and Dial 0 cutoff sweep (3aa5518, 3f9f0ab, 76d621b).
+  - Speedups 1b (two batched net calls per guess, 287eb8b) and 1c (rescore only touched rivals, fdf912b); 1d skipped.
+  - Sampler tuning (Dial 3) moved ahead of the build, pre-registered, run on teapot: `--max-unseen`, `tuning_report.py` (046fd2f, 5e156f5).
+- **Why:** the honest search only pays when its hand guesses are about keep_true 0.5 or better; this measures whether a real guesser gets there, before building the search.
+- **Results:**
+  - Owner probe p_eq 0.016 (raw), 0.005 (z): the net's own knowledge of hidden hands is near the card-count floor.
+  - Late-only search (≤ 15 unseen) pays: perfect hands +0.049 [+0.031, +0.068], p 0.5 guesses +0.034 [+0.011, +0.055] points per hand. ~85% of the perfect-hands gain lives at ≤ 25 unseen.
+  - Tuning (64 dev deals seed 40, 16 chains): ≤ 15 p_eq 0.533 / 0.576 / 0.593 / 0.598 at S 100 / 200 / 400 / 800, settled at S 400, passes. ≤ 20 reaches 0.395, ≤ 25 0.277; neither settles, both fail.
+  - Nate chose S 200 for the search (0.576 [0.528, 0.625], half the cost of S 400).
+- **Learned:**
+  - Uniform guesses die once rivals have made ~10 moves: almost no random deal explains them all. MCMC starts from a guess that works and changes it a little, so it stays among explaining deals.
+  - For independent chains, ESS = feasible endpoints; 1/Σw² applies only to weighted samples.
+  - Burn-in shows as p_eq still rising with S; a paired S vs 2S difference reads it with a tight CI because the same deals sit on both sides.
+  - Guess quality falls fast with unseen cards (0.60 at ≤ 15, 0.28 at ≤ 25): the late cutoff is set by the sampler, not by where the gain lives.
+- **Open:**
+  - Whether a chain-start library pass (warm start, sequential construction) lifts ≤ 20 enough to pass; not planned.
+  - Tuning plot labels x-ticks as powers of 2, not 100/200/400/800 (cosmetic).
+  - A searched decision at S 200 costs ~76 s of one core; Dial 5's 200-deal eval needs an ETA from a probe.
+- **Next:** Dial 2a–2c (build `MCMCSearchAgent`, cutoff 15, 16 chains × 200 steps), then Dial 4 pre-registration on eval seed 41 and the Dial 5 paired eval.
