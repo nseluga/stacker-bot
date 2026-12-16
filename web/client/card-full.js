@@ -18,7 +18,7 @@ const RED = (s) => s >= 2;
 const COL = { Y: "#e9b93f", R: "#c8443a", B: "#2f5ea8", K: "#2e2c33", W: "#f6efe0", T: "#c98f4a", Tk: "#8a5530", Tl: "#e3b56f", G: "#5f9a4a", Gd: "#3d6b34", V: "#8a5cb8", Lb: "#9fc3e8",
   S: "#cdd1d8", Sd: "#9aa1ad", O: "#e8893a", Gl: "#94c35a", Br: "#6b4226", Pb: "#8ab8e8", Pd: "#4f7fb8", Ash: "#9a9590", N: "#24396b",
   Am: "#d0842a", Cr: "#d9b98a", Wt: "#a9d3ef", Bg: "#f1f5fa", Rl: "#e8857c", Mr: "#8a2a35", Md: "#5f1d27",
-  Pk: "#ec9fb5", Dg: "#56545e", Tq: "#79b8a6" };
+  Pk: "#ec9fb5", Dg: "#56545e", Tq: "#79b8a6", Mg: "#d9479a", Cy: "#36bcd8" };
 const SW = .85, LW = .7; // outline and detail line widths: nothing thinner reads at hand size
 
 // Shapes: P filled path, L line, C circle, E ellipse, grp a group with a class. o: { at: "back" | "front", bare
@@ -840,7 +840,87 @@ const PARIS = [
   grp("fx2 fx2-full", [[18.6, 14.6, 1.8], [40.6, 12.4, 1.6], [21.4, 24.4, 1.3], [39.4, 24, 1.4], [36.4, 6.4, 1.2], [23.6, 6.6, 1.2]].map(([x, y, r], i) => grp("twinkle", [P(starN(x, y, r * 1.6, r * .45, 4), "Y")], { st: `--d:${i * 120}ms` }))),
 ];
 
+// ---- Seed 0: Mudd (Nate's own deck: ♠ baseball, ♣ books, ♦ hanging, ♥ people) ----
+const X = (x, y, s, txt, k, o) => ({ t: "x", x, y, s, txt, k, ...o });
+const fx = (cls, items, st) => grp("fx2 fx2-full", [grp(cls, items, st ? { st } : undefined)]);
+const tw = (pts, k = "Y") => grp("fx2 fx2-full", pts.map(([x, y, r], i) => grp("twinkle", [P(starN(x, y, r * 1.6, r * .45, 4), k)], { st: `--d:${i * 120}ms` })));
+const card2 = (map) => Object.fromEntries(Object.entries(map).map(([k, art]) => [k, { k: k.endsWith(":2") ? .9 : .94, art }]));
+const book = (x, y, w, h, k, deg = 0) => [P(rr(x, y, w, h, deg), k), P(rr(x, y, w * .7, h * .18, deg), "W", { bare: true })];
+const bolt = (x, y, s = 1) => place([P("M1.6 -6L-2.4 .6H.4L-1.6 6L3 -1.2H.2Z", "Y")], `translate(${x} ${y}) scale(${s})`);
+const capB = (x, y, k) => [P(starN(x, y, 2, 1.55, 12), k), C(x, y, 1.1, "W", { bare: true })];
+const dieB = (x, y, deg) => [P(rr(x, y, 3.2, 3.2, deg), "W"), C(x - .7, y - .7, .4, "K", { bare: true }), C(x + .7, y + .7, .4, "K", { bare: true })];
+const PATIO_FLY = [ // the first four land on the ground; the rest fly about and leave
+  [17, 38.4, "c", "R", "--x1:35px;--y1:-29px;--x2:-34px;--y2:2px;--x3:-27px;--y3:-12px;--r:-287deg;--at:291ms", true],
+  [24.6, 39, "b", "O", "--x1:0px;--y1:33px;--x2:31px;--y2:13px;--x3:-13px;--y3:-21px;--r:565deg;--at:230ms", true],
+  [36.4, 38.6, "d", 48, "--x1:6px;--y1:35px;--x2:17px;--y2:42px;--x3:36px;--y3:-7px;--r:-62deg;--at:244ms", true],
+  [43, 38.2, "c", "O", "--x1:-23px;--y1:-21px;--x2:11px;--y2:-26px;--x3:-36px;--y3:28px;--r:96deg;--at:185ms", true],
+  [28.6, 14.4, "b", "W", "--x1:-37px;--y1:27px;--x2:0px;--y2:8px;--x3:-3px;--y3:-25px;--r:299deg;--at:236ms", false],
+  [33.8, 21.7, "d", 16, "--x1:-3px;--y1:44px;--x2:33px;--y2:-35px;--x3:-8px;--y3:33px;--r:-395deg;--at:11ms", false],
+  [20.0, 31.4, "c", "Ash", "--x1:40px;--y1:-12px;--x2:-19px;--y2:11px;--x3:21px;--y3:-1px;--r:-230deg;--at:307ms", false],
+  [24.9, 12.5, "b", "O", "--x1:38px;--y1:-19px;--x2:-31px;--y2:21px;--x3:-40px;--y3:-2px;--r:330deg;--at:345ms", false],
+  [31.2, 17.8, "d", 39, "--x1:19px;--y1:0px;--x2:-16px;--y2:-38px;--x3:-23px;--y3:0px;--r:637deg;--at:173ms", false],
+  [44.1, 32.2, "c", "Y", "--x1:35px;--y1:30px;--x2:-18px;--y2:-9px;--x3:-5px;--y3:31px;--r:-74deg;--at:147ms", false],
+  [39.6, 20.8, "b", "W", "--x1:25px;--y1:5px;--x2:22px;--y2:21px;--x3:-39px;--y3:-9px;--r:176deg;--at:79ms", false],
+  [20.4, 12.2, "d", 57, "--x1:5px;--y1:-14px;--x2:25px;--y2:9px;--x3:-28px;--y3:-24px;--r:-116deg;--at:302ms", false],
+  [44.9, 30.2, "c", "R", "--x1:25px;--y1:-8px;--x2:26px;--y2:11px;--x3:-24px;--y3:-9px;--r:-193deg;--at:348ms", false],
+  [39.5, 16.5, "b", "O", "--x1:-5px;--y1:15px;--x2:22px;--y2:18px;--x3:22px;--y3:-1px;--r:189deg;--at:116ms", false],
+  [28.3, 18.3, "d", 50, "--x1:29px;--y1:-35px;--x2:-33px;--y2:-13px;--x3:18px;--y3:-14px;--r:653deg;--at:254ms", false],
+  [42.8, 30.9, "c", "O", "--x1:27px;--y1:22px;--x2:34px;--y2:40px;--x3:8px;--y3:4px;--r:-579deg;--at:351ms", false]];
+const pen = (tx, ty, a) => { const e = pt(tx, ty, 13, a), b = pt(tx, ty, 3, a), sp = pt(0, 0, 1.3, a + 90);
+  return [P(seg(b[0], b[1], e[0], e[1], 2.6, 2.6), "Y"), P(`M${tx} ${ty}L${r2(b[0] + sp[0])} ${r2(b[1] + sp[1])}L${r2(b[0] - sp[0])} ${r2(b[1] - sp[1])}Z`, "Tl"), P(seg(e[0], e[1], ...pt(tx, ty, 15.4, a), 2.6, 2.6), "Pk")]; };
+const M = card2({
+  "0:J": [P("M20 30C17 22 19 12 24 10C25 6 29 6 30 9C31 6 35 6 36 9C39 9 41 13 40 18L42 22C43 28 38 34 30 34C25 34 21 33 20 30Z", "Tk"), L("M24 12V22M30 10V21M36 11V21", "Br", { w: .7 }), ...baseball(34, 25, 4.4)],
+  "0:Q": [P(seg(20, 34, 40, 8, 2.2, 5), "Tl"), L("M20 34L18 36.4", "K", { w: 1.8 }), ...baseball(23, 14, 4)],
+  "0:K": [P("M18 26Q18 12 30 12Q42 12 42 26Z", "Mr"), P("M30 26H45Q45 29 41 29H30Z", "Mr"), X(30, 24, 7, "CMS", "Y"), C(30, 12, 1.2, "Md")],
+  "0:A": [grp("fx2 fx2-full", [
+      grp("rip", [P("M22 8L16 12L14 19L19 21L21 18V37H30.6V11Q26 11 22 8Z", "W"), L("M22 8Q26 11 30 11M16 18.4L14.6 18", "Mr", { w: 1.2 }), X(25.4, 33, 11, "1", "Mr")], { st: "--dx:-6px;--r:-16deg" }),
+      grp("rip", [P("M38 8L44 12L46 19L41 21L39 18V37H29.4V11Q34 11 38 8Z", "W"), L("M38 8Q34 11 30 11M44 18.4L45.4 18M30.6 11V37", "Mr", { w: .8 }), X(35, 33, 11, "7", "Mr")], { st: "--dx:6px;--r:16deg" }),
+      ...[[13, -9, -7], [17, 8, -10], [21, -11, 2], [25, 10, 4], [29, -6, 9], [33, 7, 11]].map(([y, dx, dy], i) => grp("popoff", [C(30, y, 1, "Mr"), C(30, y, .35, "W", { bare: true })], { st: `--dx:${dx}px;--dy:${dy}px;--at:${i * 30}ms` }))]),
+    tw([[30, 20, 1.6], [22, 6, 1.2], [38, 6, 1.2]])],
+  "0:2": [P("M16 15Q30 3 44 15L30 36Z", "Gl"), L("M16 15Q30 3 44 15", "Gd", { w: 1.2 }), P("M30 16L40 26L30 36L20 26Z", "G"), P("M30 20.4L35.6 26L30 31.6L24.4 26Z", "Tl"),
+    ...[[30, 16], [40, 26], [20, 26], [30, 36]].map(([x, y]) => P(rr(x, y, 2.6, 2.6, 45), "W")), C(30, 26, 1.4, "W"),
+    grp("fx2 fx2-full", [grp("batswing", [P(seg(32, 37, 20, 33.6, 1.1, 2.4), "Tl"), C(32, 37, .9, "K")]), grp("homer", baseball(21, 31.4, 1.9)),
+      grp("boom", [P(starN(21, 31, 6, 3, 10), "Y"), X(21, 32.4, 3.4, "BOOM", "R")], { st: "--at:600ms" })])],
+  "1:J": [P(rr(30, 21, 20, 26, -6), "W"), L("M23 12H36M23 16H33", "Pd", { w: .7 }), X(30, 27, 10, "∫dx", "N", { tf: "rotate(-6 30 21)" })],
+  "1:Q": [...book(30, 32, 24, 5, "B"), ...book(29, 26.6, 22, 5, "R"), ...book(31, 21.2, 23, 5, "Gd"), ...book(30, 15.8, 20, 5, "Y"), X(30, 10.6, 5, "CORE", "K")],
+  "1:K": [P("M40 5A4 4 0 1 0 43.6 11.4A3.2 3.2 0 1 1 40 5Z", "Y"), P(rr(32, 20, 18, 13), "K"), P(rr(32, 20, 15.6, 10.4), "N"), L("M26.4 17H32M26.4 20H36M26.4 23H30", "Gl", { w: .7 }),
+    P("M21 27H43L45 30.6H19Z", "Sd"), P(rr(16.6, 27, 4, 5), "W"), L("M18.6 25.6Q20.4 27 18.6 28.4", "K", { w: .7 }), L("M15.6 22.6Q16.6 21 15.6 19.4M17.6 22.6Q18.6 21 17.6 19.4", "Ash", { w: .6 })],
+  "1:A": [grp("fx2 fx2-full", [grp("closed", [P(rr(30, 22, 19, 25, -6), "Pd"), P(rr(29.6, 17, 12, 6, -6), "W"), X(29.6, 18.4, 3.6, "EXAM", "K", { tf: "rotate(-6 29.6 17)" })]),
+      grp("opened", [P("M15 14H45V35H15Z", "Pd"), P("M30 16C26 14 20 14 17 15V33C20 32 26 32 30 34Z", "W"), P("M30 16C34 14 40 14 43 15V33C40 32 34 32 30 34Z", "W"),
+        ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => grp("show", [L(i < 4 ? `M19.4 ${19 + i * 3.4}H${27.6 - (i % 2) * 2}` : `M32.4 ${19 + (i - 4) * 3.4}H${40.6 - (i % 2) * 3}`, "N", { w: .6 })], { st: `--at:${400 + i * 120}ms` }))])]),
+    grp("fx2 fx2-full", [grp("scribble", pen(27.6, 22, -50)), grp("scribble", pen(40, 26, -50), { st: "--at:80ms" })])],
+  "1:2": [fx("buzz", [P(rr(30, 25, 18, 24), "K"), ...[0, 1, 2].flatMap((i) => [P(rr(30, 17.4 + i * 7, 15, 5.4), "Dg"), C(24.4, 17.4 + i * 7, .8, "Gl"), C(26.6, 17.4 + i * 7, .8, "Cy"), L(`M30 ${16.4 + i * 7}H35.6M30 ${18.4 + i * 7}H35.6`, "K", { w: .5 })]),
+      E(30, 9.6, 4.2, 3, "W"), P("M26 9L22.6 6.4L23.4 8.6Z", "W"), L("M34 8Q37.4 9 34 11.4", "K", { w: .8 }), P(rr(30, 6.4, 3.6, 1.4), "W"), C(30, 5.2, .7, "K")]),
+    grp("fx2 fx2-full", [[17, 14, 1], [43, 18, .9], [18, 30, .8], [42, 31, 1]].map(([x, y, s], i) => grp("zap", bolt(x, y, s), { st: `--d:${i * 90}ms` }))), tw([[22, 6, 1.2], [39, 5, 1.2]], "Cy")],
+  "2:J": [P(rr(30, 25, 26, 34), "Tl"), L("M17 8H43M17 8V42M43 8V42", "Tk", { w: 1.2 }), L("M23.4 9V41.6M30 9V41.6M36.6 9V41.6", "T", { w: .5 }), L("M17 41.6H43", "W", { w: 1 }),
+    ...[[20.6, 11.6], [39.4, 11.6]].flatMap(([x, y]) => [C(x, y, 2.4, "R"), C(x, y, 1.6, "Rl", { bare: true })]), ...dieB(33, 30, 18)],
+  "2:Q": [P("M15 6L20 10V22L15 31Z", "Cr"), P("M45 6L40 10V22L45 31Z", "Cr"), P(rr(30, 16, 20, 12), "Cr"), L("M19.6 10H40.4", "Ash", { w: 1 }),
+    ...[22, 25.4, 34.6, 38].flatMap((x) => [P(rr(x, 13, 1.6, 1.6), "Ash", { bare: true }), P(rr(x, 17, 1.6, 1.6), "Ash", { bare: true })]),
+    ...[[16.4, 12], [18.4, 14.6], [16.4, 20], [18.4, 22], [43.6, 12], [41.6, 14.6], [43.6, 20], [41.6, 22]].map(([x, y]) => P(rr(x, y, 1.2, 1.6), "Ash", { bare: true })),
+    P(rr(30, 18, 4.4, 8), "Br"), P("M20 22H40L45 31H15Z", "G"), P("M28.6 22H31.4L33.6 31H26.4Z", "Cr", { bare: true }), C(21, 24.4, 3.4, "Gd"), E(37, 27, 2, .8, "R")],
+  "2:K": [P("M19 6H41L39 24H21Z", "Pd"), P("M18 24H42L40 29H20Z", "Pd"), L("M20 29L17 38M40 29L43 38M20.6 29L40.4 37.4M39.4 29L19.6 37.4", "Ash", { w: .9 }),
+    P(rr(30, 17, 12, 15), "K"), C(30, 13, 2.6, "Ash"), C(30, 13, 1, "K"), C(30, 20.4, 3.4, "Ash"), C(30, 20.4, 1.3, "K"),
+    E(43.4, 12, 1.4, 1, "K"), L("M44.6 12V6.4L46 7.4", "K", { w: .7 }), E(16.6, 22, 1.2, .9, "K"), L("M17.6 22V17.4", "K", { w: .6 })],
+  "2:A": [fx("glow", [P("M15 36L24 14L28.6 20L36 10L45 36Z", "Pd"), P("M24 14L21 21L23.4 19.8L25.2 22L27 19.4Z", "W"), P("M36 10L32.4 17.6L34.8 16.4L36.8 18.6L39 16.6Z", "W"),
+    P("M15 36L25 27L30 31L36 25L45 36Z", "B")])],
+  "2:2": [P("M17 17Q17 12 21 12H39Q43 12 43 17V25H17Z", "Br"), P(rr(25, 26, 10, 5), "Tk"), P(rr(35, 26, 10, 5), "Tk"), P(rr(15.6, 25, 4, 10), "Br"), P(rr(44.4, 25, 4, 10), "Br"),
+    P(rr(30, 30.4, 32, 3), "Md"), L("M16 32V35M44 32V35", "K", { w: 1 }),
+    grp("fx2 fx2-full", PATIO_FLY.map(([x, y, kind, v, st, stays]) => grp(stays ? "chaos" : "chaos gone", kind === "c" ? capB(x, y, v) : kind === "d" ? dieB(x, y, v) : [C(x, y, 1.5, v)], { st })))],
+  "3:J": [P(rr(30, 22, 16, 26), "Tk"), P(rr(30, 22, 12, 22), "T"), C(34, 23, 1.2, "Y"), P(rr(30, 13, 9, 4), "W"), X(30, 14.6, 3.6, "NORTH", "K")],
+  "3:Q": [P("M18 22Q30 8 42 22Z", "Tl"), P(rr(30, 24.4, 25, 2.6), "Gd"), P(rr(30, 27.2, 25, 3), "Tk"), P(rr(30, 29.8, 24, 2), "Y"), P("M18 31Q30 37 42 31Z", "Tl"), ...[[25, 15], [30, 13], [35, 16]].map(([x, y]) => E(x, y, .8, .4, "W", { bare: true }))],
+  "3:K": [C(38, 12, 3, "O"), P("M14 36L27 12L34 23L38 18L46 36Z", "Ash"), P("M27 12L24.4 17L26.6 16.4L28.6 18.4L30 16Z", "W"), L("M27 12V7.6", "K", { w: .6 }), P("M27 7.6H31L30 8.8L31 10H27Z", "R"),
+    L("M24 36Q30 30 26 26Q23 22 27 16", "W", { w: .8, dash: "1.2 1.2" }), ...[[18, 36], [21.4, 36], [36, 36]].map(([x, y]) => P(`M${x} ${y - 7}L${x + 2.6} ${y}H${x - 2.6}Z`, "Gd"))],
+  "3:A": [C(39, 10, 4, "Y"), P("M17 20Q26 8 35 20Z", "R"), P("M23 20Q26 10 29 20Z", "W"), L("M26 14L29 34", "K", { w: .8 }),
+    grp("fx2 fx2-full", [grp("wave", [P("M10 27Q14 23 18 27T26 27T34 27T42 27T50 27V33H10Z", "Pd")]), grp("wave", [P("M10 29.4Q14 25.4 18 29.4T26 29.4T34 29.4T42 29.4T50 29.4V34H10Z", "Pb"), L("M10 29.4Q14 25.4 18 29.4T26 29.4T34 29.4T42 29.4T50 29.4", "W", { w: .9 })], { st: "--at:250ms" }), ...[[19, 25], [27, 24], [35, 25], [43, 24]].map(([x, y], i) => grp("spray", [C(x, y, .9, "W"), C(x + 1.6, y - 1.4, .6, "W"), C(x - 1.4, y - 1, .5, "W")], { st: `--at:${200 + i * 160}ms` }))]),
+    P("M15 32Q30 29 45 32V37H15Z", "Tl")],
+  "3:2": [grp("fx2 fx2-full", [18, 24, 30, 36, 42].map((x, i) => { const h = 30 - (i % 2) * 2.4;
+    return grp("pop", [P(`M${x - 3.4} 37Q${x - 3.4} ${h} ${x} ${h}Q${x + 3.4} ${h} ${x + 3.4} 37Z`, ["B", "R", "G", "Y", "V"][i]), C(x, h - 4, 2.8, ["Tl", "T", "Tk", "Tl", "Br"][i]),
+      P(["M15.2 23Q18 19.4 20.8 23Q18 21.6 15.2 23Z", "M21 21.4Q24 17.4 27 21.4V23Q24 21 21 23Z", "", "M33.2 23.4Q36 19.4 38.8 23.4L38 25Q36 22 34 25Z", "M39.4 25Q42 21.6 44.6 25"][i] || "M0 0", "K")], { st: `--at:${i * 110}ms` }); }))],
+});
+["0:A", "0:2", "1:A", "2:J", "2:Q", "2:A", "2:2", "3:K", "3:A", "3:2"].forEach((k) => { M[k].diag = "none"; });
+
 const FULL = {
+  mudd: { bg: "rings", suits: [{ tint: "#e6e9d6", mid: "#d0d6b4" }, { tint: "#efe6d2", mid: "#e0d0ae" }, { tint: "#e8dcf0", mid: "#d4c0e6" }, { tint: "#f4dedb", mid: "#e8c2bc" }], cards: M },
   cms: {
     bg: "rings",
     suits: [{ tint: "#d3e5ef", mid: "#b6d4e5" }, { tint: "#edd6c6", mid: "#e0bca6" }, { tint: "#d8e4c6", mid: "#bfd3a6" }, { tint: "#ecd5d8", mid: "#dcb8bd" }],
@@ -872,6 +952,7 @@ const FULL = {
 export const isFullArt = (theme) => Object.hasOwn(FULL, theme);
 
 function shape(sh) {
+  if (sh.t === "x") return `<text x="${sh.x}" y="${sh.y}" font-size="${sh.s}" text-anchor="middle" font-family="Big Shoulders Display, Impact, sans-serif" font-weight="800" fill="${COL[sh.k]}"${sh.tf ? ` transform="${sh.tf}"` : ""}>${sh.txt.replace(/</g, "&lt;")}</text>`;
   if (sh.t === "g") return `<g class="${sh.cls}"${sh.st ? ` style="${sh.st}"` : ""}${sh.tf ? ` transform="${sh.tf}"` : ""}${sh.clip ? ` clip-path="url(#${sh.clip})"` : ""}>${sh.items.map(shape).join("")}</g>`;
   const col = COL[sh.k], tf = sh.tf ? ` transform="${sh.tf}"` : "";
   if (sh.t === "l") return `<path d="${sh.d}" fill="none" stroke="${col}" stroke-width="${sh.w ?? LW}" stroke-linecap="round" stroke-linejoin="round"${sh.dash ? ` stroke-dasharray="${sh.dash}"` : ""}${tf}/>`;
@@ -1007,6 +1088,37 @@ export const FULL_CSS = `
 :is(.play.land, .play2) .card .fx2-full .swing { animation: ca-swing 1.4s linear calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
 :is(.play.land, .play2) .card .fx2-full .hit { transform-origin: 50% 50%; animation: ca-hit 1.4s linear calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
 :is(.play.land, .play2) .card .fx2-full .show { animation: ca-show .35s ease-out calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
+.card .fx2-full .zap { opacity: 0; }
+:is(.play.land, .play2) .card .fx2-full .zap { animation: ca-zap 1.3s step-end calc(450ms + var(--at, 0ms) + var(--d, 0ms) - var(--el, 0ms)) both; }
+:is(.play.land, .play2) .card .fx2-full .glow { animation: ca-glow 1.8s ease-in-out calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
+.card .fx2-full :is(.batswing) { transform-box: view-box; transform-origin: 32px 37px; } .card .fx2-full :is(.boom, .opened) { opacity: 0; }
+:is(.play.land, .play2) .card .fx2-full .rip { animation: ca-rip 1.7s ease-in-out calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
+:is(.play.land, .play2) .card .fx2-full .batswing { animation: ca-bat 1.2s ease-in-out calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
+:is(.play.land, .play2) .card .fx2-full .homer { animation: ca-homer 1.2s linear calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
+:is(.play.land, .play2) .card .fx2-full .boom { animation: ca-boom .6s ease-out calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
+:is(.play.land, .play2) .card .fx2-full .closed { animation: ca-off 2.4s linear calc(600ms - var(--el, 0ms)) both; }
+:is(.play.land, .play2) .card .fx2-full .opened { animation: ca-on 2.4s linear calc(600ms - var(--el, 0ms)) both; }
+:is(.play.land, .play2) .card .fx2-full .popoff { animation: ca-popoff 1.7s ease-out calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
+:is(.play.land, .play2) .card .fx2-full .chaos { animation: ca-chaos 1.6s cubic-bezier(.3,.6,.4,1) calc(450ms + var(--at, 0ms) - var(--el, 0ms)) both; }
+.card .fx2-full .spray, .card .fx2-full .chaos.gone { opacity: 0; }
+:is(.play.land, .play2) .card .fx2-full .chaos.gone { animation-name: ca-gone; }
+:is(.play.land, .play2) .card .fx2-full .spray { animation: ca-spray .7s ease-out calc(450ms + var(--at, 0ms) - var(--el, 0ms)) 3 both; }
+:is(.play.land, .play2) .card .fx2-full .scribble { animation: ca-scrib .2s linear calc(800ms + var(--at, 0ms) - var(--el, 0ms)) 8 both; }
+:is(.play.land, .play2) .card .fx2-full .wave { animation: ca-wave .55s ease-in-out calc(450ms + var(--at, 0ms) - var(--el, 0ms)) 5 both; }
+@keyframes ca-rip { 0%, 100% { transform: none; } 8%, 22% { transform: translateY(-.6px); } 15% { transform: translateY(.4px); } 40%, 72% { transform: translate(var(--dx), -3px) rotate(var(--r)); } }
+@keyframes ca-bat { 0% { transform: rotate(80deg) scale(0); opacity: 0; } 15% { transform: rotate(80deg); opacity: 1; } 38% { transform: rotate(95deg); } 50% { transform: none; } 62%, 100% { transform: rotate(-35deg); } }
+@keyframes ca-homer { 0% { transform: translate(9px, -5.4px) scale(.7); opacity: 0; } 10% { opacity: 1; } 50% { transform: none; } 90% { opacity: 1; } 100% { transform: translate(12px, -36px) scale(.3); opacity: 0; } }
+@keyframes ca-boom { 0% { transform: scale(.2); opacity: 1; } 40% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1.1); opacity: 0; } }
+@keyframes ca-on { 0%, 8% { opacity: 0; } 9%, 82% { opacity: 1; } 83%, 100% { opacity: 0; } }
+@keyframes ca-off { 0%, 8% { opacity: 1; } 9%, 82% { opacity: 0; } 83%, 100% { opacity: 1; } }
+@keyframes ca-popoff { 0%, 30% { transform: none; opacity: 1; } 60% { transform: translate(var(--dx), var(--dy)) rotate(200deg); opacity: 1; } 75% { opacity: 0; } 99% { transform: translate(var(--dx), var(--dy)); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes ca-chaos { 0% { transform: translate(var(--x1), var(--y1)) rotate(var(--r)); opacity: 0; } 6% { opacity: 1; } 30% { transform: translate(var(--x2), var(--y2)) rotate(calc(var(--r) * -.6)); } 60% { transform: translate(var(--x3), var(--y3)) rotate(calc(var(--r) * .3)); } 85% { transform: translate(1px, -1px) rotate(-12deg); } 100% { transform: none; } }
+@keyframes ca-gone { 0% { transform: translate(var(--x1), var(--y1)) rotate(var(--r)); opacity: 0; } 6% { opacity: 1; } 30% { transform: translate(var(--x2), var(--y2)) rotate(calc(var(--r) * -.6)); } 60% { transform: translate(var(--x3), var(--y3)) rotate(calc(var(--r) * .3)); opacity: 1; } 100% { transform: translate(calc(var(--x1) * 1.6), calc(var(--y1) * 1.6)) rotate(var(--r)); opacity: 0; } }
+@keyframes ca-spray { 0% { transform: translateY(2px) scale(.3); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-4px) scale(1.2); opacity: 0; } }
+@keyframes ca-scrib { 0%, 100% { transform: none; } 25% { transform: translate(1px, -.6px) rotate(5deg); } 50% { transform: translate(2px, .4px); } 75% { transform: translate(1px, -.3px) rotate(-4deg); } }
+@keyframes ca-wave { 0%, 100% { transform: none; } 50% { transform: translate(-4.5px, -1.6px) scaleY(1.25); } }
+@keyframes ca-zap { 0% { opacity: 0; } 8% { opacity: 1; } 16% { opacity: 0; } 26% { opacity: 1; } 40% { opacity: 0; } 50% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ca-glow { 0%, 100% { filter: none; } 35%, 65% { filter: brightness(1.3) saturate(1.8) drop-shadow(0 0 2.5px #5cc8ff) drop-shadow(0 0 1px #bfe9ff); } }
 @keyframes ca-spin { to { transform: rotate(360deg); } }
 @keyframes ca-rb { from { transform: translate(-28px, -40px); } to { transform: none; } }
 @keyframes ca-sh { 0% { transform: translate(-60px, -84px); } 60%, 100% { transform: translate(60px, 84px); } }

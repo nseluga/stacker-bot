@@ -85,8 +85,10 @@ const SEASON = 2;
 // Keepsakes: items given outright to the one player code holding a season name, shown as a chest that opens to them
 // (PROTOCOL.md, "Locker"). Each once ever, to the first pid named that. A PERSONAL item (cosmetics.js) is never listed
 // or dropped for anyone else; a crate item (milk) is just given early.
-const KEEPSAKES = [{ key: "w-bug", name: "w", items: ["base:bug"], tier: "legendary", title: "A chest for you", message: "a bug for my bug 😘" },
-  { key: "burgerboy-milk", name: "burgerboy", items: ["bomb:milk"], tier: "legendary", title: "A gift for you", message: "milk on them" }];
+export const KEEPSAKES = [{ key: "w-bug", name: "w", items: ["base:bug"], tier: "legendary", title: "A chest for you", message: "a bug for my bug 😘" },
+  { key: "burgerboy-milk", name: "burgerboy", items: ["bomb:milk"], tier: "legendary", title: "A gift for you", message: "milk on them" },
+  // Nate's own (Seed 0): the Mudd deck and Myco, keyed to his season name.
+  { key: "seed0-mudd", name: "tomwell bagworth", items: ["deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3", "base:myco"], tier: "legendary", title: "Seed 0", message: "four years at mudd, one deck" }];
 const GIFT = { key: "xmas-s1", crates: ["common", "rare", "epic"], title: "Season 1 early Christmas gift", message: "Grateful for those who stack." };
 
 const wire = (action) => (action === PASS ? PASS : action.cards);

@@ -80,9 +80,10 @@ test("rollCrate: one item, anything repeats, no exclusives, each quality's odds"
 // catches: deck ids or rarities drifting from the contract (four suits per deck, ♠ common … ♥ legendary), an old
 // deck or the card pack coming back, or single face cards still being items.
 test("decks: CMS Athletics, Animals and Places, four suit pieces each, rarity by suit; no packs, no single cards", () => {
-  assert.deepEqual(THEMES.map((t) => t.key), ["cms", "animals", "places"]);
+  // mudd is Nate's own (PERSONAL): a deck, but never loot.
+  assert.deepEqual(THEMES.map((t) => t.key), ["cms", "animals", "places", "mudd"]);
   assert.deepEqual(SUIT_RARITY, ["common", "rare", "epic", "legendary"]);
-  assert.equal(DECK_LOOT.length, THEMES.length * 4);
+  assert.equal(DECK_LOOT.length, (THEMES.length - 1) * 4);
   for (const t of THEMES)
     for (let s = 0; s < 4; s++) {
       const it = ITEMS.get(deckId(t.key, s));

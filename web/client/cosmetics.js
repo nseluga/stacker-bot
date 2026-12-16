@@ -47,7 +47,7 @@ const BASES = [["plain", "Default", "free", true], ["plainlong", "Default (long 
   ["frog", "Frog", "rare", true], ["cat", "Cat", "rare", true], ["duck", "Duck", "rare", true], ["ghost", "Ghost", "rare", true], ["doctor", "Doctor", "rare", true],
   ["zombie", "Zombie", "epic", true], ["skeleton", "Skeleton", "epic", true], ["alien", "Alien", "epic", true], ["shark", "Shark", "epic", true], ["cowboy", "Cowboy", "epic", false], ["wizard", "Wizard", "epic", false], ["princess", "Princess", "epic", false], ["witch", "Witch", "epic", false],
   ["vampire", "Vampire", "legendary", true], ["robot", "Robot", "legendary", true], ["athena", "Athena", "legendary", false],
-  ["bug", "Bug", "legendary", true]];
+  ["bug", "Bug", "legendary", true], ["myco", "Myco", "legendary", false]];
 
 // Decks. Each themes the face cards (J Q K A 2) of all four suits; you unlock it a suit at a time.
 // { key, name, blurb, suits?, cards?, about? }: suits names the deck's take on ♠ ♣ ♦ ♥ (default: the suit names);
@@ -85,6 +85,13 @@ export const THEMES = [
       "1:2": "The falls thunder down, the mist rolls up and a rainbow breaks through it.",
       "2:2": "A ship and a plane lost in the Triangle, and the whirlpool spinning up between them.",
       "3:2": "The Eiffel Tower over the tricolour, sparkling as the lights come on." } },
+  // Nate's own (PERSONAL below): never dropped, crafted or listed for anyone else; others see it on his table.
+  { key: "mudd", name: "Seed 0: Mudd", blurb: "Four years at Harvey Mudd: the diamond, the books, the hangs and the people", suits: ["Baseball", "Books", "Hanging", "People"],
+    cards: { "0:J": "Glove", "0:Q": "Bat", "0:K": "Cap", "0:A": "Jersey", "0:2": "The Diamond", "1:J": "Problem Set", "1:Q": "Core", "1:K": "Late Nights", "1:A": "Exams", "1:2": "Teapot", "2:J": "Table", "2:Q": "Yard", "2:K": "Speaker", "2:A": "Blue Mountains", "2:2": "Patio", "3:J": "Dorm", "3:Q": "Eats", "3:K": "Mountains", "3:A": "Beach", "3:2": "People" },
+    about: { "0:2": "A bat pops up and swings: BOOM, and the ball is gone, out of the park.",
+      "1:2": "Teapot hums on its rack, electrified, as if it were training something.",
+      "2:2": "Caps, dice and ping-pong balls fly everywhere; when it settles only a few are left on the ground.",
+      "3:2": "The people themselves." } },
 ];
 export const SUIT_NAMES = ["Spades", "Clubs", "Diamonds", "Hearts"];
 export const SUIT_SYMS = ["♠", "♣", "♦", "♥"];
@@ -138,7 +145,7 @@ export function auraOf(look) {
 }
 
 // Given to one person, never dropped or listed for anyone else (server/index.js KEEPSAKES hands it out).
-export const PERSONAL = new Set(["base:bug"]);
+export const PERSONAL = new Set(["base:bug", "base:myco", "deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3"]);
 
 // id → { id, kind: "part" | "base" | "deck" | "bg" | "emote" | "bomb", slot?, key, name, rarity, exclusive? }; a deck piece also
 // has theme and suit.

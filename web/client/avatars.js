@@ -185,6 +185,8 @@ function customSvg(l) {
 // ---------- premade skins ----------
 // [key, name, svg body]. Doctor, cowboy and wizard are a custom bust with extras drawn over it; the default is the calm one.
 const person = (l) => customSvg({ face: "none", hair: "short", hairColor: "brown", ...l });
+// A gold 0 badge (Seed 0, Nate's own items).
+const zero = (x, y, r, fill = "#f2c94c", ink = "#5a3a08") => C(x, y, r, fill, 1.4) + `<text x="${x}" y="${(y + r * 0.62).toFixed(1)}" font-size="${(r * 1.7).toFixed(1)}" text-anchor="middle" font-family="Big Shoulders Display, Impact, sans-serif" font-weight="900" fill="${ink}">0</text>`;
 export const AVATARS = [
   ["plain", "Default", person({ skin: "light", eyes: "dots", mouth: "smile", outfit: "plain" })],
   ["plainlong", "Default (long hair)", person({ skin: "light", eyes: "dots", mouth: "smile", face: "blush", hair: "long", outfit: "redtee" })],
@@ -269,11 +271,17 @@ export const AVATARS = [
     P("M23 12.4Q22 2.6 32 1.8Q42 2.6 41 12.4Q32 8 23 12.4Z", "#c8352e", 1.6) + line("M26 9.6q1-4 3-5.6M32 7.8V3M38 9.6q-1-4-3-5.6", 1, "#8a1e1a", 0.7) +
     P("M16.8 25C16.4 13.6 23.6 9.4 32 9.4S47.6 13.6 47.2 25Q32 20.6 16.8 25Z", "#d9a441") + line("M17.6 23.4Q32 19.2 46.4 23.4", 1.4, "#f2c94c") +
     P("M30.8 21.8h2.4v5.6l-1.2 1.4-1.2-1.4z", "#d9a441", 1) + line("M22 16q4-4 9-4.6", 1.4, "#fff", 0.5)],
+  // Myco, Nate's own (Seed 0): a mushroom on a glowing mycelium net, a gold 0 on its cap.
+  ["myco", "Myco", line("M14 62L22 54L32 60L42 52L50 62M22 54L32 46L42 52M32 60V64", 1.4, "#5ff0ff", 0.85) + [[14, 62], [22, 54], [32, 60], [42, 52], [50, 62], [32, 46]].map(([x, y]) => C(x, y, 1.8, "#5ff0ff", 1, "#1a8aa0")).join("") +
+    P("M24 50C24 40 25 34 26 30H38C39 34 40 40 40 50Q32 54 24 50Z", "#f3e6cf", 2, "#9a8466") +
+    C(29, 38, 1.6, "#2a1d18", 0) + C(35, 38, 1.6, "#2a1d18", 0) + line("M29.4 42.6q2.6 2.2 5.2 0", 1.4, "#7a3f33") + FE(26, 41, 1.8, 1.1, "#f28b9b", 0.6) + FE(38, 41, 1.8, 1.1, "#f28b9b", 0.6) +
+    P("M8 30C8 12 20 4 32 4S56 12 56 30Q32 36 8 30Z", "#d9463a", 2, "#7a1e18") + crescent(32, 20, 24, 14, "#b0352b", 0.5) +
+    [[18, 16, 3.4], [32, 10, 4], [46, 17, 3], [26, 24, 2.4], [40, 25, 2.6]].map(([x, y, r]) => FE(x, y, r, r * 0.8, "#fff4e6")).join("") + zero(32, 10, 3)]
 ];
 // Where each premade skin's head is, as [centre y, radius, eye y], so a hat and glasses land on it.
 const ANCHOR = { plain: [29, 14, 30], doctor: [29, 14, 30], frog: [24, 15, 20], cat: [31, 16, 29], cowboy: [29, 14, 30], alien: [29, 16, 29], wizard: [29, 14, 30],
   shark: [31, 17, 27], duck: [29, 15, 26], ghost: [27, 19, 28], robot: [28, 16, 26], zombie: [29, 14, 29.5], skeleton: [29, 14, 29], vampire: [29, 14, 30],
-  plainlong: [29, 14, 30], princess: [29, 14, 30], witch: [29, 14, 30], athena: [29, 14, 30], bug: [21.2, 11.8, 21.2] };
+  plainlong: [29, 14, 30], princess: [29, 14, 30], witch: [29, 14, 30], athena: [29, 14, 30], bug: [21.2, 11.8, 21.2], myco: [38, 8, 38] };
 function accessories(l) {
   const [cy, r, ey] = ANCHOR[l.base] ?? ANCHOR.plain, s = r / 14;
   const hat = hatAllowed(l) ? (HAT[l.hat] ?? HAT.none)() : "";

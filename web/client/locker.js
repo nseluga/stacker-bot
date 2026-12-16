@@ -120,7 +120,8 @@ function decksPane() {
     (pct ? `<circle class="lkrv" cx="18" cy="18" r="15.9155" stroke-dasharray="${pct} 100"/>` : "") + `</svg><b>${inner}</b></span>`;
   const classic = `<div class="lktheme classic${worn ? "" : " worn"}">${ring(100, "Free", "Classic: free, always yours")}<b class="lkthname">Classic</b><span class="lkpct">The plain faces</span>` +
     (!worn ? `<span class="lkinuse">✓ In use</span>` : L.peek ? "" : `<button type="button" class="btn chipbtn ghost" data-act="lkPlay" data-theme="">Play it</button>`) + `</div>`;
-  const tiles = THEMES.map((t) => {
+  // A personal deck (PERSONAL) shows only to whoever holds a piece of it.
+  const tiles = THEMES.filter((t) => deckHave(have, t.key) || !ITEMS.get(deckId(t.key, 0)).personal).map((t) => {
     const h = deckHave(have, t.key), on = worn === t.key;
     const btn = on ? `<span class="lkinuse">✓ In use</span>`
       : h === 4 && !L.peek ? `<button type="button" class="btn chipbtn" data-act="lkPlay" data-theme="${esc(t.key)}">Play it</button>`

@@ -109,7 +109,8 @@ test("keepsake edge: a replayed keepsake line to another pid blocks w; malformed
 });
 
 test("keepsake edge: personal catalog flags", () => {
-  assert.deepEqual([...PERSONAL], ["base:bug"]);
+  // Pinned on purpose: a new personal item is added here by hand.
+  assert.deepEqual([...PERSONAL], ["base:bug", "base:myco", "deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3"]);
   assert.equal(ITEMS.get("base:bug").personal, true);
   assert.ok(AVATARS.some(([k]) => k === "bug"), "art exists for bug");
   assert.equal(LOOT.filter((it) => it.personal).length, 0);

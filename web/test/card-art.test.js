@@ -25,5 +25,5 @@ test("the diagonal: drawn on most cards, gone where the art covers it, over the 
   assert.ok(jav.indexOf('class="dg"') > jav.indexOf("fx2-full"), "the Javelin's ground is drawn over the art");
   let kept = 0;
   for (const t of THEMES) for (let s = 0; s < 4; s++) for (let r = 8; r <= 12; r++) kept += diag(t.key, r, s).length;
-  assert.equal(kept, 60 - 26);
+  assert.equal(kept, 80 - 26 - 10); // mudd's art covers it on 10 cards
 });
