@@ -91,11 +91,13 @@ const FAN_MAX = 13;
 // Frost aura (cosmetics.js AURAS; art in avatars.js FROST): an ice floe and crystals behind the wearer's face, snow on
 // their shoulders, and their quarter of the table iced over (iceHtml turns FROST.rim to their seat).
 const iceHtml = (avs, me, n) => avs.map((a, i) => auraOf(a) === "frost" ? `<div class="icerim" style="rotate:${angle((i - (me ?? 0) + n) % n, n) + 90}deg">${FROST.rim}</div>` : "").join("");
-function avatarHtml({ i, avatar, fan, typing, count, frame, back = null }) {
+function avatarHtml({ i, avatar, fan, typing, count, frame, back = null, view = null }) {
   if (avatar === undefined) return "";
   // frame: a season top-3 finish ("gold" | "silver" | "bronze", server board.frameOf) rings the face.
   const frost = auraOf(avatar) === "frost";
-  const face = `${frost ? FROST.bits : ""}<span class="face${frame ? ` frame-${frame}` : ""}">${frost ? avatarSvg(avatar).replace("</svg>", `${FROST.snow}</svg>`) : avatarSvg(avatar)}</span>`;
+  // view (watching): the seat's name; its face is then the button that opens its hand.
+  const tag = view === null ? "span" : "button", attrs = view === null ? "" : ` type="button" data-act="view" data-seat="${i}" aria-label="See ${esc(view)} cards"`;
+  const face = `${frost ? FROST.bits : ""}<${tag}${attrs} class="face${frame ? ` frame-${frame}` : ""}">${frost ? avatarSvg(avatar).replace("</svg>", `${FROST.snow}</svg>`) : avatarSvg(avatar)}</${tag}>`;
   const k = Math.min(fan ?? 0, FAN_MAX);
   const cb = k || count ? cardBackSvg(back) : "";
   const cards = k ? `<span class="fan" aria-hidden="true">${Array.from({ length: k }, (_, j) => `<i style="--j:${(j - (k - 1) / 2).toFixed(1)}">${cb}</i>`).join("")}</span>` : "";
@@ -104,7 +106,7 @@ function avatarHtml({ i, avatar, fan, typing, count, frame, back = null }) {
   return `${face}${cards}${dots}${chip}`;
 }
 
-function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap = false, menu = null, avatar, fan = null, fx = null, typing = false, count = null, out = false, frame = null, deckBack = null }) {
+function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap = false, menu = null, avatar, fan = null, fx = null, typing = false, count = null, out = false, frame = null, deckBack = null, view = null }) {
   const away = out && camOn() ? 7 : 0;
   const [x, y, sc] = pos(d, n, away);
   // Just gone out: the step back starts from the old spot (camera.css "stepaway").
@@ -113,9 +115,9 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   const nm = tap ? `<button type="button" class="nm" data-act="seatMenu" data-seat="${i}" aria-haspopup="menu">${esc(name)}</button>` : `<span class="nm">${esc(name)}</span>`;
   const now = Math.round(globalThis.performance?.now() ?? 0);
   const aura = auraOf(avatar);
-  const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", x > 55 && "right", x < 45 && "left"].filter(Boolean).map((c) => " " + c).join("");
+  const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", x > 55 && "right", x < 45 && "left", y < 15 && "far", y < 40 && "up", y > 60 && "down"].filter(Boolean).map((c) => " " + c).join("");
   const vars = `;--ph:-${(now + i * 730) % 3200}ms${fx ? `;--fel:-${Math.round(fx.el)}ms` : ""}${emote ? `;--tel:-${Math.round(emote.el)}ms` : ""}${back}`;
-  return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av"><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}</div>` +
+  return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av"><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack, view })}</div>` +
     `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu, avatar) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
 }
 // A rating's rank as a chip: tier colour, "Gold II". Unranked under 5 rated matches.
@@ -603,7 +605,8 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     const left = st.cardsLeft[i];
     return pod({ i, d: (i - me + n) % n, n, name: name(i), sub: `${s.kind === "bot" ? "bot · " : ""}${left} card${left === 1 ? "" : "s"}`, status, cls, emote: emotes[i], tap: s.kind !== "open" && i !== you, menu: menu?.seat === i ? menu : null,
       avatar: avs[i], frame: lobby.seats[i].frame, fan: i === me || place >= 0 ? null : left, fx: fx[i] ?? null, typing: typing.has(i),
-      count: place >= 0 ? null : left, out: place >= 0, deckBack: back });
+      count: place >= 0 ? null : left, out: place >= 0, deckBack: back,
+      view: watch ? (i === you ? "your" : `${name(i)}'s`) : null });
   }).join("");
   const plays = pile.length ? pile : st.table ? [{ seat: st.tableSeat, cards: st.table.cards }] : [];
   const what = st.table ? describePlay(st.table.cards, st.table.pattern) : "";
@@ -640,9 +643,6 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     : st.turn === null ? "" : `Waiting on ${name(st.turn)}…${premoves.length ? ` Premove${premoves.length > 1 ? "s" : ""}: ${premoves.map((p) => p === "pass" ? "pass" : describePlay(p, classify(p, st.numDecks, true))).join(", then ")}.` : passAll ? " Passing every turn." : ""}`;
 
   const auto = `<label class="autopass"><input type="checkbox" id="autopass"${autoPass ? " checked" : ""}> Auto-pass when I can't beat it</label><label class="autopass"><input type="checkbox" id="passall"${passAll ? " checked" : ""}> Pass every turn</label>`;
-  // Spectate: a pill per seat opens that hand. An out player can open it and step back to their seat.
-  const pills = lobby.seats.map((_, i) => `<button type="button" data-act="view" data-seat="${i}" aria-pressed="${i === me}">${esc(name(i))}<small>${st.finishOrder.includes(i) ? "out" : st.cardsLeft[i]}</small></button>`).join("");
-  const watchbar = watch ? `<div class="watchbar">${pills}</div>` : "";
   // Pass: on your turn a tap passes. Off it, holding Pass (HOLD_PASS_MS, a fill shows it) queues a pass for your next
   // turn, like auto-pass for one turn; a tap alone only says so, so a stray touch doesn't give a turn away.
   const offTurn = st.turn !== null && st.turn !== you && !out;
@@ -687,7 +687,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
 <div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, me, n))}
 <p class="note" role="status">${esc(note)}</p>
-${watchbar}<div class="handtop">${turnbar}${pmRow}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div><div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
+<div class="handtop">${turnbar}${pmRow}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div><div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
 ${actions}</div>
 <aside class="panel"><h3>Table ${esc(lobby.code)}</h3><ul class="rules">${rules.slice(1).map((r) => `<li>${r}</li>`).join("")}</ul><h3>Scores</h3>${scoresHtml(lobby, you)}
 <h3>Recent plays</h3>${log ? `<ol class="log">${log}</ol>` : `<p class="aside">No plays yet.</p>`}</aside></div>${sheetHtml}`;

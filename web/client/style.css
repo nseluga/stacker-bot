@@ -441,11 +441,7 @@ body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), tr
 .actions.start .btn { justify-content: center; padding-inline: .5rem; white-space: nowrap; }
 @media (max-width: 600px) { .actions.start .btn { font-size: .9rem; letter-spacing: .05em; } }
 
-/* Spectate: a pill per seat above the open hand; the tag next to the status line. */
-.watchbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; }
-.watchbar > button:not(.btn) { min-height: 40px; padding: .3rem .8rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.25); color: inherit; font: inherit; cursor: pointer; }
-.watchbar > button[aria-pressed="true"] { background: var(--door); border-color: var(--door-hi); color: #fff; }
-.watchbar small { opacity: .7; margin-left: .35rem; }
+/* Spectate (tap a seat's avatar for its hand). */
 /* 6: a watched hand is read-only, so cards don't lift on hover or tap. */
 .hand span.cbtn:hover, .hand span.cbtn:hover + .cbtn, .hand .cbtn:has(+ span.cbtn:hover) { transform: none; translate: none; }
 .boardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: .5rem; }

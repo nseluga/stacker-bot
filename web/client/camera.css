@@ -132,6 +132,13 @@ html.fx-table-back .ring > .disc, html.fx-table-back .ring .pile { animation: ta
   /* phones: the chip goes on the inside, toward the table centre, so the edge seats keep it on screen */
   .pod .cnt { height: 24px; padding: 0 7px 0 6px; gap: 4px; font-size: .95rem; right: auto; left: calc(100% + 3px); }
   .pod .cnt .cb { width: 7px; height: 11px; }
-  .pod.right .cnt { left: auto; right: calc(100% + 3px); }
+  /* and they pinwheel round the table, so none lands on it: the top seat's to its left, the right seat's above it,
+     yours to your right, the left seat's below it (under the "passed" / "out" line) */
+  .pod.far:not(.left, .right) .cnt { left: auto; right: calc(100% + 3px); }
+  .pod.left .cnt { left: 50%; top: calc(100% + 26px); translate: -50% 0; }
+  .pod.right .cnt { left: 50%; right: auto; top: auto; bottom: calc(100% + 22px); translate: -50% 0; }
+  /* 5 to 8 players: "below" an upper-left seat and "above" a lower-right one is the table, so those go outward */
+  .pod.left.up .cnt { left: auto; right: calc(100% + 3px); top: 50%; translate: 0 -50%; }
+  .pod.right.down .cnt { left: calc(100% + 3px); bottom: auto; top: 50%; translate: 0 -50%; }
 }
 @media (prefers-reduced-motion: reduce) { .pod .face, .pod .fan, .pod .typing i, html:root .ring .pod.turn .av::after { animation: none !important; } }
