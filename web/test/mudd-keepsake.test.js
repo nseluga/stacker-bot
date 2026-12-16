@@ -9,7 +9,7 @@ import WebSocket from "ws";
 
 import { LOOT, cleanCards, cleanLook, craftable, deckPieces, themeOf } from "../client/cosmetics.js";
 import { AVATARS } from "../client/avatars.js";
-import { FULL_CSS, isFullArt } from "../client/card-full.js";
+import { FULL_CSS, fullBack, isFullArt } from "../client/card-full.js";
 import { KEEPSAKES, startServer } from "../server/index.js";
 
 const MUDD = [...deckPieces("mudd"), "base:myco"];
@@ -53,4 +53,11 @@ test("mudd: the live keepsake gives every piece to its name, once, and nobody el
   assert.deepEqual(first.chest.items, MUDD);
   for (const id of MUDD) assert.ok(first.owned.includes(id), id);
   assert.equal("chest" in (await ask(s, { type: "locker", pid: "mudd-nate-000001" })), false);
+});
+
+test("the deck is named Seed 0 and has its own myco back, in its own colours; other decks keep line-work backs", () => {
+  assert.equal(themeOf("mudd").name, "Seed 0");
+  assert.match(fullBack("mudd"), /back-own/);
+  assert.match(fullBack("mudd"), />0<\/text>/);
+  assert.doesNotMatch(fullBack("cms"), /back-own/);
 });

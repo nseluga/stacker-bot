@@ -109,4 +109,5 @@ export const CARD_CSS = `
 .card.dim { opacity: .32; }
 .card.back .back-fill { fill: #5a3028; } .card.back { --back-ink: #dca457; color: var(--back-ink); }
 .card.back .back-pat { fill: none; stroke: var(--back-ink); stroke-width: .9; opacity: .55; } .card.back .back-rim { fill: none; stroke: var(--back-ink); stroke-width: 1.2; }
+.card.back .back-pat:has(.back-own) { opacity: 1; } .card.back:has(.back-own) .back-rim { stroke: #5ff0ff; }
 ${CARD_ART_CSS}`;

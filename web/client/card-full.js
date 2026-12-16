@@ -885,7 +885,7 @@ const M = card2({
   "1:Q": [...book(30, 32, 24, 5, "B"), ...book(29, 26.6, 22, 5, "R"), ...book(31, 21.2, 23, 5, "Gd"), ...book(30, 15.8, 20, 5, "Y"), X(30, 10.6, 5, "CORE", "K")],
   "1:K": [P("M40 5A4 4 0 1 0 43.6 11.4A3.2 3.2 0 1 1 40 5Z", "Y"), P(rr(32, 20, 18, 13), "K"), P(rr(32, 20, 15.6, 10.4), "N"), L("M26.4 17H32M26.4 20H36M26.4 23H30", "Gl", { w: .7 }),
     P("M21 27H43L45 30.6H19Z", "Sd"), P(rr(16.6, 27, 4, 5), "W"), L("M18.6 25.6Q20.4 27 18.6 28.4", "K", { w: .7 }), L("M15.6 22.6Q16.6 21 15.6 19.4M17.6 22.6Q18.6 21 17.6 19.4", "Ash", { w: .6 })],
-  "1:A": [grp("fx2 fx2-full", [grp("closed", [P(rr(30, 22, 19, 25, -6), "Pd"), P(rr(29.6, 17, 12, 6, -6), "W"), X(29.6, 18.4, 3.6, "EXAM", "K", { tf: "rotate(-6 29.6 17)" })]),
+  "1:A": [grp("fx2 fx2-full", [grp("closed", [P(rr(30, 22, 19, 25), "Pd"), P(rr(30, 29.4, 13, 5.4), "W"), X(30, 30.9, 3.8, "EXAMS", "K")]),
       grp("opened", [P("M15 14H45V35H15Z", "Pd"), P("M30 16C26 14 20 14 17 15V33C20 32 26 32 30 34Z", "W"), P("M30 16C34 14 40 14 43 15V33C40 32 34 32 30 34Z", "W"),
         ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => grp("show", [L(i < 4 ? `M19.4 ${19 + i * 3.4}H${27.6 - (i % 2) * 2}` : `M32.4 ${19 + (i - 4) * 3.4}H${40.6 - (i % 2) * 3}`, "N", { w: .6 })], { st: `--at:${400 + i * 120}ms` }))])]),
     grp("fx2 fx2-full", [grp("scribble", pen(27.6, 22, -50)), grp("scribble", pen(40, 26, -50), { st: "--at:80ms" })])],
@@ -920,7 +920,7 @@ const M = card2({
 ["0:A", "0:2", "1:A", "2:J", "2:Q", "2:A", "2:2", "3:K", "3:A", "3:2"].forEach((k) => { M[k].diag = "none"; });
 
 const FULL = {
-  mudd: { bg: "rings", suits: [{ tint: "#e6e9d6", mid: "#d0d6b4" }, { tint: "#efe6d2", mid: "#e0d0ae" }, { tint: "#e8dcf0", mid: "#d4c0e6" }, { tint: "#f4dedb", mid: "#e8c2bc" }], cards: M },
+  mudd: { bg: "rings", back: "myco", suits: [{ tint: "#e6e9d6", mid: "#d0d6b4" }, { tint: "#efe6d2", mid: "#e0d0ae" }, { tint: "#e8dcf0", mid: "#d4c0e6" }, { tint: "#f4dedb", mid: "#e8c2bc" }], cards: M },
   cms: {
     bg: "rings",
     suits: [{ tint: "#d3e5ef", mid: "#b6d4e5" }, { tint: "#edd6c6", mid: "#e0bca6" }, { tint: "#d8e4c6", mid: "#bfd3a6" }, { tint: "#ecd5d8", mid: "#dcb8bd" }],
@@ -1008,18 +1008,30 @@ const BG = {
 };
 // A deck's back: its faces' background as line work, centred on the card (the rings, the contour lines, the spots);
 // "" for a deck that isn't full-art. No colours of its own: the strokes come from cards-svg.js .back-pat, so the
-// background theme you wear colours it.
+// background theme you wear colours it. A deck with a `back` key draws that instead (Seed 0's myco, in its own colours).
 const BACKS = {
   rings: () => Array.from({ length: 12 }, (_, i) => `<circle cx="30" cy="42" r="${r2(2.4 * 1.32 ** i)}"/>`).join(""),
   contours: () => `<use href="#ca-topo"/>`,
   spots: () => `<use href="#ca-spots"/>`,
   rays: () => `<g stroke="none" fill="currentColor" opacity=".5">${RAYS}</g>`,
+  // Seed 0's own back, in its own colours (not the skin's ink): Myco's glowing mycelium net running into a gold 0.
+  myco: () => {
+    const nodes = [[12, 12], [24, 18], [44, 10], [48, 26], [14, 34], [36, 30], [10, 56], [22, 66], [46, 54], [40, 72], [52, 74], [16, 76], [30, 56]];
+    const edges = [[0, 1], [1, 2], [2, 3], [1, 5], [3, 5], [1, 4], [4, 6], [6, 7], [7, 11], [7, 12], [12, 8], [8, 9], [9, 10], [8, 3], [12, 5], [4, 12]];
+    const curve = ([ax, ay], [bx, by]) => `M${ax} ${ay}Q${(ax + bx) / 2 + 3} ${(ay + by) / 2 - 2} ${bx} ${by}`;
+    return `<g class="back-own" stroke="none"><rect x="4" y="4" width="52" height="76" fill="#15211b"/>` +
+      `<path d="${edges.map(([a, b]) => curve(nodes[a], nodes[b])).join("")}${nodes.map(([x, y]) => `M${x} ${y}L30 42`).join("")}" fill="none" stroke="#5ff0ff" stroke-width=".55" opacity=".75"/>` +
+      nodes.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.8" fill="#5ff0ff" opacity=".2"/><circle cx="${x}" cy="${y}" r="1.4" fill="#5ff0ff"/>`).join("") +
+      `<circle cx="30" cy="42" r="13" fill="#5ff0ff" opacity=".12"/><circle cx="30" cy="42" r="8.6" fill="#f2c94c" stroke="#5a3a08" stroke-width="1.2"/>` +
+      `<text x="30" y="46.7" font-size="13.8" fill="#5a3a08" font-family="Big Shoulders Display, Impact, sans-serif" font-weight="900" text-anchor="middle">0</text>` +
+      `<rect x="6.4" y="6.4" width="47.2" height="71.2" rx="2" fill="none" stroke="#5ff0ff" stroke-opacity=".33" stroke-width=".6"/></g>`;
+  },
 };
 export function fullBack(theme) {
   const t = FULL[theme];
   if (!t) return "";
   ensureDefs();
-  return BACKS[t.bg ?? "rays"]();
+  return BACKS[t.back ?? t.bg ?? "rays"]();
 }
 const RANKS = ["J", "Q", "K", "A", "2"];
 // The diagonal between the halves runs under the art, and shows either side of a piece in the middle. A card's diag

@@ -86,7 +86,7 @@ export const THEMES = [
       "2:2": "A ship and a plane lost in the Triangle, and the whirlpool spinning up between them.",
       "3:2": "The Eiffel Tower over the tricolour, sparkling as the lights come on." } },
   // Nate's own (PERSONAL below): never dropped, crafted or listed for anyone else; others see it on his table.
-  { key: "mudd", name: "Seed 0: Mudd", blurb: "Four years at Harvey Mudd: the diamond, the books, the hangs and the people", suits: ["Baseball", "Books", "Hanging", "People"],
+  { key: "mudd", name: "Seed 0", blurb: "Four years at Harvey Mudd: the diamond, the books, the hangs and the people", suits: ["Baseball", "Books", "Hanging", "People"],
     cards: { "0:J": "Glove", "0:Q": "Bat", "0:K": "Cap", "0:A": "Jersey", "0:2": "The Diamond", "1:J": "Problem Set", "1:Q": "Core", "1:K": "Late Nights", "1:A": "Exams", "1:2": "Teapot", "2:J": "Table", "2:Q": "Yard", "2:K": "Speaker", "2:A": "Blue Mountains", "2:2": "Patio", "3:J": "Dorm", "3:Q": "Eats", "3:K": "Mountains", "3:A": "Beach", "3:2": "People" },
     about: { "0:2": "A bat pops up and swings: BOOM, and the ball is gone, out of the park.",
       "1:2": "Teapot hums on its rack, electrified, as if it were training something.",

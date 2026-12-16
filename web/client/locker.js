@@ -376,10 +376,11 @@ function inspect(theme, ck, from, have = owned()) {
     addEventListener("hashchange", () => closeInspect());
   }
   const name = t.cards?.[ck] ?? RANK_WORD[r], about = t.about?.[ck] ?? "";
+  const face = cardSvg(faceCard(ck), { themes: { [suit]: t.key } });
   inspectFrom = from ?? null;
   inspectView.setAttribute("aria-label", `${name}, ${RANK_WORD[r]} of ${SUIT_NAMES[suit]}`);
   inspectView.innerHTML = `<button type="button" class="ciclose" data-ci-close aria-label="Close">✕</button>` +
-    `<div class="cibox"><div class="cistage"><div class="cicard${r === "2" ? " play2" : ""}" style="--el:0ms">${cardSvg(faceCard(ck), { themes: { [suit]: t.key } })}<i class="ciglare" aria-hidden="true"></i></div></div>` +
+    `<div class="cibox"><div class="cistage"><div class="cicard${face.includes("fx2-full") ? " play2" : ""}" style="--el:0ms">${face}<i class="ciglare" aria-hidden="true"></i></div></div>` +
     `<div class="citext"><h2>${esc(name)}</h2><p class="cisub">${RANK_WORD[r]} of ${esc(themeSuitName(t, suit))} · ${esc(t.name)}</p>${about ? `<p class="ciabout">${esc(about)}</p>` : ""}</div></div>`;
   inspectView.hidden = false;
   tilt(inspectView.querySelector(".cicard"));
