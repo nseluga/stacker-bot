@@ -528,3 +528,10 @@ html[data-skin] .home .tabs button { min-width: 0; font-size: clamp(.68rem, 1.15
   html:root .tabs .badge { position: absolute; top: 2px; left: 55%; }
   html:root body:has(.home) #error { z-index: 70; bottom: calc(84px + env(safe-area-inset-bottom)); } /* the error toast clears the bar */
 }
+
+/* Frost aura (cosmetics.js AURAS "frost"; art in avatars.js FROST, placed by render.js): where the ice sits. */
+.ring .icerim { position: absolute; inset: 15%; pointer-events: none; }
+.ring .icerim svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pod .icebits { position: absolute; z-index: -1; left: 50%; bottom: -14%; width: 150%; translate: -50% 0; pointer-events: none; overflow: visible; }
+/* The label sits on the ice and, on your turn, on the arc in the same colour as the label: a white halo, ice-blue edge. */
+html:root .ring .pod.aura-frost :is(.nm, .st) { text-shadow: 1px 0 0 #fff, -1px 0 0 #fff, 0 1px 0 #fff, 0 -1px 0 #fff, 1px 1px 0 #fff, -1px -1px 0 #fff, 0 0 3px #3f78a8; }

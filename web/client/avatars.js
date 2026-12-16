@@ -304,3 +304,48 @@ export const SKINS = { beer: "doctor" };
 export const seatAvatar = (s) => s.kind === "open" ? null : s.kind === "bot" ? "robot"
   : s.look && typeof s.look === "object" ? s.look : SKINS[String(s.name ?? "").trim().toLowerCase()] ?? "plain";
 export const tableAvatars = (seats) => seats.map(seatAvatar);
+
+// Frost aura art (cosmetics.js AURAS "frost", the Frost crown's palette; render.js places it). bits: an ice floe under the
+// wearer's avatar with crystal clusters poking out (viewBox 0 0 100 60, behind the face). snow: snow piled on the
+// shoulders and two drifting flakes, drawn into the avatar svg. rim: the wearer's quarter of the table iced over,
+// icicles off the edge, drawn for a seat at the top (centre 0,0, disc edge r 50); render.js turns it to the seat.
+const ICE = "#bfe8fb", ICE_L = "#e8f8ff", ICE_S = "#8ccbee", ICE_O = "#3f78a8";
+const shard = (x, y, h, w, t, lw = 1.4) => { // a crystal standing on (x, y), tilted t degrees: light left face, shaded right
+  const tip = `${x} ${y - h}`, sh = `${x + w * 0.85} ${y - h * 0.62}`, sl = `${x - w * 0.85} ${y - h * 0.62}`;
+  return `<g transform="rotate(${t} ${x} ${y})">` + P(`M${x - w} ${y}L${sl}L${tip}L${sh}L${x + w} ${y}Z`, ICE, lw, ICE_O) +
+    F(`M${tip}L${sh}L${x + w} ${y}L${x} ${y}Z`, ICE_S) + F(`M${tip}L${sl}L${x - w * 0.4} ${y - h * 0.6}Z`, ICE_L) +
+    outline(`M${x - w} ${y}L${sl}L${tip}L${sh}L${x + w} ${y}Z`, ICE_O, lw) + line(`M${x - w * 0.45} ${y - h * 0.15}L${x - w * 0.45} ${y - h * 0.5}`, lw * 0.75, "#fff", 0.9) + `</g>`;
+};
+const lump = (d, lw) => P(d, "#fbfdff", lw, ICE_O); // a snow drift
+const flake = (x, y, s) => { const d = [0, 60, 120].map((a) => { const c = Math.cos((a * Math.PI) / 180) * s, n = Math.sin((a * Math.PI) / 180) * s; return `M${(x - c).toFixed(1)} ${(y - n).toFixed(1)}L${(x + c).toFixed(1)} ${(y + n).toFixed(1)}`; }).join("");
+  return line(d, s * 0.55, ICE_O) + line(d, s * 0.25, "#fff"); };
+const polar = (r, deg) => { const a = (deg * Math.PI) / 180; return `${(r * Math.sin(a)).toFixed(1)} ${(-r * Math.cos(a)).toFixed(1)}`; };
+const FROST_RIM = (() => {
+  const crust = Array.from({ length: 8 }, (_, k) => 48 - (k + 1) * 12).map((d) => `Q${polar(35, d + 6)} ${polar(42, d)}`).join("");
+  const sheet = `M${polar(50, -48)}A50 50 0 0 1 ${polar(50, 48)}L${polar(41, 48)}${crust}Z`;
+  const band = `M${polar(50, -47)}A50 50 0 0 1 ${polar(50, 47)}L${polar(46.5, 45)}A46.5 46.5 0 0 0 ${polar(46.5, -45)}Z`;
+  const sicle = (d, len, w) => { const a = polar(49.6, d - w), b = polar(49.6, d + w), tip = polar(50 + len, d), mid = polar(49.6, d);
+    return P(`M${a}L${tip}L${b}Z`, ICE, 0.8, ICE_O) + F(`M${mid}L${tip}L${b}Z`, ICE_S) + outline(`M${a}L${tip}L${b}Z`, ICE_O, 0.8); };
+  const chunk = (r, d, s) => { const [x, y] = polar(r, d).split(" ").map(Number); // an ice cube lying on the sheet, seen from above
+    const p = (k, rr = s) => `${(x + rr * Math.cos((k * Math.PI) / 3 + 0.3)).toFixed(1)} ${(y + rr * Math.sin((k * Math.PI) / 3 + 0.3)).toFixed(1)}`;
+    return P(`M${[0, 1, 2, 3, 4, 5].map((k) => p(k)).join("L")}Z`, ICE, 0.7, ICE_O) + F(`M${p(0)}L${p(1)}L${p(2)}L${x} ${y}Z`, ICE_S) + F(`M${p(3)}L${p(4)}L${p(5)}L${x} ${y}Z`, ICE_L) + outline(`M${[0, 1, 2, 3, 4, 5].map((k) => p(k)).join("L")}Z`, ICE_O, 0.7); };
+  const spark = (r, d, s) => { const [x, y] = polar(r, d).split(" ").map(Number); return sparkle(x, y, s); };
+  return `<svg viewBox="-50 -50 100 100" aria-hidden="true"><g opacity=".95">` + P(sheet, "#dcf2fd", 0.8, ICE_O) + F(band, "#a9dbf3", 0.85) + `</g>` +
+    line(`M${polar(44, -34)}L${polar(40, -29)}L${polar(42, -24)}M${polar(45, 26)}L${polar(41, 31)}M${polar(41, 31)}L${polar(39, 28)}`, 0.5, "#7cc4e8") +
+    [[-41, 3.2, 3], [-33, 5.6, 3.4], [-24, 3, 2.6], [-15, 5, 3.2], [15, 4.6, 3.2], [24, 2.8, 2.6], [33, 5.6, 3.4], [41, 3.4, 3]].map(([d, l, w]) => sicle(d, l, w)).join("") +
+    chunk(41, -16, 2.2) + chunk(43.5, 14, 1.7) + chunk(38.5, 36, 1.4) +
+    lump(`M${polar(47, -44)}Q${polar(43, -42)} ${polar(44.5, -38)}Q${polar(42.5, -34)} ${polar(46, -32)}Z`, 0.6) + lump(`M${polar(47, 21)}Q${polar(43.5, 24)} ${polar(45, 28)}Q${polar(44, 31)} ${polar(47, 32)}Z`, 0.6) +
+    line(`M${polar(47.8, -28)}L${polar(47.8, -18)}M${polar(47.8, 2)}L${polar(47.8, 8)}`, 0.9, "#fff", 0.9) +
+    spark(38, -6, 1.8) + spark(44, -24, 1.3) + spark(40, 24, 1.5) + spark(36, -38, 1.1) + `</svg>`;
+})();
+const FROST_BITS = `<svg class="icebits" viewBox="0 0 100 60" aria-hidden="true">` +
+  E(50, 46, 46, 12, "#dcf2fd", 1.6, ICE_O) + F("M6 48C14 56 34 58.6 50 58.6S86 56 94 48C88 53 70 55 50 55S12 53 6 48Z", ICE_S, 0.9) + line("M18 40q10-3.6 22-4.2M64 37q9 .6 16 2.6", 1.4, "#fff", 0.9) +
+  shard(9, 47, 18, 4, -24) + shard(17, 45, 30, 5.4, -8) + shard(25, 47, 14, 3.6, 12) +
+  shard(76, 47, 15, 3.8, -12) + shard(84, 45, 32, 5.6, 8) + shard(92, 47, 19, 4, 26) +
+  shard(35, 53, 8, 3, -6, 1.2) + shard(66, 53, 9, 3, 8, 1.2) +
+  lump("M28 55C28 51 33 50 35 52C37 50 41 51 41 55Z", 1.2) + lump("M60 55C60 52 64 50.6 66 52.4C68 51 72 52 72 55Z", 1.2) +
+  sparkle(30, 30, 3) + sparkle(72, 24, 2.4) + sparkle(46, 40, 1.8) + `</svg>`;
+const FROST_SNOW = `<g class="snow">` + lump("M5 60C5 53 9 49.6 13 51C15 47.6 20 47 22.6 49.6C25 49 27 51 26 53C20 54 12 56.6 5 60Z", 1.1) + F("M6 58.6C12 55.4 20 53.4 26 53C25.6 54.2 18 56 6 60Z", ICE_S, 0.75) +
+  lump("M59 60C59 53 55 49.6 51 51C49 47.6 44 47 41.4 49.6C39 49 37 51 38 53C44 54 52 56.6 59 60Z", 1.1) + F("M58 58.6C52 55.4 44 53.4 38 53C38.4 54.2 46 56 58 60Z", ICE_S, 0.75) +
+  line("M10 52q2.4-1.6 5-1.4M46 49.6q2.6-.4 4.6 1", 1, "#fff", 0.95) + flake(7, 34, 3.2) + flake(57.6, 40, 2.6) + `</g>`;
+export const FROST = { rim: FROST_RIM, bits: FROST_BITS, snow: FROST_SNOW };

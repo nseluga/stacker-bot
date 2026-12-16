@@ -124,6 +124,19 @@ export const KEPT = new Set(["bg:notebook", "bg:beach", "bg:alpine", "bg:rooftop
 // Season-pass items: only from that season's pass, never from a crate. id → season ("YYYY-MM").
 export const EXCLUSIVE = { "hat:frostcrown": "2026-12" };
 
+// Auras: an item that changes the table around whoever wears it, in the lobby and in game, for everyone there
+// (render.js; style.css "Frost aura"). Some legendaries get one; every season pass's last tier item always does
+// (test/aura.test.js holds that). id → aura key. "frost": the wearer's quarter of the table ices over with icicles; they stand on ice, snow on their shoulders.
+export const AURAS = { "hat:frostcrown": "frost" };
+// The aura a look (render.js avatar: a look object, a premade skin key, or null) wears, or null.
+export function auraOf(look) {
+  if (!look) return null;
+  if (typeof look === "string") return AURAS[`base:${look}`] ?? null;
+  const ids = [`base:${look.base}`, ...["hat", "glasses", "outfit", "hair", "eyes", "mouth", "face", "skin"].map((s) => `${s}:${look[s]}`)];
+  for (const id of ids) if (AURAS[id]) return AURAS[id];
+  return null;
+}
+
 // Given to one person, never dropped or listed for anyone else (server/index.js KEEPSAKES hands it out).
 export const PERSONAL = new Set(["base:bug"]);
 

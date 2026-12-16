@@ -167,6 +167,8 @@
 [data-skin="notebook"] .pod.turn .av { background: var(--amber); color: #fff8ef; box-shadow: 3px 3px 0 var(--ink); }
 [data-skin="notebook"] .pod .st { color: var(--door); }
 [data-skin="notebook"] .pod.out .nm { text-decoration: line-through; }
+/* On your turn the label (red) sits on the turn arc (red): a paper halo keeps it readable. */
+html:root[data-skin="notebook"] .ring .pod.turn .nm { text-shadow: 1px 0 0 #fbf8f1, -1px 0 0 #fbf8f1, 0 1px 0 #fbf8f1, 0 -1px 0 #fbf8f1, 0 0 3px #fbf8f1; }
 [data-skin="notebook"] .dseat { background: #fbf8f1; color: var(--ink); border: 1.5px solid var(--ink); }
 [data-skin="notebook"] .dseat:first-of-type { background: var(--amber); color: #fff8ef; }
 [data-skin="notebook"] :is(.play, .dplay) .card { filter: drop-shadow(1.5px 2px 0 rgba(29, 27, 25, .75)); }

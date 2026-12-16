@@ -6,10 +6,10 @@ import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
 import { CUSTOM, emoteMs, isCustom, isPhrase, isSaid } from "./emote.js";
 import { rankOf } from "./ranks.js";
-import { avatarSvg, tableAvatars } from "./avatars.js";
+import { FROST, avatarSvg, tableAvatars } from "./avatars.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 import { helpTip } from "./help.js";
-import { deckOf, themeOf } from "./cosmetics.js";
+import { auraOf, deckOf, themeOf } from "./cosmetics.js";
 export { describePlay };
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -88,10 +88,14 @@ function seatMenu(i, m, avatar) {
 // move animation, el ms in), typing (a typing bubble), back (the table's deck, whose back the held cards show). Every
 // animation resumes mid-way on a re-render (negative delays).
 const FAN_MAX = 13;
+// Frost aura (cosmetics.js AURAS; art in avatars.js FROST): an ice floe and crystals behind the wearer's face, snow on
+// their shoulders, and their quarter of the table iced over (iceHtml turns FROST.rim to their seat).
+const iceHtml = (avs, me, n) => avs.map((a, i) => auraOf(a) === "frost" ? `<div class="icerim" style="rotate:${angle((i - (me ?? 0) + n) % n, n) + 90}deg">${FROST.rim}</div>` : "").join("");
 function avatarHtml({ i, avatar, fan, typing, count, frame, back = null }) {
   if (avatar === undefined) return "";
   // frame: a season top-3 finish ("gold" | "silver" | "bronze", server board.frameOf) rings the face.
-  const face = `<span class="face${frame ? ` frame-${frame}` : ""}">${avatarSvg(avatar)}</span>`;
+  const frost = auraOf(avatar) === "frost";
+  const face = `${frost ? FROST.bits : ""}<span class="face${frame ? ` frame-${frame}` : ""}">${frost ? avatarSvg(avatar).replace("</svg>", `${FROST.snow}</svg>`) : avatarSvg(avatar)}</span>`;
   const k = Math.min(fan ?? 0, FAN_MAX);
   const cb = k || count ? cardBackSvg(back) : "";
   const cards = k ? `<span class="fan" aria-hidden="true">${Array.from({ length: k }, (_, j) => `<i style="--j:${(j - (k - 1) / 2).toFixed(1)}">${cb}</i>`).join("")}</span>` : "";
@@ -108,7 +112,8 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   const back = fx?.kind === "out" && away ? `;--bx:${(x0 - x).toFixed(2)}cqw;--by:${((y0 - y) / camOf().ar).toFixed(2)}cqw` : "";
   const nm = tap ? `<button type="button" class="nm" data-act="seatMenu" data-seat="${i}" aria-haspopup="menu">${esc(name)}</button>` : `<span class="nm">${esc(name)}</span>`;
   const now = Math.round(globalThis.performance?.now() ?? 0);
-  const more = [fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", x > 55 && "right", x < 45 && "left"].filter(Boolean).map((c) => " " + c).join("");
+  const aura = auraOf(avatar);
+  const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", x > 55 && "right", x < 45 && "left"].filter(Boolean).map((c) => " " + c).join("");
   const vars = `;--ph:-${(now + i * 730) % 3200}ms${fx ? `;--fel:-${Math.round(fx.el)}ms` : ""}${emote ? `;--tel:-${Math.round(emote.el)}ms` : ""}${back}`;
   return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av"><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}</div>` +
     `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu, avatar) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
@@ -179,8 +184,9 @@ function watchersHtml(k, e) {
   return `<div class="watchers">${k ? `<span class="wcount" role="status">👁 ${k} watching</span>` : ""}${e ? `<span class="wsay" style="animation-duration:${emoteMs(e.emoji)}ms;animation-delay:-${Math.round(e.el)}ms"><b>${esc(e.name)}</b> ${said}</span>` : ""}</div>`;
 }
 // canEmote: a seated player or a watcher gets the emoji button in the ring's empty top-right corner (the popover is in index.html).
-const ring = (inner, turnSlot, n, canEmote = false, watchers = "") =>
-  `<div class="ring" data-n="${n}" style="${camStyle()}">${watchers}${canEmote ? `<button type="button" data-act="emote" class="emotebtn" aria-label="Chat: send an emoji or a message">${CHAT}</button>` : ""}<div class="disc"></div>${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
+// ice: iceHtml, drawn on the table under the pile.
+const ring = (inner, turnSlot, n, canEmote = false, watchers = "", ice = "") =>
+  `<div class="ring" data-n="${n}" style="${camStyle()}">${watchers}${canEmote ? `<button type="button" data-act="emote" class="emotebtn" aria-label="Chat: send an emoji or a message">${CHAT}</button>` : ""}<div class="disc"></div>${ice}${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
 
 const chips = (list, extra = "") => `<div class="topmeta">${list.map((c) => `<span class="chip">${c}</span>`).join("")}${extra}</div>`;
 
@@ -542,7 +548,7 @@ ${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="
 <div class="actions start">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${btn("leave", "Leave", { cls: "ghost" })}${seat !== null ? `<button type="button" class="btn ghost" data-act="lookPop">Your look</button><button type="button" class="btn ghost" data-act="passPop">Pass</button>` : ""}</div>
 ${isHost && !full ? `<p class="aside">Fill every chair to deal.</p>` : ""}
 ${rankChip(lobby, full)}${friendsBtn}</section>
-<div>${ring(center + pods, null, n, true, watchersHtml(lobby.watchers, emotes[null]))}</div></div>${friendsSheet}`;
+<div>${ring(center + pods, null, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, seat, n))}</div></div>${friendsSheet}`;
 }
 
 const pct = (v, t) => Math.min(100, Math.max(0, (v / t) * 100)).toFixed(1);
@@ -679,7 +685,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const sheetHtml = sheetBody ? `<div class="sheetwrap" data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet ${sheet}" role="dialog" aria-modal="true" aria-label="${sheet === "stats" ? "Game stats" : "Settings"}" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
-<div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]))}
+<div class="tablecol">${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, me, n))}
 <p class="note" role="status">${esc(note)}</p>
 ${watchbar}<div class="handtop">${turnbar}${pmRow}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div><div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
 ${actions}</div>
