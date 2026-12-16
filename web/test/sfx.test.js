@@ -89,3 +89,13 @@ test("never throws without AudioContext, when it throws, or with unreadable stor
   for (const [, play] of every(await load())) play();
   assert.ok(log.osc.length > 0, "unreadable storage plays (default on)");
 });
+
+// catches: a drag sweep playing one repeated note, or unpicking sounding like picking.
+test("flick: each card of a sweep pitches higher; an unpick sits lower than a pick", () => {
+  const hz = (on, n) => { log.osc.length = 0; sfx.flick(on, n); return log.osc[0].frequency.value; };
+  const sweep = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => hz(true, n));
+  sweep.slice(1, 10).forEach((f, i) => assert.ok(f > sweep[i], `card ${i + 1} not higher`));
+  assert.equal(sweep[11], sweep[9]); // past the scale it holds the top note, no undefined pitch
+  assert.ok(hz(false, 0) < hz(true, 0));
+  assert.ok(Number.isFinite(hz(undefined, undefined)));
+});

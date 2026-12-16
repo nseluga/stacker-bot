@@ -81,16 +81,6 @@ function kalimba(a, hz, t, { peak = 0.16, len = 0.9 } = {}) {
 function drop(a, hz, t, { up = 2.2, len = 0.12, peak = 0.18, rev = 1 } = {}) {
   osc(a, "sine", hz, t, len, voice(a, t, { peak, len, rev })).frequency.exponentialRampToValueAtTime(hz * up, t + len * 0.6);
 }
-// Cartoon plonk: a square through a resonant lowpass that snaps shut, a pitch hop, a sub, a click.
-function plonk(a, hz, t, { peak = 0.16, bend = 1.35, len = 0.12 } = {}) {
-  const f = filt(a, "lowpass", hz * 8, 7);
-  f.frequency.setValueAtTime(hz * 8, t);
-  f.frequency.exponentialRampToValueAtTime(hz * 1.2, t + len);
-  f.connect(voice(a, t, { peak, len, rev: 0.35 }));
-  osc(a, "square", hz, t, len, f).frequency.exponentialRampToValueAtTime(hz * bend, t + len * 0.5);
-  osc(a, "sine", hz / 2, t, len, voice(a, t, { peak: peak * 0.8, len, rev: 0 })).frequency.exponentialRampToValueAtTime(hz * 0.35, t + len);
-  noise(a, t, 0.008, filt(a, "highpass", 4000)).connect(voice(a, t, { peak: peak * 0.4, attack: 0.001, len: 0.012, rev: 0 }));
-}
 // Brass: three detuned saws through a lowpass that opens on the attack ("bwaa"), a pitch scoop, optional vibrato.
 function brass(a, hz, t, { len = 0.5, peak = 0.12, bright = 6, muted = false, vib = 0 } = {}) {
   const f = filt(a, "lowpass", hz * 1.2, 2.5);
@@ -180,8 +170,13 @@ function jackpot(a, t) {
 export const chime = play((a, t) => { kalimba(a, N(G4), t); kalimba(a, N(C5), t + 0.12); });
 // Any button: a water drop.
 export const press = play((a, t) => drop(a, N(D5), t, { up: 1.8, len: 0.08, peak: 0.15, rev: 0.5 }));
-// Picking a card in your hand: a tiny plonk.
-export const flick = play((a, t) => plonk(a, N(C6), t, { peak: 0.07, len: 0.06, bend: 1.25 }));
+// A card in your hand picked (on) or unpicked (a fourth lower): a soft bubble pop, a dry sine sliding up. The nth
+// card of one drag sweep steps up a pentatonic, so a sweep rises instead of machine-gunning one note.
+const PENT = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+export const flick = play((a, t, on = true, n = 0) => {
+  const hz = N(G4 + PENT[Math.min(n, PENT.length - 1)] - (on ? 0 : 5));
+  osc(a, "sine", hz, t, 0.05, dryEnv(a, t, 0.07, 0.05)).frequency.exponentialRampToValueAtTime(hz * 1.6, t + 0.04);
+});
 // Cards landing on the pile: a whoosh in, then a soft thwump.
 export const slap = play((a, t) => {
   whoosh(a, t, { len: 0.12, from: 800, to: 2600, peak: 0.08 });

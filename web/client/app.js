@@ -976,13 +976,14 @@ function dragTo(el) {
   const id = Number(el.dataset.card);
   if (drag.seen.has(id)) return;
   drag.seen.add(id);
+  if (S.selected.has(id) !== drag.on) flick(drag.on, drag.seen.size - 1); // each card a sweep changes, a step higher each
   drag.on ? S.selected.add(id) : S.selected.delete(id);
   render();
 }
-// Every button bloops; a card in your hand flicks.
+// Every button bloops; a card in your hand flicks as it changes state (dragTo, and the keyboard toggle below).
 addEventListener("pointerdown", (e) => {
   const b = e.button === 0 && e.target.closest?.("button:not(:disabled), .btn:not(:disabled), [role=button], label:has(input)");
-  if (b) b.matches("[data-card]") ? flick() : press();
+  if (b && !b.matches("[data-card]")) press();
 }, true);
 screen.addEventListener("pointerdown", (e) => {
   if (e.button === 0 && e.target.closest("[data-hold=pass]")) return holdPass(e);
@@ -1167,6 +1168,7 @@ screen.addEventListener("click", (e) => {
     if (e.detail !== 0) return; // pointer presses are handled above; this is the keyboard (Enter / Space)
     const id = Number(cardEl.dataset.card);
     S.selected.has(id) ? S.selected.delete(id) : S.selected.add(id);
+    flick(S.selected.has(id));
     render();
     return;
   }
