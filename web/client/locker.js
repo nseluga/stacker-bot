@@ -12,6 +12,7 @@ import { BACKGROUNDS, BOMBS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_S
 import { crateArt, crateOpenArt } from "./crate-art.js";
 import { CUSTOM } from "./emote.js";
 import { serverOrigin } from "./net.js";
+import { pop, tick, win } from "./sfx.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
@@ -533,6 +534,7 @@ function reveal({ tier, items, frags = 0, seed = Math.floor(Math.random() * 2 **
   box.classList.remove("shake");
   box.classList.add("burst");
   box.innerHTML = crateOpenArt(tier);
+  pop();
   v.querySelector(".cvwait")?.remove(); // the Close shown while waiting (an error or a dropped socket never reveals)
   const item = Array.isArray(items) ? items.find((id) => ITEMS.has(id)) : null;
   if (!item) {
@@ -561,7 +563,16 @@ export function spinReel(v, tier, item, seed, done) {
   strip.style.transition = reduce() ? "none" : "transform 5s cubic-bezier(.08,.62,.14,1)";
   strip.style.transform = `translateX(${end}px)`;
   v.querySelector(".cvsub").textContent = "";
-  const stop = () => { strip.children[WIN_AT].classList.add("won"); done(); };
+  // A tick each time a tile edge crosses the line, read off where the strip really is, so they slow with it.
+  let at = Math.floor(mid / TILE), last = 0, ticking = !reduce();
+  const follow = (now) => {
+    if (!ticking || v.hidden || !strip.isConnected) return;
+    const i = Math.floor((mid - new DOMMatrix(getComputedStyle(strip).transform).m41) / TILE);
+    if (i !== at && now - last > 40) at = i, last = now, tick();
+    requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
+  const stop = () => { ticking = false; strip.children[WIN_AT].classList.add("won"); win(ITEMS.get(item).rarity); done(); };
   if (reduce()) stop();
   else strip.addEventListener("transitionend", stop, { once: true });
 }

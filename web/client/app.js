@@ -10,6 +10,7 @@ import { BOMB_FX, bombFx } from "./bombfx.js";
 import { crateNote, lockerHtml, peekHtml, showGift, lockerLook, lockerOpen, myBg, onLocker, onLockerClick, ownedBgs, ownsEmote, passCard, setBg, xpNote } from "./locker.js";
 import { BACKGROUNDS } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
+import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
 import { CAMS, GUIDES, TABS, esc, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
@@ -383,7 +384,7 @@ const net = createNet({
   },
   onMessage(m) {
     // Before pending is cleared: someone's emoji must not re-enable a button you just pressed.
-    if (m.type === "emote") return void (S.typing.delete(m.seat), S.emotes.set(m.seat, { emoji: m.emoji, name: m.name, at: performance.now() }), setTimeout(render, emoteMs(m.emoji) + 50), render());
+    if (m.type === "emote") return void (bubble(), S.typing.delete(m.seat), S.emotes.set(m.seat, { emoji: m.emoji, name: m.name, at: performance.now() }), setTimeout(render, emoteMs(m.emoji) + 50), render());
     if (m.type === "typing") return void (m.on ? S.typing.set(m.seat, performance.now()) : S.typing.delete(m.seat), setTimeout(render, TYPING_MS + 50), render());
     S.pending = false;
     if (m.type === "hello") {
@@ -425,7 +426,10 @@ const net = createNet({
       const was = prev, t = performance.now();
       if (was && m.history.length > was.history.length) {
         for (const h of m.history.slice(was.history.length)) S.seatFx.set(h.seat, { kind: h.action === "pass" ? "pass" : "play", at: t });
-        for (const seat of m.finishOrder.slice(was.finishOrder.length)) S.seatFx.set(seat, { kind: "out", at: t });
+        for (const seat of m.finishOrder.slice(was.finishOrder.length)) S.seatFx.set(seat, { kind: "out", at: t }), out(seat === m.seat);
+        const acts = m.history.slice(was.history.length).map((h) => h.action);
+        if (acts.some((a) => a !== "pass")) m.table?.pattern.kind === BOMB ? boom() : slap();
+        else passed();
       }
       S.st = m; S.error = "";
       S.turnEnds = m.clockMs == null ? null : performance.now() + m.clockMs;
@@ -461,11 +465,15 @@ const net = createNet({
       const again = S.over && JSON.stringify(S.over.record) === JSON.stringify(m.record);
       S.over = m; S.selected.clear(); S.error = "";
       if (again) return render();
+      // The hand's last move arrives only here (no state carries it): its slap, and its player going out.
+      const fin = m.record.history.slice(S.st?.history.length ?? Infinity).filter((h) => h.action !== "pass").at(-1);
+      if (fin) slap(), out(fin.seat === S.joined?.seat);
       // Match over: a crate you earned says so (opening it from the note leaves the finished table); otherwise the XP
       // the match gave (every hand's XP lands quietly).
       const crate = m.crates?.find((c) => c.seat === S.joined?.seat), xp = m.xp?.find((x) => x.seat === S.joined?.seat);
       if (crate) crateNote(crate.tier, undefined, () => (S.joined ? leaveTable("locker") : (location.hash = "locker")));
       else if (xp && m.matchWinner != null) xpNote(xp);
+      if (m.matchWinner != null && S.joined) (m.matchWinner === S.joined.seat ? fanfare : aww)();
       scoreMyHand(m.record);
       S.revealAt = performance.now();
       S.final = S.st ? finalState(S.st, m.record) : null;
@@ -711,26 +719,6 @@ function formValues() {
   const v = (id) => $(id)?.value;
   const n = Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4);
   return { name: store.get(), code: v("code") ?? "", target: v("target") ?? "6", clock: v("clock") ?? S.clock ?? "30", botWait: v("botwait") ?? S.botWait ?? "1", numPlayers: n, numDecks: Number(screen.querySelector("[name=numDecks]:checked")?.value ?? CONFIGS[n].numDecks) };
-}
-
-// Your-turn chime: two soft notes from Web Audio (no file to load). Browsers only allow sound after a click, which
-// every seated player has made by now.
-let audio = null;
-function chime() {
-  if (!S.sound) return;
-  try {
-    audio ??= new AudioContext();
-    audio.resume();
-    [[660, 0], [880, 0.12]].forEach(([hz, at]) => {
-      const t = audio.currentTime + at, o = audio.createOscillator(), g = audio.createGain();
-      o.type = "sine"; o.frequency.value = hz;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-      o.connect(g).connect(audio.destination);
-      o.start(t); o.stop(t + 0.4);
-    });
-  } catch {}
 }
 
 // The move clock picked on the Play tab survives switching tabs.
@@ -990,6 +978,11 @@ function dragTo(el) {
   drag.on ? S.selected.add(id) : S.selected.delete(id);
   render();
 }
+// Every button bloops; a card in your hand flicks.
+addEventListener("pointerdown", (e) => {
+  const b = e.button === 0 && e.target.closest?.("button:not(:disabled), .btn:not(:disabled), [role=button], label:has(input)");
+  if (b) b.matches("[data-card]") ? flick() : press();
+}, true);
 screen.addEventListener("pointerdown", (e) => {
   if (e.button === 0 && e.target.closest("[data-hold=pass]")) return holdPass(e);
   const el = e.button === 0 && e.target.closest("button[data-card]");

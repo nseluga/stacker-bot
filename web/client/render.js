@@ -705,7 +705,7 @@ function quickSettingsHtml({ prefs, autoPass, watch }) {
   const tog = (id, label, on) => `<label class="tog"><span>${label}</span><input type="checkbox" id="${id}"${on ? " checked" : ""}><i aria-hidden="true"></i></label>`;
   return `<h3>Settings</h3>
 ${watch ? "" : `<h4>Passing</h4>${tog("autopass", "Auto-pass when I can't beat it", autoPass)}`}
-<h4>Sound</h4>${tog("soundpref", "Chime when it's my turn", prefs.sound)}
+<h4>Sound</h4>${tog("soundpref", "Game sounds", prefs.sound)}
 <h4>Theme</h4>${seg("setSkin", prefs.skins ?? [], prefs.skin ?? "")}
 ${prefs.hostView == null ? "" : tog("hostview", "View as host: their background", prefs.hostView)}
 `;

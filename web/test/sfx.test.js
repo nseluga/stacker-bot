@@ -4,15 +4,19 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 const log = { made: 0, osc: [], bufs: 0, resumes: 0 };
-const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} });
 class FakeAudio {
   constructor() { log.made++; this.currentTime = 1; this.sampleRate = 8000; this.destination = {}; }
   resume() { log.resumes++; }
   createGain() { return { gain: param(), connect: (d) => d }; }
-  createOscillator() { const o = { type: "", frequency: param(), connect: (d) => d, start() {}, stop() {} }; log.osc.push(o); return o; }
+  createOscillator() { const o = { type: "", frequency: param(), detune: param(), connect: (d) => d, start() {}, stop() {} }; log.osc.push(o); return o; }
   createBuffer(_c, n) { return { getChannelData: () => new Float32Array(n) }; }
   createBufferSource() { log.bufs++; return { connect: (d) => d, start() {} }; }
-  createBiquadFilter() { return { frequency: param(), connect: (d) => d }; }
+  createBiquadFilter() { return { frequency: param(), Q: param(), connect: (d) => d }; }
+  createStereoPanner() { return { pan: param(), connect: (d) => d }; }
+  createDynamicsCompressor() { return { threshold: param(), ratio: param(), connect: (d) => d }; }
+  createConvolver() { return { connect: (d) => d }; }
+  createWaveShaper() { return { curve: null, connect: (d) => d }; }
 }
 let store, realStorage;
 beforeEach(() => {
@@ -59,9 +63,10 @@ test("flipping the pref mid-session mutes and unmutes the next sound", () => {
 });
 
 // catches: the arpeggio ignoring rarity, or an unknown rarity throwing.
-test("win: common 2 notes, rare 3, epic 4, legendary 5; unknown rarity falls back to 2", () => {
+test("win: common 2 notes, rare 3, epic 4, legendary the (much bigger) jackpot; unknown rarity falls back to 2", () => {
   const notes = (r) => { const b = log.osc.length; sfx.win(r); return log.osc.length - b; };
-  assert.deepEqual(["common", "rare", "epic", "legendary", undefined, "mythic"].map(notes), [2, 3, 4, 5, 2, 2]);
+  assert.deepEqual(["common", "rare", "epic", undefined, "mythic"].map(notes), [2, 3, 4, 2, 2]);
+  assert.ok(notes("legendary") > 20);
 });
 
 test("out is brighter when it's you (pitches x1.5)", () => {

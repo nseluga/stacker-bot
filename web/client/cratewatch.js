@@ -6,6 +6,7 @@ import { avatarSvg } from "./avatars.js";
 import { CRATES, ITEMS, RARITY_NAME } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
 import { spinReel } from "./locker.js";
+import { pop } from "./sfx.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -65,6 +66,7 @@ export function onCrateSpin(m) {
   box.classList.remove("shake");
   box.classList.add("burst");
   box.innerHTML = crateOpenArt(m.tier);
+  pop();
   v.querySelector(".cvsub").textContent = "";
   // The same pause the opener's screen takes for the lid, then the same reel.
   setTimeout(() => {
