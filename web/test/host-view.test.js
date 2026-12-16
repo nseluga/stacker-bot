@@ -84,3 +84,14 @@ test("lobby.hostBg: watchers get it; a bogus pick shows as patio; it follows the
   assert.equal(lobby.hostBg, "rooftop", "hostBg is now the new host's (the guest, who wears rooftop)");
   h.ws.close(); g.ws.close(); w.ws.close();
 });
+
+// catches: the My deck toggle missing for a guest, shown to the host, or not swapping the table's deck for yours.
+test("settings sheet: My deck toggle for guests only; on, the table is drawn in your own deck", () => {
+  const sheet = (myDeck) => tableHtml({ lobby: { code: "ABCD", phase: "hand", numPlayers: 3, numDecks: 1, target: 6, host: 0, seats: [{ kind: "human", name: "A" }, { kind: "human", name: "B" }, { kind: "bot", name: "C" }], scores: [0, 0, 0], handNumber: 1, ready: [], readyNeeded: 0 },
+    st: { seat: 1, hand: [0, 1], numDecks: 1, table: null, tableSeat: null, passed: [], cardsLeft: [2, 2, 2], finishOrder: [], history: [], turn: 0 }, selected: new Set(), pile: [], sheet: "settings", prefs: { skins: [["", "Patio"]], skin: "", sound: true, hostView: false, myDeck } });
+  assert.match(sheet(true), /id="mydeck" checked/);
+  assert.match(sheet(false), /id="mydeck"(?! checked)/);
+  assert.doesNotMatch(sheet(null), /id="mydeck"/);
+  const app = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
+  assert.match(app, /lobby: S\.myDeck && joined\.seat !== lobby\.host \? \{ \.\.\.lobby, deck: myCards\(\) \} : lobby/);
+});

@@ -288,6 +288,8 @@ function redraw() {
 
 // What app.js asks: the background you wear, the ones you own (the in-game settings' Theme row), and whether a picture emote is yours.
 export const myBg = () => L.bg ?? null;
+// Your own deck (cards map, or null before your locker loads): "My deck" in the settings sheet draws the table in it.
+export const myCards = () => L.cards ?? null;
 export const ownedBgs = () => BACKGROUNDS.map(([k]) => k).filter((k) => owns(owned(), `bg:${k}`));
 export function setBg(k) { if (!L.data) return; L.bg = k; save(); }
 export const ownsEmote = (token) => owns(owned(), `emote:${token}`);

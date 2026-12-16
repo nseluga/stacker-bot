@@ -132,7 +132,8 @@ Cosmetics are data in `client/cosmetics.js` (shared by server and browser), draw
   from the parts; any other base is a premade skin, of whose parts only `hat` and `glasses` show (no hat on a skin
   that wears one). `cards` is `{ 0..3: theme | null }`: one deck on all four suits, or classic, and only a deck whose
   four suits are all yours; older shapes (the per-card map, a deck since taken out) read as classic. The host's deck
-  is the table's (`lobby.deck`, a cards map or null): every card there, hands and pile, is drawn in it for everyone.
+  is the table's (`lobby.deck`, a cards map or null): every card there, hands and pile, is drawn in it for everyone,
+  except someone who turns on "My deck" in the in-game settings (their browser draws the table in their own deck).
   Other cards (reviews, guides) are drawn in the viewer's own.
 - Crates: four qualities, `CRATES` (odds by rarity, shown on the Crates tab). At a finished match (not a set-up
   position or the tutorial), each person with a pid in first place gets a crate of a quality rolled by `DROP_ODDS`

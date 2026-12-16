@@ -708,6 +708,7 @@ ${watch ? "" : `<h4>Passing</h4>${tog("autopass", "Auto-pass when I can't beat i
 <h4>Sound</h4>${tog("soundpref", "Game sounds", prefs.sound)}
 <h4>Theme</h4>${seg("setSkin", prefs.skins ?? [], prefs.skin ?? "")}
 ${prefs.hostView == null ? "" : tog("hostview", "View as host: their background", prefs.hostView)}
+${prefs.myDeck == null ? "" : tog("mydeck", "My deck: every card in my own deck", prefs.myDeck)}
 `;
 }
 
