@@ -455,7 +455,7 @@ ${(([b, pop]) => `<label class="field" for="pcode"><span>Your table code ${b}</s
 <div class="linkrow"><input id="mycode" readonly value="${esc(pid)}" class="link" aria-label="Your player code" onfocus="this.select()"><button type="button" data-act="copy" data-src="mycode" class="btn ghost">Copy</button></div>
 <label class="field" for="usecode"><span>Use a saved code</span></label><div class="linkrow"><input id="usecode" class="link" autocomplete="off"${codeErr ? ' aria-invalid="true"' : ""}><button type="button" data-act="useCode" class="btn ghost">Use</button></div>
 ${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}`;
-  const invite = `<h3 class="kick">Invite a friend</h3><p class="aside">Someone new who opens your link gets a Legendary crate, and so do you.</p>
+  const invite = `<h3 class="kick">Invite a friend</h3><p class="aside">Someone new who opens your link, or types your name when Stacker asks who invited them, gets a Legendary crate, and so do you.</p>
 ${p.name ? `<div class="linkrow"><input id="reflink" readonly value="${esc(`${site}/#ref=${encodeURIComponent(p.name)}`)}" class="link" aria-label="Your invite link" onfocus="this.select()"><button type="button" data-act="copy" data-src="reflink" class="btn ghost">Copy</button></div>` : `<p class="aside">Pick your leaderboard name below to get your link.</p>`}`;
   return `<div class="pyou">${head}${doors}${invite}<h3 class="kick">Stats</h3>${statsHtml(p)}${recentHtml(p)}${edit}${code}
 <p class="aside plinks"><a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
@@ -841,6 +841,13 @@ ${body}</section></div>`;
 // Blocking screens (app.js draws them over everything).
 // The server refused this client as too old: the app updates from the App Store, a browser reloads.
 export const APP_STORE = "itms-apps://apps.apple.com/app/id6843182837";
+export const APP_STORE_WEB = "https://apps.apple.com/app/id6843182837";
+// First visit, before the tutorial: who invited you (refer), or skip.
+export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Invited by a friend?"><h2>Were you invited by a friend?</h2>
+<p>Type their leaderboard name and you <b>both get a Legendary crate</b>.</p>
+<label class="field" for="rname"><span>Friend's leaderboard name</span></label><input id="rname" maxlength="24" autocomplete="off" autocapitalize="off" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
+${err ? `<p class="ferr">${esc(err)}</p>` : ""}
+<div class="actions start">${btn("inviteSend", "Get my crate", { pending })}${btn("inviteSkip", "No, skip", { cls: "ghost" })}</div></section>`;
 export const updateHtml = (app) => `<section class="panel" role="alertdialog" aria-label="Update needed"><h2>${app ? "Update Stacker to keep playing" : "This page is out of date"}</h2>
 <p>${app ? "This version of the app is too old for the tables. Get the new one from the App Store, then open Stacker again." : "Reload it to get the new version and keep playing."}</p>
 <div class="actions start">${app ? `<a class="btn" href="${APP_STORE}">Update</a>` : btn("reload", "Reload")}</div></section>`;

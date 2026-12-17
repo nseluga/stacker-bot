@@ -13,7 +13,7 @@ import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
-import { CAMS, GUIDES, NAV_TAB, TABS, appNavHtml, esc, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
+import { APP_STORE_WEB, CAMS, GUIDES, NAV_TAB, TABS, appNavHtml, esc, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -91,12 +91,17 @@ function takeCodeLink() {
   S.tab = "profile";
 }
 takeCodeLink();
-// An invite link (Profile): #ref=NAME is kept until the server hears it (refer, on hello); a first visit still gets the tutorial.
-if (location.hash.startsWith("#ref=")) {
+// An invite link (Profile): #ref=NAME is kept until the server hears it (refer, on hello); a first visit still gets the
+// tutorial. In Safari on an iPhone or iPad it goes to the App Store instead (the app asks who invited you, below).
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+if (location.hash.startsWith("#ref=") && IOS && !inApp()) location.replace(APP_STORE_WEB);
+else if (location.hash.startsWith("#ref=")) {
   try { pref.set("ref", decodeURIComponent(location.hash.slice(5))); } catch { /* a broken link: no invite */ }
   history.replaceState(null, "", location.pathname + location.search);
 }
 if (!pref.get("pid") && !location.hash) history.replaceState(null, "", "#tutorial");
+// A first visit headed for the tutorial, not from an invite link: ask first whether a friend invited you.
+if (!pref.get("pid") && !pref.get("ref") && location.hash === "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false };
 let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
 const fetchLocker = () => lockerOpen((x) => net.send({ ...x, pid }), pid);
 const screen = $("screen");
@@ -301,12 +306,23 @@ const gateEl = $("gate");
 let gateShown = "";
 function drawGate() {
   const g = S.gate;
-  const html = !g ? "" : g.kind === "update" ? updateHtml(inApp()) : g.kind === "store" ? storeUpdateHtml(g.version) : seasonNameHtml({ season: S.profile?.season, seasonEnds: S.profile?.seasonEnds, name: g.name, err: g.err, pending: g.pending });
+  const html = !g ? "" : g.kind === "update" ? updateHtml(inApp()) : g.kind === "store" ? storeUpdateHtml(g.version) : g.kind === "invite" ? inviteAskHtml(g) : seasonNameHtml({ season: S.profile?.season, seasonEnds: S.profile?.seasonEnds, name: g.name, err: g.err, pending: g.pending });
   if (html === gateShown) return;
-  const typed = $("sname")?.value;
+  const field = $("sname") ? "sname" : "rname", typed = $(field)?.value;
   gateShown = html; gateEl.hidden = !g; gateEl.innerHTML = html;
-  if ($("sname")) { if (typed !== undefined) $("sname").value = typed; $("sname").focus(); }
+  const f = $("sname") ?? $("rname");
+  if (f) { if (typed !== undefined && f.id === field) f.value = typed; f.focus(); }
 }
+// The first-visit "invited by a friend?" screen: refer with the typed name, or skip; either way the tutorial follows.
+function sendInvite() {
+  const g = S.gate, name = $("rname").value.trim();
+  if (!name) return;
+  Object.assign(g, { name, err: "", pending: true });
+  S.lastAct = "refer";
+  if (!net.send({ type: "refer", pid, name })) Object.assign(g, { pending: false, err: "Not connected to the server. Wait a moment and try again." });
+  render();
+}
+function inviteDone() { S.gate = null; S.lastAct = null; render(); startTutorial(); }
 function saveSeasonName() {
   const g = S.gate, name = $("sname").value.trim();
   Object.assign(g, { name, err: "", pending: true });
@@ -319,8 +335,10 @@ gateEl.addEventListener("click", (e) => {
   if (act === "reload") location.reload();
   else if (act === "gateBack") { S.gate = null; render(); }
   else if (act === "seasonName") saveSeasonName();
+  else if (act === "inviteSend") sendInvite();
+  else if (act === "inviteSkip") inviteDone();
 });
-gateEl.addEventListener("keydown", (e) => e.key === "Enter" && e.target.id === "sname" && saveSeasonName());
+gateEl.addEventListener("keydown", (e) => e.key === "Enter" && (e.target.id === "sname" ? saveSeasonName() : e.target.id === "rname" && sendInvite()));
 const once = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* ignore */ } } };
 addEventListener("pointerdown", (e) => !emotePop.hidden && !emotePop.contains(e.target) && !e.target.closest('[data-act="emote"]') && emotePicker(false));
 const CONTENT = ".brand, #status, #error, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
@@ -526,6 +544,8 @@ const net = createNet({
       // Not an error to read: show the name screen, then send the same create / join again.
       S.gate = { kind: "name", retry: S.retry, name: S.retry?.name ?? "", err: "", pending: false };
       net.send({ type: "profile", pid }); // which season it is and when it ends
+    } else if (m.type === "error" && S.gate?.kind === "invite" && S.lastAct === "refer") {
+      Object.assign(S.gate, { err: m.message === "invites are for new players" ? "Invites are for new players only." : m.message === "no player goes by that name" ? "No player goes by that name. Check the spelling." : friendly(m.message), pending: false });
     } else if (m.type === "error" && S.gate?.kind === "name" && S.lastAct === "seasonName") {
       Object.assign(S.gate, { err: friendly(m.message), pending: false });
       // Named on another device meanwhile: the profile reply says so, closes this screen and sends the retry.
@@ -562,6 +582,7 @@ const net = createNet({
       S.player = m;
     } else if (m.type === "locker") {
       onLocker(m);
+      if (m.referred && S.gate?.kind === "invite") inviteDone(); // its popup waits for the tutorial
     } else if (m.type === "profile") {
       if (S.friends && S.friends.name !== m.name) net.send({ type: "friends", pid }); // a new name: friends can find you now
       if (S.profile && S.profile.name !== m.name) lockerOpen((x) => net.send({ ...x, pid }), pid); // a first name can bring kept items (cosmetics.js KEPT)
@@ -1437,7 +1458,7 @@ screen.addEventListener("click", (e) => {
 
 // #tutorial: sit down at a tutorial table (engine/tutorial.js) once connected, unless this browser holds a seat.
 function startTutorial() {
-  if (location.hash !== "#tutorial" || !S.build || S.joined || S.pending) return;
+  if (location.hash !== "#tutorial" || !S.build || S.joined || S.pending || S.gate?.kind === "invite") return;
   const s = loadSession();
   if (s) { location.hash = ""; S.error = oneTable(s.code); return render(); }
   send({ type: "create", tutorial: true, name: store.get() || "You" });

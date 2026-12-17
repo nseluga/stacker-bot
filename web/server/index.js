@@ -1292,12 +1292,12 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         // Referrals (PROTOCOL.md, "Locker"): a new player names who invited them; both get a Legendary crate.
         if (m.type === "refer") {
           if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64) return fail(ws, "bad pid");
-          const by = typeof m.name === "string" && board.idOf(m.name.trim());
+          const by = typeof m.name === "string" && board.ownerOf(m.name);
           if (!by || by.startsWith("bot:")) return fail(ws, "no player goes by that name");
           if (by === m.pid) return fail(ws, "you can't invite yourself");
           if (locker.referredBy(m.pid) || board.profile(m.pid).played) return fail(ws, "invites are for new players");
-          const paid = locker.refer(m.pid, by, REF_CAP, now()), season = seasonOf(now()), name = board.nameOf(by) ?? m.name.trim();
-          sendTo(ws, { type: "locker", ...locker.get(m.pid, season), gift: { title: "Welcome to Stacker", message: `${name} invited you. Here's a Legendary crate.`, crates: ["legendary"] } });
+          const paid = locker.refer(m.pid, by, REF_CAP, now()), season = seasonOf(now()), name = board.lastNameOf(by) ?? m.name.trim();
+          sendTo(ws, { type: "locker", ...locker.get(m.pid, season), referred: true, gift: { title: "Welcome to Stacker", message: `${name} invited you. Here's a Legendary crate.`, crates: ["legendary"] } });
           if (paid) for (const s of online.get(by) ?? []) sendTo(s, { type: "locker", ...locker.get(by, season), gift: { title: "Your invite worked", message: "A new player joined with your link. Here's a Legendary crate.", crates: ["legendary"] } });
           return;
         }

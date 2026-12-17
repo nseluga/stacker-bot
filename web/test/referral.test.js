@@ -44,6 +44,8 @@ test("refer: both get a Legendary crate, the inviter live if online; rejects and
   assert.equal(r.type, "locker");
   assert.equal(r.crates.legendary, 1);
   assert.equal(r.gift.title, "Welcome to Stacker");
+  assert.equal(r.referred, true);
+  assert.equal((await ask(s, { type: "refer", pid: "ref-newbie-cs", name: "iNVITER" })).crates.legendary, 1, "a typed name matches in any case");
   assert.match(r.gift.message, /Inviter invited you/);
   const pushed = await inv.next(["locker"]);
   assert.equal(pushed.crates.legendary, 1);
@@ -59,7 +61,7 @@ test("refer: both get a Legendary crate, the inviter live if online; rejects and
   assert.equal(await err({ pid: "short", name: "Inviter" }), "bad pid");
 
   // Nine more pay the inviter (10 in all); past that only the newcomer gets one.
-  for (let i = 1; i <= 11; i++) assert.equal((await ask(s, { type: "refer", pid: `ref-newbie-${String(i).padStart(2, "0")}`, name: "Inviter" })).crates.legendary, 1);
+  for (let i = 2; i <= 11; i++) assert.equal((await ask(s, { type: "refer", pid: `ref-newbie-${String(i).padStart(2, "0")}`, name: "Inviter" })).crates.legendary, 1);
   assert.equal(await legendary(s, INV), 10, "capped at 10");
 
   const s2 = await boot(dir);

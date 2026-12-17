@@ -293,11 +293,14 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     // Friends, by leaderboard name: you need a name of your own, and so does the other side (it is how you find them).
     // Adding is one direction (a request until they add you back). Dropping removes both directions, so it serves
     // as Remove, Ignore and Cancel alike, and an ex-friend never reappears as a request. Returns an error or null.
+    // Who a typed name points at, any case (server-side only): this season's holder, else someone last seen by that
+    // name who hasn't picked one this season (as follow does). Bots come back as "bot:<name>".
+    ownerOf: (name) => owner.get(key(name)) ?? [...was].find(([o, n]) => !nameOf.has(o) && key(n) === key(name))?.[0] ?? null,
     follow(id, name, on) {
       if (!nameOf.has(id)) return "set your name first";
       // ponytail: someone who hasn't picked a name this season is found by their last name; if someone new took
       // that name first, the new holder is the one found, until the old one picks again.
-      const other = owner.get(key(name)) ?? [...was].find(([o, n]) => !nameOf.has(o) && key(n) === key(name))?.[0];
+      const other = this.ownerOf(name);
       if (on && (!other || other.startsWith("bot:"))) return "no player has that name";
       if (other === id) return "that's you";
       if (!other) return null;
