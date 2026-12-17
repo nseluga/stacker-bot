@@ -356,7 +356,7 @@ function valueHtml(v) {
   const note = left > 0 ? `<p class="aside">Value score shows after ${left} more choice${left === 1 ? "" : "s"}.</p>` : "";
   return `<div class="pstats vstats"><div><b>${score}</b><span>Value score ${help}</span></div>${stat(lost, "Given up a choice")}${stat(moves, "Choices")}</div>${note}${pop}`;
 }
-function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait = "1", pending, banner, err, board, profile, look, friends, openRow, myTable, pid, codeErr, saved, locker }) {
+function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait = "1", pending, banner, err, board, profile, look, friends, openRow, myTable, pid, codeErr, saved, locker, site }) {
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
   const decks = [1, 2].map((d) => `<label><input type="radio" name="numDecks" value="${d}"${d === numDecks ? " checked" : ""}><span>${d} deck${d > 1 ? "s" : ""}</span></label>`).join("");
   const top = (board ?? []).slice(0, 5);
@@ -376,7 +376,7 @@ function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait
       : `${top.length ? `<table class="standings board mini"><tbody>${top.map(row).join("")}${mine && !top.includes(mine) ? `<tr class="me gap"><td class="num">${board.indexOf(mine) + 1}</td><td>${esc(mine.name)}</td><td class="num">${mine.rating}</td></tr>` : ""}</tbody></table>`
         : `<p class="empty">No ranked matches yet.</p>`}
 <div class="actions start"><a class="btn ghost" href="#leaderboard">Full leaderboard</a></div>`,
-    profile: profile === undefined ? `<p class="aside">Loading…</p>` : profileHtml(profile, pid, codeErr, saved, look, locker),
+    profile: profile === undefined ? `<p class="aside">Loading…</p>` : profileHtml(profile, pid, codeErr, saved, look, locker, site),
     learn: `<div class="learn"><a href="#howto"><b>How to play</b><span>The rules in seven short steps, with real cards.</span></a>
 ${banner ? "" : `<a href="#tutorial"><b>Tutorial</b><span>Play a guided hand against bots, one move at a time.</span></a>
 <a href="#scenario="><b>Practice</b><span>Set up any position and see what the bot would play.</span></a>`}</div>`,
@@ -432,7 +432,8 @@ const recentHtml = (p) => p.recent.length ? `<h3 class="kick">Last ${p.recent.le
 const DOOR_ICON = { locker: '<path d="M12 8.2V7a2.2 2.2 0 1 0-2.2-2.2"/><path d="M12 8.2 3.6 14.4a1.6 1.6 0 0 0 .9 2.9h15a1.6 1.6 0 0 0 .9-2.9z"/>',
   games: '<path d="M4.6 12a7.6 7.6 0 1 0 2.2-5.4"/><path d="M4.5 3.8v3.6h3.6M12 8v4.4l3 1.9"/>' };
 const door = (href, icon, title, sub, count = 0) => `<a class="pdoor" href="${href}"><svg viewBox="0 0 24 24" aria-hidden="true">${DOOR_ICON[icon]}</svg><span><b>${title}</b><small>${sub}</small></span>${count ? `<i class="badge" aria-label="${count} to open">${count}</i>` : ""}</a>`;
-export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null) {
+// site: where invite links point (app.js serverOrigin()).
+export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null, site = "https://stackerbot.org") {
   if (pid === null) {
     const body = p === undefined ? `<p class="aside">Loading…</p>`
       : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
@@ -454,7 +455,9 @@ ${(([b, pop]) => `<label class="field" for="pcode"><span>Your table code ${b}</s
 <div class="linkrow"><input id="mycode" readonly value="${esc(pid)}" class="link" aria-label="Your player code" onfocus="this.select()"><button type="button" data-act="copy" data-src="mycode" class="btn ghost">Copy</button></div>
 <label class="field" for="usecode"><span>Use a saved code</span></label><div class="linkrow"><input id="usecode" class="link" autocomplete="off"${codeErr ? ' aria-invalid="true"' : ""}><button type="button" data-act="useCode" class="btn ghost">Use</button></div>
 ${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}`;
-  return `<div class="pyou">${head}${doors}<h3 class="kick">Stats</h3>${statsHtml(p)}${recentHtml(p)}${edit}${code}
+  const invite = `<h3 class="kick">Invite a friend</h3><p class="aside">Someone new who opens your link gets a Legendary crate, and so do you.</p>
+${p.name ? `<div class="linkrow"><input id="reflink" readonly value="${esc(`${site}/#ref=${encodeURIComponent(p.name)}`)}" class="link" aria-label="Your invite link" onfocus="this.select()"><button type="button" data-act="copy" data-src="reflink" class="btn ghost">Copy</button></div>` : `<p class="aside">Pick your leaderboard name below to get your link.</p>`}`;
+  return `<div class="pyou">${head}${doors}${invite}<h3 class="kick">Stats</h3>${statsHtml(p)}${recentHtml(p)}${edit}${code}
 <p class="aside plinks"><a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
 }
 

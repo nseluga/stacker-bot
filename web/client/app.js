@@ -91,6 +91,11 @@ function takeCodeLink() {
   S.tab = "profile";
 }
 takeCodeLink();
+// An invite link (Profile): #ref=NAME is kept until the server hears it (refer, on hello); a first visit still gets the tutorial.
+if (location.hash.startsWith("#ref=")) {
+  try { pref.set("ref", decodeURIComponent(location.hash.slice(5))); } catch { /* a broken link: no invite */ }
+  history.replaceState(null, "", location.pathname + location.search);
+}
 if (!pref.get("pid") && !location.hash) history.replaceState(null, "", "#tutorial");
 let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
 const fetchLocker = () => lockerOpen((x) => net.send({ ...x, pid }), pid);
@@ -428,6 +433,7 @@ const net = createNet({
       // Your look and card sets, on every connect: your hand and plays wear them. Only a server that has lockers
       // says so (an older one would answer "unknown message type").
       if (m.locker) fetchLocker();
+      if (m.locker && pref.get("ref")) { net.send({ type: "refer", pid, name: pref.get("ref") }); pref.set("ref", ""); } // one try
       startTutorial();
     } else if (m.type === "joined") {
       if (S.joined?.code !== m.code) S.handScores.clear(), S.invited.clear();
@@ -1053,7 +1059,7 @@ function drawScreen() {
   screen.innerHTML = r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
     : homeHtml({ ...form, pass: passStrip(), pending: S.pending, banner, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
-      pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary() });
+      pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() });
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
   S.justSaved = null;
   // the thumb was drawn at the last tab; move it two frames later so the slide plays across the re-render

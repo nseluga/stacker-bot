@@ -5,6 +5,8 @@
 //                                                  daily crate; gift: the key of the one-time gift it came in (see giftDone)
 //   { type: "open",  id, tier, items, frags?, t }  one opened; items is what it gave (cosmetics.js rollCrate), frags
 //                                                  what a repeat (anything already held) gave. Older lines carry a single item
+//   { type: "ref", id, by, t }                     id joined with by's invite, once ever per id; its crates are crate
+//                                                  lines with gift "ref" (id's) and "ref:<id>" (by's)
 //   { type: "keepsake", id, gift, items, t }      items given outright (a KEEPSAKE, server/index.js), once ever per gift
 //   { type: "craft", id, item, cost, t }           fragments spent on a missing item (cosmetics.js craftable)
 //   { type: "xp",    id, season, xp, firstWin, t } XP earned in a season; firstWin: the day ("YYYY-MM-DD") whose
@@ -34,7 +36,7 @@ export function openLocker(file, kept = () => false) {
   const tierName = (tier) => (typeof tier !== "string" ? null : Object.hasOwn(CRATES, tier) ? tier : Object.hasOwn(OLD_TIERS, tier) ? OLD_TIERS[tier] : null);
   const of = (id) => {
     let l = lockers.get(id);
-    if (!l) lockers.set(id, (l = { crates: noCrates(), owned: new Set(), frags: 0, old: new Set(), pass: new Map(), firstWinDay: null, dailyDay: null, gifts: new Set(), look: null, cards: null, bg: null, bomb: null }));
+    if (!l) lockers.set(id, (l = { crates: noCrates(), owned: new Set(), frags: 0, old: new Set(), pass: new Map(), firstWinDay: null, dailyDay: null, gifts: new Set(), refBy: null, look: null, cards: null, bg: null, bomb: null }));
     return l;
   };
   const passOf = (l, season) => {
@@ -65,7 +67,8 @@ export function openLocker(file, kept = () => false) {
       l.crates[tier] = Math.max(0, l.crates[tier] - 1);
       for (const it of Array.isArray(line.items) ? line.items : [line.item]) take(l, it);
       l.frags += num(line.frags);
-    } else if (line.type === "keepsake" && typeof line.gift === "string" && Array.isArray(line.items)) {
+    } else if (line.type === "ref" && typeof line.by === "string") l.refBy = line.by;
+    else if (line.type === "keepsake" && typeof line.gift === "string" && Array.isArray(line.items)) {
       l.gifts.add(line.gift);
       keepsakes.add(line.gift);
       for (const it of line.items) take(l, it);
@@ -113,6 +116,16 @@ export function openLocker(file, kept = () => false) {
       write({ type: "crate", id, tier, ...(daily ? { daily } : {}), ...(gift ? { gift } : {}), t }),
     dailyDone: (id, day) => lockers.get(id)?.dailyDay === day,
     giftDone: (id, key) => !!lockers.get(id)?.gifts.has(key),
+    referredBy: (id) => lockers.get(id)?.refBy ?? null,
+    // id joined with by's invite: a Legendary crate for id, and one for by while by has had fewer than cap paid.
+    // Returns whether by got one. ponytail: pids are free to make, so the cap is the only farm guard.
+    refer(id, by, cap, t = Date.now()) {
+      write({ type: "ref", id, by, t });
+      write({ type: "crate", id, tier: "legendary", gift: "ref", t });
+      if ([...(lockers.get(by)?.gifts ?? [])].filter((g) => g.startsWith("ref:")).length >= cap) return false;
+      write({ type: "crate", id: by, tier: "legendary", gift: "ref:" + id, t });
+      return true;
+    },
     // A keepsake goes to one pid, ever: the first to qualify. Returns whether id got it now.
     keepsake: (id, key, items, t = Date.now()) => !keepsakes.has(key) && (write({ type: "keepsake", id, gift: key, items, t }), true),
     // Opens one crate: { items, frags } or { error }. frags: what the items you already held gave. items is []
