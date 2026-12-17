@@ -26,3 +26,16 @@ test("profile: your avatar shows as a badge linking to the Locker, on the page a
   assert.doesNotMatch(profileHtml(p, null), /pbadge/);
   assert.match(homeHtml({ tab: "profile", profile: p, look, err: {} }), /<div class="phead"><a class="pbadge" href="#locker"/);
 });
+
+test("watching: a seat's avatar is the button that opens its hand, with no row of seat buttons; the top seat is marked", async () => {
+  const { tableHtml } = await import("../client/render.js");
+  const lobby = { code: "ABCD", phase: "hand", numPlayers: 4, numDecks: 1, target: 6, host: 0, seats: ["A", "B", "C", "D"].map((name) => ({ kind: "human", name, connected: true, look: null })), scores: [0, 0, 0, 0], handNumber: 1, ready: [], readyNeeded: 0 };
+  const st = { seat: 0, turn: 1, numDecks: 1, hands: [[], [0], [8], [16]], hand: [], cardsLeft: [0, 1, 1, 1], passed: [false, false, false, false], finishOrder: [0], history: [], table: null };
+  const html = (watch) => tableHtml({ lobby, st, selected: new Set(), canPlay: false, canPass: false, watch });
+  const watching = html({ view: 1, you: 0 });
+  assert.deepEqual([...watching.matchAll(/data-act="view" data-seat="(\d)"/g)].map((m) => m[1]), ["0", "1", "2", "3"]);
+  assert.doesNotMatch(watching, /watchbar/);
+  // playing (not out): avatars are not buttons; out, they open hands like a watcher's
+  assert.doesNotMatch(tableHtml({ lobby, st: { ...st, finishOrder: [], hand: [1], cardsLeft: [1, 1, 1, 1] }, selected: new Set(), canPlay: false, canPass: false, watch: null }), /data-act="view"/);
+  assert.match(html(null), /data-act="view"/);
+});

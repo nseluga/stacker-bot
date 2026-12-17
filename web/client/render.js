@@ -6,10 +6,10 @@ import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
 import { BOUNCES, CUSTOM, emoteMs, isCustom, isPhrase, isSaid } from "./emote.js";
 import { rankOf } from "./ranks.js";
-import { avatarSvg, tableAvatars } from "./avatars.js";
+import { FROST, avatarSvg, tableAvatars } from "./avatars.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 import { helpTip } from "./help.js";
-import { deckOf, themeOf } from "./cosmetics.js";
+import { auraOf, deckOf, themeOf } from "./cosmetics.js";
 export { describePlay };
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -88,10 +88,14 @@ function seatMenu(i, m, avatar) {
 // move animation, el ms in), typing (a typing bubble), back (the table's deck, whose back the held cards show). Every
 // animation resumes mid-way on a re-render (negative delays).
 const FAN_MAX = 13;
+// Frost aura (cosmetics.js AURAS; art in avatars.js FROST): an ice floe and crystals behind the wearer's face, snow on
+// their shoulders, and their quarter of the table iced over (iceHtml turns FROST.rim to their seat).
+const iceHtml = (avs, me, n) => avs.map((a, i) => auraOf(a) === "frost" ? `<div class="icerim" style="rotate:${angle((i - (me ?? 0) + n) % n, n) + 90}deg">${FROST.rim}</div>` : "").join("");
 function avatarHtml({ i, avatar, fan, typing, count, frame, back = null }) {
   if (avatar === undefined) return "";
   // frame: a season top-3 finish ("gold" | "silver" | "bronze", server board.frameOf) rings the face.
-  const face = `<span class="face${frame ? ` frame-${frame}` : ""}">${avatarSvg(avatar)}</span>`;
+  const frost = auraOf(avatar) === "frost";
+  const face = `${frost ? FROST.bits : ""}<span class="face${frame ? ` frame-${frame}` : ""}">${frost ? avatarSvg(avatar).replace("</svg>", `${FROST.snow}</svg>`) : avatarSvg(avatar)}</span>`;
   const k = Math.min(fan ?? 0, FAN_MAX);
   const cb = k || count ? cardBackSvg(back) : "";
   const cards = k ? `<span class="fan" aria-hidden="true">${Array.from({ length: k }, (_, j) => `<i style="--j:${(j - (k - 1) / 2).toFixed(1)}">${cb}</i>`).join("")}</span>` : "";
@@ -120,7 +124,8 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   const sideOf = (sx) => (sx > 55 ? "right" : sx < 45 ? "left" : ""), side = sideOf(x), up = y < 35;
   const near = [pos((d + 1) % n, n), pos((d + n - 1) % n, n)];
   const tight = side ? !up && near.some(([nx, ny]) => sideOf(nx) === side && ny > y && ny - y < 40) : near.some(([nx]) => Math.abs(nx - x) < (y < 50 ? 40 : 36));
-  const more = [fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", emote?.emoji === BOUNCES && "bouncing", side, up && "up", tight && "tight"].filter(Boolean).map((c) => " " + c).join("");
+  const aura = auraOf(avatar);
+  const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", emote?.emoji === BOUNCES && "bouncing", side, up && "up", tight && "tight"].filter(Boolean).map((c) => " " + c).join("");
   // --ux/--uy: the unit step from the table's centre out through this seat, so a skin can set its seats further back
   const outA = (angle(d, n) * Math.PI) / 180;
   const vars = `;--ph:-${(now + i * 730) % 3200}ms;--bph:-${(now + i * 2900) % 9000}ms;--ux:${Math.cos(outA).toFixed(3)};--uy:${Math.sin(outA).toFixed(3)}${fx ? `;--fel:-${Math.round(fx.el)}ms` : ""}${emote ? `;--tel:-${Math.round(emote.el)}ms` : ""}${back}`;
@@ -196,8 +201,9 @@ function watchersHtml(k, e) {
   return `<div class="watchers">${k ? `<span class="wcount" role="status">👁 ${k} watching</span>` : ""}${e ? `<span class="wsay" style="animation-duration:${emoteMs(e.emoji)}ms;animation-delay:-${Math.round(e.el)}ms"><b>${esc(e.name)}</b> ${said}</span>` : ""}</div>`;
 }
 // canEmote: a seated player or a watcher gets the emoji button in the ring's empty top-right corner (the popover is in index.html).
-const ring = (inner, turnSlot, n, canEmote = false, watchers = "") =>
-  `<div class="ring" data-n="${n}" style="${camStyle()}">${watchers}${canEmote ? `<button type="button" data-act="emote" class="emotebtn" aria-label="Chat: send an emoji or a message">${CHAT}</button>` : ""}<div class="disc"></div>${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
+// ice: iceHtml, drawn on the table under the pile.
+const ring = (inner, turnSlot, n, canEmote = false, watchers = "", ice = "") =>
+  `<div class="ring" data-n="${n}" style="${camStyle()}">${watchers}${canEmote ? `<button type="button" data-act="emote" class="emotebtn" aria-label="Chat: send an emoji or a message">${CHAT}</button>` : ""}<div class="disc"></div>${ice}${turnSlot === null ? "" : `<div class="rimarc" style="--a:${angle(turnSlot, n) + 90}deg" aria-hidden="true"></div>`}${inner}</div>`;
 
 const chips = (list, extra = "") => `<div class="topmeta">${list.map((c) => `<span class="chip">${c}</span>`).join("")}${extra}</div>`;
 
@@ -583,7 +589,7 @@ ${rank}</div>
   const sheetHtml = sheetBody ? `<div class="sheetwrap" data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet settings" role="dialog" aria-modal="true" aria-label="Settings" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, ...rules.slice(1)])}<div class="tablegrid lobbygrid">
-<div class="tablecol">${ring(center + pods, null, n, true, watchersHtml(lobby.watchers, emotes[null]))}${opts}</div>
+<div class="tablecol">${ring(center + pods, null, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, seat, n))}${opts}</div>
 <aside class="panel"><h3>Table ${esc(lobby.code)}</h3><ul class="rules">${rules.map((r) => `<li>${r}</li>`).join("")}</ul><p class="aside">${filled} of ${n} seats filled.${isHost && !lobby.scenario ? " Change the table in settings (⚙)." : ""}</p></aside></div>${friendsSheet}${sheetHtml}`;
 }
 
@@ -722,7 +728,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const sheetHtml = sheetBody ? `<div class="sheetwrap" data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet ${sheet}" role="dialog" aria-modal="true" aria-label="${sheet === "stats" ? "Game stats" : "Settings"}" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
-<div class="tablecol${tray.el === null ? (tray.up ? "" : " trayaway") : tray.up ? " trayin" : " trayout"}"${tray.el === null ? "" : ` style="--tel:${Math.round(tray.el)}ms"`}>${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]))}
+<div class="tablecol${tray.el === null ? (tray.up ? "" : " trayaway") : tray.up ? " trayin" : " trayout"}"${tray.el === null ? "" : ` style="--tel:${Math.round(tray.el)}ms"`}>${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, me, n))}
 <p class="note" role="status">${esc(note)}</p>
 <div class="handtop">${turnbar}${pmRow}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div><div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
 ${actions}</div>
@@ -742,9 +748,10 @@ function quickSettingsHtml({ prefs, autoPass, watch }) {
   const tog = (id, label, on) => `<label class="tog"><span>${label}</span><input type="checkbox" id="${id}"${on ? " checked" : ""}><i aria-hidden="true"></i></label>`;
   return `<h3>Settings</h3>
 ${watch ? "" : `<h4>Passing</h4>${tog("autopass", "Auto-pass when I can't beat it", autoPass)}`}
-<h4>Sound</h4>${tog("soundpref", "Turn chime and crate sounds", prefs.sound)}
+<h4>Sound</h4>${tog("soundpref", "Game sounds", prefs.sound)}
 <h4>Theme</h4>${seg("setSkin", prefs.skins ?? [], prefs.skin ?? "")}
 ${prefs.hostView == null ? "" : tog("hostview", "View as host: their background", prefs.hostView)}
+${prefs.myDeck == null ? "" : tog("mydeck", "My deck: every card in my own deck", prefs.myDeck)}
 `;
 }
 

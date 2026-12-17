@@ -10,9 +10,9 @@ import { BACKGROUNDS, BOMBS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_S
   SUIT_SYMS, THEMES, XP, bases, canGive, cleanBomb, cleanCards, cleanLook, craftable, deckCards, deckComplete, deckHave, deckId, deckOf, hatAllowed, isTier, owns, partsOf, passFor, reelItems, seasonEndAfter, seeded, WATCHED, WATCH_MS,
   themeOf, themeSuitName, tierOf } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
-import { crateReveal, crateUnlock, reelTick } from "./crate-sound.js";
 import { CUSTOM } from "./emote.js";
 import { serverOrigin } from "./net.js";
+import { pop, tick, win } from "./sfx.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
@@ -137,7 +137,8 @@ function decksPane() {
     (pct ? `<circle class="lkrv" cx="18" cy="18" r="15.9155" stroke-dasharray="${pct} 100"/>` : "") + `</svg><b>${inner}</b></span>`;
   const classic = `<div class="lktheme classic${worn ? "" : " worn"}">${ring(100, "Free", "Classic: free, always yours")}<b class="lkthname">Classic</b><span class="lkpct">The plain faces</span>` +
     (!worn ? `<span class="lkinuse">✓ In use</span>` : L.peek ? "" : `<button type="button" class="btn chipbtn ghost" data-act="lkPlay" data-theme="">Play it</button>`) + `</div>`;
-  const tiles = THEMES.map((t) => {
+  // A personal deck (PERSONAL) shows only to whoever holds a piece of it.
+  const tiles = THEMES.filter((t) => deckHave(have, t.key) || !ITEMS.get(deckId(t.key, 0)).personal).map((t) => {
     const h = deckHave(have, t.key), on = worn === t.key;
     const btn = on ? `<span class="lkinuse">✓ In use</span>`
       : h === 4 && !L.peek ? `<button type="button" class="btn chipbtn" data-act="lkPlay" data-theme="${esc(t.key)}">Play it</button>`
@@ -304,6 +305,8 @@ function redraw() {
 
 // What app.js asks: the background you wear, the ones you own (the in-game settings' Theme row), and whether a picture emote is yours.
 export const myBg = () => L.bg ?? null;
+// Your own deck (cards map, or null before your locker loads): "My deck" in the settings sheet draws the table in it.
+export const myCards = () => L.cards ?? null;
 export const ownedBgs = () => BACKGROUNDS.map(([k]) => k).filter((k) => owns(owned(), `bg:${k}`));
 export function setBg(k) { if (!L.data) return; L.bg = k; save(); }
 export const ownsEmote = (token) => owns(owned(), `emote:${token}`);
@@ -390,10 +393,11 @@ function inspect(theme, ck, from, have = owned()) {
     addEventListener("hashchange", () => closeInspect());
   }
   const name = t.cards?.[ck] ?? RANK_WORD[r], about = t.about?.[ck] ?? "";
+  const face = cardSvg(faceCard(ck), { themes: { [suit]: t.key } });
   inspectFrom = from ?? null;
   inspectView.setAttribute("aria-label", `${name}, ${RANK_WORD[r]} of ${SUIT_NAMES[suit]}`);
   inspectView.innerHTML = `<button type="button" class="ciclose" data-ci-close aria-label="Close">✕</button>` +
-    `<div class="cibox"><div class="cistage"><div class="cicard${r === "2" ? " play2" : ""}" style="--el:0ms">${cardSvg(faceCard(ck), { themes: { [suit]: t.key } })}<i class="ciglare" aria-hidden="true"></i></div></div>` +
+    `<div class="cibox"><div class="cistage"><div class="cicard${face.includes("fx2-full") ? " play2" : ""}" style="--el:0ms">${face}<i class="ciglare" aria-hidden="true"></i></div></div>` +
     `<div class="citext"><h2>${esc(name)}</h2><p class="cisub">${RANK_WORD[r]} of ${esc(themeSuitName(t, suit))} · ${esc(t.name)}</p>${about ? `<p class="ciabout">${esc(about)}</p>` : ""}</div></div>`;
   inspectView.hidden = false;
   tilt(inspectView.querySelector(".cicard"));
@@ -560,7 +564,7 @@ function reveal({ tier, items, frags = 0, seed = Math.floor(Math.random() * 2 **
   box.classList.remove("shake");
   box.classList.add("burst");
   box.innerHTML = crateOpenArt(tier);
-  crateUnlock();
+  pop();
   v.querySelector(".cvwait")?.remove(); // the Close shown while waiting (an error or a dropped socket never reveals)
   const item = Array.isArray(items) ? items.find((id) => ITEMS.has(id)) : null;
   if (!item) {
@@ -592,22 +596,16 @@ export function spinReel(v, tier, item, seed, done) {
   strip.style.transition = reduce() ? "none" : `transform ${SPIN_MS}ms cubic-bezier(.2,.65,.35,1)`;
   strip.style.transform = `translateX(${end}px)`;
   v.querySelector(".cvsub").textContent = "";
-  let spinning = !reduce(), at = 0;
-  // A click each time a new tile reaches the line (at most one a frame, so the opening blur doesn't buzz).
-  const watch = () => {
-    if (!spinning || v.hidden || !strip.isConnected) return;
-    const x = new DOMMatrixReadOnly(getComputedStyle(strip).transform).m41;
-    const under = Math.floor((mid - x) / TILE);
-    if (under !== at) (at = under, reelTick());
-    requestAnimationFrame(watch);
+  // A tick each time a tile edge crosses the line, read off where the strip really is, so they slow with it.
+  let at = Math.floor(mid / TILE), last = 0, ticking = !reduce();
+  const follow = (now) => {
+    if (!ticking || v.hidden || !strip.isConnected) return;
+    const i = Math.floor((mid - new DOMMatrix(getComputedStyle(strip).transform).m41) / TILE);
+    if (i !== at && now - last > 40) at = i, last = now, tick();
+    requestAnimationFrame(follow);
   };
-  if (spinning) requestAnimationFrame(watch);
-  const stop = () => {
-    spinning = false;
-    strip.children[WIN_AT].classList.add("won");
-    if (!v.hidden) crateReveal(ITEMS.get(item)?.rarity);
-    done();
-  };
+  requestAnimationFrame(follow);
+  const stop = () => { ticking = false; strip.children[WIN_AT].classList.add("won"); win(ITEMS.get(item).rarity); done(); };
   if (reduce()) stop();
   else strip.addEventListener("transitionend", stop, { once: true });
 }
