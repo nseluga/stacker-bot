@@ -657,7 +657,7 @@ function note(html, onTap = () => { L.tab = "crates"; location.hash = "#locker";
   n.innerHTML = html;
   n.hidden = false;
   clearTimeout(n._t);
-  n._t = setTimeout(() => (n.hidden = true), 9000);
+  n._t = setTimeout(() => (n.hidden = true), 5000); // untapped, it goes after 5 s
 }
 // A crate you just earned, with a way to open it. Kept short: on home the note docks over the pass strip beside the
 // demo table, two lines of text (locker.css "Docked").
