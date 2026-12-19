@@ -291,8 +291,8 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
 /* a narrow phone: the strip's reward name a size down, so a wide theme font still fits it */
 @media (max-width: 360px) and (orientation: portrait) { html:root .hero .bpnext b { font-size: .82rem; letter-spacing: .02em; } }
 /* notices (like "won't count toward ranked") clear the tab bar, as errors already do */
-@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { html:root body:is(:has(.home), :has(.appnav)) #notice { z-index: 70; bottom: calc(84px + env(safe-area-inset-bottom)); }
-  html:root body:is(:has(.home), :has(.appnav)) .cratenote { bottom: calc(84px + env(safe-area-inset-bottom)); } } /* the crate toast too (on home it docks over the pass strip instead, locker.css) */
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { html:root body:has(.home) #notice { z-index: 70; bottom: calc(84px + env(safe-area-inset-bottom)); }
+  html:root body:has(.home) .cratenote { bottom: calc(84px + env(safe-area-inset-bottom)); } } /* the crate toast too (on home it docks over the pass strip instead, locker.css) */
 /* phone on its side: the title and demo table stand to the left, the panel fills the right */
 @media (orientation: landscape) and (max-height: 500px) {
   body:has(.home) { overflow: hidden; padding-bottom: 0; }
@@ -309,13 +309,12 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   .home .pane > .field, .home .setrow { margin-bottom: 8px; }
   html:root .home .panel input, html:root .home .panel .btn, html:root .home .seg span, html:root .home .panel .dd-btn { min-height: 40px; font-size: .95rem; }
   /* the tab bar along the bottom, as on a phone held upright */
-  html:root :is(.home .tabs, .appnav) { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-radius: 0; box-shadow: none;
+  html:root .home .tabs { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-radius: 0; box-shadow: none;
     background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid var(--line); view-transition-name: tabbar; }
   html:root .tabs .thumb { display: none; }
-  html:root :is(.home .tabs, .appnav) button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 48px; font-size: .68rem; }
-  html:root :is(.home .tabs, .appnav) button:is([aria-selected="true"], [aria-current="page"]) { color: var(--amber); }
+  html:root .home .tabs button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 48px; font-size: .68rem; }
+  html:root .home .tabs button:is([aria-selected="true"], [aria-current="page"]) { color: var(--amber); }
   html:root .tabs .ti { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  #screen:has(> .appnav) { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
 
 /* Lobby on a phone: laid out as the game (render.js lobbyHtml), seats the game's size. A long bot name ellipsizes and

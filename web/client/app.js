@@ -13,7 +13,7 @@ import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
-import { APP_STORE_WEB, CAMS, GUIDES, NAV_TAB, TABS, appNavHtml, esc, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
+import { APP_STORE_WEB, CAMS, GUIDES, TABS, esc, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -60,15 +60,14 @@ const S = {
 };
 const $ = (id) => document.getElementById(id);
 // This browser's leaderboard identity: random, kept in localStorage, never shown. Clearing site data starts a new player.
-// #friends and #profile open home at that tab (the Profile tab is your whole profile; there is no page apart from it).
-const TAB_HASH = { "#friends": "friends", "#profile": "profile" };
+// #friends, #ranks and #profile open home at that tab (the Profile tab is your whole profile; there is no page apart from it).
+const TAB_HASH = { "#friends": "friends", "#ranks": "ranks", "#profile": "profile" };
 S.tab = TAB_HASH[location.hash] ?? (TABS.includes(pref.get("tab")) ? pref.get("tab") : "play");
 S.tabAt = -1e9;
 function setTab(t, focus = false) {
   S.tab = t; S.tabAt = performance.now(); S.error = ""; S.errAt = null;
   pref.set("tab", t);
   if (TAB_HASH[location.hash] && TAB_HASH[location.hash] !== t) history.replaceState(null, "", location.pathname + location.search); // a reload opens the tab you're on
-  if (!route().home) { S.tabFrom = t; location.hash = ""; return; } // another menu page's tab bar: home, at that tab (hashchange draws it)
   render();
   if (focus) $("tab-" + t)?.focus();
 }
@@ -343,7 +342,7 @@ gateEl.addEventListener("click", (e) => {
 gateEl.addEventListener("keydown", (e) => e.key === "Enter" && (e.target.id === "sname" ? saveSeasonName() : e.target.id === "rname" && sendInvite()));
 const once = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* ignore */ } } };
 addEventListener("pointerdown", (e) => !emotePop.hidden && !emotePop.contains(e.target) && !e.target.closest('[data-act="emote"]') && emotePicker(false));
-const CONTENT = ".brand, #status, #error, #screen .panel, #screen .appnav, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
+const CONTENT = ".brand, #status, #error, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
 // Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
 // The home panel is measured with every tab open at once, so switching tabs hides nothing new.
 let clearing = 0, floorKey = "";
@@ -962,26 +961,24 @@ function drawScreen() {
   const { askRank, askStrength, askControl } = net;
   const code = tableCode();
   const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
-  // Every menu page but home carries the main menu's tab bar, its own tab lit (render.js NAV_TAB).
-  const nav = (page) => appNavHtml(NAV_TAB[page], S.friends);
   if (r.board) {
     shown = null;
-    screen.innerHTML = nav("board") + boardHtml(S.board, S.boardAll, S.friends, S.season);
+    screen.innerHTML = boardHtml(S.board, S.boardAll, S.friends, S.season);
     return;
   }
   if (r.locker) {
     shown = null;
-    screen.innerHTML = nav("locker") + lockerHtml();
+    screen.innerHTML = lockerHtml();
     return;
   }
   if (r.peek) {
     shown = null;
-    screen.innerHTML = nav("player") + peekHtml(r.peek, S.player?.ask === r.peek ? S.player : undefined);
+    screen.innerHTML = peekHtml(r.peek, S.player?.ask === r.peek ? S.player : undefined);
     return;
   }
   if (r.player) {
     shown = null;
-    screen.innerHTML = nav("player") + profileHtml(S.player?.ask === r.player ? S.player : undefined, null);
+    screen.innerHTML = profileHtml(S.player?.ask === r.player ? S.player : undefined, null);
     return;
   }
   if (r.games) {
@@ -990,13 +987,13 @@ function drawScreen() {
     const key = `games:${list?.map((m) => m.id + m.hands)}:${match?.id}:${match?.hands.length}:${hand}:${err}`;
     if (shown === key) return;
     shown = key;
-    screen.innerHTML = nav("games") + gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" });
+    screen.innerHTML = gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" });
     if (match?.hands[hand]) mountExtra("review", $("review"), { record: match.hands[hand].record, names: match.names, agents: S.agents, askRank, askStrength, askControl, me: match.me }, "mountReview");
     return;
   }
   if (r.howto) {
     shown = null;
-    screen.innerHTML = nav(r.howto === "ratings" ? "ratings" : "howto") + howtoHtml(S.howto, r.howto);
+    screen.innerHTML = howtoHtml(S.howto, r.howto);
     return;
   }
   if (r.scenario !== undefined && code) {

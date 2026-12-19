@@ -408,16 +408,6 @@ export function homeHtml({ tab = "play", from, fresh = false, ...form }) {
 <section class="panel tabbed">${form.banner}<div class="tabs" role="tablist" aria-label="Home" style="--n:${TABS.length};--i:${Math.max(0, TABS.indexOf(from ?? tab))}"><span class="thumb" aria-hidden="true"></span>${tabs}</div><div class="panes">${body}</div></section></div>`;
 }
 
-// The main menu's tabs on every menu page that isn't home (the Locker, past games, the leaderboard, a player's page,
-// how to play): the same bar as home's, so moving between tabs never takes a trip back through a button. The page's
-// own tab is lit (NAV_TAB: which tab each page belongs to); a tap goes home to that tab. Phones: the fixed bottom
-// bar. Wider screens: home's switch, at the top of the page.
-export const NAV_TAB = { locker: "profile", games: "profile", board: "ranks", player: "ranks", ratings: "ranks", howto: "learn" };
-export function appNavHtml(active, friends) {
-  const on = onlineCount(friends);
-  return `<nav class="tabs appnav" aria-label="Main menu" style="--n:${TABS.length};--i:${Math.max(0, TABS.indexOf(active))}"><span class="thumb" aria-hidden="true"></span>${TABS.map((t) =>
-    `<button type="button" data-act="tab" data-tab="${t}"${t === active ? ' aria-current="page"' : ""}><svg class="ti" viewBox="0 0 24 24" aria-hidden="true">${TAB_ICON[t]}</svg>${TAB_LABEL[t]}${t === "friends" && on ? ` <span class="badge" aria-label="${on} online">${on}</span>` : ""}</button>`).join("")}</nav>`;
-}
 // A page one step in from a tab (the Locker and past games from Profile, a player from the leaderboard): a way back.
 export const backLink = (href, label) => `<a class="backlink" href="${href}"><span aria-hidden="true">‹</span>${esc(label)}</a>`;
 
@@ -833,7 +823,7 @@ export function boardHtml(rows, all = false, friends, season = null) {
         .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   const pick = (v, label, on) => `<label><input type="radio" name="boardall" value="${v}"${on ? " checked" : ""}><span>${label}</span></label>`;
-  return `<div class="narrow wideboard"><section class="panel"><div class="boardhead"><div>${seasonLine(season) ? `<span class="seasonline">${seasonLine(season)}</span>` : ""}${(([b, pop]) => `<h2>Leaderboard ${b}</h2>${pop}`)(helpTip("help-board", "Leaderboard", [all ? "Everyone with a ranked match." : "Players with 5 or more ranked matches.", "Tap a name to see their stats."]))}</div><a class="btn ghost" href="#ratings">How ratings work</a></div>
+  return `<div class="narrow wideboard">${backLink("#ranks", "Ranks")}<section class="panel"><div class="boardhead"><div>${seasonLine(season) ? `<span class="seasonline">${seasonLine(season)}</span>` : ""}${(([b, pop]) => `<h2>Leaderboard ${b}</h2>${pop}`)(helpTip("help-board", "Leaderboard", [all ? "Everyone with a ranked match." : "Players with 5 or more ranked matches.", "Tap a name to see their stats."]))}</div><a class="btn ghost" href="#ratings">How ratings work</a></div>
 <div class="boardbar"><div class="seg seg2" role="radiogroup" aria-label="Who to show">${pick("ranked", "Ranked", !all)}${pick("all", "Everyone", all)}</div>${friends && !friends.name ? `<a class="btn" href="#profile">Pick a name to add friends</a>` : ""}</div>
 ${body}</section></div>`;
 }
