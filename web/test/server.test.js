@@ -769,6 +769,10 @@ test("static files: JS content type, traversal refused", async () => {
     }
   }
   assert.equal((await get("/models.json")).statusCode, 200);
+  const short = await get("/12");
+  assert.equal(short.statusCode, 302, "a video's short address redirects");
+  assert.equal(short.headers.location, "/?src=v12");
+  for (const p of ["/12345", "/12a", "/12/"]) assert.equal((await get(p)).statusCode, 404, `${p} is not a short address`);
   for (const p of ["/../package.json", "/engine/../../package.json", "/..%2fpackage.json", "/engine/..%2f..%2fpackage.json", "/%2e%2e/package.json", "/package.json"]) {
     const res = await get(p);
     assert.ok([403, 404].includes(res.statusCode), `${p} -> ${res.statusCode}`);

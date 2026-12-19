@@ -125,6 +125,9 @@ async function serveStatic(req, res) {
     return send(400, "bad path");
   }
   if (pathname.includes("\0")) return send(400, "bad path");
+  // A video's short address (stackerbot.org/12, typed from its end card) opens the site tagged src=v12 (PROTOCOL.md, `source`).
+  const video = /^\/(\d{1,4})$/.exec(pathname);
+  if (video) { res.writeHead(302, { location: `/?src=v${video[1]}` }); return res.end(); }
   let root = ROOTS.client;
   let rel = pathname === "/" ? "/index.html" : pathname;
   if (rel === "/models.json") [root, rel] = [WEB, "/models.json"];
