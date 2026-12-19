@@ -341,7 +341,7 @@ gateEl.addEventListener("click", (e) => {
 gateEl.addEventListener("keydown", (e) => e.key === "Enter" && (e.target.id === "sname" ? saveSeasonName() : e.target.id === "rname" && sendInvite()));
 const once = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* ignore */ } } };
 addEventListener("pointerdown", (e) => !emotePop.hidden && !emotePop.contains(e.target) && !e.target.closest('[data-act="emote"]') && emotePicker(false));
-const CONTENT = ".brand, #status, #error, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
+const CONTENT = ".brand, #status, #error, #screen .panel, #screen .appnav, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
 // Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
 // The home panel is measured with every tab open at once, so switching tabs hides nothing new.
 let clearing = 0, floorKey = "";
