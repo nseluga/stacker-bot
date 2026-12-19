@@ -102,6 +102,8 @@ else if (location.hash.startsWith("#ref=")) {
 if (!pref.get("pid") && !location.hash) history.replaceState(null, "", "#tutorial");
 // A first visit headed for the tutorial, not from an invite link: ask first whether a friend invited you.
 if (!pref.get("pid") && !pref.get("ref") && location.hash === "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false };
+// A new player's first-touch source (PROTOCOL.md, `source`): ?src=TAG from a video link, else ios-app or direct. Sent once on hello.
+if (!pref.get("pid")) pref.set("src", (new URLSearchParams(location.search).get("src") ?? "").toLowerCase().slice(0, 32) || (inApp() ? "ios-app" : "direct"));
 let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
 const fetchLocker = () => lockerOpen((x) => net.send({ ...x, pid }), pid);
 const screen = $("screen");
@@ -452,6 +454,7 @@ const net = createNet({
       // says so (an older one would answer "unknown message type").
       if (m.locker) fetchLocker();
       if (m.locker && pref.get("ref")) { net.send({ type: "refer", pid, name: pref.get("ref") }); pref.set("ref", ""); } // one try
+      if (m.locker && pref.get("src")) { net.send({ type: "source", pid, src: pref.get("src") }); pref.set("src", ""); } // one try
       startTutorial();
     } else if (m.type === "joined") {
       if (S.joined?.code !== m.code) S.handScores.clear(), S.invited.clear();

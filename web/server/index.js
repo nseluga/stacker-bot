@@ -2,7 +2,7 @@
 // The server is the only authority; every client message is validated; hidden hands stay hidden.
 
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -77,6 +77,7 @@ const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
 const GAMES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "games.jsonl") : null;
 const REPORTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "reports.jsonl") : null;
+const SOURCES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "sources.jsonl") : null;
 // The season a fresh deploy starts: an older results file is reset to it once. Later seasons start by themselves
 // (each calendar month, leaderboard.js), so this only moves for a reset by hand.
 const SEASON = 2;
@@ -212,7 +213,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
@@ -222,6 +223,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     (id) => board.namedBy(id, KEEP_SEASON));
   // A failed write here must not take the server (and every live table) down.
   const seasonTimer = setInterval(() => { try { board.roll(); } catch (e) { console.error("season roll failed:", e); } }, 3600000);
+  // First-touch sources (PROTOCOL.md, `source`): one line per new player, read over ssh, never served.
+  const sourced = new Set();
+  if (sourcesFile && existsSync(sourcesFile)) for (const x of readFileSync(sourcesFile, "utf8").split("\n")) try { if (x) sourced.add(JSON.parse(x).pid); } catch { /* a torn line */ }
   const REPORTS_PER_MIN = 60;
   let reportsFrom = 0, reportsIn = 0;
   seasonTimer.unref?.();
@@ -1299,6 +1303,14 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           const paid = locker.refer(m.pid, by, REF_CAP, now()), season = seasonOf(now()), name = board.lastNameOf(by) ?? m.name.trim();
           sendTo(ws, { type: "locker", ...locker.get(m.pid, season), referred: true, gift: { title: "Welcome to Stacker", message: `${name} invited you. Here's a Legendary crate.`, crates: ["legendary"] } });
           if (paid) for (const s of online.get(by) ?? []) sendTo(s, { type: "locker", ...locker.get(by, season), gift: { title: "Your invite worked", message: "A new player joined with your link. Here's a Legendary crate.", crates: ["legendary"] } });
+          return;
+        }
+        // Where a new player came from (?src= tag, "ios-app" or "direct"); first touch only, no reply.
+        if (m.type === "source") {
+          if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64 || typeof m.src !== "string" || !/^[a-z0-9-]{1,32}$/.test(m.src)) return;
+          if (sourced.has(m.pid) || board.profile(m.pid).played) return;
+          sourced.add(m.pid);
+          if (sourcesFile) mkdirSync(path.dirname(sourcesFile), { recursive: true }), appendFileSync(sourcesFile, JSON.stringify({ at: now(), pid: m.pid, src: m.src }) + "\n");
           return;
         }
         // Locker (PROTOCOL.md, "Locker"): your crates, unlocks, fragments, pass and look; open a crate; unlock a missing item
