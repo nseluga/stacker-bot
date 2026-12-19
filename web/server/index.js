@@ -445,9 +445,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (Object.hasOwn(RENAMED, m.emoji)) m.emoji = RENAMED[m.emoji];
     const fixed = isEmote(m.emoji) || isPhrase(m.emoji) || isCustom(m.emoji);
     if (!fixed && !isText(m.emoji)) return fail(ws, "that isn't an emoji or a short message");
-    // A watcher has no player id: only the free phrases (checked trimmed, as for a seat).
+    // A watcher's player id comes from `spectate` (none: only the free phrases). Checked trimmed, as for a seat.
     const token = m.emoji.trim();
-    if ((isCustom(token) || isPhrase(token)) && !locker.has(undefined, `emote:${token}`)) return fail(ws, "unlock that emote in your Locker first");
+    if ((isCustom(token) || isPhrase(token)) && !locker.has(ws.watchPid, `emote:${token}`)) return fail(ws, "unlock that emote in your Locker first");
     const t = Date.now();
     if (t - (ws.emoteAt ?? 0) < 1000) return;
     ws.emoteAt = t;
@@ -1100,6 +1100,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       // The name a watcher's messages go out under; optional, "Watcher" when missing or not allowed.
       const name = typeof m.name === "string" ? m.name.trim() : "";
       ws.watchName = name.length >= 1 && name.length <= 24 && !unsafeName(name) ? name : "Watcher";
+      ws.watchPid = okPid(m.pid) ? m.pid : undefined; // the watcher's own emotes (Locker)
       l.watchers.add(ws);
       sendTo(ws, { type: "watching", code: l.code });
       sendLobby(l);
@@ -1436,7 +1437,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (m.type === "leave" && ws.watching) return unwatch(ws);
         if (m.type === "create" || m.type === "join" || m.type === "rejoin" || m.type === "spectate") {
           if (ws.binding) return fail(ws, "already in a lobby");
-          if (typeof m.code === "string" && m.type === "spectate") return handlers.spectate(ws, { code: m.code.toUpperCase(), name: m.name });
+          if (typeof m.code === "string" && m.type === "spectate") return handlers.spectate(ws, { code: m.code.toUpperCase(), name: m.name, pid: m.pid });
           if (m.type === "spectate") return fail(ws, "code required");
           unwatch(ws);
           if (m.type !== "create" && (typeof m.code !== "string" || (m.type === "rejoin" && typeof m.token !== "string")))

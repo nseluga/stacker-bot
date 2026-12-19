@@ -107,3 +107,77 @@ test("watcher count and bubble render: badge hidden at 0, plural-free text, esca
   assert.match(lob, /👁 2 watching/);
   assert.match(lob, /data-act="emote"/);
 });
+
+// catches: a watcher refused an emote it owns (spectate's pid not used for the Locker check).
+test("a watcher with a pid sends the pictures it owns; without one it can't", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs"), path = await import("node:path"), os = await import("node:os");
+  const lockerFile = path.join(mkdtempSync(path.join(os.tmpdir(), "watch-emote-")), "locker.jsonl"), W = "watch-owner-01";
+  writeFileSync(lockerFile, JSON.stringify({ type: "open", id: W, tier: "rare", items: ["emote:drop-sack"] }) + "\n");
+  const server = await startServer({ botDelayMs: 0, models: [], gamesFile: null, resultsFile: null, lockerFile });
+  servers.push(server);
+  const host = client(server.port), owner = client(server.port), anon = client(server.port);
+  await Promise.all([host.open, owner.open, anon.open]);
+  host.send({ type: "create", name: "host", numPlayers: 4 });
+  const { code } = await host.until((m) => m.type === "joined");
+  owner.send({ type: "spectate", code, name: "Sam", pid: W });
+  anon.send({ type: "spectate", code, name: "Kim" });
+  await host.until((m) => m.type === "lobby" && m.watchers === 2);
+  owner.send({ type: "emote", emoji: "drop-sack" });
+  assert.equal((await host.until((m) => m.type === "emote" && m.emoji === "drop-sack")).name, "Sam");
+  anon.send({ type: "emote", emoji: "drop-sack" });
+  assert.match((await anon.until((m) => m.type === "error")).message, /unlock that emote/);
+});
+
+// catches: bad/short/non-string pids granting or crashing; a pid that owns nothing; free phrases lost with a pid; a re-spectate keeping the old pid.
+test("watcher pid edges: bad pids act like none, a pid owning nothing is refused, free phrases work, re-spectate replaces the pid", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs"), path = await import("node:path"), os = await import("node:os");
+  const lockerFile = path.join(mkdtempSync(path.join(os.tmpdir(), "watch-emote-")), "locker.jsonl"), W = "watch-owner-02";
+  writeFileSync(lockerFile, JSON.stringify({ type: "open", id: W, tier: "rare", items: ["emote:drop-sack"] }) + "\n");
+  const server = await startServer({ botDelayMs: 0, models: [], gamesFile: null, resultsFile: null, lockerFile });
+  servers.push(server);
+  const host = client(server.port), w = client(server.port);
+  await Promise.all([host.open, w.open]);
+  host.send({ type: "create", name: "host", numPlayers: 4 });
+  const { code } = await host.until((m) => m.type === "joined");
+  const errs = () => w.msgs.filter((m) => m.type === "error").length;
+  const tryEmote = async (emoji) => { // resolves "sent" or "error", past the 1 s per-socket limit
+    await sleep(1050);
+    const n = errs(), k = host.msgs.length;
+    w.send({ type: "emote", emoji });
+    for (let i = 0; i < 100; i++) { if (errs() > n) return "error"; if (host.msgs.slice(k).some((m) => m.type === "emote")) return "sent"; await sleep(10); }
+    return "dropped";
+  };
+  w.send({ type: "spectate", code, name: "Sam", pid: "short" }); // too short: no pid
+  await w.until((m) => m.type === "watching");
+  assert.equal(await tryEmote("drop-sack"), "error", "short pid");
+  assert.equal(await tryEmote("Lay it down"), "sent", "free phrase, bad pid");
+  assert.equal(await tryEmote("🔥"), "sent", "plain emoji");
+  w.send({ type: "leave" });
+  await w.until((m) => m.type === "lobby" || true);
+  for (const bad of [123, { x: 1 }, "x".repeat(65), null, ["watch-owner-02"]]) {
+    w.send({ type: "leave" });
+    await sleep(30);
+    w.send({ type: "spectate", code, name: "Sam", pid: bad });
+    await sleep(60);
+    assert.equal(await tryEmote("drop-sack"), "error", `bad pid ${JSON.stringify(bad)}`);
+  }
+  w.send({ type: "leave" });
+  await sleep(30);
+  w.send({ type: "spectate", code, name: "Sam", pid: "not-an-owner-01" }); // valid shape, owns nothing
+  await sleep(60);
+  assert.equal(await tryEmote("drop-sack"), "error", "pid that owns nothing");
+  assert.equal(await tryEmote("beech"), "error", "paid phrase not owned");
+  assert.equal(await tryEmote("Keep it calm"), "sent", "free phrase with a pid");
+  w.send({ type: "leave" });
+  await sleep(30);
+  w.send({ type: "spectate", code, name: "Sam", pid: W }); // re-spectate with the owner's pid
+  await sleep(60);
+  assert.equal(await tryEmote("drop-sack"), "sent", "owner pid after re-spectate");
+  assert.equal(host.msgs.findLast((m) => m.type === "emote" && m.emoji === "drop-sack").seat, null);
+  w.send({ type: "leave" });
+  await sleep(30);
+  w.send({ type: "spectate", code, name: "Sam" }); // re-spectate with no pid: the old one must not stick
+  await sleep(60);
+  assert.equal(await tryEmote("drop-sack"), "error", "no pid after owner pid");
+  host.ws.close(); w.ws.close();
+});

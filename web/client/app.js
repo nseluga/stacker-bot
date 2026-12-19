@@ -433,7 +433,7 @@ const net = createNet({
     S.status = s === "connected" ? "" : "Reconnecting…";
     if (s === "connected") peekAll();
     if (s === "connected") S.autoKey = null; // an auto-pass sent on a dead socket never arrived: let it fire again
-    if (s === "connected" && S.watch) net.send({ type: "spectate", code: S.watch, name: store.get() }); // a new socket watches nothing yet
+    if (s === "connected" && S.watch) net.send({ type: "spectate", code: S.watch, name: store.get(), pid }); // a new socket watches nothing yet
     render();
   },
   onMessage(m) {
@@ -1449,7 +1449,7 @@ screen.addEventListener("click", (e) => {
   else if (act === "holdHint") { /* handled by holdPass (pointer events) */ }
   else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(GUIDES[route().howto].steps.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
   else if (act === "review") { S.reviewing = !S.reviewing; S.swingAt = performance.now(); render(); }
-  else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode, name: store.get() });
+  else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode, name: store.get(), pid });
   else if (act === "view") { const v = Number(e.target.closest("[data-seat]").dataset.seat); setView(!S.watch && v === S.joined?.seat ? null : v); }
   else if (act === "watchAll") setView(S.view === null ? S.st?.turn ?? 0 : null);
   else if (act === "leave" && S.watch) {
