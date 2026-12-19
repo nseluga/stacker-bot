@@ -140,11 +140,17 @@ html.fx-table-back .ring > .disc, html.fx-table-back .ring .pile { animation: ta
      near the rim, so its chip goes beside it on the side away from the table, where there is room. */
   .pod .cnt { height: 24px; padding: 0 7px 0 6px; gap: 4px; font-size: .95rem; right: auto; left: calc(100% + 3px); }
   .pod .cnt .cb { width: 7px; height: 11px; }
-  .pod:is(.left, .right):not(.up, .tight) .cnt { top: calc(100% + 8px); left: 50%; right: auto; translate: -50% 0; height: 22px; font-size: .9rem; }
-  html:root .ring .pod:is(.left, .right):not(.up, .tight):has(.cnt) .av { margin-bottom: 33px; }
+  .ring:not([data-n="3"], [data-n="4"]) .pod:is(.left, .right):not(.up, .tight) .cnt { top: calc(100% + 8px); left: 50%; right: auto; translate: -50% 0; height: 22px; font-size: .9rem; }
+  html:root .ring:not([data-n="3"], [data-n="4"]) .pod:is(.left, .right):not(.up, .tight):has(.cnt) .av { margin-bottom: 33px; }
   /* the seat grows 25px at its foot; shift it down half that so the avatar stays where it stood */
-  html:root .ring .pod:is(.left, .right):not(.up, .tight):has(.cnt) { translate: 0 12.5px; }
-  .pod.left.up .cnt { left: auto; right: calc(100% + 3px); }
+  html:root .ring:not([data-n="3"], [data-n="4"]) .pod:is(.left, .right):not(.up, .tight):has(.cnt) { translate: 0 12.5px; }
+  .ring:not([data-n="3"], [data-n="4"]) .pod.left.up .cnt { left: auto; right: calc(100% + 3px); }
+  /* 3 and 4 seats have room to pinwheel the chips round the table, so none lands on it: the top seat's to its left, a right
+     seat's above it, yours to your right, a left seat's below it (under the "passed" / "out" line). The rules above are
+     for 5 to 8 seats, where the pinwheel ran chips off the screen's edge and onto a neighbour's name. */
+  .ring:is([data-n="3"], [data-n="4"]) .pod.far:not(.left, .right) .cnt { left: auto; right: calc(100% + 3px); }
+  .ring:is([data-n="3"], [data-n="4"]) .pod.left .cnt { left: 50%; top: calc(100% + 26px); translate: -50% 0; }
+  .ring:is([data-n="3"], [data-n="4"]) .pod.right .cnt { left: 50%; right: auto; top: auto; bottom: calc(100% + 22px); translate: -50% 0; }
   /* A tight seat (render.js pod: the middle side seats at 7 and 8 players, the top seat at 6 and 8, the bottom at 7 and 8) has a
      neighbour where the chip would go, so its chip sits on the seat's foot, over the cards it holds, inside its own
      footprint. */

@@ -120,12 +120,13 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   // left / right: a side seat; up: one of the upper side seats, whose foot is close to the rim; tight: a neighbour
   // stands close where this seat's chip would go (just below a middle side seat at 7 and 8 seats, beside the top seat
   // at 6 and 8 and the bottom seat at 7 and 8: the bottom seat's neighbours stand higher, so they have to be closer
-  // to crowd it). camera.css places the cards-left chip by these.
+  // to crowd it). camera.css places the cards-left chip by these (at 3 and 4 seats it pinwheels them instead: far, the
+  // top row, which also stays put when a phone table sits lower, mobile.css --drop; down, the lower half).
   const sideOf = (sx) => (sx > 55 ? "right" : sx < 45 ? "left" : ""), side = sideOf(x), up = y < 35;
   const near = [pos((d + 1) % n, n), pos((d + n - 1) % n, n)];
   const tight = side ? !up && near.some(([nx, ny]) => sideOf(nx) === side && ny > y && ny - y < 40) : near.some(([nx]) => Math.abs(nx - x) < (y < 50 ? 40 : 36));
   const aura = auraOf(avatar);
-  const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", emote?.emoji === BOUNCES && "bouncing", side, up && "up", tight && "tight"].filter(Boolean).map((c) => " " + c).join("");
+  const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", emote?.emoji === BOUNCES && "bouncing", side, y < 15 && "far", up && "up", y > 60 && "down", tight && "tight"].filter(Boolean).map((c) => " " + c).join("");
   // --ux/--uy: the unit step from the table's centre out through this seat, so a skin can set its seats further back
   const outA = (angle(d, n) * Math.PI) / 180;
   const vars = `;--ph:-${(now + i * 730) % 3200}ms;--bph:-${(now + i * 2900) % 9000}ms;--ux:${Math.cos(outA).toFixed(3)};--uy:${Math.sin(outA).toFixed(3)}${fx ? `;--fel:-${Math.round(fx.el)}ms` : ""}${emote ? `;--tel:-${Math.round(emote.el)}ms` : ""}${back}`;

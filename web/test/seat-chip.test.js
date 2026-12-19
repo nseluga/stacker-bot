@@ -35,3 +35,27 @@ test("css: a tight seat's chip leaves the under-the-seat rule and sits on its fo
   assert.match(block, /\.pod:is\(\.left, \.right\):not\(\.up, \.tight\) \.cnt \{ top: calc\(100% \+ 8px\);/);
   assert.match(block, /\.pod\.tight \.cnt \{ top: calc\(100% - 15px\);/);
 });
+
+// catches: the pinwheel spreading back to 5-8 seats (chips off the screen's edge, onto a neighbour's name: verify run
+// 2026-12-18), or 3-4 seats losing it to the under-the-seat rule; or the top row / lower half losing far / down.
+test("3 and 4 seats pinwheel the chips; 5 to 8 keep the under / beside / foot places", () => {
+  const css = readFileSync(new URL("../client/camera.css", import.meta.url), "utf8");
+  const block = css.split("@media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {")[1].split("\n}")[0];
+  const few = '.ring:is([data-n="3"], [data-n="4"])', many = '.ring:not([data-n="3"], [data-n="4"])';
+  for (const rule of [`${few} .pod.far:not(.left, .right) .cnt { left: auto; right: calc(100% + 3px); }`, `${few} .pod.left .cnt { left: 50%; top: calc(100% + 26px);`, `${few} .pod.right .cnt { left: 50%; right: auto; top: auto; bottom: calc(100% + 22px);`,
+    `${many} .pod:is(.left, .right):not(.up, .tight) .cnt {`, `html:root ${many} .pod:is(.left, .right):not(.up, .tight):has(.cnt) .av {`, `html:root ${many} .pod:is(.left, .right):not(.up, .tight):has(.cnt) {`, `${many} .pod.left.up .cnt {`])
+    assert.ok(block.includes(rule), rule);
+  const words = (n) => [...lobbyHtml({ lobby: lobby(n), seat: 0, agents: ["greedy"], models: [], link: "x", pending: false })
+    .matchAll(/<div class="pod ([^"]*)" data-seat="(\d)"/g)].sort((a, b) => a[2] - b[2]).map((m) => m[1].split(" ").filter((c) => ["far", "down"].includes(c)).join(" "));
+  assert.deepEqual(words(3), ["down", "", ""]);
+  assert.deepEqual(words(4), ["down", "", "far", ""]);
+  assert.deepEqual(words(8), ["down", "down", "", "", "far", "", "", "down"]);
+});
+
+// catches: the phone table losing its drop into the spare height (it sat high, the gap above the clock empty), or the
+// top row dropping with it onto the bar.
+test("css: top-down phone table sits --drop lower; the top row stays where it was", () => {
+  const css = readFileSync(new URL("../client/mobile.css", import.meta.url), "utf8");
+  assert.match(css, /html:not\(\[data-cam\]\) \.tablecol \.ring \{ --drop: clamp\(0px, [^;]+, 48px\); margin-top: calc\(34px \+ var\(--drop\)\); \}/);
+  assert.match(css, /\.pod\.far \{ margin-top: calc\([^;]*- var\(--drop, 0px\)\); \}/);
+});

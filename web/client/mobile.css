@@ -193,7 +193,9 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   html:not([data-cam]) .tablecol { --ringh: calc(100vw - 64px + 24px); }
   /* full width, unless the screen is short: then the height left over sets it (a square top-down table is the tallest) */
   .tablecol .ring { width: min(100% - 44px, calc((100svh - var(--room)) * var(--ar, 1))); margin-top: 6px; } /* the side seats stand past the rim: room for them */
-  html:not([data-cam]) .tablecol .ring { margin-top: 34px; } /* top-down: the top seat stands above the rim, clear of the bar and the last-move chip */
+  /* top-down: the top seat stands above the rim, clear of the bar and the last-move chip. The table and the other seats
+     sit --drop lower, into the spare height above the clock (none on a short phone); the top row stays where it was. */
+  html:not([data-cam]) .tablecol .ring { --drop: clamp(0px, 100svh - var(--room) - var(--ringh) + 10px, 48px); margin-top: calc(34px + var(--drop)); }
   html:not([data-cam]) .tablecol .ring { width: min(100% - 44px, calc((100svh - var(--room)) * var(--ar, 1))); } /* top-down: the side seats stand off the rim, so the table leaves them room */
   /* top-down: a side seat stands in the middle of the gap between the table's rim and the screen's edge, and a seat on the
      upper half a little higher, its "Passed" clear of the rail, and yours a little lower, its "You" clear of it. render.js --ux/--uy: the way out from the table through
@@ -203,6 +205,7 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
      middle of their gap */
   html:root:not([data-cam]) .tablecol .ring .pod { margin-left: calc(var(--ux, 0) * (16px - 1.5cqw));
     margin-top: calc(var(--uy, 0) * (10px + var(--seatout, 0px))); }
+  html:root:not([data-cam]) .tablecol .ring .pod.far { margin-top: calc(var(--uy, 0) * (10px + var(--seatout, 0px)) - var(--drop, 0px)); }
   .tablecol .hand { --cw: var(--hcw); padding-top: 22px; min-height: calc(var(--hcw) * 1.4 + 30px); } /* your cards: as big as the screen allows */
   .tablecol .actions { flex-wrap: nowrap; gap: 8px; padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); }
   .tablecol .actions .btn { flex: 1 1 0; min-width: 0; min-height: var(--abh); padding-inline: .4rem; font-size: clamp(1rem, 2.5svh, 1.3rem); }
