@@ -1321,6 +1321,8 @@ function spinTable() {
   }
   const turn = `${(-sp.s * 360) / sp.n}deg`;
   for (const node of ring.querySelectorAll(":scope > .disc, :scope > .rimarc, .pile, .mess")) go(node, [{ rotate: turn }, { rotate: "0deg" }]);
+  // frost ice already sits at its seat's angle (inline rotate): add the turn on top of it
+  for (const node of ring.querySelectorAll(":scope > .icerim")) node.animate([{ rotate: turn }, { rotate: "0deg" }], { ...opts, composite: "add" }).currentTime = el;
 }
 
 function slideCards(was) {
