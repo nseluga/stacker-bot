@@ -213,7 +213,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, ...Object.values(rankedBots)],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
@@ -269,6 +269,19 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         : serveStatic(req, res).catch((e) => (log(e), res.destroy())),
   );
   const wss = new WebSocketServer({ server: http, path: "/ws", maxPayload: 256 * 1024 });
+  // Heartbeat: a phone that loses the network (wifi to cell, a flaky access point) never closes its socket, so its
+  // seat looks connected while the game plays on without it. Ping every heartbeatMs (browsers answer on their own);
+  // a socket with no answer by the next round is dropped, which marks the seat away like a closed tab.
+  const heartbeat = setInterval(() => wss.clients.forEach((ws) => {
+    if (ws.alive === false) {
+      const b = ws.binding;
+      console.log(`ws dropped: no pong${b ? ` (table ${b.l.code} seat ${b.seat})` : ""}`);
+      return ws.terminate();
+    }
+    ws.alive = false;
+    ws.ping();
+  }), heartbeatMs);
+  heartbeat.unref?.();
   // Without a listener, an HTTP-level error (e.g. out of file descriptors) would crash the process.
   wss.on("error", log);
 
@@ -1260,9 +1273,12 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const v = Number(new URL(req.url, "http://x").searchParams.get("v") ?? 1);
     if (!(v >= MIN_CLIENT_VERSION)) { sendTo(ws, { type: "outdated", min: MIN_CLIENT_VERSION }); return ws.close(); }
     ws.binding = null;
+    ws.on("pong", () => (ws.alive = true));
+    const opened = Date.now();
     sendTo(ws, { type: "hello", agents: Object.keys(agents), models, build: BUILD, locker: true });
     ws.on("error", () => {});
-    ws.on("close", () => {
+    ws.on("close", (code) => {
+      if (ws.binding) console.log(`ws closed: table ${ws.binding.l.code} seat ${ws.binding.seat}, code ${code}, after ${Math.round((Date.now() - opened) / 1000)}s`);
       unwatch(ws);
       forget(ws);
       const b = ws.binding;
@@ -1278,6 +1294,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           return fail(ws, "bad JSON");
         }
         if (!m || typeof m !== "object" || typeof m.type !== "string") return fail(ws, "bad message");
+        if (m.type === "ping") return sendTo(ws, { type: "pong" });
         if (needsName.has(m.type)) {
           if (typeof m.name !== "string" || m.name.trim().length < 1 || m.name.length > 24) return fail(ws, "name must be 1 to 24 characters");
           m.name = m.name.trim();
@@ -1448,6 +1465,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     close() {
       closed = true;
       clearInterval(seasonTimer);
+      clearInterval(heartbeat);
       for (const l of lobbies.values()) (l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer);
       wss.clients.forEach((c) => c.terminate());
       return new Promise((r) => (wss.close(), http.close(() => r()), http.closeAllConnections?.()));

@@ -47,6 +47,7 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 | `control` | `id, agent, hands:[[ids]×4], seat` | reply `control`. A full 4-player, 1-deck deal (4 hands of 13, all 52 cards) and a seat 0–3, else `error`. Not tied to a lobby |
 | `leave` | | gives up this socket's claim. Before the deal a guest's seat opens; otherwise the seat stays theirs (rejoin with the token) and their turns auto-pass (or play their lowest when leading). A dropped connection (closed tab, app in the background) is the same, except the first such turn waits 10 s for them to come back. Away 1 minute or more in one go during a match (except at a solo table, below): they are disqualified. The match counts as a loss for them (`lost` on `handOver`, last place in ratings and profile) whatever the bot scored, even if they come back, and from then on stackerbot (the ranked net, when served at this table size; else auto-pass) plays their turns while they are away. Shorter absences don't add up |
 | `peek` | `code` | reply `peek`. Not tied to a lobby |
+| `ping` | | reply `pong`. The client sends one every 15 s and when the page is back in view or online; no reply in 8 s means a dead socket: it redials and rejoins. Not tied to a lobby |
 | `spectate` | `code, name?` | watch a table in any phase without a seat: reply `watching`, then `lobby`, and `state` mid-hand or the last `handOver` between hands. From then on the socket gets every `lobby`, `state` and `handOver`. Fails if the socket holds a seat. `leave` stops watching. Watchers never keep a table alive or count as connected. `name` (1 to 24 characters, the same name filter as seats) labels the watcher's emotes; missing or refused, it is "Watcher" |
 | `friends` | `pid` | reply `friends`. Says who this socket is: from then on it gets `friends` whenever its list changes, and its friends see it online. Not tied to a lobby |
 | `addFriend` | `pid, name` | add by leaderboard name (both sides need one). One way is a request; both ways is friends. Reply `friends` |
@@ -86,6 +87,7 @@ The client dials `/ws?v=N`, N = `CLIENT_VERSION` in `client/net.js`. No `v` coun
 | `control` | `id, prediction, score` — hand control of `seat`'s hand on that deal: `prediction` the model's predicted per-game points gap (strong net minus heuristic playing that seat), `score` 0–100, its percentile against 100,000 research deals (`web/control/control-4p.json`, `server/control.js`). Both null when there is no control model, no strength score for that hand (see `strength`), or the queue is busy or timed out |
 | `peek` | `code, lobby` — the `lobby` message for that code, or null if there is no such table |
 | `forfeited` | `code` — reply to `forfeit` |
+| `pong` | — reply to `ping`. Separately, the server sends a WebSocket protocol ping every 20 s and drops a socket that has not answered by the next one (the seat goes away, as on a closed tab) |
 | `watching` | `code` — reply to `spectate` |
 | `replaced` | `code`: another socket rejoined this seat; this one is no longer bound to it |
 | `rejoinFailed` | — this socket's seat was given up (forfeited from another tab); its session is gone |

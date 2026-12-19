@@ -26,13 +26,13 @@ export const isLive = () => { const s = loadSession(); return !!s && tryStore(()
 
 // onMessage(msg) gets every server message except `ranked`, `strength` and `control` (`outdated` is the last one it gets); a failed rejoin arrives as { type: "rejoinFailed" }.
 // onStatus("connected" | "reconnecting").
-export function createNet({ onMessage, onStatus }) {
+export function createNet({ onMessage, onStatus, pingMs = 15000, pongWaitMs = 8000 }) {
   let ws = null;
   let retry = 0;
   let rejoining = false;
   let nextId = 1;
   const ranks = new Map();
-  let stall = null; // a move's watchdog: no answer at all means a dead socket the browser still calls open
+  let stall = null; // watchdog after a move or a ping: no answer at all means a dead socket the browser still calls open
 
   // Drop the socket and dial again (rejoining re-sends the state).
   function lost() {
@@ -48,7 +48,8 @@ export function createNet({ onMessage, onStatus }) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
     if (msg.type === "rejoin") rejoining = true;
     ws.send(JSON.stringify(msg));
-    if (msg.type === "move" && !stall) stall = setTimeout(() => { ws.onclose = ws.onmessage = null; ws.close(); lost(); }, 4000);
+    const wait = msg.type === "move" ? 4000 : msg.type === "ping" ? pongWaitMs : 0;
+    if (wait && !stall) stall = setTimeout(() => { ws.onclose = ws.onmessage = null; ws.close(); lost(); }, wait);
     return true;
   };
 
@@ -64,6 +65,7 @@ export function createNet({ onMessage, onStatus }) {
       clearTimeout(stall);
       stall = null;
       const m = JSON.parse(e.data);
+      if (m.type === "pong") return;
       if (m.type === "outdated") { ws.onclose = null; onMessage(m); return; } // too old for this server: stop redialling
       if (m.type === "ranked") { ranks.get(m.id)?.(m.moves); ranks.delete(m.id); return; }
       if (m.type === "control") { ranks.get(m.id)?.(m.score === null ? null : { prediction: m.prediction, score: m.score }); ranks.delete(m.id); return; }
@@ -98,6 +100,13 @@ export function createNet({ onMessage, onStatus }) {
       ranks.set(id, resolve);
       if (!send({ type: "control", id, hands, seat, agent })) { ranks.delete(id); resolve(null); }
     });
+
+  // Heartbeat: a network switch can kill the socket with no close event, freezing the table while the game plays on.
+  // A ping every pingMs, and at once when the page is back in view or back online; no answer redials and rejoins.
+  const ping = () => send({ type: "ping" });
+  setInterval(ping, pingMs).unref?.();
+  globalThis.addEventListener?.("online", ping);
+  globalThis.document?.addEventListener("visibilitychange", () => document.visibilityState === "visible" && ping());
 
   open();
   return { send, askRank, askStrength, askControl };
