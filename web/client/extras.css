@@ -345,7 +345,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 .pod .emote.say.l { left: 0; --tx: 0%; } .pod .emote.say.l::after { left: 22px; }
 .pod .emote.say.r { left: auto; right: 0; --tx: 0%; } .pod .emote.say.r::after { left: auto; right: 10px; }
 /* Seat menu (tap another person's name): mute their messages, report them. */
-.pod:has(.seatmenu) { z-index: 6; } /* each pod is its own layer: lift the one with the open menu over its neighbours */
+.pod:has(.seatmenu) { z-index: 6; opacity: 1 !important; } /* each pod is its own layer: lift the one with the open menu over its neighbours; undim a passed/out/away pod while open, since its opacity would fade the menu too */
 .pod button.nm { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .86rem; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 @media (max-width: 600px) { .pod button.nm { font-size: .74rem; } }
 .seatmenu { position: absolute; z-index: 6; left: 50%; top: 100%; translate: -50% 4px; display: grid; gap: 2px; padding: 4px; width: max-content; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px #0008; }
