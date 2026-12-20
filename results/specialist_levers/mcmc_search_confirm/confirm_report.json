@@ -1,0 +1,43 @@
+{
+  "pooled_gap": 0.03791666666666667,
+  "pooled_low": 0.025,
+  "pooled_high": 0.05125,
+  "verdict": "pass",
+  "net_mean": 0.03791666666666667,
+  "net_spread_sd": 0.021734668926241627,
+  "runs": [
+    {
+      "run": "net 20, test seed 0",
+      "gap": 0.02125,
+      "gap_low": -0.00375,
+      "gap_high": 0.04625,
+      "deals": 200,
+      "searched_turns": 1747,
+      "override_rate": 0.10417859187178019,
+      "fallback_share": 0.02633085289066972,
+      "git_commit": "70a7fab5c0f49ecb75ebe35019d04526e880a8d7"
+    },
+    {
+      "run": "net 21, test seed 1",
+      "gap": 0.03,
+      "gap_low": 0.00875,
+      "gap_high": 0.05125,
+      "deals": 200,
+      "searched_turns": 1723,
+      "override_rate": 0.08821822402785838,
+      "fallback_share": 0.024376088218224026,
+      "git_commit": "70a7fab5c0f49ecb75ebe35019d04526e880a8d7"
+    },
+    {
+      "run": "net 23, test seed 2",
+      "gap": 0.0625,
+      "gap_low": 0.03875,
+      "gap_high": 0.08625,
+      "deals": 200,
+      "searched_turns": 1845,
+      "override_rate": 0.1078590785907859,
+      "fallback_share": 0.027642276422764227,
+      "git_commit": "70a7fab5c0f49ecb75ebe35019d04526e880a8d7"
+    }
+  ]
+}

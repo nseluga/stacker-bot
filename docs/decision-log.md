@@ -1517,3 +1517,10 @@ plan §0 and §6, dated 2026-10-22.
 - **Numbers:** gap +0.044 [+0.018, +0.071] points per hand; 1,873 searched turns, override rate 10.8%; median explaining endpoints 16 of 16, fallback 2.5%; per-deal SD 0.188 (55 of 200 deals differ).
 - **Reading by the pre-registered rule:** CI low +0.018 > 0 → pass. Dial 6 goes to Nate as a separate approval. Confirm N = ⌈(2.8 · 0.188 / 0.044)²⌉ = 146 → 200 (floor).
 - **Caveats:** dev diagnostic, no claim. The gain is against the exact ε 0.25 field (⚑ §2 note). The plot puts the run at its tuning p_eq (seed 40) beside seed-22 runs; read by eye only.
+
+## 2026-12-20 — Finding: the honest late MCMC search beats the specialist on sealed deals (Dial 6 confirm passes)
+- **Runs (as pre-registered 2026-12-19):** first 200 sealed 4p1d deals; W512 120M nets (checkpoint 37500) of seeds 20, 21 and 23, each playing every role, at test seeds 0, 1 and 2; ε 0.25 field, top 3, cutoff 15, 16 chains × 200 steps; teapot, clean commit 70a7fab, 21:16–01:26 PST (4 h 10 min against an ETA of 4 h 20 min). Files: results/specialist_levers/mcmc_search_confirm/ (per-run summaries and per-deal CSVs; confirm_report.{json,csv,png} from scripts/oracle_arms/confirm_report.py).
+- **Numbers (points per hand, 95% deal-bootstrap CI):** net 20 +0.021 [−0.004, +0.046]; net 21 +0.030 [+0.009, +0.051]; net 23 +0.063 [+0.039, +0.086]. **Pooled per deal over the 3 nets +0.038 [+0.025, +0.051].** Mean ± SD over nets +0.038 ± 0.022. Override rate 8.8–10.8%; fallback to uniform guesses 2.4–2.8%.
+- **Reading by the pre-registered rule:** pooled CI low +0.025 > 0 → pass. Dev predicted +0.044 [+0.018, +0.071] (seed 41).
+- **Claim:** an honest top-3 search at ≤ 15 unseen cards, with MCMC guesses under the field's own policy, scores about +0.04 points per hand (about 5% of a seat's fair 0.75) more than the greedy specialist, against the ε 0.25 specialist field.
+- **Limits:** the gain is against the exact ε 0.25 self-field (⚑ §2 note); its size varies by net (0.02 to 0.06), and the pooled CI covers deals, not nets; the site's W1024 net is not covered (shipping check required, 2026-12-19 pre-registration).
