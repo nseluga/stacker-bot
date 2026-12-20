@@ -95,12 +95,12 @@ takeCodeLink();
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 if (location.hash.startsWith("#ref=") && IOS && !inApp()) location.replace(APP_STORE_WEB);
 else if (location.hash.startsWith("#ref=")) {
-  try { pref.set("ref", decodeURIComponent(location.hash.slice(5))); } catch { /* a broken link: no invite */ }
+  try { pref.set("ref", decodeURIComponent(location.hash.slice(5))); pref.set("invAsked", "1"); } catch { /* a broken link: no invite */ }
   history.replaceState(null, "", location.pathname + location.search);
 }
 if (!pref.get("pid") && !location.hash) history.replaceState(null, "", "#tutorial");
 // A first visit headed for the tutorial, not from an invite link: ask first whether a friend invited you.
-if (!pref.get("pid") && !pref.get("ref") && location.hash === "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false };
+if (!pref.get("pid") && !pref.get("ref") && location.hash === "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
 // A new player's first-touch source (PROTOCOL.md, `source`): ?src=TAG from a video link, else ios-app or direct. Sent once on hello.
 if (!pref.get("pid")) pref.set("src", (new URLSearchParams(location.search).get("src") ?? "").toLowerCase().slice(0, 32) || (inApp() ? "ios-app" : "direct"));
 let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
@@ -590,6 +590,9 @@ const net = createNet({
       if (S.profile && S.profile.name !== m.name) lockerOpen((x) => net.send({ ...x, pid }), pid); // a first name can bring kept items (cosmetics.js KEPT)
       S.profile = m;
       if (["rename", "setCode", "setBio"].includes(S.lastAct)) { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
+      // The invite screen once more for a pid that never finished a match and was never asked on this device: an App Store
+      // install's first launch runs the store build's built-in copy, which may predate the screen, and that launch makes the pid.
+      if (!m.played && !pref.get("invAsked") && !S.gate && !S.joined && !loadSession() && location.hash !== "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
       if (S.gate?.kind === "name" && m.named) { const { retry } = S.gate; S.gate = null; S.lastAct = null; if (retry) return send(retry); }
     } else if (m.type === "games") {
       S.pastList = m.list;
