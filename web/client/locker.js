@@ -506,9 +506,14 @@ function passRow(t, k, m) {
   const node = `<div class="ppnode ${chain}"><span class="ppgem${t.n <= m.reached ? " got" : ""}${t.state === "next" ? " now" : ""}"><b>${t.bonus ? "+" : t.n}</b></span></div>`;
   return `<li class="pprow ${t.state}">${left ? card + node + note : note + node + card}</li>`;
 }
-// A tier just claimed: a crate goes to the Crates tab, an item says so in a toast.
+// A tier just claimed: a crate opens at once on top of the pass (the same open as the Crates tab; if it can give
+// nothing new, a toast instead), an item says so in a toast.
 function claimed({ crate, item, frags }) {
-  if (crate) crateNote(crate, "Claimed from your pass.");
+  if (crate && isTier(crate) && L.data.crates[crate] > 0 && canGive(crate, owned())) {
+    spin(crate);
+    document.body.append(view); // both popups are z-index 100: the later one in the page is on top
+    tapCrate();
+  } else if (crate) crateNote(crate, "Claimed from your pass.");
   else if (item) note(`<span class="lkbox">${itemIcon(item)}</span><span><b>${esc(ITEMS.get(item)?.name ?? item)}</b> ${frags ? `was already yours: +${frags} fragments` : "is yours. Wear it from your Locker."}</span>`);
 }
 
