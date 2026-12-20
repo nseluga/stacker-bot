@@ -112,7 +112,7 @@ Cosmetics are data in `client/cosmetics.js` (shared by server and browser), draw
   a deck (suit 0-3 is ♠ ♣ ♦ ♥, engine order), `bg:<key>` for a background, `emote:<token>` for a picture emote, `bomb:<key>` for a bomb animation. Each
   has a rarity: free (everyone has it), common, rare, epic, legendary. A deck suit's rarity is its suit's
   (`SUIT_RARITY`): ♠ common, ♣ rare, ♦ epic, ♥ legendary.
-- Decks: `THEMES` in `client/cosmetics.js` (CMS Athletics, Animals, Places), each theming the J Q K A 2 of all four
+- Decks: `THEMES` in `client/cosmetics.js` (Sports, Animals, Places), each theming the J Q K A 2 of all four
   suits (`client/card-full.js` draws them). A deck comes in four pieces, its suits, pulled from crates like any other
   item. Seed 0 (the Mudd deck) is personal (`PERSONAL`): only its keepsake gives it, and the Locker lists it only to
   whoever holds a piece; others see it when its owner hosts.

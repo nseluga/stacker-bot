@@ -76,7 +76,7 @@ const FISH = [
   P("M-3.8.5C-1.6 1.9 1.8 2 3.6 1C1.6 2.6-2.2 2.6-3.8.5Z", "W", { bare: true }),
   L("M1.3-1.5Q.6 0 1.3 1.5", "Gd"), C(2.6, -.5, .45, "K", { bare: true }),
 ];
-// ---- CMS Athletics: maroon and gold, players drawn as sports pictograms, on rings instead of rays ----
+// ---- Sports: maroon and gold, players drawn as sports pictograms, on rings instead of rays ----
 // A path through points; a circle as a path (for rings drawn as lines); a stadium (a running track's shape), a straights
 // long, r the bends' radius; and a band of a ring from angle a to b.
 const path = (...ps) => "M" + ps.map((p) => p.join(" ")).join("L");

@@ -92,7 +92,7 @@ test("reelItems: every tile different, never the prize, the same for the same se
 
 // catches: deck ids or rarities drifting from the contract (four suits per deck, ♠ common … ♥ legendary), an old
 // deck or the card pack coming back, or single face cards still being items.
-test("decks: CMS Athletics, Animals and Places, four suit pieces each, rarity by suit; no packs, no single cards", () => {
+test("decks: Sports, Animals and Places, four suit pieces each, rarity by suit; no packs, no single cards", () => {
   // mudd is Nate's own (PERSONAL): a deck, but never loot.
   assert.deepEqual(THEMES.map((t) => t.key), ["cms", "animals", "places", "mudd"]);
   assert.deepEqual(SUIT_RARITY, ["common", "rare", "epic", "legendary"]);

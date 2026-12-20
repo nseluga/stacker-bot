@@ -55,7 +55,7 @@ const BASES = [["plain", "Default", "free", true], ["plainlong", "Default (long 
 // 2 has one: it says what its landing animation does), shown when you inspect the card in the Locker. The art is
 // card-full.js; a card with no art yet draws the classic face.
 export const THEMES = [
-  { key: "cms", name: "CMS Athletics", blurb: "Stags and Athenas: swim and dive, baseball, track, and the strangest intramurals",
+  { key: "cms", name: "Sports", blurb: "Stags and Athenas: swim and dive, baseball, track, and the strangest intramurals",
     suits: ["Swim & Dive", "Track & Field", "Baseball", "Intramurals"],
     cards: { "0:J": "Freestyle", "0:Q": "Butterfly", "0:K": "Lifeguard", "0:A": "Anchor Leg", "0:2": "High Dive",
       "1:J": "Hurdler", "1:Q": "Relay", "1:K": "Shot Put", "1:A": "Long Jump", "1:2": "Javelin",
