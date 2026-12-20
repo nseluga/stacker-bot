@@ -70,3 +70,17 @@ test("refer: both get a Legendary crate, the inviter live if online; rejects and
   assert.equal((await ask(s2, { type: "refer", pid: "ref-newbie-99", name: "Inviter" })).crates.legendary, 1);
   assert.equal(await legendary(s2, INV), 10, "still capped after a restart");
 });
+
+test("code STACK: any case, a new player's Legendary crate with no inviter; once; never for a played pid; not a claimable name", async () => {
+  const s = await boot(mkdtempSync(path.join(tmpdir(), "promo-")));
+  const r = await ask(s, { type: "refer", pid: "promo-newbie-01", name: " Stack " });
+  assert.equal(r.type, "locker");
+  assert.equal(r.referred, true);
+  assert.deepEqual(r.gift.crates, ["legendary"]);
+  assert.match(r.gift.message, /STACK/);
+  assert.equal(r.crates.legendary, 1);
+  assert.equal((await ask(s, { type: "refer", pid: "promo-newbie-01", name: "STACK" })).message, "invites are for new players");
+  assert.equal(await legendary(s, "promo-newbie-01"), 1);
+  assert.equal((await ask(s, { type: "refer", pid: "promo-newbie-02", name: "stack" })).crates.legendary, 1);
+  assert.equal((await ask(s, { type: "rename", pid: "promo-namer-001", name: "Stack" })).type, "error");
+});

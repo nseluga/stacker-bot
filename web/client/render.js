@@ -834,9 +834,9 @@ ${body}</section></div>`;
 export const APP_STORE = "itms-apps://apps.apple.com/app/id6843182837";
 export const APP_STORE_WEB = "https://apps.apple.com/app/id6843182837";
 // First visit, before the tutorial: who invited you (refer), or skip.
-export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Invited by a friend?"><h2>Were you invited by a friend?</h2>
-<p>Type their leaderboard name and you <b>both get a Legendary crate</b>.</p>
-<label class="field" for="rname"><span>Friend's leaderboard name</span></label><input id="rname" maxlength="24" autocomplete="off" autocapitalize="off" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
+export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Invited by a friend?"><h2>Invited by a friend, or got a code?</h2>
+<p>Type your friend's leaderboard name and you <b>both get a Legendary crate</b>. Got a code from a video? Type it here for yours.</p>
+<label class="field" for="rname"><span>Friend's name or code</span></label><input id="rname" maxlength="24" autocomplete="off" autocapitalize="off" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}
 <div class="actions start">${btn("inviteSend", "Get my crate", { pending })}${btn("inviteSkip", "No, skip", { cls: "ghost" })}</div></section>`;
 export const updateHtml = (app) => `<section class="panel" role="alertdialog" aria-label="Update needed"><h2>${app ? "Update Stacker to keep playing" : "This page is out of date"}</h2>

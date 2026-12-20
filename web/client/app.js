@@ -547,7 +547,7 @@ const net = createNet({
       S.gate = { kind: "name", retry: S.retry, name: S.retry?.name ?? "", err: "", pending: false };
       net.send({ type: "profile", pid }); // which season it is and when it ends
     } else if (m.type === "error" && S.gate?.kind === "invite" && S.lastAct === "refer") {
-      Object.assign(S.gate, { err: m.message === "invites are for new players" ? "Invites are for new players only." : m.message === "no player goes by that name" ? "No player goes by that name. Check the spelling." : friendly(m.message), pending: false });
+      Object.assign(S.gate, { err: m.message === "invites are for new players" ? "Codes and invites are for new players only." : m.message === "no player goes by that name" ? "No player goes by that name. Check the spelling." : friendly(m.message), pending: false });
     } else if (m.type === "error" && S.gate?.kind === "name" && S.lastAct === "seasonName") {
       Object.assign(S.gate, { err: friendly(m.message), pending: false });
       // Named on another device meanwhile: the profile reply says so, closes this screen and sends the retry.

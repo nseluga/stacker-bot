@@ -95,7 +95,7 @@ test("inviteAskHtml: the gate has the field, both buttons, escapes name and erro
   assert.ok(!html.includes("<img") && !html.includes("<b>No"), "escaped");
   assert.ok(html.includes('aria-invalid="true"'));
   assert.ok(!inviteAskHtml({}).includes("aria-invalid"));
-  assert.ok(inviteAskHtml({}).includes("Were you invited by a friend?"));
+  assert.ok(inviteAskHtml({}).includes("Invited by a friend, or got a code?"));
 });
 
 // app.js can't be imported (it needs the DOM), so run its IOS line with a stub navigator.
