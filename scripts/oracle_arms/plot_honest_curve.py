@@ -13,6 +13,13 @@ or below one cutoff of unseen cards (run_cheating_search --search-cutoff), one s
 found on disk. Cutoff 15 has a pre-registered rule, read by hand: late keep_true 1 upper bound
 below +0.05 closes the late path; late keep_true 0.5 lower bound above 0 says an honest late-only
 search is worth building. The other cutoffs (the cutoff dial sweep) are diagnostics with no rule.
+yes
+MCMC points (Dial 5, decision log 2026-12-19 pre-registration): each honest MCMC search run
+(run_cheating_search --sampler mcmc) is a diamond at x = the p_eq its sampler reached in tuning
+(decision log 2026-12-14 Finding, dev seed 40), so it shows whether real guesses earn what the
+keep_true curve predicts for guesses that good. The x value (seed 40), the gap (its own eval seed,
+41 for Dial 5) and the late series (seed 22) come from different dev seeds: a picture read by eye,
+not a test. Its pre-registered rule is read from the summary's CI.
 
 Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/plot_honest_curve.py
 Output: results/specialist_explore/oracle_cheating_search/honest_curve_k16_field-eps0.25.{csv,png}
@@ -38,11 +45,15 @@ CHEATING_KEEP_TRUE = 1.0
 READING_THRESHOLD = 0.05
 # Late-only summaries carry this file tag, followed by their cutoff.
 LATE_TAG = "late-u"
+# p_eq of the MCMC sampler at cutoff 15, 16 chains, by steps per chain: where an MCMC run sits on
+# the keep_true axis (decision log 2026-12-14, "Finding: sampler tuning", dev seed 40).
+TUNED_P_EQ = {200: 0.576, 400: 0.593}
 # Horizontal nudge per cutoff series so points at the same keep_true do not hide each other.
 SERIES_OFFSET = 0.012
 # Colors for the cutoff series, earliest first; blue stays the whole-game curve's.
 SERIES_COLORS = ["tab:purple", "tab:orange", "tab:green", "tab:red", "tab:brown", "tab:pink"]
-FIGURE_SIZE = (6, 4)
+# Wide enough for the legend outside the axes on the right.
+FIGURE_SIZE = (10, 4.5)
 FIGURE_DPI = 150
 
 
@@ -92,6 +103,26 @@ def late_series():
     return series
 
 
+def mcmc_points():
+    """
+    The honest MCMC search runs on this field, as (row, label) pairs: row in the form of curve_rows
+    with keep_true = the sampler's tuned p_eq (TUNED_P_EQ) and agent "mcmc"; label names the
+    cutoff, steps and eval seed. A run whose steps have no tuned p_eq (a smoke run) is skipped.
+    """
+    points = []
+    pattern = f"summary_{LATE_TAG}*_mcmc-*_field-eps{FIELD_EPSILON:.2f}_seed*.json"
+    for path in sorted(RESULTS_DIR.glob(pattern)):
+        summary = json.loads(path.read_text())
+        if summary["steps"] not in TUNED_P_EQ:
+            print(f"skipped (no tuned p_eq for S {summary['steps']}): {path.name}")
+            continue
+        row = curve_row(TUNED_P_EQ[summary["steps"]], summary, "mcmc", summary["search_cutoff"])
+        label = (f"MCMC search, ≤ {summary['search_cutoff']}, S {summary['steps']}, seed {summary['seed']} "
+                 f"(x = tuned p_eq, seed 40)")
+        points.append((row, label))
+    return points
+
+
 def curve_row(keep_true, summary, agent, search_cutoff=None):
     """One curve point from a run summary; search_cutoff None is the whole-game search."""
     return {
@@ -119,15 +150,18 @@ def error_bar_series(rows):
     return keep_trues, gaps, below, above
 
 
-def write_curve(rows, late):
+def write_curve(rows, late, mcmc):
     """
-    Writes the whole-game curve and the late-only series (late: {cutoff: rows}) as one CSV and
-    one PNG beside the run summaries; returns the PNG path.
+    Writes the whole-game curve, the late-only series (late: {cutoff: rows}) and the MCMC points
+    (mcmc: (row, label) pairs from mcmc_points) as one CSV and one PNG beside the run summaries;
+    returns the PNG path.
     """
     late_rows = []
     for cutoff in sorted(late):
         for row in late[cutoff]:
             late_rows.append(row)
+    for row, unused_label in mcmc:
+        late_rows.append(row)
     stem = f"honest_curve_k{SAMPLES}_field-eps{FIELD_EPSILON:.2f}"
     with open(RESULTS_DIR / f"{stem}.csv", "w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
@@ -150,12 +184,18 @@ def write_curve(rows, late):
         color = SERIES_COLORS[(series_index - 1) % len(SERIES_COLORS)]
         axis.errorbar(shifted, gaps, yerr=[below, above], marker="s", capsize=4, linestyle=":",
                       color=color, label=f"search at ≤ {cutoff} unseen cards")
+    # Each MCMC run: a diamond with its 95% CI, at the p_eq its sampler reached in tuning.
+    for row, label in mcmc:
+        keep_trues, gaps, below, above = error_bar_series([row])
+        axis.errorbar(keep_trues, gaps, yerr=[below, above], marker="D", markersize=8, capsize=4,
+                      linestyle="none", color="black", label=label)
     axis.axhline(0, color="black", linewidth=0.8)
     axis.axhline(READING_THRESHOLD, color="grey", linestyle="--", linewidth=0.8, label="+0.05 rule (read at 0)")
     axis.set_xlabel("keep_true: chance a guess keeps each unseen card with its owner")
     axis.set_ylabel("search − specialist, points per hand")
     axis.set_title(f"Honest search, top 3 moves, k = {SAMPLES}, field ε = {FIELD_EPSILON}")
-    axis.legend(loc="lower right", fontsize="small")
+    # Outside the axes, on the right: inside, the legend covered the cutoff-15 points.
+    axis.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize="small")
     figure.tight_layout()
     png_path = RESULTS_DIR / f"{stem}.png"
     figure.savefig(png_path, dpi=FIGURE_DPI)
@@ -169,10 +209,13 @@ def main():
     printed = list(rows)
     for cutoff in sorted(late):
         printed.extend(late[cutoff])
+    mcmc = mcmc_points()
+    for row, unused_label in mcmc:
+        printed.append(row)
     for row in printed:
         print(f"keep_true {row['keep_true']:.2f}, cutoff {row['search_cutoff']}: "
               f"{row['gap']:+.3f} [{row['gap_low']:+.3f}, {row['gap_high']:+.3f}]")
-    print(f"figure: {write_curve(rows, late)}")
+    print(f"figure: {write_curve(rows, late, mcmc)}")
 
 
 if __name__ == "__main__":
