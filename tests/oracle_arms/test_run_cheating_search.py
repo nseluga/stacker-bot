@@ -3,7 +3,12 @@
 import pytest
 
 from oracle_arms import run_cheating_search
-from oracle_arms.run_cheating_search import INCONCLUSIVE, LARGE, SMALL, cheating_summary, main
+from oracle_arms.run_cheating_search import (
+    HEURISTIC_FIELD, INCONCLUSIVE, LARGE, SMALL, STYLES_FIELD, cheating_summary, field_agents_for, main,
+)
+
+from stacker.agents import greedy_agent
+from stacker.heuristic import heuristic_agent
 
 TOLERANCE = 1e-12
 
@@ -46,3 +51,15 @@ def test_confirm_refuses_dev_seeds_and_uncommitted_code(monkeypatch):
     monkeypatch.setattr(run_cheating_search, "git_state", lambda repo_root: ("commit", True))
     with pytest.raises(SystemExit):
         main(confirm_args + ["--seed", TEST_SEED])
+
+
+# catches: --field ignored (the noisy specialist seated anyway), or the styles table built in the
+# wrong seat order, which would no longer be the M3/M4 styles table.
+def test_field_option_seats_the_named_field(monkeypatch):
+    assert field_agents_for(HEURISTIC_FIELD, None, 0, 0.25) == [heuristic_agent]
+
+    monkeypatch.setattr(run_cheating_search, "checkpoint_agent", lambda *args: "net move")
+    styles = field_agents_for(STYLES_FIELD, None, 0, 0.25, styles_net=("styles model", 15))
+    assert styles[0] is heuristic_agent
+    assert styles[1] is greedy_agent
+    assert styles[2](None, ["a"], None) == "net move"

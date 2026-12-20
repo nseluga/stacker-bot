@@ -47,6 +47,13 @@ Dial 6 (decision log 2026-12-19, pre-registered confirm): --net-seed picks which
 greedy specialist it is paired against. --confirm plays the first --deals sealed 4p1d deals at a
 test seed (0-2; select_deals refuses any other) and refuses to start from uncommitted code. Files
 get _confirm and, for a net other than seed 20, _net-seed<N> tags.
+
+Eval 2 (2026-12-20, not gating): --field heuristic puts the heuristic bot in every field seat;
+--field styles plays the M3 styles mixed table (heuristic, greedy, the 60M seed-20 net), each deal
+12 times (stacker.evaluate.mixed_table_differences), and the search minus the specialist per deal
+cancels the fair share. --field-epsilon then sets only the noise the search's chains assume of
+its rivals, which no longer matches the field: that mismatch is what these runs measure. Files get
+_field-heuristic or _field-styles in place of _field-eps<epsilon>.
 """
 
 import argparse
@@ -65,14 +72,17 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state, select_deals
+from evaluate_checkpoints import mixed_table_field
 from oracle_arms.cheating_search import (
     CheatingSearchAgent, DEFAULT_TOP_MOVES, HonestSearchAgent, NO_CUTOFF, noisy_specialist,
 )
 from oracle_arms.mcmc_search import DEFAULT_CHAINS, DEFAULT_STEPS, MCMCSearchAgent
-from oracle_arms.run_eval_path import CHECKPOINT, load_run
+from oracle_arms.run_eval_path import CHECKPOINT, RUNS_DIR, load_run
 
-from stacker.dmc import checkpoint_agent
-from stacker.evaluate import bootstrap_ci, rotation_scores
+from stacker.agents import greedy_agent
+from stacker.dmc import checkpoint_agent, load_checkpoint_net
+from stacker.evaluate import bootstrap_ci, mixed_table_differences, rotation_scores
+from stacker.heuristic import heuristic_agent
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = REPO_ROOT / "results" / "specialist_explore" / "oracle_cheating_search"
@@ -93,6 +103,14 @@ INCONCLUSIVE = "inconclusive: CI straddles the threshold"
 NET_RUN_TEMPLATE = "4p1d_dmc_teapot_a24_u37500_seed{net_seed}_adam-lr3e-4"
 DEFAULT_NET_SEED = 20
 CONFIRM_NET_SEEDS = (20, 21, 23)
+# --field values: the ε-noisy specialist (every run before eval 2), the heuristic bot in every
+# field seat, or the M3 styles mixed table.
+NOISY_FIELD = "noisy"
+HEURISTIC_FIELD = "heuristic"
+STYLES_FIELD = "styles"
+# The styles table's net seat: the 60M seed-20 net (plot_arms.STYLES_NET_RUN, as in M3 and M4).
+STYLES_NET_RUN = "4p1d_dmc_teapot_a24_u18750_seed20"
+STYLES_NET_CHECKPOINT = "checkpoint_018750.pt"
 # --sampler values: the keep_true re-deal of the honest curve, or MCMC guesses (Dial 2c).
 REDEAL_SAMPLER = "redeal"
 MCMC_SAMPLER = "mcmc"
@@ -147,10 +165,38 @@ def cheating_summary(deal_records):
 worker_net = {}
 
 
-def load_worker_net(run_name):
-    """Pool initializer: one torch thread, the specialist (run_name at CHECKPOINT) loaded once."""
+def load_worker_net(run_name, field):
+    """
+    Pool initializer: one torch thread, the specialist (run_name at CHECKPOINT) loaded once, and
+    for the styles field its net seat (STYLES_NET_RUN) as well.
+    """
     torch.set_num_threads(THREADS_PER_WORKER)
     worker_net["net"], unused_config = load_run(run_name)
+    if field == STYLES_FIELD:
+        styles_dir = RUNS_DIR / STYLES_NET_RUN
+        styles_config = json.loads((styles_dir / "config.json").read_text())
+        worker_net["styles_net"] = load_checkpoint_net(styles_dir / STYLES_NET_CHECKPOINT, styles_config)
+
+
+def field_agents_for(field, net, history_window, field_epsilon, styles_net=None):
+    """
+    The field's agents. field: NOISY_FIELD, HEURISTIC_FIELD or STYLES_FIELD.
+    net, history_window: the specialist; field_epsilon: the noisy field's off-top rate.
+    styles_net: (net, history_window) of the styles table's net seat, for STYLES_FIELD only.
+    Returns a list: one agent that sits in every field seat (noisy, heuristic), or the styles
+    table's three agents in seat order (heuristic, greedy, net), as mixed_table_differences takes.
+    """
+    if field == NOISY_FIELD:
+        return [noisy_specialist(net, history_window, field_epsilon)]
+    elif field == HEURISTIC_FIELD:
+        return [heuristic_agent]
+    else:
+        styles_model, styles_window = styles_net
+
+        def styles_net_agent(observation, actions, rng):
+            return checkpoint_agent(styles_model, styles_window, observation, actions, rng)
+
+        return mixed_table_field(STYLES_FIELD, styles_net_agent, [])
 
 
 def paired_gap(deck_order, deal_index, seed, test_agent, baseline_agent, field_agent):
@@ -179,7 +225,7 @@ def deal_job(job):
     The gap is the search's points per hand minus the greedy specialist's, against the noisy field
     (paired_gap). At epsilon 0 the specialist's side is exactly its fair share, 0.75.
     """
-    deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff, sampler, chains, steps = job
+    deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff, sampler, chains, steps, field = job
     net, history_window = worker_net["net"]
     # Each deal's guesses get their own seed (the deal index), so a deal replays the same alone or
     # in a pool.
@@ -193,14 +239,26 @@ def deal_job(job):
         search_agent = HonestSearchAgent(
             net, history_window, DEFAULT_TOP_MOVES, samples, deal_index, keep_true, search_cutoff
         )
-    field_agent = noisy_specialist(net, history_window, field_epsilon)
+    field_agents = field_agents_for(field, net, history_window, field_epsilon, worker_net.get("styles_net"))
 
     def specialist(observation, actions, rng):
         return checkpoint_agent(net, history_window, observation, actions, rng)
 
+    # One field agent sits in every field seat; the styles table's three rotate through them. In
+    # the styles table each game's rng is named from seed and the deal's place in the list given,
+    # so one deal at a time goes in with the deal index folded into the seed: names stay unique
+    # per deal and identical for the search and the specialist.
+    if len(field_agents) == 1:
+        gap = paired_gap(deck_order, deal_index, seed, search_agent, specialist, field_agents[0])
+    else:
+        deal_seed = f"{seed}:{deal_index}"
+        search_difference = mixed_table_differences([deck_order], FOUR_PLAYERS, search_agent, field_agents, deal_seed)[0]
+        specialist_difference = mixed_table_differences([deck_order], FOUR_PLAYERS, specialist, field_agents, deal_seed)[0]
+        gap = search_difference - specialist_difference
+
     return {
         "deal": deal_index,
-        "gap": paired_gap(deck_order, deal_index, seed, search_agent, specialist, field_agent),
+        "gap": gap,
         "searched_turns": search_agent.searched_turns,
         "overrides": search_agent.overrides,
         "feasible_counts": getattr(search_agent, "feasible_counts", []),
@@ -226,6 +284,8 @@ def main(argv=None):
     parser.add_argument("--net-seed", type=int, choices=CONFIRM_NET_SEEDS, default=DEFAULT_NET_SEED,
                         help="training seed of the W512 120M net that plays every role")
     parser.add_argument("--confirm", action="store_true", help="sealed deals, test seed 0-2, committed code only")
+    parser.add_argument("--field", choices=(NOISY_FIELD, HEURISTIC_FIELD, STYLES_FIELD), default=NOISY_FIELD,
+                        help="who sits in the field seats; --field-epsilon stays the noise the chains assume")
     args = parser.parse_args(argv)
     # A confirm run must be reproducible from its recorded commit.
     if args.confirm:
@@ -244,14 +304,21 @@ def main(argv=None):
 
     deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=args.confirm)
     run_name = NET_RUN_TEMPLATE.format(net_seed=args.net_seed)
+    # Missing nets stop the run here: a pool whose initializer fails restarts its workers forever.
+    needed_checkpoints = [RUNS_DIR / run_name / CHECKPOINT]
+    if args.field == STYLES_FIELD:
+        needed_checkpoints.append(RUNS_DIR / STYLES_NET_RUN / STYLES_NET_CHECKPOINT)
+    for checkpoint_path in needed_checkpoints:
+        if not checkpoint_path.exists():
+            parser.error(f"missing net checkpoint {checkpoint_path}")
     jobs = []
     for deal_index in range(len(deck_orders)):
         jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon, args.samples, args.keep_true,
-                     args.search_cutoff, args.sampler, args.chains, args.steps))
+                     args.search_cutoff, args.sampler, args.chains, args.steps, args.field))
 
     start = time.perf_counter()
     deal_records = []
-    with multiprocessing.Pool(args.workers, initializer=load_worker_net, initargs=(run_name,)) as pool:
+    with multiprocessing.Pool(args.workers, initializer=load_worker_net, initargs=(run_name, args.field)) as pool:
         for record in pool.imap(deal_job, jobs):
             deal_records.append(record)
     seconds = time.perf_counter() - start
@@ -266,7 +333,7 @@ def main(argv=None):
     summary = cheating_summary(deal_records)
     commit, uncommitted_code = git_state(REPO_ROOT)
     summary.update({
-        "specialist_run": run_name, "checkpoint": CHECKPOINT, "confirm": args.confirm, "top_moves": DEFAULT_TOP_MOVES,
+        "specialist_run": run_name, "checkpoint": CHECKPOINT, "confirm": args.confirm, "field": args.field, "top_moves": DEFAULT_TOP_MOVES,
         "seed": args.seed, "field_epsilon": args.field_epsilon, "seconds": seconds,
         "agent": agent_name, "samples": args.samples, "keep_true": args.keep_true,
         "search_cutoff": args.search_cutoff, "sampler": args.sampler,
@@ -290,7 +357,9 @@ def main(argv=None):
             summary["fallback_share"] = fallback_turns / len(all_feasible_counts)
             summary["worker_seconds_per_searched_turn"] = seconds * args.workers / len(all_feasible_counts)
     # The first run (epsilon 0) kept the plain names; each noisy field gets its own files.
-    if args.field_epsilon == 0.0:
+    if args.field != NOISY_FIELD:
+        suffix = f"_field-{args.field}"
+    elif args.field_epsilon == 0.0:
         suffix = ""
     else:
         suffix = f"_field-eps{args.field_epsilon:.2f}"
