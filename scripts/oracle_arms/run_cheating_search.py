@@ -33,6 +33,14 @@ Late-only check A2 (decision log 2026-12-12): --search-cutoff c makes either sea
 most c cards are unseen by its seat, playing the specialist's move before that. Files get a
 _late-u<c> tag. These runs carry no automatic reading: their rule (pre-registered 2026-12-12) is
 read by hand from the two runs' CIs.
+
+Dial 2c (cutoff dial, decision log 2026-12-12): --sampler mcmc runs the honest search with MCMC
+guesses (oracle_arms.mcmc_search.MCMCSearchAgent; --chains, --steps) in place of the keep_true
+guesses. It needs --search-cutoff. Files get an _mcmc-c<chains>-s<steps> tag, and per deal the
+explaining endpoints summed over searched turns (feasible_total) and the searched turns with none
+(fallback_turns). A dev seed other than 22 adds _seed<seed> to the file names.
+Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_cheating_search.py --sampler mcmc
+  --search-cutoff 15 --field-epsilon 0.25 --seed 41 --deals 200 --workers 40
 """
 
 import argparse
@@ -40,6 +48,7 @@ import csv
 import json
 import multiprocessing
 import random
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -53,6 +62,7 @@ from evaluate_agents import git_state, select_deals
 from oracle_arms.cheating_search import (
     CheatingSearchAgent, DEFAULT_TOP_MOVES, HonestSearchAgent, NO_CUTOFF, noisy_specialist,
 )
+from oracle_arms.mcmc_search import DEFAULT_CHAINS, DEFAULT_STEPS, MCMCSearchAgent
 from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT, load_run
 
 from stacker.dmc import checkpoint_agent
@@ -72,6 +82,9 @@ READING_THRESHOLD = 0.05
 LARGE = "large: knowing the hands is worth a lot to a planner"
 SMALL = "small: knowing the hands is worth little even with planning"
 INCONCLUSIVE = "inconclusive: CI straddles the threshold"
+# --sampler values: the keep_true re-deal of the honest curve, or MCMC guesses (Dial 2c).
+REDEAL_SAMPLER = "redeal"
+MCMC_SAMPLER = "mcmc"
 
 
 def cheating_summary(deal_records):
@@ -145,17 +158,25 @@ def paired_gap(deck_order, deal_index, seed, test_agent, baseline_agent, field_a
 def deal_job(job):
     """
     One deal's record for cheating_summary.
-    job: (deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff); samples 0
-    runs the cheating search, above 0 the honest search with that many guesses (seeded by the deal
-    index); search_cutoff NO_CUTOFF searches the whole game, a number only the late game.
+    job: (deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff, sampler,
+    chains, steps); sampler MCMC_SAMPLER runs MCMCSearchAgent with chains x steps (seeded by the deal
+    index, its chains assuming the field's epsilon); otherwise samples 0 runs the cheating search,
+    above 0 the honest search with that many guesses (seeded by the deal index); search_cutoff
+    NO_CUTOFF searches the whole game, a number only the late game.
+    The record also holds feasible_counts: per searched turn, the explaining MCMC endpoints (empty
+    for the other searches).
     The gap is the search's points per hand minus the greedy specialist's, against the noisy field
     (paired_gap). At epsilon 0 the specialist's side is exactly its fair share, 0.75.
     """
-    deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff = job
+    deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff, sampler, chains, steps = job
     net, history_window = worker_net["net"]
     # Each deal's guesses get their own seed (the deal index), so a deal replays the same alone or
     # in a pool.
-    if samples == 0:
+    if sampler == MCMC_SAMPLER:
+        search_agent = MCMCSearchAgent(
+            net, history_window, DEFAULT_TOP_MOVES, deal_index, search_cutoff, chains, steps, field_epsilon
+        )
+    elif samples == 0:
         search_agent = CheatingSearchAgent(net, history_window, DEFAULT_TOP_MOVES, search_cutoff)
     else:
         search_agent = HonestSearchAgent(
@@ -171,6 +192,7 @@ def deal_job(job):
         "gap": paired_gap(deck_order, deal_index, seed, search_agent, specialist, field_agent),
         "searched_turns": search_agent.searched_turns,
         "overrides": search_agent.overrides,
+        "feasible_counts": getattr(search_agent, "feasible_counts", []),
     }
 
 
@@ -185,7 +207,18 @@ def main(argv=None):
     parser.add_argument("--keep-true", type=float, default=0.0, help="honest search: chance a card keeps its owner")
     parser.add_argument("--search-cutoff", type=int, default=NO_CUTOFF,
                         help="search only at or below this many unseen cards; default: whole game")
+    parser.add_argument("--sampler", choices=(REDEAL_SAMPLER, MCMC_SAMPLER), default=REDEAL_SAMPLER,
+                        help="honest search guesses: keep_true re-deal (with --samples) or MCMC chains")
+    parser.add_argument("--chains", type=int, default=DEFAULT_CHAINS, help="mcmc: chains per searched turn")
+    parser.add_argument("--steps", type=int, default=DEFAULT_STEPS, help="mcmc: swaps per chain")
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR, help="where the files go (smoke runs: scratch/)")
     args = parser.parse_args(argv)
+    # The MCMC search is built for the late game only, and takes no keep_true guesses.
+    if args.sampler == MCMC_SAMPLER:
+        if args.search_cutoff is NO_CUTOFF:
+            parser.error("--sampler mcmc needs --search-cutoff")
+        if args.samples != 0 or args.keep_true != 0.0:
+            parser.error("--sampler mcmc takes --chains and --steps, not --samples or --keep-true")
     # keep_true only means something for the honest search.
     if args.samples == 0 and args.keep_true != 0.0:
         parser.error("--keep-true needs --samples > 0")
@@ -194,7 +227,7 @@ def main(argv=None):
     jobs = []
     for deal_index in range(len(deck_orders)):
         jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon, args.samples, args.keep_true,
-                     args.search_cutoff))
+                     args.search_cutoff, args.sampler, args.chains, args.steps))
 
     start = time.perf_counter()
     deal_records = []
@@ -203,8 +236,10 @@ def main(argv=None):
             deal_records.append(record)
     seconds = time.perf_counter() - start
 
-    # Which player sat in the search seat: samples 0 is the cheating search.
-    if args.samples == 0:
+    # Which player sat in the search seat: the MCMC search, or samples 0 is the cheating search.
+    if args.sampler == MCMC_SAMPLER:
+        agent_name = "mcmc"
+    elif args.samples == 0:
         agent_name = "cheating"
     else:
         agent_name = "honest"
@@ -214,9 +249,26 @@ def main(argv=None):
         "specialist_run": BASE_RUN, "checkpoint": CHECKPOINT, "top_moves": DEFAULT_TOP_MOVES,
         "seed": args.seed, "field_epsilon": args.field_epsilon, "seconds": seconds,
         "agent": agent_name, "samples": args.samples, "keep_true": args.keep_true,
-        "search_cutoff": args.search_cutoff,
+        "search_cutoff": args.search_cutoff, "sampler": args.sampler,
         "git_commit": commit, "uncommitted_code": uncommitted_code,
     })
+    # MCMC runs: how many guesses each searched turn rested on, how often none explained the moves,
+    # and the worker-seconds per searched turn (wall time x workers, specialist games included),
+    # which sizes the next run's ETA.
+    if args.sampler == MCMC_SAMPLER:
+        all_feasible_counts = []
+        for record in deal_records:
+            all_feasible_counts.extend(record["feasible_counts"])
+        fallback_turns = 0
+        for count in all_feasible_counts:
+            if count == 0:
+                fallback_turns = fallback_turns + 1
+        summary["chains"] = args.chains
+        summary["steps"] = args.steps
+        if len(all_feasible_counts) > 0:
+            summary["median_feasible"] = statistics.median(all_feasible_counts)
+            summary["fallback_share"] = fallback_turns / len(all_feasible_counts)
+            summary["worker_seconds_per_searched_turn"] = seconds * args.workers / len(all_feasible_counts)
     # The first run (epsilon 0) kept the plain names; each noisy field gets its own files.
     if args.field_epsilon == 0.0:
         suffix = ""
@@ -227,18 +279,30 @@ def main(argv=None):
     if args.samples > 0:
         suffix = f"_honest-k{args.samples}-p{args.keep_true:.2f}" + suffix
         summary["reading"] = None
+    # An MCMC run names its sampler size; it carries no reading (its rule is pre-registered).
+    if args.sampler == MCMC_SAMPLER:
+        suffix = f"_mcmc-c{args.chains}-s{args.steps}" + suffix
+        summary["reading"] = None
     # A late-only run gets its own files and no automatic reading: its rule is read by hand.
     if args.search_cutoff is not NO_CUTOFF:
         suffix = f"_late-u{args.search_cutoff}" + suffix
         summary["reading"] = None
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    (OUTPUT_DIR / f"summary{suffix}.json").write_text(json.dumps(summary, indent=2) + "\n")
+    # Every run before Dial 5 used dev seed 22 and left it out of the name; other seeds say so.
+    if args.seed != DEV_DEAL_SEED:
+        suffix = suffix + f"_seed{args.seed}"
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    (args.output_dir / f"summary{suffix}.json").write_text(json.dumps(summary, indent=2) + "\n")
 
-    with open(OUTPUT_DIR / f"per_deal{suffix}.csv", "w", newline="") as handle:
+    with open(args.output_dir / f"per_deal{suffix}.csv", "w", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["deal", "gap", "searched_turns", "overrides"])
+        writer.writerow(["deal", "gap", "searched_turns", "overrides", "feasible_total", "fallback_turns"])
         for record in deal_records:
-            writer.writerow([record["deal"], record["gap"], record["searched_turns"], record["overrides"]])
+            fallback_turns = 0
+            for count in record["feasible_counts"]:
+                if count == 0:
+                    fallback_turns = fallback_turns + 1
+            writer.writerow([record["deal"], record["gap"], record["searched_turns"], record["overrides"],
+                             sum(record["feasible_counts"]), fallback_turns])
 
     print(f"deals: {summary['deals']}, seconds: {seconds:.0f}")
     print(f"gap: {summary['gap']:+.4f} [{summary['gap_low']:+.4f}, {summary['gap_high']:+.4f}] points per hand")
