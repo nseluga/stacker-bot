@@ -24,6 +24,10 @@ chains of it and reads owner odds from where they end.
 Speedup 1b (cutoff dial; decision log 2026-12-14, "two-call guess scoring"): rival_log_likelihoods scores a
 guess with two batched net calls over the rival turns, split by seat; guess_log_likelihood is its sum.
 Speedup 1c: proposal_log_likelihoods rescores only the rivals an MCMC swap touched.
+
+Dial 2a (cutoff dial, decision log 2026-12-12): mcmc_guessed_deals runs the chains and returns their
+endpoints as full guessed deals, so the honest search can play out on them; mcmc_owner_odds reads
+owner odds from the same endpoints, so the search and the ceiling sample the same way.
 """
 
 import copy
@@ -428,15 +432,18 @@ def swap_unseen_cards(guess, seat, rng):
     return new_guess
 
 
-def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, chains, steps, rng):
+def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, epsilon, chains, steps, rng):
     """
-    Owner odds per unseen card from MCMC chains over guessed deals (Metropolis-Hastings).
-    Drop-in for weighted_owner_odds: same inputs, with chains and steps in place of samples.
-    state: HandState at the decision; trace: the move list so far; deciding_seat: whose view.
-    chains: C independent chains. steps: S proposed swaps per chain. rng: random.Random.
-    Returns (odds, ess): odds float64 [CARD_GRID_SIZE, len(state.hands)], P(owner j) per cell, 0 on
-    cells the seat can see; ess float, the number of chains that end on a deal explaining every
-    rival move (decision log 2026-12-12, "ESS and burn-in for the MCMC ceiling").
+    Guessed deals from MCMC chains (Metropolis-Hastings): where each chain ends after `steps` swaps.
+    net, history_window: the field's net. epsilon: the field's noise level.
+    state: HandState at the decision (the real game); not changed. Only the deciding seat's view of
+      it reaches the guesses: each chain starts from a uniform re-deal of every card that seat cannot see.
+    trace: list of (seat, action), every move before the decision. deciding_seat: whose view.
+    chains: C independent chains. steps: S proposed swaps per chain. rng: random.Random the caller owns.
+    Returns (feasible_deals, endpoint_deals):
+      feasible_deals: list of HandStates, the endpoints that explain every rival move, in chain order;
+        its length is the ESS (decision log 2026-12-12, "ESS and burn-in for the MCMC ceiling").
+      endpoint_deals: list of C HandStates, every endpoint, feasible or not, in chain order.
 
     Each chain starts from its own uniform guess, never the true deal, so it cannot start at the
     answer. Each step proposes swap_unseen_cards and keeps it with probability
@@ -446,11 +453,9 @@ def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, c
     answer, without wasting draws on deals the moves rule out. A swap that breaks a move has
     L_new = 0 and is never kept. A chain whose deal is still ruled out keeps every swap, so it
     can wander out.
-    If no chain ends on an explaining deal, every endpoint counts equally (about the card-count
-    floor) and ess is NO_EFFECTIVE_GUESSES, as in weighted_owner_odds.
     """
-    endpoint_labels = []
-    feasible_endpoint_labels = []
+    feasible_deals = []
+    endpoint_deals = []
     for unused_chain in range(chains):
         guess = partial_redeal(state, deciding_seat, UNIFORM_GUESS, rng)
         # Per-seat totals of the current guess, so a proposal rescores only the rivals it touched.
@@ -477,23 +482,41 @@ def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, c
                 guess_totals = proposal_totals
                 log_likelihood = proposal_log_likelihood
 
-        labels = owner_labels(guess, deciding_seat)
-        endpoint_labels.append(labels)
+        endpoint_deals.append(guess)
         if log_likelihood != IMPOSSIBLE:
-            feasible_endpoint_labels.append(labels)
+            feasible_deals.append(guess)
+    return feasible_deals, endpoint_deals
+
+
+def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, chains, steps, rng):
+    """
+    Owner odds per unseen card from MCMC chains (mcmc_guessed_deals).
+    Drop-in for weighted_owner_odds: same inputs, with chains and steps in place of samples.
+    state: HandState at the decision; trace: the move list so far; deciding_seat: whose view.
+    chains: C independent chains. steps: S proposed swaps per chain. rng: random.Random.
+    Returns (odds, ess): odds float64 [CARD_GRID_SIZE, len(state.hands)], P(owner j) per cell, 0 on
+    cells the seat can see; ess float, the number of chains that end on a deal explaining every
+    rival move (decision log 2026-12-12, "ESS and burn-in for the MCMC ceiling").
+    Each counted endpoint adds an equal share to the owner it gives each card. If no chain ends on
+    an explaining deal, every endpoint counts equally (about the card-count floor) and ess is
+    NO_EFFECTIVE_GUESSES, as in weighted_owner_odds.
+    """
+    feasible_deals, endpoint_deals = mcmc_guessed_deals(
+        net, history_window, state, trace, deciding_seat, epsilon, chains, steps, rng)
 
     # The endpoints that count: the explaining ones, or all of them if none explains the moves.
-    if len(feasible_endpoint_labels) > 0:
-        counted_labels = feasible_endpoint_labels
-        ess = float(len(feasible_endpoint_labels))
+    if len(feasible_deals) > 0:
+        counted_deals = feasible_deals
+        ess = float(len(feasible_deals))
     else:
-        counted_labels = endpoint_labels
+        counted_deals = endpoint_deals
         ess = NO_EFFECTIVE_GUESSES
 
     # Each counted endpoint adds an equal share to the owner it gives each unseen card.
-    share = 1.0 / len(counted_labels)
+    share = 1.0 / len(counted_deals)
     odds = np.zeros((CARD_GRID_SIZE, len(state.hands)), dtype=np.float64)
-    for labels in counted_labels:
+    for deal in counted_deals:
+        labels = owner_labels(deal, deciding_seat)
         for cell in range(CARD_GRID_SIZE):
             owner = labels[cell]
             if owner != NOT_UNSEEN:
