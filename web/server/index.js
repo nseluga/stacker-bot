@@ -189,9 +189,9 @@ const AWAY_MS = 10 * 60_000, ONLINE_PUSH_GAP_MS = 60 * 60_000;
 // An agent that never answers must not freeze a lobby: after this long the bot plays its first
 // legal action (and a rank query answers "no list").
 const AGENT_TIMEOUT_MS = 60_000;
-// Perfect hand: a person's every real choice this hand (2+ legal moves) was the grading net's top move, at least
-// PERFECT_MIN of them. The hand's results wait up to PERFECT_WAIT_MS for the last moves' grades.
-const PERFECT_MIN = 5, PERFECT_WAIT_MS = 3000;
+// Perfect hand: a person's every real choice this hand (2+ legal moves; forced moves don't count) was the grading
+// net's top move, with at least one such choice. The hand's results wait up to PERFECT_WAIT_MS for the last grades.
+const PERFECT_WAIT_MS = 3000;
 // Away this long in one go mid-match: disqualified (the match is a loss) and stackerbot plays for them until they're
 // back. Under it their turns auto-pass, as with no net.
 const AWAY_LOSS_MS = 60_000;
@@ -706,7 +706,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const over = l.lastOver;
     const send = () => {
       if (closed || l.dead || l.lastOver !== over) return;
-      const perfect = g.choices.flatMap((n, i) => (n >= PERFECT_MIN && g.tops[i] === n ? [{ seat: i, moves: n }] : []));
+      const perfect = g.choices.flatMap((n, i) => (n > 0 && g.tops[i] === n ? [{ seat: i, moves: n }] : []));
       if (perfect.length) over.perfect = perfect;
       sendLobby(l);
       broadcast(l, over);

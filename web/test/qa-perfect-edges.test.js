@@ -85,7 +85,7 @@ async function match(server, { host, numPlayers = 4, moveSecs = 0, scenario, bot
 }
 const done = (c) => c.waitFor((m) => m.type === "handOver" && m.matchWinner !== null);
 
-// catches: a failed / malformed / rejected grade counted as top (or crashing the hand end); every hand has 5+ choices somewhere.
+// catches: a failed / malformed / rejected grade counted as top (or crashing the hand end); every hand has 1+ choices somewhere.
 for (const mode of ["throw", "reject", "novalue", "missing"]) {
   test(`edge: one bad grade per 3 (${mode}) -> no perfect that hand, hand still ends`, async () => {
     const grade = (n, o, a) => {
@@ -100,7 +100,7 @@ for (const mode of ["throw", "reject", "novalue", "missing"]) {
     await match(server, { host: h });
     h.send({ type: "start" });
     await done(h);
-    assert.ok(h.overs.some((o) => o.n >= 5), "some hand had 5+ choices");
+    assert.ok(h.overs.some((o) => o.n >= 1), "some hand had 1+ choices");
     for (const o of h.overs) assert.equal(o.perfect, undefined, `n=${o.n}`);
     h.close();
   });
@@ -116,8 +116,8 @@ test("edge: a timed-out choice breaks perfect for that hand only", async () => {
   const [first, ...rest] = h.overs;
   assert.ok(first.n >= 3, "first hand had the skipped choice");
   assert.equal(first.perfect, undefined, "hand with the timeout");
-  assert.ok(rest.some((o) => o.n >= 5), "a later hand had 5+ choices");
-  for (const o of rest) assert.deepEqual(o.perfect, o.n >= 5 ? [{ seat: 0, moves: o.n }] : undefined, `later hand n=${o.n}`);
+  assert.ok(rest.some((o) => o.n >= 1), "a later hand had 1+ choices");
+  for (const o of rest) assert.deepEqual(o.perfect, o.n >= 1 ? [{ seat: 0, moves: o.n }] : undefined, `later hand n=${o.n}`);
   h.close();
 });
 
@@ -144,7 +144,7 @@ test("edge: two people perfect in one hand, guest + bots never, watcher and rejo
   await sleep(300);
   const k = a.overs.length - 1;
   const [ea, eb, eg] = [a.overs[k], b.overs[k], guest.overs[k]];
-  const expect = [ea, eb].flatMap((o, i) => (o.n >= 5 ? [{ seat: i, moves: o.n }] : []));
+  const expect = [ea, eb].flatMap((o, i) => (o.n >= 1 ? [{ seat: i, moves: o.n }] : []));
   assert.deepEqual(withPerfect.perfect, expect);
   assert.ok(!withPerfect.perfect.some((p) => p.seat >= 2), "guest (seat 2) and bot (seat 3) never listed");
   assert.equal(eg.perfect?.length, withPerfect.perfect.length, "guest receives the same broadcast");
@@ -176,7 +176,7 @@ test("edge: 1 s grades are waited for; 5 s grades release handOver at ~3 s witho
     const o = await h.waitFor((m) => m.type === "handOver", 60000);
     await sleep(50);
     const mine = h.overs[0];
-    assert.deepEqual(o.perfect, mine.n >= 5 ? [{ seat: 0, moves: mine.n }] : undefined, `n=${mine.n}`);
+    assert.deepEqual(o.perfect, mine.n >= 1 ? [{ seat: 0, moves: mine.n }] : undefined, `n=${mine.n}`);
     if (mine.n >= 1) assert.ok(mine.sinceMove >= 800 && mine.sinceMove < 2500, `held for the last grade: ${mine.sinceMove}ms`);
     h.close();
   }
@@ -201,7 +201,7 @@ test("edge: table size the net does not cover, and a scenario deal -> never perf
   await match(server, { host: h, numPlayers: 3, bots: [1, 2] });
   h.send({ type: "start" });
   await done(h);
-  assert.ok(h.overs.some((o) => o.n >= 5));
+  assert.ok(h.overs.some((o) => o.n >= 1));
   for (const o of h.overs) assert.equal(o.perfect, undefined, "3-player table");
   h.close();
 
@@ -212,7 +212,7 @@ test("edge: table size the net does not cover, and a scenario deal -> never perf
   await match(server, { host: h, scenario });
   h.send({ type: "start" });
   await h.waitFor((m) => m.type === "handOver", 60000);
-  assert.ok(h.overs[0].n >= 5, `scenario hand had ${h.overs[0].n} choices`);
+  assert.ok(h.overs[0].n >= 1, `scenario hand had ${h.overs[0].n} choices`);
   assert.equal(h.overs[0].perfect, undefined, "scenario");
   h.close();
 });
