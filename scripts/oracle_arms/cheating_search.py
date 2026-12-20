@@ -332,15 +332,16 @@ class HonestSearchAgent(CheatingSearchAgent):
         self.redeal_rng = random.Random(f"{REDEAL_SEED}:{seed}")
         self.sampled_states = []
 
-    def sample_states(self, seat):
+    def sample_states(self, observation):
         """
-        The turn's `samples` guessed deals for `seat`, as a list of HandStates. Drawn once per
-        turn and shared by every candidate move, so the moves differ only by the move played
-        (common random numbers), not by luck of the guess.
+        The turn's `samples` guessed deals for the acting seat (observation.seat), as a list of
+        HandStates. Drawn once per turn and shared by every candidate move, so the moves differ
+        only by the move played (common random numbers), not by luck of the guess. A subclass may
+        read the rest of the observation (MCMCSearchAgent reads the move list).
         """
         guesses = []
         for _sample in range(self.samples):
-            guesses.append(partial_redeal(self.true_state, seat, self.keep_true, self.redeal_rng))
+            guesses.append(partial_redeal(self.true_state, observation.seat, self.keep_true, self.redeal_rng))
         return guesses
 
     def playout_points(self, observation, move):
@@ -361,5 +362,5 @@ class HonestSearchAgent(CheatingSearchAgent):
         # past the cutoff); cleared first, so a skipped turn never reuses the last turn's guesses.
         self.sampled_states = []
         if len(actions) > 1 and self.top_moves > 1 and self.searches_at(observation):
-            self.sampled_states = self.sample_states(observation.seat)
+            self.sampled_states = self.sample_states(observation)
         return super().__call__(observation, actions, rng)
