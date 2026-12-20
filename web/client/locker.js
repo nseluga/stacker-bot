@@ -341,7 +341,7 @@ function openLook() {
 // whenever the coach is idle; it shows a gift that is waiting, once.
 export function showGift() {
   const g = L.gift;
-  if (!g) return showChest();
+  if (!g) return showChest() ?? showFollow();
   L.gift = null;
   giftView ??= layer("giftview", (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
@@ -370,6 +370,24 @@ function showChest() {
   v.firstChild.innerHTML = `<span class="kick">${esc(c.title)}</span><h2 class="gfmsg">${esc(c.message)}</h2>
 <div class="gfcrates"><span class="r-${c.tier}"><span class="lkbox" aria-hidden="true">${crateArt(c.tier)}</span></span></div>
 <div class="actions"><button type="button" class="btn" data-act="chOpen">Open it</button><button type="button" class="btn ghost" data-act="chClose">Later</button></div>`;
+  v.hidden = false;
+  return true;
+}
+
+// The one-time "follow us" popup. Waits behind a gift or chest (they sit on screen, so it skips), shows once per
+// browser (pref "followSeen"), and needs no server: it is all client, so PROTOCOL.md does not change.
+const SOCIAL = [["TikTok", "https://www.tiktok.com/@stackerbig2"], ["YouTube", "https://www.youtube.com/@stackerbig2"], ["Instagram", "https://www.instagram.com/stackerbig2"]];
+function showFollow() {
+  // never over a table (the hash is #lobby=CODE whenever you are seated, mid-hand too): it comes once you are back home
+  if (!L.data || pref.get("followSeen") === "1" || location.hash.startsWith("#lobby=") || document.querySelector(".crateview:not([hidden])")) return;
+  pref.set("followSeen", "1");
+  const v = layer("followview", (e) => { if (e.target.closest("[data-act='flClose']")) v.remove(); });
+  v.firstChild.className = "cvbox gfbox";
+  v.firstChild.innerHTML = `<span class="kick">We're on social media</span><h2 class="gfmsg">Give us a follow</h2>
+<p class="flsay">Stacker is on TikTok, YouTube and Instagram. A follow is the best way to help the game grow.</p>
+<div class="flsocial">${SOCIAL.map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")}</div>
+<p class="flsay"><b>Got an idea for an ad, or want to make one?</b> We're paying in crates based on how many views it gets. Message us on any of them.</p>
+<div class="actions"><button type="button" class="btn ghost" data-act="flClose">Close</button></div>`;
   v.hidden = false;
 }
 

@@ -352,6 +352,9 @@ body.docked:not(:has(#invites .invite)) .cratenote .lkbox { width: 34px; flex: n
 .gfcrates { display: flex; justify-content: center; gap: 14px; margin-bottom: 14px; }
 .gfcrates > span { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 800 .8rem var(--display); text-transform: uppercase; letter-spacing: .06em; color: var(--rc); }
 .gfcrates .lkbox { width: 84px; }
+.flsay { margin: 0 0 14px; line-height: 1.4; }
+.flsocial { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 16px; }
+.flsocial .btn { text-decoration: none; }
 
 /* the deck shown: its name, and the back every one of its cards has (coloured by your background) */
 .lkdeckhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
