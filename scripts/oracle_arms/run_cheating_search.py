@@ -41,6 +41,12 @@ explaining endpoints summed over searched turns (feasible_total) and the searche
 (fallback_turns). A dev seed other than 22 adds _seed<seed> to the file names.
 Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_cheating_search.py --sampler mcmc
   --search-cutoff 15 --field-epsilon 0.25 --seed 41 --deals 200 --workers 40
+
+Dial 6 (decision log 2026-12-19, pre-registered confirm): --net-seed picks which W512 120M net
+(checkpoint 37500) plays every role: the search's ranking, playouts and chains, the field and the
+greedy specialist it is paired against. --confirm plays the first --deals sealed 4p1d deals at a
+test seed (0-2; select_deals refuses any other) and refuses to start from uncommitted code. Files
+get _confirm and, for a net other than seed 20, _net-seed<N> tags.
 """
 
 import argparse
@@ -63,7 +69,7 @@ from oracle_arms.cheating_search import (
     CheatingSearchAgent, DEFAULT_TOP_MOVES, HonestSearchAgent, NO_CUTOFF, noisy_specialist,
 )
 from oracle_arms.mcmc_search import DEFAULT_CHAINS, DEFAULT_STEPS, MCMCSearchAgent
-from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT, load_run
+from oracle_arms.run_eval_path import CHECKPOINT, load_run
 
 from stacker.dmc import checkpoint_agent
 from stacker.evaluate import bootstrap_ci, rotation_scores
@@ -82,6 +88,11 @@ READING_THRESHOLD = 0.05
 LARGE = "large: knowing the hands is worth a lot to a planner"
 SMALL = "small: knowing the hands is worth little even with planning"
 INCONCLUSIVE = "inconclusive: CI straddles the threshold"
+# The W512 120M nets (Adam 3e-4, checkpoint 37500) the search can run on, by training seed; seed 20
+# is BASE_RUN, the net every dev run used. Dial 6 confirms on seeds 20, 21 and 23.
+NET_RUN_TEMPLATE = "4p1d_dmc_teapot_a24_u37500_seed{net_seed}_adam-lr3e-4"
+DEFAULT_NET_SEED = 20
+CONFIRM_NET_SEEDS = (20, 21, 23)
 # --sampler values: the keep_true re-deal of the honest curve, or MCMC guesses (Dial 2c).
 REDEAL_SAMPLER = "redeal"
 MCMC_SAMPLER = "mcmc"
@@ -136,10 +147,10 @@ def cheating_summary(deal_records):
 worker_net = {}
 
 
-def load_worker_net():
-    """Pool initializer: one torch thread, the specialist (BASE_RUN at CHECKPOINT) loaded once."""
+def load_worker_net(run_name):
+    """Pool initializer: one torch thread, the specialist (run_name at CHECKPOINT) loaded once."""
     torch.set_num_threads(THREADS_PER_WORKER)
-    worker_net["net"], unused_config = load_run(BASE_RUN)
+    worker_net["net"], unused_config = load_run(run_name)
 
 
 def paired_gap(deck_order, deal_index, seed, test_agent, baseline_agent, field_agent):
@@ -212,7 +223,15 @@ def main(argv=None):
     parser.add_argument("--chains", type=int, default=DEFAULT_CHAINS, help="mcmc: chains per searched turn")
     parser.add_argument("--steps", type=int, default=DEFAULT_STEPS, help="mcmc: swaps per chain")
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR, help="where the files go (smoke runs: scratch/)")
+    parser.add_argument("--net-seed", type=int, choices=CONFIRM_NET_SEEDS, default=DEFAULT_NET_SEED,
+                        help="training seed of the W512 120M net that plays every role")
+    parser.add_argument("--confirm", action="store_true", help="sealed deals, test seed 0-2, committed code only")
     args = parser.parse_args(argv)
+    # A confirm run must be reproducible from its recorded commit.
+    if args.confirm:
+        unused_commit, uncommitted = git_state(REPO_ROOT)
+        if uncommitted:
+            parser.error("--confirm refuses to run with uncommitted code under src/, scripts/ or tests/")
     # The MCMC search is built for the late game only, and takes no keep_true guesses.
     if args.sampler == MCMC_SAMPLER:
         if args.search_cutoff is NO_CUTOFF:
@@ -223,7 +242,8 @@ def main(argv=None):
     if args.samples == 0 and args.keep_true != 0.0:
         parser.error("--keep-true needs --samples > 0")
 
-    deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
+    deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=args.confirm)
+    run_name = NET_RUN_TEMPLATE.format(net_seed=args.net_seed)
     jobs = []
     for deal_index in range(len(deck_orders)):
         jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon, args.samples, args.keep_true,
@@ -231,7 +251,7 @@ def main(argv=None):
 
     start = time.perf_counter()
     deal_records = []
-    with multiprocessing.Pool(args.workers, initializer=load_worker_net) as pool:
+    with multiprocessing.Pool(args.workers, initializer=load_worker_net, initargs=(run_name,)) as pool:
         for record in pool.imap(deal_job, jobs):
             deal_records.append(record)
     seconds = time.perf_counter() - start
@@ -246,7 +266,7 @@ def main(argv=None):
     summary = cheating_summary(deal_records)
     commit, uncommitted_code = git_state(REPO_ROOT)
     summary.update({
-        "specialist_run": BASE_RUN, "checkpoint": CHECKPOINT, "top_moves": DEFAULT_TOP_MOVES,
+        "specialist_run": run_name, "checkpoint": CHECKPOINT, "confirm": args.confirm, "top_moves": DEFAULT_TOP_MOVES,
         "seed": args.seed, "field_epsilon": args.field_epsilon, "seconds": seconds,
         "agent": agent_name, "samples": args.samples, "keep_true": args.keep_true,
         "search_cutoff": args.search_cutoff, "sampler": args.sampler,
@@ -290,6 +310,11 @@ def main(argv=None):
     # Every run before Dial 5 used dev seed 22 and left it out of the name; other seeds say so.
     if args.seed != DEV_DEAL_SEED:
         suffix = suffix + f"_seed{args.seed}"
+    # Dial 6: a net other than BASE_RUN, and sealed deals, each say so in the name.
+    if args.net_seed != DEFAULT_NET_SEED:
+        suffix = suffix + f"_net-seed{args.net_seed}"
+    if args.confirm:
+        suffix = suffix + "_confirm"
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / f"summary{suffix}.json").write_text(json.dumps(summary, indent=2) + "\n")
 
