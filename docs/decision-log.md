@@ -1511,3 +1511,9 @@ plan §0 and §6, dated 2026-10-22.
 - **⚑ §2 note:** the chains and the playouts assume the field is exactly the ε 0.25 specialist (cutoff-dial entry); any gain is against that field only.
 - **Before shipping (not part of this claim):** a pass does not cover the site's W1024 net. A dev check of the search on the W1024 dev net (seed 20, 300M) comes before specialist v2 goes on stackerbot.org.
 - **Revisit if:** the probe's ETA for 200 deals exceeds 4 h of teapot wall time (then reopen speedup 1d before launching).
+
+## 2026-12-19 — Finding: the honest late MCMC search beats the specialist on dev deals (Dial 5 passes)
+- **Run (as pre-registered 2026-12-19):** 200 dev deals seed 41, ε 0.25 field, top 3, cutoff 15, 16 chains × 200 steps, BASE_RUN checkpoint 37500; teapot, commit fdb9f5d, 19:08–20:34 PST (1 h 27 min against an ETA of 1–1¼ h; the 150 s probe undercounted long turns, 57 s vs 111 worker-seconds per searched turn). Files: results/specialist_explore/oracle_cheating_search/{summary,per_deal}_late-u15_mcmc-c16-s200_field-eps0.25_seed41.*, honest_curve_k16_field-eps0.25.png.
+- **Numbers:** gap +0.044 [+0.018, +0.071] points per hand; 1,873 searched turns, override rate 10.8%; median explaining endpoints 16 of 16, fallback 2.5%; per-deal SD 0.188 (55 of 200 deals differ).
+- **Reading by the pre-registered rule:** CI low +0.018 > 0 → pass. Dial 6 goes to Nate as a separate approval. Confirm N = ⌈(2.8 · 0.188 / 0.044)²⌉ = 146 → 200 (floor).
+- **Caveats:** dev diagnostic, no claim. The gain is against the exact ε 0.25 field (⚑ §2 note). The plot puts the run at its tuning p_eq (seed 40) beside seed-22 runs; read by eye only.
