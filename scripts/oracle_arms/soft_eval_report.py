@@ -5,9 +5,10 @@ pre-registered tuning and dev-eval rules").
 The soft search at the S3-chosen T against three fields on dev seed 41, each paired deal by deal
 with the hard search on the same deals (Dial 5 for the ε 0.25 field, eval 2 for heuristic and
 styles). Per field: the soft search's gain over the specialist (its own per-deal CI) and soft
-minus hard per deal with a 95% deal-bootstrap CI. Pre-registered pass: the heuristic and styles
-gains have CI low > 0, and on the ε 0.25 field soft is not worse than hard (paired CI high ≥ 0).
-A pass is not a claim: it leads to a pre-registered sealed confirm.
+minus hard per deal with a 95% deal-bootstrap CI. Pass (decision log 2026-12-21, which amends the
+2026-12-20 rule): the heuristic and styles gains, the fields that stand in for the site's players,
+both have CI low > 0. The ε 0.25 field is a readout only: its rivals play exactly the guesser's
+own model, and no site player does. A pass is not a claim: it leads to a pre-registered sealed confirm.
 
 Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/soft_eval_report.py --temperature T
 Output: results/specialist_levers/soft_play_model/s4_report.{json,png}
@@ -62,9 +63,9 @@ def paired_differences(soft_gaps, hard_gaps):
     return differences
 
 
-def s4_passes(heuristic_gain_low, styles_gain_low, eps_difference_high):
-    """The pre-registered S4 rule: both unmodelled gains CI low > 0, ε 0.25 paired CI high >= 0."""
-    return heuristic_gain_low > 0.0 and styles_gain_low > 0.0 and eps_difference_high >= 0.0
+def s4_passes(heuristic_gain_low, styles_gain_low):
+    """The S4 rule (decision log 2026-12-21): both site-like fields' gain CI lows above 0."""
+    return heuristic_gain_low > 0.0 and styles_gain_low > 0.0
 
 
 def main():
@@ -92,8 +93,7 @@ def main():
     by_field = {}
     for row in rows:
         by_field[row["field"]] = row
-    passes = s4_passes(by_field["heuristic"]["soft_gap_low"], by_field["styles"]["soft_gap_low"],
-                       by_field["eps0.25"]["soft_minus_hard_high"])
+    passes = s4_passes(by_field["heuristic"]["soft_gap_low"], by_field["styles"]["soft_gap_low"])
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     report = {"temperature": args.temperature, "passes": passes, "fields": rows}
     (OUTPUT_DIR / "s4_report.json").write_text(json.dumps(report, indent=2) + "\n")

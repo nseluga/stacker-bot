@@ -15,9 +15,9 @@ def test_rules_choose_the_best_temperature_and_read_each_bar_the_right_way():
     assert s3_passes(-0.01, 0.05)[0] is False      # (a) fails: mixed CI low not above 0
     assert s3_passes(0.02, -0.001)[0] is False     # (b) fails: soft clearly worse on ε 0.25
 
-    assert s4_passes(0.001, 0.002, 0.0) is True
-    assert s4_passes(0.0, 0.02, 0.05) is False     # heuristic gain CI reaches 0: no clear gain
-    assert s4_passes(0.01, 0.02, -0.001) is False  # soft clearly worse than hard on ε 0.25
+    assert s4_passes(0.001, 0.002) is True
+    assert s4_passes(0.0, 0.02) is False           # heuristic gain CI reaches 0: no clear gain
+    assert s4_passes(0.02, -0.001) is False        # styles gain CI below 0
 
 
 # catches: soft and hard paired by row position instead of deal, or deals one side lacks dropped.
