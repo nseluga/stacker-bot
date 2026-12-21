@@ -111,9 +111,12 @@ def decision_row(deal_index, observation, actions, chosen_index, q_values=None):
     row["chosen_q"] = None
     row["best_q"] = None
     row["q_gap"] = None
+    row["chosen_rank"] = None
     if q_values is not None:
         row["q_values"] = list(q_values)
         row["chosen_q"] = q_values[chosen_index]
+        # Where the move played sits in the net's ranking: 1 = the net's own pick (net_ranks).
+        row["chosen_rank"] = net_ranks(q_values)[chosen_index]
         # Highest first, so the first two entries are the net's top-1 and top-2 scores.
         ranked_q = sorted(q_values, reverse=True)
         row["best_q"] = ranked_q[0]
@@ -230,13 +233,15 @@ def card_from_web(web_card):
     return Card(web_card >> 3, (web_card >> 1) & 3, web_card & 1)
 
 
-def site_hand_rows(site_hand, deal_index):
+def site_hand_rows(site_hand, deal_index, q_scorer=None):
     """
     Replays one hand from the site export with the Python engine and returns a row per human decision.
     site_hand: one parsed line of the export: {"match", "hand", "people", "record", "points"}; record
       holds the dealt hands, aside, start position and history in web card integers. people[seat] is
       an anonymous person id, or None for a bot seat.
     deal_index: the line's index in the export; goes in each row's deal field.
+    q_scorer: None, or q_scorer(observation, actions) -> one Q per action (net_q_values with a net
+      bound); then each row carries that net's Q of every legal move and the chosen move's rank.
     Returns the rows in play order, or None for a hand that starts mid-game or with no opening card (a
     set-up position, not a deal). Rows are only for human seats, with no Q, and carry person, match and hand.
     A seat that looked away all hand is dropped: MIN_CHOICES_TO_CALL_AWAY or more choices, each equal to
@@ -302,7 +307,11 @@ def site_hand_rows(site_hand, deal_index):
 
         person = site_hand["people"][seat]
         if person is not None:
-            row = decision_row(deal_index, observe(state, history), actions, taken_index)
+            observation = observe(state, history)
+            q_values = None
+            if q_scorer is not None:
+                q_values = q_scorer(observation, actions)
+            row = decision_row(deal_index, observation, actions, taken_index, q_values)
             row["person"] = person
             row["match"] = site_hand["match"]
             row["hand"] = site_hand["hand"]

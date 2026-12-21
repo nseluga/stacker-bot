@@ -451,3 +451,23 @@ def test_chosen_move_playout_equals_the_game():
 # catches: ranks counted from the wrong end (rank 1 = lowest Q), or ties split.
 def test_net_ranks_top_q_is_rank_one():
     assert net_ranks([0.2, 0.9, 0.5, 0.9]) == [4, 1, 3, 1]
+
+
+# catches: chosen_rank counted for the wrong move (off by one in actions) or from the wrong end, or
+# the site replay scoring a position other than the one the seat faced.
+def test_site_rows_rank_the_nets_own_moves_first():
+    deck_orders = select_deals(FOUR_PLAYERS, 1, DEV_DEAL_SEED, confirm=False)
+    net = seeded_net()
+    net_agent = functools.partial(checkpoint_agent, net, SHORT_HISTORY_WINDOW)
+    net_seats = [net_agent, net_agent, net_agent, net_agent]
+    site_hand, _trace, _points = synthetic_site_hand(deck_orders[0], net_seats, [0, 1, 2, 3])
+    q_scorer = functools.partial(net_q_values, net, SHORT_HISTORY_WINDOW)
+
+    rows = site_hand_rows(site_hand, DEAL_INDEX, q_scorer)
+    choice_rows = []
+    for row in rows:
+        if not row["forced"]:
+            choice_rows.append(row)
+    assert len(choice_rows) > 0
+    for row in choice_rows:
+        assert row["chosen_rank"] == 1
