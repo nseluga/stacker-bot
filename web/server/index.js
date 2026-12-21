@@ -69,8 +69,7 @@ function settingsProblem({ numPlayers, target, moveSecs, botWait, numDecks, scen
 }
 // The tutorial's bots off the script: the ranked net when served (a real game), else greedy. Its strong hand 2 still wins.
 const TUTOR_AGENT = "greedy";
-// Tutorial bot think time, seconds: quick on the script, a real table's pace off it.
-const TUTOR_WAITS = { scripted: [1, 1], free: [2, 4] };
+const TUTOR_WAIT = [1, 1]; // tutorial bots: 1 s per move, on the script and off it
 const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
 // The one ranked setup; any other table is casual. The client's RANKED (render.js) must match.
 const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
@@ -788,7 +787,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           await sleep(2 * botDelayMs); // the deal animation runs about 2s
           if (closed || l.dead || l.game !== g || g.state.turn !== seat) continue;
         }
-        const [lo, hi] = l.tutorial ? TUTOR_WAITS[scriptedAction(l) ? "scripted" : "free"] : BOT_WAITS[l.botWait] ?? BOT_WAITS["1"];
+        const [lo, hi] = l.tutorial ? TUTOR_WAIT : BOT_WAITS[l.botWait] ?? BOT_WAITS["1"];
         const wait = (lo + Math.random() * (hi - lo)) * botDelayMs; // Math.random, not random: that one feeds the deals
         l.thinking = seat;
         l.thinkEnds = Date.now() + wait;

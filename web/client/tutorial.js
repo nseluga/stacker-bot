@@ -53,7 +53,7 @@ export const SCRIPTS = [
     step(1, "8♣ 9♣ 10♣"),
     step(2, "pass"),
     step(3, "J♠ Q♠ K♦"),
-    step(0, "pass", t("pile", "Same shape, higher card wins"), t("pass", "Can't beat it? Pass")),
+    step(0, "pass", t("pile", "Same shape, higher card wins"), t("pile", "Runs rank by their highest card: K♦ beats 10♣"), t("pass", "Can't beat it? Pass")),
     step(1, "pass"),
     step(3, "K♠"),
     step(0, "K♣", t("seat3", "Everyone passed. Cal leads"), t("pile", "Same rank? Suit wins: ♠ ♣ ♦ ♥"), t("cards", "K♣ beats K♠")),
@@ -79,7 +79,7 @@ export const SCRIPTS = [
     step(0, "pass", t("pass", "Save your bomb. Pass")),
     // Round 2: a bot leads 6-7; the game waits on your turn while the coach explains it.
     step(3, "6♣ 7♦"),
-    step(0, "pass", t("pile", "6 + 7 counts as a run!"), t("pile", "Only when leading a round"), t("pass", "No run to beat it. Pass")),
+    step(0, "pass", t("pile", "6-7 counts as a run: 5-6-7!"), t("pile", "Only when leading a round"), t("pile", "To beat it, play a run of 3"), t("pass", "You have no run. Pass")),
   ],
 ];
 
