@@ -7,6 +7,7 @@
 - **Stage plans:** `docs/stage-plans/<slug>.md`, one per stage, written when its milestone is reached
 - **Project index:** `~/os/projects/big-two-ai/README.md`
 - **Process standard:** `~/os/knowledge/frameworks/research-standards.md`; code style `research-code-standards.md`
+- **Research work only** (not `web/`): read `~/os/knowledge/frameworks/playbooks/research.md` first.
 
 ## How code gets written
 Per `/research-partner`: Claude writes, one piece (one function) at a time — planned with Nate
