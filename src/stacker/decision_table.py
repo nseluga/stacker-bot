@@ -86,6 +86,8 @@ def decision_row(deal_index, observation, actions, chosen_index, q_values=None):
         "passed_seats": passed_seats,
         "legal_moves": len(actions),
         "forced": len(actions) == 1,
+        # Index of the move played in actions, so a row's q_values can be read at the played move.
+        "chosen_index": chosen_index,
     }
 
     # Cards left in absolute seat order; a view relative to the acting seat can be derived later.
