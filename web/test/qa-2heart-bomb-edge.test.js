@@ -146,3 +146,17 @@ test("a bomb that is the bomb holder's last cards, played on the 2♥, finishes 
   assert.ok(st.turn !== 1);
   h.ws.close();
 });
+
+// catches: the clock never arming for a bomb holder sitting right after the 2♥ (no pass moves the count, so the
+// hold's clock key stuck and they had unlimited time to bomb).
+test("turn clock: armed for a bomb holder right after the 2♥, and its timeout passes", async () => {
+  const s = await boot({ clockMs: 40 }); // 10 s -> 400 ms
+  const hands = [[...quad(10), card(5, 1)], [card(1, 1), card(6, 1)], [TOP, card(0, 2)]];
+  const { h } = await lobby(s, base(3, hands, { turn: 2, table: [card(11, 0)], tableSeat: 1 }), ["greedy", "greedy"], { create: { moveSecs: 10 } });
+  const hold = await h.waitFor((m) => m.type === "state" && m.sweep === true, { ms: 6000 });
+  const mine = await h.waitFor((m) => m.type === "state" && !m.sweep && m.turn === 0 && m._t > hold._t && m.table?.cards?.includes(TOP));
+  assert.ok(mine.clockMs > 0 && mine.clockMs <= 400, `clock armed for the bomb holder (${mine.clockMs})`);
+  const aft = await h.waitFor((m) => m.type === "state" && m.history.length >= 2, { ms: 3000 });
+  assert.deepEqual(acts(aft, 1, 2), [[0, "pass"]], "the clock ran out and passed for them");
+  h.ws.close();
+});

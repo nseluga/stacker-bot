@@ -475,8 +475,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const key = `${l.handNumber}:${g.history.length}`;
     if (l.clockKey === key) return;
     clearTimeout(l.clockTimer);
-    l.clockKey = key;
     l.turnEnds = null;
+    // The 2♥ hold: no clock, and the key stays unset so the sweep's end arms it, even when no pass moved the count
+    // (a bomb holder sitting right after the 2♥ would otherwise get no clock at all).
+    l.clockKey = l.sweeping ? null : key;
     const secs = moveSecs(l);
     if (!secs || l.sweeping || g.state.turn === null || l.seats[g.state.turn].kind !== "human") return;
     const ms = (secs + (g.history.length === 0 ? 2 : 0)) * clockMs; // +2: the deal animation

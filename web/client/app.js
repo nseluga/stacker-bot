@@ -224,6 +224,10 @@ function drawEmotes() {
   $("emoteedit").textContent = emoteEditing ? "Done" : "Edit";
   $("emoteallhd").textContent = emoteEditing ? "Tap to pin or unpin" : "All";
   emotePop.classList.toggle("editing", emoteEditing);
+  const folded = pref.get("emoteFold") === "1";
+  emotePop.classList.toggle("folded", folded);
+  $("emotefold").textContent = folded ? "+" : "−";
+  $("emotefold").ariaLabel = folded ? "Show all emotes" : "Hide the other emotes";
   $("emotefav").innerHTML = emoteFavs.filter(canSend).map(emoteChip).join("") || `<span class="aside">Tap Edit, then tap any emote to pin it here.</span>`;
   $("emoterecent").innerHTML = [...PHRASES.filter(ownsEmote), ...Object.keys(CUSTOM).filter(ownsEmote), ...new Set([...DEFAULT_EMOJI, ...recentEmotes()])].map(emoteChip).join("");
 }
@@ -260,6 +264,7 @@ function emotePicker(open) {
   if (!matchMedia("(pointer: coarse)").matches) emoteIn.focus(); // touch: no keyboard until they tap the chat box
 }
 $("emoteedit").addEventListener("click", () => { emoteEditing = !emoteEditing; drawEmotes(); });
+$("emotefold").addEventListener("click", () => { pref.set("emoteFold", pref.get("emoteFold") === "1" ? "0" : "1"); drawEmotes(); placeEmotePop(); });
 function sendEmote(emoji) {
   typingOn = false; // the emote ends it on the server too
   net.send({ type: "emote", emoji });

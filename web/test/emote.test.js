@@ -148,3 +148,15 @@ test("emote: new phrases, and favorites survive a pref round-trip", () => {
   assert.deepEqual(parseFavs(JSON.stringify(["water", "water", "nope", 5, null, "😀😀"])), ["water"]);
   for (const bad of [null, "", "{", "{}", '"x"', "5"]) assert.deepEqual(parseFavs(bad), [], String(bad));
 });
+
+// catches: the Favorites fold button missing, not hiding All, or All staying hidden while pinning (Edit).
+test("emote picker: − folds All away under Favorites, + brings it back, Edit shows it again", () => {
+  const html = readFileSync(new URL("../client/index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../client/extras.css", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
+  assert.match(html, /id="emoteedit"[^>]*>Edit<\/button><button type="button" id="emotefold"[^>]*>−<\/button>/);
+  assert.match(html, /class="pk-hd pk-all"><span id="emoteallhd">/);
+  assert.match(css, /\.emotepop\.folded:not\(\.editing\) :is\(\.pk-all, #emoterecent\)[^{]*\{ display: none; \}/);
+  assert.match(app, /\$\("emotefold"\)\.textContent = folded \? "\+" : "−";/);
+  assert.match(app, /pref\.set\("emoteFold"/);
+});
