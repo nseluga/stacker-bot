@@ -127,6 +127,28 @@ def bot_style_log_odds(bots, slip, observation, actions, action):
     return math.log(total_chance / len(bots))
 
 
+def remember_answers(bot):
+    """
+    Wraps a bot so it works out its move once per position and repeats that answer afterwards.
+    bot: agent(observation, actions, rng) -> one of actions. Returns an agent with the same form.
+
+    The chains keep coming back to the same rival hands, so most of BotStyles' questions are
+    repeats. An Observation holds the hand, the table and every move so far, and the legal moves
+    follow from it, so it names the position completely. The answer must not depend on where the
+    rng stands: safe under bot_style_log_odds, which hands over a freshly seeded rng each time,
+    not for a bot playing a real game.
+    The memory lasts as long as the returned agent, so wrap the bots afresh for each deal.
+    """
+    answers = {}
+
+    def remembering_bot(observation, actions, rng):
+        if observation not in answers:
+            answers[observation] = bot(observation, actions, rng)
+        return answers[observation]
+
+    return remembering_bot
+
+
 def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsilon, seat_agents=None,
                          snapshot_seats=None):
     """

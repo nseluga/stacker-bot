@@ -18,6 +18,7 @@ from oracle_arms.weighted_guess import (
     guess_log_likelihood,
     mcmc_owner_odds,
     proposal_log_likelihoods,
+    remember_answers,
     rival_log_likelihoods,
     swap_unseen_cards,
     weighted_owner_odds,
@@ -60,6 +61,8 @@ LOG_TOLERANCE = 1e-9
 # Blended-style guesser: the slip chance in its tests, and the seat whose view is guessed from.
 TEST_SLIP = 0.1
 SEARCHER_SEAT = 0
+# Guessed deals scored with and without the bots' memory.
+MEMORY_GUESSES = 6
 
 
 def untrained_net():
@@ -512,3 +515,46 @@ def test_a_random_bot_answers_the_same_position_the_same_way():
     assert first_answer == second_answer
     # Exactly one move is the bot's own pick, however many times it is asked.
     assert first_answer.count(max(first_answer)) == 1
+
+
+# catches: an answer reused in a different position (a key missing the hand, the table or the
+# history), which would change scores; and a memory that never recognises a repeat.
+def test_remembered_answers_change_no_score():
+    net = untrained_net()
+    bot_calls = []
+
+    def net_agent(observation, actions, rng):
+        bot_calls.append(observation)
+        return checkpoint_agent(net, HISTORY_WINDOW, observation, actions, rng)
+
+    fresh_bots = [heuristic_agent, greedy_agent, net_agent]
+    remembering_bots = []
+    for bot in fresh_bots:
+        remembering_bots.append(remember_answers(bot))
+    fresh_model = BotStyles([fresh_bots] * FOUR_PLAYERS, TEST_SLIP)
+    remembering_model = BotStyles([remembering_bots] * FOUR_PLAYERS, TEST_SLIP)
+
+    deck_order = select_deals(FOUR_PLAYERS, 1, DEV_SEED, confirm=False)[DEAL_INDEX]
+    snapshot = field_game_decisions(net, HISTORY_WINDOW, deck_order, DEAL_INDEX, DEV_SEED, FIELD_EPSILON)[-1]
+    dealt = deal_from_order(deck_order, FOUR_PLAYERS)
+    num_decks = CONFIGS[FOUR_PLAYERS].num_decks
+    state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
+    for unused_seat, action in snapshot["trace"]:
+        apply_action(state, action)
+
+    # The true deal first (never ruled out), then random guesses, all through one shared memory.
+    guesses = [state]
+    rng = random.Random(GUESS_SEED)
+    for unused_guess in range(MEMORY_GUESSES):
+        guesses.append(partial_redeal(state, snapshot["seat"], UNIFORM, rng))
+    for guess in guesses:
+        fresh = rival_log_likelihoods(
+            net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], fresh_model)
+        remembered = rival_log_likelihoods(
+            net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], remembering_model)
+        assert remembered == fresh
+
+    # Scoring the true deal again is all repeats, so the net bot is never asked.
+    bot_calls.clear()
+    rival_log_likelihoods(net, HISTORY_WINDOW, state, snapshot["trace"], snapshot["seat"], remembering_model)
+    assert bot_calls == []
