@@ -100,6 +100,7 @@ export const TOUR = [
   { at: "#tab-friends", say: "Tap Friends to play together", tab: "friends" },
   { at: "#tab-ranks", say: "Tap Ranks for the leaderboard", tab: "ranks" },
   { at: "#tab-profile", say: "Tap Profile for your stats", tab: "profile" },
+  { at: '.pdoor[href="#locker"]', say: "Your Locker: avatar, decks and crates", tab: "profile", tap: true },
   { at: "#tab-learn", say: "Tap Learn for rules and practice", tab: "learn" },
   { at: null, say: "You're all set!", done: true },
 ];
