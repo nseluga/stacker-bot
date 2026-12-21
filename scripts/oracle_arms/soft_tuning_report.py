@@ -65,8 +65,15 @@ def shared_draw(run):
 
 
 def run_temperature(npz_path):
-    """A run's --temperature, from the json beside its npz (None for the hard guesser)."""
-    return json.loads(Path(npz_path).with_suffix(".json").read_text())["temperature"]
+    """
+    A run's --temperature, from the json beside its npz: None for the hard guesser, including runs
+    from before the softmax plan, whose json has no temperature field.
+    """
+    summary = json.loads(Path(npz_path).with_suffix(".json").read_text())
+    if "temperature" in summary:
+        return summary["temperature"]
+    else:
+        return None
 
 
 def main():

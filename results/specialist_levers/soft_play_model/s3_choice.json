@@ -1,0 +1,49 @@
+{
+  "chosen_temperature": 0.063,
+  "hard": {
+    "p_eq": 0.09616502342650608,
+    "p_eq_low": 0.05759226970929304,
+    "p_eq_high": 0.13871346738111193,
+    "decisions": 404
+  },
+  "soft": [
+    {
+      "temperature": 0.063,
+      "p_eq": 0.2706013500425468,
+      "p_eq_low": 0.22760432703631095,
+      "p_eq_high": 0.31555633948072914,
+      "decisions": 404,
+      "difference": 0.17443632661604075,
+      "difference_low": 0.12347525571539654,
+      "difference_high": 0.22675255920988505
+    },
+    {
+      "temperature": 0.126,
+      "p_eq": 0.25562375486357114,
+      "p_eq_low": 0.21571759166739432,
+      "p_eq_high": 0.2972849230753338,
+      "decisions": 404,
+      "difference": 0.15945873143706507,
+      "difference_low": 0.11043909082495963,
+      "difference_high": 0.20878194781434858
+    },
+    {
+      "temperature": 0.252,
+      "p_eq": 0.18428400197236797,
+      "p_eq_low": 0.15162947824856426,
+      "p_eq_high": 0.21899618427955214,
+      "decisions": 404,
+      "difference": 0.08811897854586188,
+      "difference_low": 0.04099182549541039,
+      "difference_high": 0.13385983011799826
+    }
+  ],
+  "runs": {
+    "mixed_hard": "results/specialist_analysis/weighted_guess/ceiling_dev_n256_seed40_mcmc_c16_s200_stride1_u15_field-mixed.npz",
+    "mixed_soft": [
+      "results/specialist_analysis/weighted_guess/ceiling_dev_n256_seed40_mcmc_c16_s200_stride1_u15_field-mixed_soft-T0.063.npz",
+      "results/specialist_analysis/weighted_guess/ceiling_dev_n256_seed40_mcmc_c16_s200_stride1_u15_field-mixed_soft-T0.126.npz",
+      "results/specialist_analysis/weighted_guess/ceiling_dev_n256_seed40_mcmc_c16_s200_stride1_u15_field-mixed_soft-T0.252.npz"
+    ]
+  }
+}

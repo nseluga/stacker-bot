@@ -1,0 +1,25 @@
+{
+  "chosen_temperature": 0.063,
+  "passes": false,
+  "a_beats_hard_on_mixed": true,
+  "mixed_difference": {
+    "temperature": 0.063,
+    "p_eq": 0.2706013500425468,
+    "p_eq_low": 0.22760432703631095,
+    "p_eq_high": 0.31555633948072914,
+    "decisions": 404,
+    "difference": 0.17443632661604075,
+    "difference_low": 0.12347525571539654,
+    "difference_high": 0.22675255920988505
+  },
+  "b_not_worse_on_eps": false,
+  "eps_difference": {
+    "difference": -0.24647950370569177,
+    "difference_low": -0.30026198338067756,
+    "difference_high": -0.19613252358499336
+  },
+  "runs": {
+    "eps_hard": "results/specialist_analysis/weighted_guess/ceiling_dev_n64_seed40_mcmc_c16_s200_stride1_u25.npz",
+    "eps_soft": "results/specialist_analysis/weighted_guess/ceiling_dev_n64_seed40_mcmc_c16_s200_stride1_u15_soft-T0.063.npz"
+  }
+}
