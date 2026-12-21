@@ -1524,3 +1524,8 @@ plan §0 and §6, dated 2026-10-22.
 - **Reading by the pre-registered rule:** pooled CI low +0.025 > 0 → pass. Dev predicted +0.044 [+0.018, +0.071] (seed 41).
 - **Claim:** an honest top-3 search at ≤ 15 unseen cards, with MCMC guesses under the field's own policy, scores about +0.04 points per hand (about 5% of a seat's fair 0.75) more than the greedy specialist, against the ε 0.25 specialist field.
 - **Limits:** the gain is against the exact ε 0.25 self-field (⚑ §2 note); its size varies by net (0.02 to 0.06), and the pooled CI covers deals, not nets; the site's W1024 net is not covered (shipping check required, 2026-12-19 pre-registration).
+
+## 2026-12-20 — Shipping check targets the net the site runs (amends the 2026-12-19 pre-registration)
+- **Decision (Nate):** the dev check of the honest late MCMC search before it goes on stackerbot.org uses the net the site serves as specialist-v0.1 (web/models.json): `4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4`, checkpoint 37500 (W1024, 120M), not the W1024 seed-20 300M net named on 2026-12-19. Dev deals only, as before.
+- **Rationale:** the check asks whether the search helps the net that will actually play on the site; the 12-19 entry named a net the site does not run.
+- **Revisit if:** v2 ships on a different net; the check then follows that net.
