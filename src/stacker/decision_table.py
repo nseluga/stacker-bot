@@ -237,8 +237,8 @@ def site_hand_rows(site_hand, deal_index):
       holds the dealt hands, aside, start position and history in web card integers. people[seat] is
       an anonymous person id, or None for a bot seat.
     deal_index: the line's index in the export; goes in each row's deal field.
-    Returns the rows in play order, or None for a hand that starts mid-game (a set-up position, not a
-    deal). Rows are only for human seats, with no Q, and carry person, match and hand.
+    Returns the rows in play order, or None for a hand that starts mid-game or with no opening card (a
+    set-up position, not a deal). Rows are only for human seats, with no Q, and carry person, match and hand.
     A seat that looked away all hand is dropped: MIN_CHOICES_TO_CALL_AWAY or more choices, each equal to
     the server's automatic move (pass when legal, else the first legal play).
     Raises ValueError if a move is out of turn or illegal in the Python engine, or if the replayed points
@@ -247,6 +247,10 @@ def site_hand_rows(site_hand, deal_index):
     record = site_hand["record"]
     start = record["start"]
     if start["table"] is not None or len(start["finishOrder"]) > 0:
+        return None
+    # Every dealt hand opens with the lowest card's holder playing it; no opening card means the
+    # position was set up by hand.
+    if start["openingCard"] is None:
         return None
 
     hands = []
