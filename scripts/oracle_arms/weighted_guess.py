@@ -79,20 +79,27 @@ FIRST_CHUNK = 2
 ALL_RIVALS = None
 
 
-def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsilon):
+def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsilon, seat_agents=None,
+                         snapshot_seats=None):
     """
     Plays one dev game with noisy_specialist(net, history_window, epsilon) in all four seats, so
     every seat's rivals are exactly the field, and snapshots each turn with a choice.
     net, history_window: as dmc.load_checkpoint_net returns them.
     deck_order, deal_index, seed: the dev deal, as select_deals gives it.
-    Returns a list of dicts, one per turn with at least MIN_CHOICES legal moves, in play order:
+    seat_agents: None for the field above in every seat, or one agent per seat (softmax plan S3's
+      mixed table, run_weighted_guess --field mixed); the game rng is the same either way.
+    snapshot_seats: None to snapshot every seat's turns, or the seats whose turns are snapshotted
+      (the mixed table's searcher seat, so every guess is of that mix of rivals).
+    Returns a list of dicts, one per snapshotted turn with at least MIN_CHOICES legal moves, in play order:
       seat: int, the acting seat;
       trace: list of (seat, action), every move before this turn (the public history);
       labels: int64 numpy [CARD_GRID_SIZE] from owner_labels, the true owner of each unseen card;
       cards_left: list of ints, cards held per owner label (rivals in label order, then the aside).
     Raises AssertionError if the labelled cells are not exactly the cells the seat cannot see.
     """
-    field_agent = noisy_specialist(net, history_window, epsilon)
+    if seat_agents is None:
+        field_agent = noisy_specialist(net, history_window, epsilon)
+        seat_agents = [field_agent, field_agent, field_agent, field_agent]
 
     num_decks = CONFIGS[FOUR_PLAYERS].num_decks
     dealt = deal_from_order(deck_order, FOUR_PLAYERS)
@@ -108,7 +115,11 @@ def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsi
 
         # The snapshot is taken before the move is chosen or applied, so its trace and labels
         # describe the moment the seat decides.
-        if len(actions) >= MIN_CHOICES:
+        if snapshot_seats is None:
+            snapshot_turn = True
+        else:
+            snapshot_turn = acting_seat in snapshot_seats
+        if snapshot_turn and len(actions) >= MIN_CHOICES:
             labels = owner_labels(state, acting_seat)
 
             # Self-check: the labelled cells are exactly the cells this seat's view marks unseen.
@@ -131,8 +142,8 @@ def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsi
                 "cards_left": cards_left,
             })
 
-        # The real game goes on with the field's move, drawn from the game rng.
-        action = field_agent(observation, actions, game_rng)
+        # The real game goes on with the seat's own move, drawn from the game rng.
+        action = seat_agents[acting_seat](observation, actions, game_rng)
         trace.append((acting_seat, action))
         apply_action(state, action)
     return snapshots

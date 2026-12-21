@@ -18,6 +18,12 @@ Run: PYTHONPATH=src:scripts .venv/bin/python scripts/oracle_arms/run_weighted_gu
      ESS bar, so the ceiling is read with MCMC)
      --max-unseen U keeps only decisions with at most U unseen cards (the late-game tuning runs,
      decision log 2026-12-14 "sampler tuning before building the search")
+Softmax plan S3 (decision log 2026-12-20): --field mixed plays a mixed table instead of the ε field:
+one searcher seat (the W512 specialist, where the search sits) and three rivals, the ε 0.25
+specialist, the heuristic and the site's v0.1 net (W1024 seed 23), placed by mixed_field_seats so
+each type sits in each place relative to the searcher equally often. Only the searcher's turns are
+guessed, so every guess is of that mix of rivals. Run names get _field-mixed.
+
 Output: results/specialist_analysis/weighted_guess/<run name>.{npz,json,csv}
 """
 
@@ -37,9 +43,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state, select_deals
-from oracle_arms.cheating_search import Softmax
+from oracle_arms.cheating_search import Softmax, noisy_specialist
 from oracle_arms.run_cheating_search import BOOTSTRAP_SEED, DEV_DEAL_SEED, NOISY_FIELD, load_worker_net, worker_net
-from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT
+from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT, load_run
 from oracle_arms.weighted_guess import (
     DEFAULT_PLAY_MODEL,
     FIELD_EPSILON,
@@ -52,8 +58,11 @@ from owner_probe.fit import floor_card_scores
 from owner_probe.keep_true_scale import calibration_table, keep_true_with_ci
 
 from stacker.cards import CONFIGS, deal_from_order
+from stacker.dmc import checkpoint_agent
 from stacker.encode import CARD_GRID_SIZE
+from stacker.evaluate import mixed_table_agents
 from stacker.game import HandState, apply_action
+from stacker.heuristic import heuristic_agent
 from stacker.oracle import NOT_UNSEEN, owner_labels
 from stacker.style_profiles import draw_deals
 
@@ -70,10 +79,17 @@ ROW_FIELDS = ["card_losses", "floor_losses", "labels", "cards_left", "odds", "es
 MIN_MEDIAN_ESS = 20.0
 # --max-unseen's default: keep decisions however many cards are unseen.
 EVERY_DECISION = None
+# --field values: the ε 0.25 field in every seat (every run before S3), or the S3 mixed table.
+NOISY_GUESS_FIELD = "noisy"
+MIXED_FIELD = "mixed"
+# The mixed table's v0.1 rival: the net the site serves as specialist-v0.1.
+V01_RUN = "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4"
+SEATS_PER_TABLE = 4
+RIVALS_PER_TABLE = 3
 
 
 def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen=EVERY_DECISION,
-                      play_model=DEFAULT_PLAY_MODEL):
+                      play_model=DEFAULT_PLAY_MODEL, seat_agents=None, snapshot_seats=None):
     """
     The weighted guess at every `stride`-th field decision of one dev game, scored like the probe.
     net, history_window: the field net. deck_order, deal_index, seed: the dev deal.
@@ -83,7 +99,8 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
     max_unseen: EVERY_DECISION, or an int; of the stride's decisions, keep only those where the
       deciding seat has at most this many unseen cards (rivals' hands plus the aside).
     play_model: the guesser's model of the rivals (TopThree or Softmax); the field that plays the
-      game stays noisy_specialist at FIELD_EPSILON.
+      game stays noisy_specialist at FIELD_EPSILON unless seat_agents is given.
+    seat_agents, snapshot_seats: as field_game_decisions takes them (the mixed table).
     Raises AssertionError if a rebuilt state does not match its snapshot.
     Returns a dict of arrays, one row per kept decision (D rows):
       card_losses float64 [D, CARD_GRID_SIZE]: -log of the weighted guess's odds on the true owner,
@@ -93,7 +110,8 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
       odds float64 [D, CARD_GRID_SIZE, num_players]: the weighted guess's owner odds;
       ess float64 [D]; deal int64 [D]; decision int64 [D], the snapshot's index in the game.
     """
-    snapshots = field_game_decisions(net, history_window, deck_order, deal_index, seed, FIELD_EPSILON)
+    snapshots = field_game_decisions(
+        net, history_window, deck_order, deal_index, seed, FIELD_EPSILON, seat_agents, snapshot_seats)
     num_decks = CONFIGS[FOUR_PLAYERS].num_decks
 
     card_losses = []
@@ -142,6 +160,21 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
         ess.append(decision_ess)
         decisions.append(decision)
 
+    # A deal with no kept decision (e.g. the mixed table's searcher never reaches the late game)
+    # still returns arrays of the right shapes, with 0 rows, so the deals stack.
+    num_owners = FOUR_PLAYERS
+    if len(decisions) == 0:
+        empty_rows = {
+            "card_losses": np.zeros((0, CARD_GRID_SIZE), dtype=np.float64),
+            "floor_losses": np.zeros((0, CARD_GRID_SIZE), dtype=np.float64),
+            "labels": np.zeros((0, CARD_GRID_SIZE), dtype=np.int64),
+            "cards_left": np.zeros((0, num_owners), dtype=np.int64),
+            "odds": np.zeros((0, CARD_GRID_SIZE, num_owners), dtype=np.float64),
+            "ess": np.zeros(0, dtype=np.float64),
+            "deal": np.zeros(0, dtype=np.int64),
+            "decision": np.zeros(0, dtype=np.int64),
+        }
+        return empty_rows
     labels = np.array(labels, dtype=np.int64)
     cards_left = np.array(cards_left, dtype=np.int64)
     floor_losses, unused_floor_correct = floor_card_scores(cards_left, labels)
@@ -161,12 +194,48 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
     }
 
 
+def mixed_field_seats(deal_index, searcher_agent, rival_agents):
+    """
+    The mixed table for one deal: (agents, searcher_seat).
+    searcher_agent: the seat whose turns are guessed. rival_agents: the RIVALS_PER_TABLE rival types,
+      in a fixed order. Returns a list of SEATS_PER_TABLE agents and the searcher's seat.
+    The searcher sits in seat deal_index mod 4, and the rivals' order round the table shifts by one
+    every 4 deals (stacker.evaluate.mixed_table_agents), so over 12 deals every rival type sits in
+    every place relative to the searcher (just after, across, just before) equally often.
+    """
+    searcher_seat = deal_index % SEATS_PER_TABLE
+    shift = (deal_index // SEATS_PER_TABLE) % RIVALS_PER_TABLE
+    return mixed_table_agents(searcher_agent, rival_agents, searcher_seat, shift), searcher_seat
+
+
+def load_guess_worker(field):
+    """Pool initializer: BASE_RUN as the field net, and for the mixed table the v0.1 net as well."""
+    load_worker_net(BASE_RUN, NOISY_FIELD)
+    if field == MIXED_FIELD:
+        worker_net["v0.1"], unused_config = load_run(V01_RUN)
+
+
 def ceiling_deal_job(job):
     """Pool job: ceiling_deal_rows for one deal on the worker's field net. job is
-    (deck_order, deal_index, seed, sampler, stride, max_unseen, play_model)."""
-    deck_order, deal_index, seed, sampler, stride, max_unseen, play_model = job
+    (deck_order, deal_index, seed, sampler, stride, max_unseen, play_model, field)."""
+    deck_order, deal_index, seed, sampler, stride, max_unseen, play_model, field = job
     net, history_window = worker_net["net"]
-    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen, play_model)
+    seat_agents = None
+    snapshot_seats = None
+    if field == MIXED_FIELD:
+        v01_net, v01_window = worker_net["v0.1"]
+
+        def searcher(observation, actions, rng):
+            return checkpoint_agent(net, history_window, observation, actions, rng)
+
+        def v01_rival(observation, actions, rng):
+            return checkpoint_agent(v01_net, v01_window, observation, actions, rng)
+
+        rivals = [noisy_specialist(net, history_window, FIELD_EPSILON), heuristic_agent, v01_rival]
+        seat_agents, searcher_seat = mixed_field_seats(deal_index, searcher, rivals)
+        snapshot_seats = [searcher_seat]
+    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen,
+                             play_model, seat_agents, snapshot_seats)
 
 
 def main(argv=None):
@@ -186,6 +255,8 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, >= 10")
     parser.add_argument("--max-unseen", type=int, default=EVERY_DECISION,
                         help="keep only decisions with at most this many unseen cards")
+    parser.add_argument("--field", choices=(NOISY_GUESS_FIELD, MIXED_FIELD), default=NOISY_GUESS_FIELD,
+                        help="the games guessed in: the ε 0.25 field everywhere, or the S3 mixed table")
     parser.add_argument("--temperature", type=float,
                         help="guess with Softmax(T) rivals instead of the hard top-3 model (softmax plan S1)")
     args = parser.parse_args(argv)
@@ -212,15 +283,16 @@ def main(argv=None):
     deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
     jobs = []
     for deal_index in range(len(deck_orders)):
-        jobs.append((deck_orders[deal_index], deal_index, args.seed, sampler, args.stride, args.max_unseen, play_model))
+        jobs.append((deck_orders[deal_index], deal_index, args.seed, sampler, args.stride, args.max_unseen, play_model,
+                     args.field))
 
     # Each field becomes one list of per-deal arrays, in deal order (imap keeps job order).
     start = time.perf_counter()
     columns = {}
     for field in ROW_FIELDS:
         columns[field] = []
-    # The worker loads the field net, BASE_RUN (the net the guesser scores with), with no styles net.
-    with multiprocessing.Pool(args.workers, initializer=load_worker_net, initargs=(BASE_RUN, NOISY_FIELD)) as pool:
+    # The worker loads the field net, BASE_RUN (the net the guesser scores with), and v0.1 for the mixed table.
+    with multiprocessing.Pool(args.workers, initializer=load_guess_worker, initargs=(args.field,)) as pool:
         for deal_rows in pool.imap(ceiling_deal_job, jobs):
             for field in ROW_FIELDS:
                 columns[field].append(deal_rows[field])
@@ -246,6 +318,8 @@ def main(argv=None):
     run_name = f"ceiling_dev_n{args.deals}_seed{args.seed}_{sampler_name}_stride{args.stride}"
     if args.max_unseen is not EVERY_DECISION:
         run_name = run_name + f"_u{args.max_unseen}"
+    if args.field == MIXED_FIELD:
+        run_name = run_name + "_field-mixed"
     if args.temperature is not None:
         run_name = run_name + f"_soft-T{args.temperature:g}"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -271,6 +345,7 @@ def main(argv=None):
         "stride": args.stride,
         "max_unseen": args.max_unseen,
         "temperature": args.temperature,
+        "field": args.field,
         "workers": args.workers,
         "decisions": num_rows,
         "seconds": seconds,
