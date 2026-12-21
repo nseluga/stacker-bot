@@ -1011,3 +1011,32 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Tuning plot labels x-ticks as powers of 2, not 100/200/400/800 (cosmetic).
   - A searched decision at S 200 costs ~76 s of one core; Dial 5's 200-deal eval needs an ETA from a probe.
 - **Next:** Dial 2a–2c (build `MCMCSearchAgent`, cutoff 15, 16 chains × 200 steps), then Dial 4 pre-registration on eval seed 41 and the Dial 5 paired eval.
+
+## 2026-12-19 to 2026-12-20 — `specialist_levers` honest late MCMC search: built, dev pass, confirm pass; how it holds up against people and other fields
+- **Did:**
+  - Dial 2a–2c: `mcmc_guessed_deals` (dff069d), `MCMCSearchAgent` in `scripts/oracle_arms/mcmc_search.py` with a no-leak test (5fbc461), `--sampler mcmc --chains --steps` (53c7671).
+  - Dial 4 pre-registration (fdb9f5d); Dial 5 dev eval on seed 41 (7f7ede1) with the MCMC point on the keep_true plot (2895649).
+  - Dial 6 confirm on sealed deals, nets 20/21/23 at test seeds 0/1/2 (`--net-seed`, `--confirm`, 70a7fab); `confirm_report.py` pools per deal (6d1e8ce).
+  - Eval 2 (not gating): `--field {noisy, heuristic, styles}` (c5a7a75); heuristic and styles runs on teapot; `plot_field_robustness.py`.
+  - Top-3 diagnostic: anonymized site extract (`scripts/site_play/extract_site_log.py`, 7d6b73d), `chosen_rank` and a `q_scorer` in `site_hand_rows` (bf0ad38), `run_top3_coverage.py` (0702c80, 61e12c1).
+  - Decisions: shipping check moves to the net the site runs (v0.1, W1024 seed 23, 120M); next guesser change is a softmax play model with a tuned temperature, per-rival adaptation as backup (b3565fe).
+- **Why:** the tuning showed the sampler gets good enough guesses at ≤ 15 unseen; the build and the paired evals ask whether that turns into points, and the diagnostic and eval 2 ask whether it survives opponents that do not play like the specialist.
+- **Results:**
+  - Dial 5 dev: +0.044 [+0.018, +0.071] points per hand, overrides 10.8%, fallback 2.5%.
+  - Dial 6 confirm: pooled +0.038 [+0.025, +0.051], pass (nets +0.021, +0.030, +0.063). First confirmed gain over the M4 specialist family.
+  - Top-3 diagnostic (W512 ranking): humans leave the top 3 on 14.6% of choices (41 regular players 11–21%), heuristic 20%, v0.1 7%; 53% of human seat-hands do so before late, heuristic 67%, v0.1 32%.
+  - Eval 2: heuristic +0.004 [−0.006, +0.015] with 72% fallback; styles +0.014 [−0.001, +0.028] with 86% fallback.
+- **Learned:**
+  - The guesser is Bayes: P(hand | moves) ∝ P(moves | hand) × P(hand). Asking "given what you played, what do you hold" is the same question; what breaks is the play model inside it. A hard top-3 model gives a move outside the top 3 probability 0, so one such move removes the true deal for the rest of the hand.
+  - People play near the net (54% its top move, against 66% between two strong nets) but not near enough for a zero-tolerance model: at a table of three people about 90% of late searches would see the true deal ruled out (rough: assumes independent seats).
+  - "True deal ruled out" and "fallback" differ: chains often still find deals that explain every move under guessed hands, deals that exclude the truth by construction (heuristic probe: ~96% ruled out predicted, 67–72% full fallback).
+  - With the wrong play model the search does not lose points here, it just stops gaining: uniform guesses keep almost none of the gain.
+  - The probe underestimated the real per-turn cost by about 2× (57 s probe, 111 worker-s in the Dial 5 run).
+  - A pool whose initializer fails restarts its workers forever; scripts now check checkpoints before starting the pool.
+- **Open:**
+  - Softmax play model: what T is tuned against (a mixed field: noisy specialist, heuristic, v0.1, maybe replayed human hands), the §3a library pass (Rebstock et al. 2019 softening, from memory, unverified), and the dev eval: plan with Nate before building.
+  - Using site hands to fit or train the guesser needs its own decision (2026-12-05 allows diagnostics only).
+  - The confirm's gain varies by net (0.02 to 0.06); the pooled CI covers deals, not nets.
+  - Shipping check on the site's v0.1 net not run yet.
+  - `pa-s3-decision` still open.
+- **Next:** plan the softmax play model with Nate (tuning target, library pass, dev eval), then the shipping check with whichever guesser wins.
