@@ -24,6 +24,12 @@ specialist, the heuristic and the site's v0.1 net (W1024 seed 23), placed by mix
 each type sits in each place relative to the searcher equally often. Only the searcher's turns are
 guessed, so every guess is of that mix of rivals. Run names get _field-mixed.
 
+Blended-style guesser (decision log 2026-12-21, plan): --field styles seats the searcher with the
+heuristic, greedy and the 60M net, rotated the same way. On that table --guesser blend judges every
+rival by all three bots averaged, and --guesser told judges each rival by the bot really in its seat
+(the yardstick, never shipped); both need --slip. --guesser q, the default, is the net's Q values
+(hard top 3, or soft with --temperature). Run names get _field-styles and, e.g., _blend-slip0.05.
+
 Output: results/specialist_analysis/weighted_guess/<run name>.{npz,json,csv}
 """
 
@@ -44,14 +50,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state, select_deals
 from oracle_arms.cheating_search import Softmax, noisy_specialist
-from oracle_arms.run_cheating_search import BOOTSTRAP_SEED, DEV_DEAL_SEED, NOISY_FIELD, load_worker_net, worker_net
+from oracle_arms.run_cheating_search import (
+    BOOTSTRAP_SEED,
+    DEV_DEAL_SEED,
+    NOISY_FIELD,
+    STYLES_FIELD,
+    field_agents_for,
+    load_worker_net,
+    worker_net,
+)
 from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT, load_run
 from oracle_arms.weighted_guess import (
     DEFAULT_PLAY_MODEL,
     FIELD_EPSILON,
     FOUR_PLAYERS,
+    BotStyles,
     field_game_decisions,
     mcmc_owner_odds,
+    remember_answers,
     weighted_owner_odds,
 )
 from owner_probe.fit import floor_card_scores
@@ -84,6 +100,11 @@ NOISY_GUESS_FIELD = "noisy"
 MIXED_FIELD = "mixed"
 # The mixed table's v0.1 rival: the net the site serves as specialist-v0.1.
 V01_RUN = "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4"
+# --guesser values: the net's Q values, every rival judged by all three styles bots, or each rival
+# judged by the bot really in its seat.
+Q_GUESSER = "q"
+BLEND_GUESSER = "blend"
+TOLD_GUESSER = "told"
 SEATS_PER_TABLE = 4
 RIVALS_PER_TABLE = 3
 
@@ -98,7 +119,7 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
       weighted_owner_odds or mcmc_owner_odds with its sizes fixed (functools.partial). stride: keep decisions 0, stride, 2 * stride, ...
     max_unseen: EVERY_DECISION, or an int; of the stride's decisions, keep only those where the
       deciding seat has at most this many unseen cards (rivals' hands plus the aside).
-    play_model: the guesser's model of the rivals (TopThree or Softmax); the field that plays the
+    play_model: the guesser's model of the rivals (TopThree, Softmax or BotStyles); the field that plays the
       game stays noisy_specialist at FIELD_EPSILON unless seat_agents is given.
     seat_agents, snapshot_seats: as field_game_decisions takes them (the mixed table).
     Raises AssertionError if a rebuilt state does not match its snapshot.
@@ -208,25 +229,64 @@ def mixed_field_seats(deal_index, searcher_agent, rival_agents):
     return mixed_table_agents(searcher_agent, rival_agents, searcher_seat, shift), searcher_seat
 
 
+def styles_play_model(guesser, slip, deal_index, searcher_agent, rival_agents):
+    """
+    The BotStyles play model for one deal of the styles table.
+    guesser: BLEND_GUESSER or TOLD_GUESSER. slip: float in (0, 1), as BotStyles takes it.
+    deal_index, searcher_agent, rival_agents: as mixed_field_seats takes them, so the told guesser
+      follows the same seat rotation as the game.
+    The bots remember their answers for this deal only.
+    """
+    remembering_rivals = []
+    for rival in rival_agents:
+        remembering_rivals.append(remember_answers(rival))
+
+    seat_bots = []
+    if guesser == BLEND_GUESSER:
+        for unused_seat in range(SEATS_PER_TABLE):
+            seat_bots.append(remembering_rivals)
+    else:
+        # One bot per seat. The searcher's own entry is there to keep the seats lined up.
+        seated_bots, unused_searcher_seat = mixed_field_seats(deal_index, searcher_agent, remembering_rivals)
+        for bot in seated_bots:
+            seat_bots.append([bot])
+    return BotStyles(seat_bots, slip)
+
+
 def load_guess_worker(field):
-    """Pool initializer: BASE_RUN as the field net, and for the mixed table the v0.1 net as well."""
-    load_worker_net(BASE_RUN, NOISY_FIELD)
+    """Pool initializer: BASE_RUN as the field net, plus the table's own net: v0.1 for the mixed
+    table, the 60M net for the styles table."""
+    if field == STYLES_FIELD:
+        load_worker_net(BASE_RUN, STYLES_FIELD)
+    else:
+        load_worker_net(BASE_RUN, NOISY_FIELD)
     if field == MIXED_FIELD:
         worker_net["v0.1"], unused_config = load_run(V01_RUN)
 
 
 def ceiling_deal_job(job):
-    """Pool job: ceiling_deal_rows for one deal on the worker's field net. job is
-    (deck_order, deal_index, seed, sampler, stride, max_unseen, play_model, field)."""
-    deck_order, deal_index, seed, sampler, stride, max_unseen, play_model, field = job
+    """
+    Pool job: ceiling_deal_rows for one deal on the worker's field net. job is
+    (deck_order, deal_index, seed, sampler, stride, max_unseen, play_model, field, guesser, slip).
+    play_model is used as given for Q_GUESSER. The bot guessers' model is built here instead,
+    because it depends on the deal's seating and its bots cannot be sent between processes.
+    """
+    deck_order, deal_index, seed, sampler, stride, max_unseen, play_model, field, guesser, slip = job
     net, history_window = worker_net["net"]
     seat_agents = None
     snapshot_seats = None
-    if field == MIXED_FIELD:
-        v01_net, v01_window = worker_net["v0.1"]
 
-        def searcher(observation, actions, rng):
-            return checkpoint_agent(net, history_window, observation, actions, rng)
+    def searcher(observation, actions, rng):
+        return checkpoint_agent(net, history_window, observation, actions, rng)
+
+    if field == STYLES_FIELD:
+        rivals = field_agents_for(STYLES_FIELD, net, history_window, FIELD_EPSILON, worker_net["styles_net"])
+        seat_agents, searcher_seat = mixed_field_seats(deal_index, searcher, rivals)
+        snapshot_seats = [searcher_seat]
+        if guesser != Q_GUESSER:
+            play_model = styles_play_model(guesser, slip, deal_index, searcher, rivals)
+    elif field == MIXED_FIELD:
+        v01_net, v01_window = worker_net["v0.1"]
 
         def v01_rival(observation, actions, rng):
             return checkpoint_agent(v01_net, v01_window, observation, actions, rng)
@@ -255,11 +315,25 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, >= 10")
     parser.add_argument("--max-unseen", type=int, default=EVERY_DECISION,
                         help="keep only decisions with at most this many unseen cards")
-    parser.add_argument("--field", choices=(NOISY_GUESS_FIELD, MIXED_FIELD), default=NOISY_GUESS_FIELD,
-                        help="the games guessed in: the ε 0.25 field everywhere, or the S3 mixed table")
+    parser.add_argument("--field", choices=(NOISY_GUESS_FIELD, MIXED_FIELD, STYLES_FIELD), default=NOISY_GUESS_FIELD,
+                        help="the games guessed in: the ε 0.25 field everywhere, the S3 mixed table, or the styles table")
     parser.add_argument("--temperature", type=float,
                         help="guess with Softmax(T) rivals instead of the hard top-3 model (softmax plan S1)")
+    parser.add_argument("--guesser", choices=(Q_GUESSER, BLEND_GUESSER, TOLD_GUESSER), default=Q_GUESSER,
+                        help="who judges the rivals' moves: the net's Q, all styles bots, or each seat's own bot")
+    parser.add_argument("--slip", type=float, help="blend and told: chance a bot makes a move other than its own")
     args = parser.parse_args(argv)
+    if args.guesser == Q_GUESSER:
+        if args.slip is not None:
+            parser.error("--slip needs --guesser blend or told")
+    else:
+        if args.field != STYLES_FIELD:
+            parser.error("--guesser blend and told need --field styles")
+        if args.temperature is not None:
+            parser.error("--temperature belongs to --guesser q")
+        if args.slip is None or not 0.0 < args.slip < 1.0:
+            parser.error("--guesser blend and told need --slip between 0 and 1")
+    # The bot guessers replace this model with their own in ceiling_deal_job.
     if args.temperature is None:
         play_model = DEFAULT_PLAY_MODEL
     elif args.temperature > 0.0:
@@ -284,14 +358,14 @@ def main(argv=None):
     jobs = []
     for deal_index in range(len(deck_orders)):
         jobs.append((deck_orders[deal_index], deal_index, args.seed, sampler, args.stride, args.max_unseen, play_model,
-                     args.field))
+                     args.field, args.guesser, args.slip))
 
     # Each field becomes one list of per-deal arrays, in deal order (imap keeps job order).
     start = time.perf_counter()
     columns = {}
     for field in ROW_FIELDS:
         columns[field] = []
-    # The worker loads the field net, BASE_RUN (the net the guesser scores with), and v0.1 for the mixed table.
+    # The worker loads the field net, BASE_RUN (the net the guesser scores with), and the table's own net if it has one.
     with multiprocessing.Pool(args.workers, initializer=load_guess_worker, initargs=(args.field,)) as pool:
         for deal_rows in pool.imap(ceiling_deal_job, jobs):
             for field in ROW_FIELDS:
@@ -320,8 +394,12 @@ def main(argv=None):
         run_name = run_name + f"_u{args.max_unseen}"
     if args.field == MIXED_FIELD:
         run_name = run_name + "_field-mixed"
+    elif args.field == STYLES_FIELD:
+        run_name = run_name + "_field-styles"
     if args.temperature is not None:
         run_name = run_name + f"_soft-T{args.temperature:g}"
+    if args.guesser != Q_GUESSER:
+        run_name = run_name + f"_{args.guesser}-slip{args.slip:g}"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     np.savez(OUTPUT_DIR / (run_name + ".npz"), **arrays)
 
@@ -346,6 +424,8 @@ def main(argv=None):
         "max_unseen": args.max_unseen,
         "temperature": args.temperature,
         "field": args.field,
+        "guesser": args.guesser,
+        "slip": args.slip,
         "workers": args.workers,
         "decisions": num_rows,
         "seconds": seconds,
