@@ -38,6 +38,15 @@ cd web && npm test                               # then fix web/engine/ until it
 | `QUESTIONS.md` | Open questions about how the bots play, for analysis and visualization |
 | `app/` | The iPhone app: a Capacitor shell around a copy of `client/` and `engine/` |
 
+## Emotes
+
+Every phrase emote (`PHRASES` in `client/emote.js`) also animates the sender's avatar while its bubble is up:
+`ANIMS` maps it to a `camera.css` `.pod.emo-<key>` animation (2.5 s, the bubble's time) and an optional glyph over
+the face. A new phrase emote ships with its animation, not later, and `test/emote-anims.test.js` fails without one.
+Prototype the animation first: a throwaway page under `client/` that imports `avatars.js`, one card per candidate,
+replay on click, served by `node web/server` and shown to Nate on localhost. Port the one he picks into `camera.css`,
+then delete the page.
+
 ## Plugging in a net later
 A bot is an object with `act(observation, actions)` and optionally `rank(observation, actions)`
 (see `engine/agents.js`). Both may be slow and may live outside the browser; the server awaits

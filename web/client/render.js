@@ -4,7 +4,7 @@ import { classify } from "/engine/patterns.js";
 import { placePoints } from "/engine/game.js";
 import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
-import { BOUNCES, CUSTOM, emoteMs, isCustom, isPhrase, isSaid } from "./emote.js";
+import { ANIMS, CUSTOM, emoteMs, isCustom, isPhrase, isSaid } from "./emote.js";
 import { rankOf } from "./ranks.js";
 import { FROST, avatarSvg, tableAvatars } from "./avatars.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
@@ -125,12 +125,12 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   const sideOf = (sx) => (sx > 55 ? "right" : sx < 45 ? "left" : ""), side = sideOf(x), up = y < 35;
   const near = [pos((d + 1) % n, n), pos((d + n - 1) % n, n)];
   const tight = side ? !up && near.some(([nx, ny]) => sideOf(nx) === side && ny > y && ny - y < 40) : near.some(([nx]) => Math.abs(nx - x) < (y < 50 ? 40 : 36));
-  const aura = auraOf(avatar);
-  const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", emote?.emoji === BOUNCES && "bouncing", side, y < 15 && "far", up && "up", y > 60 && "down", tight && "tight"].filter(Boolean).map((c) => " " + c).join("");
+  const aura = auraOf(avatar), anim = emote && Object.hasOwn(ANIMS, emote.emoji) ? ANIMS[emote.emoji] : null;
+  const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", anim && `emo-${anim[0]}`, side, y < 15 && "far", up && "up", y > 60 && "down", tight && "tight"].filter(Boolean).map((c) => " " + c).join("");
   // --ux/--uy: the unit step from the table's centre out through this seat, so a skin can set its seats further back
   const outA = (angle(d, n) * Math.PI) / 180;
   const vars = `;--ph:-${(now + i * 730) % 3200}ms;--bph:-${(now + i * 2900) % 9000}ms;--ux:${Math.cos(outA).toFixed(3)};--uy:${Math.sin(outA).toFixed(3)}${fx ? `;--fel:-${Math.round(fx.el)}ms` : ""}${emote ? `;--tel:-${Math.round(emote.el)}ms` : ""}${back}`;
-  return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av${peek ? " peek" : ""}"${peek ? ` data-act="view" data-seat="${i}" role="button" tabindex="0" aria-pressed="${peek === "on"}" aria-label="See ${esc(name === "You" ? "your" : `${name}'s`)} cards"` : ""}><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}</div>` +
+  return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av${peek ? " peek" : ""}"${peek ? ` data-act="view" data-seat="${i}" role="button" tabindex="0" aria-pressed="${peek === "on"}" aria-label="See ${esc(name === "You" ? "your" : `${name}'s`)} cards"` : ""}><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}${anim?.[1] && avatar !== undefined ? `<span class="emofx" aria-hidden="true">${anim[1]}</span>` : ""}</div>` +
     `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu, avatar) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
 }
 // A rating's rank as a chip: tier colour, "Gold II". Unranked under 5 rated matches.

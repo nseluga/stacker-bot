@@ -24,8 +24,12 @@ export const DEFAULT_EMOJI = [NUTS];
 // Which ones a player may send is the Locker's (cosmetics.js EMOTES; the server checks).
 // TODO: more picture emotes (Mic drop, Salty and Big brain were cut; new ones to come).
 export const CUSTOM = { "drop-sack": "emotes/drop-sack.svg" };
-// The phrase that also bounces the sender's avatar while its bubble is up (camera.css .pod.bouncing).
-export const BOUNCES = "yes king";
+// Phrases that also animate the sender's avatar while the bubble is up: phrase → [camera.css `.pod.emo-<key>`, an
+// optional glyph floated over the face]. A new phrase gets one too, prototyped first (web/README.md, "Emotes").
+export const ANIMS = {
+  "yes king": ["bounce"], beech: ["rage", "💢"], "Keep it calm": ["zen"], "Lay it down": ["slam"], "nudie watch": ["peek"],
+  "not calm enough": ["rattle"], chajo: ["spin"], cyp: ["nod"], water: ["jelly", "💧"],
+};
 export const isCustom = (s) => typeof s === "string" && Object.hasOwn(CUSTOM, s);
 
 // Favorites (pref `emoteFav`, client only): a JSON array of emoji, phrases and picture tokens. Anything else is dropped.

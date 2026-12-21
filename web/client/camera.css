@@ -74,8 +74,40 @@ html:root .ring .pod.fx-out { animation: stepaway 1.5s ease-in-out var(--fel) bo
 @keyframes pool { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @keyframes dot { 0%, 60%, 100% { translate: 0 0; opacity: .45; } 30% { translate: 0 -3px; opacity: 1; } }
 @keyframes think { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg) translateY(1px); } }
-.pod.talking.bouncing .face, .pod.talking.bouncing.passed:not(.turn) .face { animation: bounce-up .5s cubic-bezier(.3, .6, .4, 1) var(--tel, 0ms) 5; }
+/* phrase emotes that move the avatar (emote.js ANIMS), 2.5 s like the bubble; also over a passed seat's slump */
+.pod.talking[class*=" emo-"] .face, .pod.talking[class*=" emo-"].passed:not(.turn) .face { animation: var(--emo) var(--tel, 0ms); }
+.pod.emo-bounce { --emo: bounce-up .5s cubic-bezier(.3, .6, .4, 1) 5; }
+.pod.emo-rage { --emo: rage 2.5s ease-out both; }
+.pod.emo-zen { --emo: zen 2.5s ease-in-out both; }
+.pod.emo-slam { --emo: slam 1.25s cubic-bezier(.5, 0, .5, 1) 2 both; }
+.pod.emo-peek { --emo: peek 2.5s ease-in-out both; }
+.pod.emo-rattle { --emo: rattle .125s linear 20; }
+.pod.emo-spin { --emo: spin 1.25s cubic-bezier(.4, 0, .3, 1) 2 both; }
+.pod.emo-nod { --emo: nod .625s ease-in-out 4; }
+.pod.emo-jelly { --emo: jelly 2.5s ease-in-out both; }
+.pod .emofx { position: absolute; z-index: 2; pointer-events: none; font-size: calc(var(--av) * .3); opacity: 0; }
+.pod.emo-rage .emofx { right: -22%; top: -30%; animation: vein 2.5s var(--tel, 0ms) both; }
+.pod.emo-jelly .emofx { left: 35%; top: 0; animation: drip 1.25s ease-in var(--tel, 0ms) 2; }
 @keyframes bounce-up { 0%, 100% { transform: none; } 20% { transform: scale(1.08, .88); } 55% { transform: translateY(-22px) scale(.95, 1.08); } 85% { transform: scale(1.06, .92); } }
+/* beech: grows in three angry pulses, redder each time, shakes at full size, then shrinks back */
+@keyframes rage { 0% { transform: none; filter: none; }
+  10% { transform: scale(1.3); filter: sepia(.4) saturate(2.5) hue-rotate(-50deg); } 18% { transform: scale(1.15); }
+  28% { transform: scale(1.55); filter: sepia(.7) saturate(3.5) hue-rotate(-50deg); } 36% { transform: scale(1.4); }
+  46% { transform: scale(1.9) translateY(-4px); filter: sepia(1) saturate(5) hue-rotate(-50deg) brightness(.9); }
+  50% { transform: scale(1.9) translate(-3px, -4px); } 54% { transform: scale(1.9) translate(3px, -4px); } 58% { transform: scale(1.9) translate(-3px, -4px); }
+  62% { transform: scale(1.9) translate(3px, -4px); } 66% { transform: scale(1.9) translateY(-4px); }
+  80% { transform: scale(1.85); filter: sepia(1) saturate(5) hue-rotate(-50deg) brightness(.9); } 100% { transform: none; filter: none; } }
+@keyframes vein { 0%, 14% { opacity: 0; scale: .3; } 20% { opacity: 1; scale: 1.4; } 26%, 74% { opacity: 1; scale: 1; } 40%, 60% { scale: 1.25; } 82%, 100% { opacity: 0; } }
+@keyframes zen { 0% { transform: none; filter: none; } 25% { transform: translateY(-14px) rotate(-4deg); filter: drop-shadow(0 0 10px #8fd3ff) brightness(1.08); }
+  50% { transform: translateY(-18px) rotate(4deg); } 75% { transform: translateY(-14px) rotate(-3deg); filter: drop-shadow(0 0 10px #8fd3ff) brightness(1.08); } 100% { transform: none; filter: none; } }
+@keyframes slam { 0% { transform: none; } 35% { transform: translateY(-20px) rotate(-10deg) scale(1.05); } 48% { transform: translateY(6px) scale(1.25, .72); } 60% { transform: scale(.94, 1.06); } 75%, 100% { transform: none; } }
+@keyframes peek { 0% { transform: none; } 15%, 35% { transform: translateX(-12px) rotate(-12deg) scaleY(.92); } 50% { transform: none; } 65%, 85% { transform: translateX(12px) rotate(12deg) scaleY(.92); } 100% { transform: none; } }
+@keyframes rattle { 0%, 100% { transform: none; } 25% { transform: translate(-3px, 1px) rotate(-4deg); } 75% { transform: translate(3px, -1px) rotate(4deg); } }
+@keyframes spin { 0% { transform: none; } 50% { transform: translateY(-20px) rotate(180deg); } 100% { transform: rotate(360deg); } }
+@keyframes nod { 0%, 100% { transform: none; } 40% { transform: translateY(5px) rotate(8deg) scale(1.08); } }
+@keyframes jelly { 0% { transform: none; filter: none; } 12% { transform: scale(1.15, .85); filter: hue-rotate(180deg) saturate(1.3); } 24% { transform: scale(.88, 1.12); }
+  36% { transform: scale(1.08, .92); } 48% { transform: scale(.95, 1.05); } 60% { transform: scale(1.03, .97); } 80% { transform: none; filter: hue-rotate(180deg) saturate(1.3); } 100% { filter: none; } }
+@keyframes drip { 0% { opacity: 0; translate: 0 -10px; } 20% { opacity: 1; } 100% { opacity: 0; translate: 0 50px; } }
 @keyframes chatter { from { transform: none; } to { transform: translateY(-3px) rotate(3deg) scale(1.03); } }
 @keyframes lunge { 0% { transform: none; } 30% { transform: translateY(-8px) scale(1.14); } 60% { transform: translateY(2px) scale(.97); } 100% { transform: none; } }
 @keyframes hop { 0% { transform: none; } 15%, 46% { transform: translateY(-15px) scale(.95, 1.06); } 30%, 62% { transform: scale(1.08, .9); } 80% { transform: translateY(-9px) scale(.97, 1.03); } 100% { transform: none; } }
@@ -164,4 +196,4 @@ html.fx-table-back .ring > .disc, html.fx-table-back .ring .pile { animation: ta
   .pod.tight .cnt { top: calc(100% - 22px); }
   .pod.up.tight:not(.left, .right) .cnt { top: calc(100% - 28px); }
 }
-@media (prefers-reduced-motion: reduce) { .pod .face, .pod .fan, .pod .typing i, html:root .ring .pod.turn .av::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pod .face, .pod .fan, .pod .emofx, .pod .typing i, html:root .ring .pod.turn .av::after { animation: none !important; } }
