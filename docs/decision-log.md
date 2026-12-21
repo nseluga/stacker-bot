@@ -1571,3 +1571,20 @@ plan §0 and §6, dated 2026-10-22.
 - **Rationale:** the ε 0.25 specialist is the guesser's own model of the rivals and plays nowhere on stackerbot.org; humans (53% of seat-hands off the top 3) and v0.1 (32%) do not play that way, and the chosen T 0.063 is close to v0.1's own fitted T 0.068. A gate on the ε field rewards a guesser for assuming every rival plays like the net. Dial 5 / Dial 6 stay valid as the ceiling test (search works when its rival model is right) but are not the shipping target.
 - **Limits:** this change was made after seeing S3, so it is a post-hoc choice, recorded as such. A soft-model claim needs its own pre-registered sealed confirm; the Dial 6 confirm was for the hard model.
 - **Revisit if:** the S4 readout shows the soft search loses points against the ε 0.25 field large enough to matter against v0.1-like bots on the site.
+
+## 2026-12-21 — Finding (dev, not gating): S4 fails; the soft guesser gives no clear gain on heuristic or styles, and no measurable change against the hard one
+- **Runs:** soft search at T 0.063, cutoff 15, top 3, 16 chains × 200 steps, dev seed 41, teapot, clean commit 2039e45, 2026-12-21 08:53–13:07 PST; each field paired by deal with the hard search (Dial 5, eval 2). Report: scripts/oracle_arms/soft_eval_report.py → results/specialist_levers/soft_play_model/s4_report.{json,png}.
+- **Numbers (points per hand, 95% deal-bootstrap CI):** heuristic (gate, 200 deals) soft −0.0025 [−0.0138, +0.0088], soft − hard −0.0063 [−0.0163, +0.0037]; styles (gate, 100 deals) soft +0.0133 [−0.0008, +0.0267], soft − hard −0.0008 [−0.0167, +0.0142]; ε 0.25 (readout, 200 deals) soft +0.0413 [+0.0187, +0.0650], soft − hard −0.0025 [−0.0275, +0.0225].
+- **Reading:** both gate CI lows are below 0, so S4 fails under the 2026-12-21 rule. Negative result kept; no sealed confirm for the soft guesser. The soft − hard CIs are wide, so a small difference either way is not ruled out.
+- **Not measured:** guess quality (p_eq) on the heuristic-only and styles fields. S3's p_eq gain was on the mixed table.
+
+## 2026-12-21 — Finding (dev, not gating): with true hands, late search gains clearly on styles and little on heuristic
+- **Question:** did S4 fail because the guesses are poor, or because knowing the cards does not help at cutoff 15 against these fields?
+- **Runs:** CheatingSearchAgent (sees every hand, no guesser, so one run serves soft and hard), cutoff 15, top 3, dev seed 41, the same deals as S4; teapot, clean commit 2039e45, about 15 s per field. `run_cheating_search.py --search-cutoff 15 --field-epsilon 0.25 --seed 41 --field {heuristic,styles,noisy}`; files results/specialist_explore/oracle_cheating_search/{summary,per_deal}_late-u15_field-*_seed41.*. Differences paired by deal with read_gaps and paired_differences of soft_eval_report.py and the usual bootstrap_ci.
+- **Numbers (points per hand, 95% deal-bootstrap CI):**
+  - heuristic (200 deals): true hands +0.0075 [+0.0000, +0.0163]; minus hard +0.0037 [−0.0050, +0.0125]; minus soft +0.0100 [+0.0000, +0.0213].
+  - styles (100 deals): true hands +0.0383 [+0.0258, +0.0517]; minus hard +0.0242 [+0.0100, +0.0383]; minus soft +0.0250 [+0.0108, +0.0400].
+  - ε 0.25 (200 deals, readout): true hands +0.0550 [+0.0338, +0.0788]; minus hard +0.0112 [−0.0075, +0.0300]; minus soft +0.0138 [−0.0075, +0.0350].
+- **Reading:** on styles, better hand guesses are worth about +0.025, with the playouts still assuming the specialist in every seat. On heuristic there is little to win at this cutoff even with perfect guesses (search gets about 0.7 turns per game there, against 1.7 on styles and 2.3 on ε 0.25), and true hands themselves do not clear the S4 gate (CI low 0.0000), so 200 deals of heuristic was a gate that a good guesser would probably also fail.
+- **Not claimed:** that playouts with the right rival model would add nothing; this run holds the playout model fixed.
+- **Next:** not decided; to be reassessed with Nate.
