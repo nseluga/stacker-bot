@@ -1,0 +1,131 @@
+{
+  "by_type": [
+    {
+      "player": "site humans",
+      "ranked_by": "w512",
+      "choices": 80456,
+      "rank_1": 0.541401511385105,
+      "rank_2_3": 0.31302823903748633,
+      "outside_top_3": 0.14557024957740877,
+      "seat_hands": 11797,
+      "breaks_guesser": 0.5349665169110791
+    },
+    {
+      "player": "site humans",
+      "ranked_by": "v0.1",
+      "choices": 80456,
+      "rank_1": 0.5563537834344238,
+      "rank_2_3": 0.2988590036790295,
+      "outside_top_3": 0.1447872128865467,
+      "seat_hands": 11797,
+      "breaks_guesser": 0.5307281512248877
+    },
+    {
+      "player": "heuristic",
+      "ranked_by": "w512",
+      "choices": 5479,
+      "rank_1": 0.4913305347691185,
+      "rank_2_3": 0.30881547727687536,
+      "outside_top_3": 0.19985398795400622,
+      "seat_hands": 800,
+      "breaks_guesser": 0.6725
+    },
+    {
+      "player": "heuristic",
+      "ranked_by": "v0.1",
+      "choices": 5479,
+      "rank_1": 0.5061142544259901,
+      "rank_2_3": 0.2943967877349881,
+      "outside_top_3": 0.1994889578390217,
+      "seat_hands": 800,
+      "breaks_guesser": 0.6675
+    },
+    {
+      "player": "greedy",
+      "ranked_by": "w512",
+      "choices": 9025,
+      "rank_1": 0.34991689750692523,
+      "rank_2_3": 0.3982271468144044,
+      "outside_top_3": 0.25185595567867036,
+      "seat_hands": 800,
+      "breaks_guesser": 0.95625
+    },
+    {
+      "player": "greedy",
+      "ranked_by": "v0.1",
+      "choices": 9025,
+      "rank_1": 0.382382271468144,
+      "rank_2_3": 0.37285318559556785,
+      "outside_top_3": 0.24476454293628808,
+      "seat_hands": 800,
+      "breaks_guesser": 0.96
+    },
+    {
+      "player": "w512",
+      "ranked_by": "w512",
+      "choices": 5731,
+      "rank_1": 1.0,
+      "rank_2_3": 0.0,
+      "outside_top_3": 0.0,
+      "seat_hands": 800,
+      "breaks_guesser": 0.0
+    },
+    {
+      "player": "w512",
+      "ranked_by": "v0.1",
+      "choices": 5731,
+      "rank_1": 0.6681207468155644,
+      "rank_2_3": 0.25580177979410224,
+      "outside_top_3": 0.07607747339033327,
+      "seat_hands": 800,
+      "breaks_guesser": 0.3475
+    },
+    {
+      "player": "v0.1",
+      "ranked_by": "w512",
+      "choices": 5666,
+      "rank_1": 0.6588422167313802,
+      "rank_2_3": 0.2668549241087187,
+      "outside_top_3": 0.07430285915990116,
+      "seat_hands": 800,
+      "breaks_guesser": 0.315
+    },
+    {
+      "player": "v0.1",
+      "ranked_by": "v0.1",
+      "choices": 5666,
+      "rank_1": 1.0,
+      "rank_2_3": 0.0,
+      "outside_top_3": 0.0,
+      "seat_hands": 800,
+      "breaks_guesser": 0.0
+    }
+  ],
+  "human_outside_top_3_spread": {
+    "w512": {
+      "players": 41,
+      "median": 0.1518987341772152,
+      "min": 0.10559006211180125,
+      "max": 0.20698924731182797
+    },
+    "v0.1": {
+      "players": 41,
+      "median": 0.14762741652021089,
+      "min": 0.11654721096914927,
+      "max": 0.20967741935483872
+    }
+  },
+  "min_player_seat_hands": 20,
+  "site_export": "4p1d_site_2026-12-20.jsonl",
+  "site_hands": 7452,
+  "dev_deals": 200,
+  "dev_deal_seed": 22,
+  "ranking_nets": {
+    "w512": "4p1d_dmc_teapot_a24_u37500_seed20_adam-lr3e-4",
+    "v0.1": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4"
+  },
+  "late_unseen": 15,
+  "seconds": 75.0882554580021,
+  "git_commit": "0702c80514bc1a47eb247b41e0490d2d8f01fe9b",
+  "uncommitted_code": false
+}
