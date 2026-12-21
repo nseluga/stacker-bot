@@ -28,6 +28,12 @@ Speedup 1c: proposal_log_likelihoods rescores only the rivals an MCMC swap touch
 Dial 2a (cutoff dial, decision log 2026-12-12): mcmc_guessed_deals runs the chains and returns their
 endpoints as full guessed deals, so the honest search can play out on them; mcmc_owner_odds reads
 owner odds from the same endpoints, so the search and the ceiling sample the same way.
+
+Softmax plan S1 (decision log 2026-12-20): the guesser's play model is an argument, play_model:
+TopThree(epsilon), the hard model above (moves outside the top 3 rule a guess out), or
+Softmax(temperature), which gives every legal move chance ∝ exp(Q / temperature), so only an
+illegal or out-of-turn move rules a guess out. DEFAULT_PLAY_MODEL is the hard one, so earlier runs
+replay unchanged. The field that plays the games (field_game_decisions) keeps its own epsilon.
 """
 
 import copy
@@ -37,7 +43,9 @@ import random
 import numpy as np
 import torch
 
-from oracle_arms.cheating_search import ASIDE, cards_at, field_odds_from_q, noisy_specialist, partial_redeal
+from oracle_arms.cheating_search import (
+    ASIDE, TopThree, cards_at, noisy_specialist, partial_redeal, play_model_log_odds,
+)
 
 from stacker.cards import CONFIGS, deal_from_order, find_opening
 from stacker.encode import CARD_GRID_SIZE, STATE_UNSEEN, encode_decision
@@ -59,6 +67,8 @@ UNIFORM_GUESS = 0.0
 NO_EFFECTIVE_GUESSES = 0.0
 # The log-likelihood of a guess that cannot have produced the moves seen: weight exactly 0.
 IMPOSSIBLE = -math.inf
+# The guesser's play model unless a run names another: the hard model at the field's epsilon.
+DEFAULT_PLAY_MODEL = TopThree(FIELD_EPSILON)
 # rival_log_likelihoods scores the first FIRST_CHUNK rival turns with a choice in one net call,
 # then the rest in a second. In running MCMC chains every ruled-out proposal fails the top-3
 # check, never legality, and at 20 to 25 unseen cards 62 to 91% fail within the first 4 rival
@@ -128,7 +138,7 @@ def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsi
     return snapshots
 
 
-def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsilon):
+def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, play_model):
     """
     How well one guessed deal explains the rivals' moves: the log of the chance that the field,
     holding the guessed cards, would have made every rival move in the trace.
@@ -137,14 +147,14 @@ def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsil
       and aside (e.g. from partial_redeal). Not changed.
     trace: list of (seat, action), every move before the decision, in play order.
     deciding_seat: the seat whose view the guess fits; its own moves are skipped.
-    epsilon: the field's noise level.
+    play_model: TopThree or Softmax, the guesser's model of how rivals choose a move.
     Returns a float: the sum of log field odds over the rival moves, or IMPOSSIBLE when the guess
     cannot have produced the trace. The sum over seats of rival_log_likelihoods.
     """
-    return sum(rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon))
+    return sum(rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, play_model))
 
 
-def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon, seats_to_score=ALL_RIVALS):
+def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, play_model, seats_to_score=ALL_RIVALS):
     """
     guess_log_likelihood split by seat, scored with two batched net calls (speedup 1b, decision log
     2026-12-14 "two-call guess scoring"). Arguments as guess_log_likelihood, plus:
@@ -229,7 +239,7 @@ def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsi
 
         if not first_chunk_scored and len(decisions) == FIRST_CHUNK:
             first_chunk_scored = True
-            if not add_field_log_odds(net, decisions, decision_seats, played_indices, epsilon, log_likelihoods):
+            if not add_field_log_odds(net, decisions, decision_seats, played_indices, play_model, log_likelihoods):
                 return impossible
             decisions = []
             decision_seats = []
@@ -237,19 +247,20 @@ def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsi
 
     # Second call: every kept turn after the first chunk (or all of them, if there were fewer).
     if len(decisions) > 0:
-        if not add_field_log_odds(net, decisions, decision_seats, played_indices, epsilon, log_likelihoods):
+        if not add_field_log_odds(net, decisions, decision_seats, played_indices, play_model, log_likelihoods):
             return impossible
     return log_likelihoods
 
 
-def add_field_log_odds(net, decisions, decision_seats, played_indices, epsilon, log_likelihoods):
+def add_field_log_odds(net, decisions, decision_seats, played_indices, play_model, log_likelihoods):
     """
     Scores a batch of rival turns with one net call and adds each turn's log field odds to its
     seat's total in log_likelihoods (changed in place).
     decisions: list of B encode_decision tuples, each a rival turn with a choice.
     decision_seats, played_indices: per turn, the seat that moved and the index of its move.
-    Returns False if any played move is outside the field's top 3 (the guess is ruled out),
-    else True.
+    play_model: TopThree or Softmax (play_model_log_odds).
+    Returns False if play_model gives any played move chance 0 (the guess is ruled out; only
+    TopThree does, for a move outside the top 3), else True.
     """
     # collate_decisions pads each move list to the longest, so row b's first K_b Q values are
     # turn b's real moves, in actions order.
@@ -261,16 +272,16 @@ def add_field_log_odds(net, decisions, decision_seats, played_indices, epsilon, 
     for row in range(len(decisions)):
         num_actions = len(decisions[row][3])
         q_values = q_batch[row, :num_actions].tolist()
-        move_probability = field_odds_from_q(q_values, epsilon)[played_indices[row]]
-        # The field never plays a move below its top 3, so such a move rules the guess out.
-        if move_probability == 0.0:
+        move_log_odds = play_model_log_odds(q_values, play_model)[played_indices[row]]
+        # A move the play model never makes (TopThree: below the top 3) rules the guess out.
+        if move_log_odds == IMPOSSIBLE:
             return False
         seat = decision_seats[row]
-        log_likelihoods[seat] = log_likelihoods[seat] + math.log(move_probability)
+        log_likelihoods[seat] = log_likelihoods[seat] + move_log_odds
     return True
 
 
-def proposal_log_likelihoods(net, history_window, guess, guess_totals, proposal, trace, deciding_seat, epsilon):
+def proposal_log_likelihoods(net, history_window, guess, guess_totals, proposal, trace, deciding_seat, play_model):
     """
     rival_log_likelihoods of an MCMC proposal, rescoring only the rivals the swap touched
     (speedup 1c, decision log 2026-12-12 "the cutoff dial").
@@ -289,7 +300,7 @@ def proposal_log_likelihoods(net, history_window, guess, guess_totals, proposal,
     # A ruled-out guess's totals do not say which seat broke, so its proposal is scored in full.
     # This only happens before a chain first reaches a deal that explains the moves.
     if guess_totals[0] == IMPOSSIBLE:
-        return rival_log_likelihoods(net, history_window, proposal, trace, deciding_seat, epsilon)
+        return rival_log_likelihoods(net, history_window, proposal, trace, deciding_seat, play_model)
 
     # The rivals whose hand the swap changed (the aside has no moves to score).
     touched_seats = []
@@ -298,7 +309,7 @@ def proposal_log_likelihoods(net, history_window, guess, guess_totals, proposal,
             touched_seats.append(seat)
 
     touched_totals = rival_log_likelihoods(
-        net, history_window, proposal, trace, deciding_seat, epsilon, seats_to_score=touched_seats)
+        net, history_window, proposal, trace, deciding_seat, play_model, seats_to_score=touched_seats)
     if touched_totals[0] == IMPOSSIBLE:
         return touched_totals
 
@@ -309,13 +320,13 @@ def proposal_log_likelihoods(net, history_window, guess, guess_totals, proposal,
     return proposal_totals
 
 
-def weighted_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, samples, rng):
+def weighted_owner_odds(net, history_window, state, trace, deciding_seat, play_model, samples, rng):
     """
     The weighted guess: owner odds for every card the deciding seat cannot see (Rebstock et al.
     2019, Alg. 1, with ESS added). Draws `samples` uniform guesses that fit the card counts,
     weights each by how well it explains the rivals' moves, and reads each card's odds of sitting
     with each owner as the weighted share of guesses that put it there.
-    net, history_window: the field's net. epsilon: the field's noise level.
+    net, history_window: the field's net. play_model: TopThree or Softmax, the guesser's model of the rivals.
     state: HandState at the decision (the real game); not changed. Only the deciding seat's view of
       it reaches the odds: each guess re-deals every card that seat cannot see.
     trace: list of (seat, action), every move before the decision.
@@ -333,7 +344,7 @@ def weighted_owner_odds(net, history_window, state, trace, deciding_seat, epsilo
     for unused_sample in range(samples):
         guess = partial_redeal(state, deciding_seat, UNIFORM_GUESS, rng)
         guess_labels.append(owner_labels(guess, deciding_seat))
-        log_likelihoods.append(guess_log_likelihood(net, history_window, guess, trace, deciding_seat, epsilon))
+        log_likelihoods.append(guess_log_likelihood(net, history_window, guess, trace, deciding_seat, play_model))
 
     # Turn log-likelihoods into weights. Subtracting the best one first keeps exp from rounding
     # every weight to 0; it scales all weights by the same factor, which the sum to 1 removes.
@@ -432,10 +443,10 @@ def swap_unseen_cards(guess, seat, rng):
     return new_guess
 
 
-def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, epsilon, chains, steps, rng):
+def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, play_model, chains, steps, rng):
     """
     Guessed deals from MCMC chains (Metropolis-Hastings): where each chain ends after `steps` swaps.
-    net, history_window: the field's net. epsilon: the field's noise level.
+    net, history_window: the field's net. play_model: TopThree or Softmax, the guesser's model of the rivals.
     state: HandState at the decision (the real game); not changed. Only the deciding seat's view of
       it reaches the guesses: each chain starts from a uniform re-deal of every card that seat cannot see.
     trace: list of (seat, action), every move before the decision. deciding_seat: whose view.
@@ -459,12 +470,12 @@ def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, epsilon
     for unused_chain in range(chains):
         guess = partial_redeal(state, deciding_seat, UNIFORM_GUESS, rng)
         # Per-seat totals of the current guess, so a proposal rescores only the rivals it touched.
-        guess_totals = rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, epsilon)
+        guess_totals = rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, play_model)
         log_likelihood = sum(guess_totals)
         for unused_step in range(steps):
             proposal = swap_unseen_cards(guess, deciding_seat, rng)
             proposal_totals = proposal_log_likelihoods(
-                net, history_window, guess, guess_totals, proposal, trace, deciding_seat, epsilon)
+                net, history_window, guess, guess_totals, proposal, trace, deciding_seat, play_model)
             proposal_log_likelihood = sum(proposal_totals)
 
             # Keep the swap: always while ruled out; never into a ruled-out deal; else by the ratio.
@@ -488,7 +499,7 @@ def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, epsilon
     return feasible_deals, endpoint_deals
 
 
-def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, chains, steps, rng):
+def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, play_model, chains, steps, rng):
     """
     Owner odds per unseen card from MCMC chains (mcmc_guessed_deals).
     Drop-in for weighted_owner_odds: same inputs, with chains and steps in place of samples.
@@ -502,7 +513,7 @@ def mcmc_owner_odds(net, history_window, state, trace, deciding_seat, epsilon, c
     NO_EFFECTIVE_GUESSES, as in weighted_owner_odds.
     """
     feasible_deals, endpoint_deals = mcmc_guessed_deals(
-        net, history_window, state, trace, deciding_seat, epsilon, chains, steps, rng)
+        net, history_window, state, trace, deciding_seat, play_model, chains, steps, rng)
 
     # The endpoints that count: the explaining ones, or all of them if none explains the moves.
     if len(feasible_deals) > 0:

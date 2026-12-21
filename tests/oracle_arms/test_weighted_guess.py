@@ -8,6 +8,7 @@ import torch
 from evaluate_agents import select_deals
 from oracle_arms import weighted_guess
 from oracle_arms.weighted_guess import (
+    DEFAULT_PLAY_MODEL,
     FIELD_EPSILON,
     FOUR_PLAYERS,
     IMPOSSIBLE,
@@ -20,7 +21,7 @@ from oracle_arms.weighted_guess import (
     weighted_owner_odds,
 )
 
-from oracle_arms.cheating_search import field_move_probabilities, partial_redeal
+from oracle_arms.cheating_search import Softmax, field_move_probabilities, partial_redeal, soft_log_odds_from_q
 
 from stacker.cards import CONFIGS, deal_from_order, find_opening
 from stacker.dmc import HISTORY_WINDOW
@@ -46,6 +47,12 @@ UNIFORM = 0.0
 BATCH_TOLERANCE = 1e-6
 # The reuse check: random swaps proposed from each feasible guess.
 SWAPS_PER_GUESS = 20
+# Softmax plan S1: a temperature for the known answer, one tiny enough that exp(Q / T) would
+# overflow without the largest term taken out first, and a mid one for the rule-out check.
+KNOWN_ANSWER_TEMPERATURE = 0.5
+TINY_TEMPERATURE = 0.001
+SOFT_TEMPERATURE = 0.1
+LOG_TOLERANCE = 1e-9
 
 
 def untrained_net():
@@ -98,7 +105,7 @@ def test_true_deal_is_never_ruled_out():
             apply_action(state, action)
 
         log_likelihood = guess_log_likelihood(
-            net, HISTORY_WINDOW, state, snapshot["trace"], snapshot["seat"], FIELD_EPSILON)
+            net, HISTORY_WINDOW, state, snapshot["trace"], snapshot["seat"], DEFAULT_PLAY_MODEL)
         assert log_likelihood > IMPOSSIBLE
 
 
@@ -134,7 +141,7 @@ def test_only_guesses_that_explain_the_moves_count(monkeypatch):
             return IMPOSSIBLE
 
     monkeypatch.setattr(weighted_guess, "guess_log_likelihood", keeps_card_x)
-    odds, ess = weighted_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
+    odds, ess = weighted_owner_odds(None, HISTORY_WINDOW, state, trace, seat, DEFAULT_PLAY_MODEL,
                                     TEST_SAMPLES, random.Random(GUESS_SEED))
     assert abs(odds[card_x, true_labels[card_x]] - 1.0) < 1e-12
     assert ess < TEST_SAMPLES
@@ -148,7 +155,7 @@ def test_equal_weights_give_ess_k(monkeypatch):
         return 0.0
 
     monkeypatch.setattr(weighted_guess, "guess_log_likelihood", equal_weight)
-    unused_odds, ess = weighted_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
+    unused_odds, ess = weighted_owner_odds(None, HISTORY_WINDOW, state, trace, seat, DEFAULT_PLAY_MODEL,
                                            TEST_SAMPLES, random.Random(GUESS_SEED))
     assert abs(ess - TEST_SAMPLES) < 1e-9
 
@@ -218,7 +225,7 @@ def test_mcmc_never_keeps_a_ruled_out_swap(monkeypatch):
             return IMPOSSIBLE
 
     patch_chain_scorer(monkeypatch, keeps_card_x)
-    odds, ess = mcmc_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
+    odds, ess = mcmc_owner_odds(None, HISTORY_WINDOW, state, trace, seat, DEFAULT_PLAY_MODEL,
                                 MCMC_TEST_CHAINS, MCMC_TEST_STEPS, random.Random(GUESS_SEED))
     assert ess == MCMC_TEST_CHAINS
     assert abs(odds[card_x, true_labels[card_x]] - 1.0) < 1e-12
@@ -250,7 +257,7 @@ def test_mcmc_matches_the_known_posterior(monkeypatch):
             return 0.0
 
     patch_chain_scorer(monkeypatch, favours_a)
-    odds, unused_ess = mcmc_owner_odds(None, HISTORY_WINDOW, state, trace, seat, FIELD_EPSILON,
+    odds, unused_ess = mcmc_owner_odds(None, HISTORY_WINDOW, state, trace, seat, DEFAULT_PLAY_MODEL,
                                        KNOWN_ANSWER_CHAINS, KNOWN_ANSWER_STEPS, random.Random(GUESS_SEED))
     standard_error = math.sqrt(expected * (1.0 - expected) / KNOWN_ANSWER_CHAINS)
     print(f"expected {expected:.3f}, measured {odds[card_x, rival_a]:.3f}, se {standard_error:.3f}")
@@ -319,7 +326,7 @@ def test_batched_score_matches_one_call_per_move():
             guesses.append(partial_redeal(state, snapshot["seat"], UNIFORM, rng))
 
         for guess in guesses:
-            batched = rival_log_likelihoods(net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], FIELD_EPSILON)
+            batched = rival_log_likelihoods(net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], DEFAULT_PLAY_MODEL)
             reference = one_call_per_move_log_likelihoods(
                 net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], FIELD_EPSILON)
             if reference is None:
@@ -360,12 +367,12 @@ def test_proposal_reuse_matches_a_fresh_score():
         # Start from the true deal, which always explains the moves, and walk a short chain of
         # swaps that keeps only explaining deals, so every proposal comes from a feasible guess.
         guess = state
-        guess_totals = rival_log_likelihoods(net, HISTORY_WINDOW, guess, trace, seat, FIELD_EPSILON)
+        guess_totals = rival_log_likelihoods(net, HISTORY_WINDOW, guess, trace, seat, DEFAULT_PLAY_MODEL)
         for unused_swap in range(SWAPS_PER_GUESS):
             proposal = swap_unseen_cards(guess, seat, rng)
             reused = proposal_log_likelihoods(
-                net, HISTORY_WINDOW, guess, guess_totals, proposal, trace, seat, FIELD_EPSILON)
-            fresh = rival_log_likelihoods(net, HISTORY_WINDOW, proposal, trace, seat, FIELD_EPSILON)
+                net, HISTORY_WINDOW, guess, guess_totals, proposal, trace, seat, DEFAULT_PLAY_MODEL)
+            fresh = rival_log_likelihoods(net, HISTORY_WINDOW, proposal, trace, seat, DEFAULT_PLAY_MODEL)
             if fresh[0] == IMPOSSIBLE:
                 ruled_out_proposals = ruled_out_proposals + 1
                 assert reused == fresh
@@ -379,3 +386,49 @@ def test_proposal_reuse_matches_a_fresh_score():
     # Both branches must have been exercised, or the check says nothing about one of them.
     assert feasible_proposals > 0
     assert ruled_out_proposals > 0
+
+
+# catches: Q multiplied by T instead of divided, a missing normalization, or exp taken before the
+# largest term is subtracted (overflow at a tiny T, or a far-off move rounded to probability 0).
+def test_soft_log_odds_known_answer_and_never_zero():
+    q_values = [1.0, 0.5, 0.0]
+    # Q / T = 2, 1, 0, so the chances are e^2, e^1, e^0 over their sum.
+    log_total = math.log(math.exp(2.0) + math.exp(1.0) + math.exp(0.0))
+    expected = [2.0 - log_total, 1.0 - log_total, 0.0 - log_total]
+    log_odds = soft_log_odds_from_q(q_values, KNOWN_ANSWER_TEMPERATURE)
+    for index in range(len(q_values)):
+        assert abs(log_odds[index] - expected[index]) < LOG_TOLERANCE
+
+    tiny_log_odds = soft_log_odds_from_q(q_values, TINY_TEMPERATURE)
+    for value in tiny_log_odds:
+        assert math.isfinite(value)
+    # The worst move is 1.0 point below the best: about -1 / T in logs, not -inf.
+    assert abs(tiny_log_odds[2] - (-1.0 / TINY_TEMPERATURE)) < 1.0
+
+
+# catches: the guesser still ruling guesses out by the top-3 rule when given Softmax (the play
+# model ignored on the batched path), or Softmax dropping a guess the hard model keeps.
+def test_softmax_keeps_guesses_the_top_three_model_rules_out():
+    net = untrained_net()
+    deck_order = select_deals(FOUR_PLAYERS, 1, DEV_SEED, confirm=False)[DEAL_INDEX]
+    snapshot = field_game_decisions(net, HISTORY_WINDOW, deck_order, DEAL_INDEX, DEV_SEED, FIELD_EPSILON)[MID_GAME_SNAPSHOT]
+    dealt = deal_from_order(deck_order, FOUR_PLAYERS)
+    num_decks = CONFIGS[FOUR_PLAYERS].num_decks
+    state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
+    for unused_seat, action in snapshot["trace"]:
+        apply_action(state, action)
+    rng = random.Random(GUESS_SEED)
+
+    kept_by_softmax_only = 0
+    for unused_guess in range(TEST_SAMPLES):
+        guess = partial_redeal(state, snapshot["seat"], UNIFORM, rng)
+        hard = guess_log_likelihood(net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], DEFAULT_PLAY_MODEL)
+        soft = guess_log_likelihood(
+            net, HISTORY_WINDOW, guess, snapshot["trace"], snapshot["seat"], Softmax(SOFT_TEMPERATURE))
+        # Every guess the hard model keeps, the soft one keeps too.
+        if hard != IMPOSSIBLE:
+            assert soft != IMPOSSIBLE
+        if hard == IMPOSSIBLE and soft != IMPOSSIBLE:
+            kept_by_softmax_only = kept_by_softmax_only + 1
+    assert kept_by_softmax_only > 0
+

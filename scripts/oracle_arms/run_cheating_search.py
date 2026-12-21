@@ -54,6 +54,10 @@ Eval 2 (2026-12-20, not gating): --field heuristic puts the heuristic bot in eve
 cancels the fair share. --field-epsilon then sets only the noise the search's chains assume of
 its rivals, which no longer matches the field: that mismatch is what these runs measure. Files get
 _field-heuristic or _field-styles in place of _field-eps<epsilon>.
+
+Softmax plan S1 (decision log 2026-12-20): --play-model soft --temperature T makes the MCMC
+search's chains assume Softmax(T) rivals instead of TopThree(--field-epsilon); files get _soft-T<T>.
+The default, top3, is every earlier run.
 """
 
 import argparse
@@ -74,7 +78,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluate_agents import git_state, select_deals
 from evaluate_checkpoints import mixed_table_field
 from oracle_arms.cheating_search import (
-    CheatingSearchAgent, DEFAULT_TOP_MOVES, HonestSearchAgent, NO_CUTOFF, noisy_specialist,
+    DEFAULT_TOP_MOVES, NO_CUTOFF, CheatingSearchAgent, HonestSearchAgent, Softmax, TopThree, noisy_specialist,
 )
 from oracle_arms.mcmc_search import DEFAULT_CHAINS, DEFAULT_STEPS, MCMCSearchAgent
 from oracle_arms.run_eval_path import CHECKPOINT, RUNS_DIR, load_run
@@ -103,6 +107,9 @@ INCONCLUSIVE = "inconclusive: CI straddles the threshold"
 NET_RUN_TEMPLATE = "4p1d_dmc_teapot_a24_u37500_seed{net_seed}_adam-lr3e-4"
 DEFAULT_NET_SEED = 20
 CONFIRM_NET_SEEDS = (20, 21, 23)
+# --play-model values: the hard top-3 model (every run before the softmax plan) or Softmax.
+TOP_THREE_MODEL = "top3"
+SOFT_MODEL = "soft"
 # --field values: the ε-noisy specialist (every run before eval 2), the heuristic bot in every
 # field seat, or the M3 styles mixed table.
 NOISY_FIELD = "noisy"
@@ -216,8 +223,9 @@ def deal_job(job):
     """
     One deal's record for cheating_summary.
     job: (deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff, sampler,
-    chains, steps); sampler MCMC_SAMPLER runs MCMCSearchAgent with chains x steps (seeded by the deal
-    index, its chains assuming the field's epsilon); otherwise samples 0 runs the cheating search,
+    chains, steps, field, temperature); sampler MCMC_SAMPLER runs MCMCSearchAgent with chains x steps (seeded by the deal
+    index, its chains assuming Softmax(temperature) rivals, or TopThree(field epsilon) when temperature
+    is None); otherwise samples 0 runs the cheating search,
     above 0 the honest search with that many guesses (seeded by the deal index); search_cutoff
     NO_CUTOFF searches the whole game, a number only the late game.
     The record also holds feasible_counts: per searched turn, the explaining MCMC endpoints (empty
@@ -225,13 +233,17 @@ def deal_job(job):
     The gap is the search's points per hand minus the greedy specialist's, against the noisy field
     (paired_gap). At epsilon 0 the specialist's side is exactly its fair share, 0.75.
     """
-    deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff, sampler, chains, steps, field = job
+    deck_order, deal_index, seed, field_epsilon, samples, keep_true, search_cutoff, sampler, chains, steps, field, temperature = job
     net, history_window = worker_net["net"]
     # Each deal's guesses get their own seed (the deal index), so a deal replays the same alone or
     # in a pool.
     if sampler == MCMC_SAMPLER:
+        if temperature is None:
+            play_model = TopThree(field_epsilon)
+        else:
+            play_model = Softmax(temperature)
         search_agent = MCMCSearchAgent(
-            net, history_window, DEFAULT_TOP_MOVES, deal_index, search_cutoff, chains, steps, field_epsilon
+            net, history_window, DEFAULT_TOP_MOVES, deal_index, search_cutoff, chains, steps, play_model
         )
     elif samples == 0:
         search_agent = CheatingSearchAgent(net, history_window, DEFAULT_TOP_MOVES, search_cutoff)
@@ -280,6 +292,9 @@ def main(argv=None):
                         help="honest search guesses: keep_true re-deal (with --samples) or MCMC chains")
     parser.add_argument("--chains", type=int, default=DEFAULT_CHAINS, help="mcmc: chains per searched turn")
     parser.add_argument("--steps", type=int, default=DEFAULT_STEPS, help="mcmc: swaps per chain")
+    parser.add_argument("--play-model", choices=(TOP_THREE_MODEL, SOFT_MODEL), default=TOP_THREE_MODEL,
+                        help="mcmc: the chains' model of the rivals")
+    parser.add_argument("--temperature", type=float, help="--play-model soft: the softmax temperature (points)")
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR, help="where the files go (smoke runs: scratch/)")
     parser.add_argument("--net-seed", type=int, choices=CONFIRM_NET_SEEDS, default=DEFAULT_NET_SEED,
                         help="training seed of the W512 120M net that plays every role")
@@ -298,6 +313,14 @@ def main(argv=None):
             parser.error("--sampler mcmc needs --search-cutoff")
         if args.samples != 0 or args.keep_true != 0.0:
             parser.error("--sampler mcmc takes --chains and --steps, not --samples or --keep-true")
+    # The soft model needs its temperature, and only the MCMC search has a play model.
+    temperature = None
+    if args.play_model == SOFT_MODEL:
+        if args.sampler != MCMC_SAMPLER or args.temperature is None or args.temperature <= 0.0:
+            parser.error("--play-model soft needs --sampler mcmc and --temperature > 0")
+        temperature = args.temperature
+    elif args.temperature is not None:
+        parser.error("--temperature needs --play-model soft")
     # keep_true only means something for the honest search.
     if args.samples == 0 and args.keep_true != 0.0:
         parser.error("--keep-true needs --samples > 0")
@@ -314,7 +337,7 @@ def main(argv=None):
     jobs = []
     for deal_index in range(len(deck_orders)):
         jobs.append((deck_orders[deal_index], deal_index, args.seed, args.field_epsilon, args.samples, args.keep_true,
-                     args.search_cutoff, args.sampler, args.chains, args.steps, args.field))
+                     args.search_cutoff, args.sampler, args.chains, args.steps, args.field, temperature))
 
     start = time.perf_counter()
     deal_records = []
@@ -333,7 +356,8 @@ def main(argv=None):
     summary = cheating_summary(deal_records)
     commit, uncommitted_code = git_state(REPO_ROOT)
     summary.update({
-        "specialist_run": run_name, "checkpoint": CHECKPOINT, "confirm": args.confirm, "field": args.field, "top_moves": DEFAULT_TOP_MOVES,
+        "specialist_run": run_name, "checkpoint": CHECKPOINT, "confirm": args.confirm, "field": args.field,
+        "play_model": args.play_model, "temperature": temperature, "top_moves": DEFAULT_TOP_MOVES,
         "seed": args.seed, "field_epsilon": args.field_epsilon, "seconds": seconds,
         "agent": agent_name, "samples": args.samples, "keep_true": args.keep_true,
         "search_cutoff": args.search_cutoff, "sampler": args.sampler,
@@ -371,6 +395,8 @@ def main(argv=None):
     # An MCMC run names its sampler size; it carries no reading (its rule is pre-registered).
     if args.sampler == MCMC_SAMPLER:
         suffix = f"_mcmc-c{args.chains}-s{args.steps}" + suffix
+        if temperature is not None:
+            suffix = suffix + f"_soft-T{temperature:g}"
         summary["reading"] = None
     # A late-only run gets its own files and no automatic reading: its rule is read by hand.
     if args.search_cutoff is not NO_CUTOFF:

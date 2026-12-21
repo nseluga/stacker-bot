@@ -11,12 +11,13 @@ or below search_cutoff unseen cards, where tuning showed the guesses are good en
 [0.528, 0.625] at ≤ 15 unseen, 16 chains × 200 steps, dev seed 40); before that it plays the
 specialist's own move.
 
-The chains assume the field is exactly noisy_specialist at field_epsilon (the ⚑ §2 note of the
-cutoff-dial entry): any gain is measured against that field only.
+The chains assume the rivals choose moves by play_model: TopThree(epsilon), exactly
+noisy_specialist (the ⚑ §2 note of the cutoff-dial entry), or Softmax(temperature) (decision log
+2026-12-20, softmax plan S1), under which no rival move rules a deal out.
 """
 
 from oracle_arms.cheating_search import DEFAULT_TOP_MOVES, HonestSearchAgent
-from oracle_arms.weighted_guess import FIELD_EPSILON, mcmc_guessed_deals
+from oracle_arms.weighted_guess import DEFAULT_PLAY_MODEL, mcmc_guessed_deals
 
 # The tuned sampler for the ≤ 15 search: 16 chains (the k the honest curve used) × 200 steps
 # (Nate's pick, half S 400's cost; decision log 2026-12-14).
@@ -31,8 +32,8 @@ class MCMCSearchAgent(HonestSearchAgent):
     The honest search with MCMC guesses. Arguments as HonestSearchAgent (no samples or keep_true),
     plus:
     chains, steps: the MCMC chains per searched turn and the swaps per chain.
-    field_epsilon: the field's noise level the chains' likelihood assumes; an observation does not
-      carry it, so it is set here.
+    play_model: TopThree or Softmax, the model of the rivals the chains' likelihood assumes; an
+      observation does not carry it, so it is set here.
     feasible_counts: per searched turn, how many chain endpoints explain every rival move (the
       ESS); 0 marks a turn that fell back to uniform guesses. The run script reads it per deal.
     The chains draw from the agent's own redeal_rng, never the game rng, so the field's draws stay
@@ -41,11 +42,11 @@ class MCMCSearchAgent(HonestSearchAgent):
     """
 
     def __init__(self, net, history_window, top_moves=DEFAULT_TOP_MOVES, seed=0, search_cutoff=DEFAULT_CUTOFF,
-                 chains=DEFAULT_CHAINS, steps=DEFAULT_STEPS, field_epsilon=FIELD_EPSILON):
+                 chains=DEFAULT_CHAINS, steps=DEFAULT_STEPS, play_model=DEFAULT_PLAY_MODEL):
         super().__init__(net, history_window, top_moves, chains, seed, 0.0, search_cutoff)
         self.chains = chains
         self.steps = steps
-        self.field_epsilon = field_epsilon
+        self.play_model = play_model
         self.feasible_counts = []
 
     def sample_states(self, observation):
@@ -60,7 +61,7 @@ class MCMCSearchAgent(HonestSearchAgent):
         """
         feasible_deals, endpoint_deals = mcmc_guessed_deals(
             self.net, self.history_window, self.true_state, observation.history, observation.seat,
-            self.field_epsilon, self.chains, self.steps, self.redeal_rng)
+            self.play_model, self.chains, self.steps, self.redeal_rng)
         self.feasible_counts.append(len(feasible_deals))
         if len(feasible_deals) > 0:
             return feasible_deals

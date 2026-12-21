@@ -37,9 +37,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state, select_deals
-from oracle_arms.run_cheating_search import BOOTSTRAP_SEED, DEV_DEAL_SEED, load_worker_net, worker_net
+from oracle_arms.cheating_search import Softmax
+from oracle_arms.run_cheating_search import BOOTSTRAP_SEED, DEV_DEAL_SEED, NOISY_FIELD, load_worker_net, worker_net
 from oracle_arms.run_eval_path import BASE_RUN, CHECKPOINT
 from oracle_arms.weighted_guess import (
+    DEFAULT_PLAY_MODEL,
     FIELD_EPSILON,
     FOUR_PLAYERS,
     field_game_decisions,
@@ -70,15 +72,18 @@ MIN_MEDIAN_ESS = 20.0
 EVERY_DECISION = None
 
 
-def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen=EVERY_DECISION):
+def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen=EVERY_DECISION,
+                      play_model=DEFAULT_PLAY_MODEL):
     """
     The weighted guess at every `stride`-th field decision of one dev game, scored like the probe.
     net, history_window: the field net. deck_order, deal_index, seed: the dev deal.
     sampler: owner odds at one decision, called as
-      sampler(net, history_window, state, trace, deciding_seat, epsilon, rng=rng) -> (odds, ess);
+      sampler(net, history_window, state, trace, deciding_seat, play_model, rng=rng) -> (odds, ess);
       weighted_owner_odds or mcmc_owner_odds with its sizes fixed (functools.partial). stride: keep decisions 0, stride, 2 * stride, ...
     max_unseen: EVERY_DECISION, or an int; of the stride's decisions, keep only those where the
       deciding seat has at most this many unseen cards (rivals' hands plus the aside).
+    play_model: the guesser's model of the rivals (TopThree or Softmax); the field that plays the
+      game stays noisy_specialist at FIELD_EPSILON.
     Raises AssertionError if a rebuilt state does not match its snapshot.
     Returns a dict of arrays, one row per kept decision (D rows):
       card_losses float64 [D, CARD_GRID_SIZE]: -log of the weighted guess's odds on the true owner,
@@ -116,7 +121,7 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
 
         guess_rng = random.Random(f"{seed}:{deal_index}:{decision}:{GUESS_LABEL}")
         decision_odds, decision_ess = sampler(
-            net, history_window, state, snapshot["trace"], snapshot["seat"], FIELD_EPSILON, rng=guess_rng)
+            net, history_window, state, snapshot["trace"], snapshot["seat"], play_model, rng=guess_rng)
 
         # Score each unseen card by the odds given to its true owner, as the probe's card losses.
         decision_labels = snapshot["labels"]
@@ -158,10 +163,10 @@ def ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler
 
 def ceiling_deal_job(job):
     """Pool job: ceiling_deal_rows for one deal on the worker's field net. job is
-    (deck_order, deal_index, seed, sampler, stride, max_unseen)."""
-    deck_order, deal_index, seed, sampler, stride, max_unseen = job
+    (deck_order, deal_index, seed, sampler, stride, max_unseen, play_model)."""
+    deck_order, deal_index, seed, sampler, stride, max_unseen, play_model = job
     net, history_window = worker_net["net"]
-    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen)
+    return ceiling_deal_rows(net, history_window, deck_order, deal_index, seed, sampler, stride, max_unseen, play_model)
 
 
 def main(argv=None):
@@ -181,7 +186,15 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=DEV_DEAL_SEED, help="dev deal seed, >= 10")
     parser.add_argument("--max-unseen", type=int, default=EVERY_DECISION,
                         help="keep only decisions with at most this many unseen cards")
+    parser.add_argument("--temperature", type=float,
+                        help="guess with Softmax(T) rivals instead of the hard top-3 model (softmax plan S1)")
     args = parser.parse_args(argv)
+    if args.temperature is None:
+        play_model = DEFAULT_PLAY_MODEL
+    elif args.temperature > 0.0:
+        play_model = Softmax(args.temperature)
+    else:
+        parser.error("--temperature must be > 0")
 
     # The sampler with its sizes fixed, and a run name that says which one and how big.
     if args.sampler == "weighted":
@@ -199,14 +212,15 @@ def main(argv=None):
     deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
     jobs = []
     for deal_index in range(len(deck_orders)):
-        jobs.append((deck_orders[deal_index], deal_index, args.seed, sampler, args.stride, args.max_unseen))
+        jobs.append((deck_orders[deal_index], deal_index, args.seed, sampler, args.stride, args.max_unseen, play_model))
 
     # Each field becomes one list of per-deal arrays, in deal order (imap keeps job order).
     start = time.perf_counter()
     columns = {}
     for field in ROW_FIELDS:
         columns[field] = []
-    with multiprocessing.Pool(args.workers, initializer=load_worker_net) as pool:
+    # The worker loads the field net, BASE_RUN (the net the guesser scores with), with no styles net.
+    with multiprocessing.Pool(args.workers, initializer=load_worker_net, initargs=(BASE_RUN, NOISY_FIELD)) as pool:
         for deal_rows in pool.imap(ceiling_deal_job, jobs):
             for field in ROW_FIELDS:
                 columns[field].append(deal_rows[field])
@@ -232,6 +246,8 @@ def main(argv=None):
     run_name = f"ceiling_dev_n{args.deals}_seed{args.seed}_{sampler_name}_stride{args.stride}"
     if args.max_unseen is not EVERY_DECISION:
         run_name = run_name + f"_u{args.max_unseen}"
+    if args.temperature is not None:
+        run_name = run_name + f"_soft-T{args.temperature:g}"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     np.savez(OUTPUT_DIR / (run_name + ".npz"), **arrays)
 
@@ -254,6 +270,7 @@ def main(argv=None):
         "steps": args.steps,
         "stride": args.stride,
         "max_unseen": args.max_unseen,
+        "temperature": args.temperature,
         "workers": args.workers,
         "decisions": num_rows,
         "seconds": seconds,

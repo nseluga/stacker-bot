@@ -27,7 +27,9 @@ likelihood the weighted-guess ceiling multiplies over past rival moves (Rebstock
 """
 
 import copy
+import math
 import random
+from typing import NamedTuple
 
 from stacker.decision_table import net_q_values
 from stacker.dmc import checkpoint_agent
@@ -109,6 +111,60 @@ def field_move_probabilities(net, history_window, observation, actions, epsilon)
 
     q_values = net_q_values(net, history_window, observation, actions)
     return field_odds_from_q(q_values, epsilon)
+
+
+class TopThree(NamedTuple):
+    """The hard play model: the top move by Q with probability 1 - epsilon, else the 2nd or 3rd."""
+
+    epsilon: float
+
+
+class Softmax(NamedTuple):
+    """
+    The soft play model (decision log 2026-12-20, softmax plan S1): every legal move with chance
+    proportional to exp(Q / temperature). A small temperature trusts "they play the top move"
+    more; a large one trusts it less. No move is ever impossible.
+    """
+
+    temperature: float
+
+
+def soft_log_odds_from_q(q_values, temperature):
+    """
+    The Softmax play model's log chance of each move: log softmax(Q / temperature).
+    q_values: list of K >= 2 floats, entry i the Q of move i (points). temperature: float > 0.
+    Returns a list of K finite floats whose exps sum to 1.
+    Worked in logs, and with the largest Q / temperature subtracted before exp, so a far-off
+    move gets a large negative log (e.g. -40) instead of an exp that rounds to 0 or overflows.
+    """
+    scaled = []
+    for q_value in q_values:
+        scaled.append(q_value / temperature)
+    largest = max(scaled)
+    total = 0.0
+    for value in scaled:
+        total = total + math.exp(value - largest)
+    log_total = largest + math.log(total)
+    log_odds = []
+    for value in scaled:
+        log_odds.append(value - log_total)
+    return log_odds
+
+
+def play_model_log_odds(q_values, play_model):
+    """
+    The log chance of each move under play_model (TopThree or Softmax), on a turn with a choice.
+    q_values: list of K >= 2 floats. Returns K floats; -inf for a move TopThree never plays.
+    """
+    if isinstance(play_model, Softmax):
+        return soft_log_odds_from_q(q_values, play_model.temperature)
+    log_odds = []
+    for probability in field_odds_from_q(q_values, play_model.epsilon):
+        if probability > 0.0:
+            log_odds.append(math.log(probability))
+        else:
+            log_odds.append(-math.inf)
+    return log_odds
 
 
 def field_odds_from_q(q_values, epsilon):
