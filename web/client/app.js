@@ -263,7 +263,7 @@ function emotePicker(open) {
   drawEmotes(); placeEmotePop();
   if (!matchMedia("(pointer: coarse)").matches) emoteIn.focus(); // touch: no keyboard until they tap the chat box
 }
-$("emoteedit").addEventListener("click", () => { emoteEditing = !emoteEditing; drawEmotes(); });
+$("emoteedit").addEventListener("click", () => { emoteEditing = !emoteEditing; drawEmotes(); placeEmotePop(); });
 $("emotefold").addEventListener("click", () => { pref.set("emoteFold", pref.get("emoteFold") === "1" ? "0" : "1"); drawEmotes(); placeEmotePop(); });
 function sendEmote(emoji) {
   typingOn = false; // the emote ends it on the server too
