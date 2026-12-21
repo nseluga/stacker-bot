@@ -8,10 +8,12 @@ import torch
 from evaluate_agents import select_deals
 from oracle_arms import weighted_guess
 from oracle_arms.weighted_guess import (
+    BotStyles,
     DEFAULT_PLAY_MODEL,
     FIELD_EPSILON,
     FOUR_PLAYERS,
     IMPOSSIBLE,
+    bot_style_log_odds,
     field_game_decisions,
     guess_log_likelihood,
     mcmc_owner_odds,
@@ -23,9 +25,11 @@ from oracle_arms.weighted_guess import (
 
 from oracle_arms.cheating_search import Softmax, field_move_probabilities, partial_redeal, soft_log_odds_from_q
 
+from stacker.agents import greedy_agent
 from stacker.cards import CONFIGS, deal_from_order, find_opening
-from stacker.dmc import HISTORY_WINDOW
+from stacker.dmc import HISTORY_WINDOW, checkpoint_agent
 from stacker.game import PASS, HandState, apply_action, legal_actions, observe
+from stacker.heuristic import heuristic_agent
 from stacker.net import QNet
 from stacker.oracle import NOT_UNSEEN, owner_labels
 
@@ -53,6 +57,9 @@ KNOWN_ANSWER_TEMPERATURE = 0.5
 TINY_TEMPERATURE = 0.001
 SOFT_TEMPERATURE = 0.1
 LOG_TOLERANCE = 1e-9
+# Blended-style guesser: the slip chance in its tests, and the seat whose view is guessed from.
+TEST_SLIP = 0.1
+SEARCHER_SEAT = 0
 
 
 def untrained_net():
@@ -432,3 +439,76 @@ def test_softmax_keeps_guesses_the_top_three_model_rules_out():
             kept_by_softmax_only = kept_by_softmax_only + 1
     assert kept_by_softmax_only > 0
 
+
+# catches: asking the wrong seat's bot, or handing a bot the wrong hand, table or history. Greedy
+# and the net play a position the same way every time, so on the true hands they must match every
+# move they made: each choice adds exactly log(1 - slip).
+def test_bot_styles_match_every_move_the_bots_made():
+    net = untrained_net()
+
+    def net_agent(observation, actions, rng):
+        return checkpoint_agent(net, HISTORY_WINDOW, observation, actions, rng)
+
+    seat_agents = [net_agent, heuristic_agent, greedy_agent, net_agent]
+    seat_bots = []
+    for agent in seat_agents:
+        seat_bots.append([agent])
+    play_model = BotStyles(seat_bots, TEST_SLIP)
+
+    # The last turn of the searcher seat, so the move list is as long as possible.
+    deck_order = select_deals(FOUR_PLAYERS, 1, DEV_SEED, confirm=False)[DEAL_INDEX]
+    snapshot = field_game_decisions(
+        net, HISTORY_WINDOW, deck_order, DEAL_INDEX, DEV_SEED, FIELD_EPSILON, seat_agents, [SEARCHER_SEAT])[-1]
+
+    # Replay the true deal, counting each seat's turns with a choice.
+    dealt = deal_from_order(deck_order, FOUR_PLAYERS)
+    num_decks = CONFIGS[FOUR_PLAYERS].num_decks
+    state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
+    choices = [0, 0, 0, 0]
+    for seat, action in snapshot["trace"]:
+        if len(legal_actions(state)) > 1:
+            choices[seat] = choices[seat] + 1
+        apply_action(state, action)
+
+    totals = rival_log_likelihoods(net, HISTORY_WINDOW, state, snapshot["trace"], SEARCHER_SEAT, play_model)
+    for seat in [2, 3]:
+        assert choices[seat] > 0
+        assert abs(totals[seat] - choices[seat] * math.log(1.0 - TEST_SLIP)) < LOG_TOLERANCE
+
+
+# catches: slip shared over the wrong number of moves, or the bots' chances added, not averaged
+# (either way the chances of a turn's moves stop summing to 1).
+def test_blended_move_chances_sum_to_one():
+    actions = ["first", "second", "third", "fourth"]
+
+    def picks_first(observation, actions, rng):
+        return actions[0]
+
+    def picks_second(observation, actions, rng):
+        return actions[1]
+
+    bots = [picks_first, picks_first, picks_second]
+    chances = []
+    for action in actions:
+        chances.append(math.exp(bot_style_log_odds(bots, TEST_SLIP, None, actions, action)))
+    assert abs(sum(chances) - 1.0) < LOG_TOLERANCE
+    # Two of three bots pick the first move; the third bot slips onto it with chance slip / 3.
+    assert abs(chances[0] - (2 * (1.0 - TEST_SLIP) + TEST_SLIP / 3) / 3) < LOG_TOLERANCE
+
+
+# catches: a bot's rng shared between questions, so the same guess scores differently each time
+# and the chains keep or drop swaps on noise.
+def test_a_random_bot_answers_the_same_position_the_same_way():
+    actions = list(range(100))
+
+    def random_bot(observation, actions, rng):
+        return rng.choice(actions)
+
+    first_answer = []
+    second_answer = []
+    for action in actions:
+        first_answer.append(bot_style_log_odds([random_bot], TEST_SLIP, None, actions, action))
+        second_answer.append(bot_style_log_odds([random_bot], TEST_SLIP, None, actions, action))
+    assert first_answer == second_answer
+    # Exactly one move is the bot's own pick, however many times it is asked.
+    assert first_answer.count(max(first_answer)) == 1

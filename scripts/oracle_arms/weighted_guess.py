@@ -34,11 +34,17 @@ TopThree(epsilon), the hard model above (moves outside the top 3 rule a guess ou
 Softmax(temperature), which gives every legal move chance ∝ exp(Q / temperature), so only an
 illegal or out-of-turn move rules a guess out. DEFAULT_PLAY_MODEL is the hard one, so earlier runs
 replay unchanged. The field that plays the games (field_game_decisions) keeps its own epsilon.
+
+Blended-style guesser (decision log 2026-12-21, plan): BotStyles asks real bots, instead of one
+net's Q values, whether they would have made each rival move. Giving every seat the same three
+bots makes one blended playstyle for all rivals; giving each seat its own bot is the yardstick
+that knows who sits where.
 """
 
 import copy
 import math
 import random
+from typing import NamedTuple
 
 import numpy as np
 import torch
@@ -77,6 +83,48 @@ DEFAULT_PLAY_MODEL = TopThree(FIELD_EPSILON)
 FIRST_CHUNK = 2
 # rival_log_likelihoods' seats_to_score for "every rival": the full score of a guess.
 ALL_RIVALS = None
+# The seed of a bot's own rng when BotStyles asks for its move, the same at every question.
+BOT_RNG_SEED = 0
+
+
+class BotStyles(NamedTuple):
+    """
+    A play model made of real bots (decision log 2026-12-21, blended-style guesser plan).
+    seat_bots: one entry per seat, the list of bots that model that seat's play. All seats sharing
+      the same bots is one blended playstyle; a single bot per seat says exactly who sits there.
+      Each bot is called as agent(observation, actions, rng) -> one of actions. The deciding
+      seat's entry is never read.
+    slip: float in (0, 1), the chance a bot makes a move other than its own choice. Without it one
+      mismatched move would rule out a whole guess, and the chains could not climb towards better
+      guesses one swap at a time.
+    """
+
+    seat_bots: list
+    slip: float
+
+
+def bot_style_log_odds(bots, slip, observation, actions, action):
+    """
+    The log chance that a rival modelled by bots plays action on this turn (BotStyles).
+    bots: list of agents. slip: float in (0, 1).
+    observation: the rival's own view, its hand taken from the guessed deal.
+    actions: its K >= 2 legal moves. action: the move it really made, one of actions.
+    Returns a finite float <= 0.
+
+    Each bot is asked for its move with these cards. A bot that picks the played move gives it
+    chance 1 - slip; any other bot gives it an equal part of its slip, slip / (K - 1). The bots'
+    chances are averaged, so a move that two of three bots would make scores about 2/3.
+    """
+    total_chance = 0.0
+    for bot in bots:
+        # The heuristic estimates some odds by random deals. A fresh rng with a fixed seed makes
+        # its answer depend only on the position, so rescoring a guess gives the same score.
+        chosen_action = bot(observation, actions, random.Random(BOT_RNG_SEED))
+        if chosen_action == action:
+            total_chance = total_chance + 1.0 - slip
+        else:
+            total_chance = total_chance + slip / (len(actions) - 1)
+    return math.log(total_chance / len(bots))
 
 
 def field_game_decisions(net, history_window, deck_order, deal_index, seed, epsilon, seat_agents=None,
@@ -158,7 +206,7 @@ def guess_log_likelihood(net, history_window, guess, trace, deciding_seat, play_
       and aside (e.g. from partial_redeal). Not changed.
     trace: list of (seat, action), every move before the decision, in play order.
     deciding_seat: the seat whose view the guess fits; its own moves are skipped.
-    play_model: TopThree or Softmax, the guesser's model of how rivals choose a move.
+    play_model: TopThree, Softmax or BotStyles, the guesser's model of how rivals choose a move.
     Returns a float: the sum of log field odds over the rival moves, or IMPOSSIBLE when the guess
     cannot have produced the trace. The sum over seats of rival_log_likelihoods.
     """
@@ -186,7 +234,8 @@ def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, play
     first FIRST_CHUNK turns and then the rest, rather than one call per rival move: on a single row
     nearly all of a net call's time is overhead (Dial 1a profile). One call for the whole trace
     would lose the early stop, since most ruled-out guesses fail the top-3 check in their first
-    few moves and that check needs the net.
+    few moves and that check needs the net. BotStyles skips the batches and asks its bots at each
+    turn; it only rules a guess out for an illegal or out-of-turn move.
     """
     num_seats = len(guess.hands)
     impossible = []
@@ -241,9 +290,14 @@ def rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, play
                 return impossible
             if len(actions) > 1:
                 observation = observe(state, history)
-                decisions.append(encode_decision(observation, actions, history_window))
-                decision_seats.append(seat)
-                played_indices.append(actions.index(action))
+                if isinstance(play_model, BotStyles):
+                    # The bots answer turn by turn, so nothing is kept for the batched net calls.
+                    log_likelihoods[seat] = log_likelihoods[seat] + bot_style_log_odds(
+                        play_model.seat_bots[seat], play_model.slip, observation, actions, action)
+                else:
+                    decisions.append(encode_decision(observation, actions, history_window))
+                    decision_seats.append(seat)
+                    played_indices.append(actions.index(action))
 
         history.append((seat, action))
         apply_action(state, action)
