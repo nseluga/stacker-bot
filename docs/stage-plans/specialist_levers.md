@@ -162,6 +162,10 @@ Check that failed if the code was wrong: oracle default-off byte-identical; top_
 Next (prediction ceiling window): place real predictors on the curve by equivalent keep_true. The owner probe is the floor; the likelihood-weighted guesses are the ceiling.
 
 ## Stage 3 · two arms vs vanilla: aux head and match-aware (detailed when reached)
+**Superseded 2026-12-21 (decision log):** no aux head is built. New order: a spot-finding check, then
+an ExIt arm if it passes, a match-aware arm either way, and a combined arm only if both win. The
+spot-finding check gets its own plan; the aux pieces below are kept as history.
+
 Each arm gets its own paired ablation against the same vanilla net. The pieces below are the aux
 arm; the match-aware arm (score features + match-win reward, and a match-level paired eval on
 sealed deals strung into matches) gets its pieces when reached.

@@ -1040,3 +1040,41 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Shipping check on the site's v0.1 net not run yet.
   - `pa-s3-decision` still open.
 - **Next:** plan the softmax play model with Nate (tuning target, library pass, dev eval), then the shipping check with whichever guesser wins.
+
+## 2026-12-20 to 2026-12-21 — `specialist_levers` soft and blended guessers; guesser work stops, next is ExIt
+- **Did:**
+  - Soft play model S1–S4: P(move | guessed hand) ∝ exp(Q / T), T fitted, tuned on a mixed table, then a dev eval (S3 run at 8123977, S4 at 2039e45).
+  - Late search with true hands, and a guess-quality sweep (keep_true 0 / 0.25 / 0.5 / 0.75), both on the S4 deals (sweep 6c9fc5d).
+  - Blended-style guesser: BotStyles play model (95a5b79), answer memory (dc8d7a1), styles table and `--slip` in `run_weighted_guess.py` (8cf52e4), `blend_report.py` with the pre-set rule (36585fa).
+  - Slip tuning on teapot: 6 runs, 64 dev deals seed 40, 110 decisions from 39 deals, styles table, ≤ 15 unseen, 16 chains × 200 steps, clean commit 8cf52e4, 24 min, no failures.
+  - Stopped the guesser work and set the next order (decision log 2026-12-21).
+- **Why:** the confirmed search gain vanished against rivals the hard top-3 guesser does not model. These pieces asked whether a better rival model brings it back.
+- **Results** (dev deals, not evidence; 95% deal-bootstrap CI):
+  - Fitted T 0.063 was best on the mixed table: p_eq soft 0.271 / 0.256 / 0.184 at T 0.063 / 0.126 / 0.252, hard 0.096. On the ε 0.25 field soft was much worse (0.329 against 0.576), so S3 failed its rule; the gate was then moved to site-like fields (post hoc, logged).
+  - S4 failed: heuristic −0.0025 [−0.0138, +0.0088], styles +0.0133 [−0.0008, +0.0267]; ε 0.25 readout +0.0413 [+0.0187, +0.0650].
+  - True hands, late search: heuristic +0.0075, styles +0.0383, ε 0.25 +0.0550.
+  - Guess-quality sweep on styles: keep_true 0 +0.016, 0.25 +0.025, 0.5 +0.037, 0.75 +0.042. The hard and soft guessers do no better than random guesses.
+  - Slip tuning, pooled p_eq on styles:
+
+    | slip | blend (one style for all) | told (knows each seat's bot) |
+    |---|---|---|
+    | 0.01 | 0.534 [0.457, 0.620] | 0.635 [0.544, 0.722] |
+    | 0.05 | 0.530 [0.456, 0.611] | 0.620 [0.522, 0.710] |
+    | 0.2 | 0.492 [0.423, 0.571] | 0.597 [0.509, 0.678] |
+
+    Slip 0.01 is picked for both by the pre-set rule; 0.05 is a tie (paired difference: blend +0.004 [−0.028, +0.035], told +0.015 [−0.001, +0.033]); 0.2 is worse for both. Told − blend at 0.01: +0.101 [+0.040, +0.158]. Files: `results/specialist_analysis/weighted_guess/*styles_{blend,told}-slip*`.
+  - The seed-42 reading run was **not run**: stopped by choice, not because the blend failed. Tuning deals only pick the slip, so 0.534 is not a pass either.
+- **Learned:**
+  - A better rival model does give better guesses: the blend's tuning p_eq is near the 0.5 that the sweep says late search needs on styles. But it is built from the exact bots at the table, so it cannot say how it would do against people.
+  - Training on real deals needs no guesser. One deal's answer is partly luck; over many deals the net learns the best move given what it can see. Self-play already aims at that average; comparing moves on the same deal is a cleaner signal for it, not a new one.
+  - The biggest misses between predicted and actual points are often luck. Spots to train on must be picked from what the seat can see and scored on new deals.
+  - Where the net stands: W512 ties W1024 at 300M, true card locations as inputs lowered Q error without better play, and no error cell was found. More inputs or width look unlikely to help; a cleaner training signal is untested.
+- **Open:**
+  - Spot-finding check plan: rivals, playout rivals, sample size, budget, pass rule.
+  - Two sources in the decision-log entry are UNVERIFIED (Go-Exploit, Regret-Guided Search Control).
+  - A net trained only by self-play may have blind spots. The heuristic-chair arm tried one style mix and lost to styles and the strong nets; its heuristic gain does not count (it trains beside the heuristic).
+  - Match-aware value is unproven: 1.39 pp [0.53, 2.38] held out to 2.44 pp [1.75, 3.20] in-sample match-win chance per match (2026-12-09).
+  - Slip 0.01 is the edge of the tried range; moot unless guesser work reopens.
+  - Site search speed; whether the shipping check on the site's v0.1 net still runs; which net a v0.2 ships on (W512 or W1024).
+  - The full test suite has not been rerun since 8123977 (46 oracle_arms tests pass); the phase-boundary review is not done.
+- **Next:** plan the spot-finding check in its own window (plan only), then build it one piece at a time.
