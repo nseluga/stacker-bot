@@ -562,7 +562,7 @@ const net = createNet({
     } else if (m.type === "error") {
       S.error = friendly(m.message);
       S.errAt = S.lastAct === "addFriend" ? "friend" : ["rename", "setCode", "setBio"].includes(S.lastAct) ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
-      if (S.lastAct === "move") moveError(S.error);
+      if (["not your turn", "illegal move", "bad action", "no hand in progress", "tutorial: play the highlighted cards"].includes(m.message)) moveError(S.error);
       if (S.lastAct === "join") peekAll();
       if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
     } else if (m.type === "friends") {
