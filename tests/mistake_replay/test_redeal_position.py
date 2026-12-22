@@ -8,9 +8,13 @@ import sys
 # The research scripts are not a package install, so put scripts/ on the path.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
+import pytest
 from evaluate_agents import select_deals
-from mistake_replay.redeal_position import rebuild_position, redeal_position
-from oracle_arms.weighted_guess import remember_answers
+from mistake_replay import redeal_position as redeal_module
+from mistake_replay import warm_up as warm_up_module
+from mistake_replay.redeal_position import CHAIN_SLIP, rebuild_position, redeal_position
+from mistake_replay.warm_up import TIGHTEN, WARM_UPS
+from oracle_arms.weighted_guess import mcmc_guessed_deals, remember_answers
 
 from stacker.agents import greedy_agent, random_agent
 from stacker.cards import CONFIGS, find_opening
@@ -133,8 +137,10 @@ def list_matching_deals(state, trace, seat_agents):
 
 
 # catches: wrong odds. Every deal that explains the moves must come up equally often, and no other
-# deal at all. Also a chain label that does not name the chain a deal came from.
-def test_redeals_match_the_full_list_of_possible_deals():
+# deal at all. Also a chain label that does not name the chain a deal came from. Run on every warm-up,
+# since one that saves deals drawn at a loose slip has the wrong odds.
+@pytest.mark.parametrize("warm_up", WARM_UPS)
+def test_redeals_match_the_full_list_of_possible_deals(warm_up):
     state, trace, seat_agents = small_endgame()
     ways, matching_hands = list_matching_deals(state, trace, seat_agents)
     assert ways == ENDGAME_ALL_DEALS
@@ -144,7 +150,7 @@ def test_redeals_match_the_full_list_of_possible_deals():
     for agent in seat_agents:
         remembering_agents.append(remember_answers(agent))
     deals = redeal_position(state, trace, TESTED_SEAT, remembering_agents, CHAINS, DEALS_PER_CHAIN,
-                            WARM_UP_SWAPS, SPACING_SWAPS, random.Random(SAMPLE_SEED))
+                            WARM_UP_SWAPS, SPACING_SWAPS, random.Random(SAMPLE_SEED), warm_up=warm_up)
 
     times_drawn = {}
     for hand in matching_hands:
@@ -169,10 +175,11 @@ def test_redeals_match_the_full_list_of_possible_deals():
 # catches: a chain started from the real deal, which would leak the hidden cards into the re-deals.
 # With no swaps a chain returns its start. Random starts seldom explain the moves (10 of 126 deals),
 # while the real deal always does, so a leak would keep every chain's deal.
-def test_chains_do_not_start_from_the_real_deal():
+@pytest.mark.parametrize("warm_up", WARM_UPS)
+def test_chains_do_not_start_from_the_real_deal(warm_up):
     state, trace, seat_agents = small_endgame()
     deals = redeal_position(state, trace, TESTED_SEAT, seat_agents, CHAINS, deals_per_chain=1,
-                            warm_up_swaps=0, spacing_swaps=0, rng=random.Random(SAMPLE_SEED))
+                            warm_up_swaps=0, spacing_swaps=0, rng=random.Random(SAMPLE_SEED), warm_up=warm_up)
     assert len(deals) < CHAINS / 2
 
 
@@ -186,3 +193,52 @@ def test_each_draw_continues_its_chain():
     for first, second in [(0, 1), (2, 3)]:
         assert deals[first][0] == deals[second][0]
         assert deals[first][1].hands == deals[second][1].hands
+
+
+def record_stretches(monkeypatch, **options):
+    """
+    Runs one chain to its first saved deal and notes every stretch of swaps the sampler made.
+    options: extra arguments for redeal_position. Returns a list of (slip, swaps, start deal, end deal)
+    in the order they ran; the start deal is None when the stretch began from a random deal.
+    """
+    stretches = []
+
+    def recording_chain(net, window, state, trace, seat, play_model, chains, steps, rng, start_deal=None):
+        """The real sampler, with a note of what it was asked for."""
+        feasible, endpoints = mcmc_guessed_deals(
+            net, window, state, trace, seat, play_model, chains, steps, rng, start_deal=start_deal)
+        stretches.append((play_model.slip, steps, start_deal, endpoints[0]))
+        return feasible, endpoints
+
+    monkeypatch.setattr(redeal_module, "mcmc_guessed_deals", recording_chain)
+    monkeypatch.setattr(warm_up_module, "mcmc_guessed_deals", recording_chain)
+    state, trace, seat_agents = small_endgame()
+    redeal_position(state, trace, TESTED_SEAT, seat_agents, chains=1, deals_per_chain=1,
+                    warm_up_swaps=WARM_UP_SWAPS, spacing_swaps=0, rng=random.Random(SAMPLE_SEED), **options)
+    return stretches
+
+
+# catches: the default warm-up changing by accident. It must stay one plain stretch of swaps from a
+# random deal, or runs made before there was a choice no longer compare.
+def test_default_warm_up_is_one_plain_stretch(monkeypatch):
+    stretches = record_stretches(monkeypatch)
+    assert len(stretches) == 1
+    slip, swaps, start_deal, unused_end_deal = stretches[0]
+    assert slip == CHAIN_SLIP
+    assert swaps == WARM_UP_SWAPS
+    assert start_deal is None
+
+
+# catches: stages out of order, a stage that restarts from a new deal, a settling stretch that is
+# missing or loose, or an arm that gets more swaps than plain.
+def test_tighten_runs_loose_to_tight_on_one_chain(monkeypatch):
+    slips = []
+    total_swaps = 0
+    previous_end = None
+    for slip, swaps, start_deal, end_deal in record_stretches(monkeypatch, warm_up=TIGHTEN):
+        slips.append(slip)
+        total_swaps = total_swaps + swaps
+        assert start_deal is previous_end
+        previous_end = end_deal
+    assert slips == [0.3, 0.1, 0.03, CHAIN_SLIP]
+    assert total_swaps == WARM_UP_SWAPS

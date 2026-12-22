@@ -1,6 +1,6 @@
 # Stage plan — `mistake_replay`
 
-Milestone: Phase A (arms) `specialist_arms`, the check before the ExIt arm · planned 2026-12-21 · nine pieces, then a pilot and a main run, each its own sitting
+Milestone: Phase A (arms) `specialist_arms`, the check before the ExIt arm · planned 2026-12-21 · nine pieces, three warm-up arms (added 2026-12-21), then a pilot and a main run, each its own sitting
 
 ## Goal
 Decide whether an ExIt training run is worth doing. ExIt can only help if the net makes real,
@@ -44,6 +44,44 @@ A position counts as **readable** only if at least 75% of its chains give 4 or m
 - the number of deals, **N = (2.8 × SD / 0.015)²**, for the main run on seed 44.
 
 **Pilot must pass:** on randomly chosen readable positions, the top move's average re-dealt score matches its real-deal score within the 95% CI. If not, the re-deals are wrong and nothing else is read. Nate sees the pilot before the main run is sized or launched.
+
+## Warm-up arms (agreed with Nate 2026-12-21; run before the pilot)
+**Why.** Too few positions can be read. Teapot probe, 12 dev deals (seed 43), 41 positions, 4 chains each. Usable here means at least 3 of 4 chains gave 4 or more matching deals; agreement between chains was not checked.
+
+| | 200 warm-up swaps | 800 |
+|---|---|---|
+| Early | 22 of 26 | 23 of 26 |
+| Middle | 4 of 11 | 4 of 11 |
+| Late | 3 of 4 | 1 of 4 |
+| All, by weight | 70% | 76% |
+
+A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a stuck chain stays stuck, so more swaps did little. Early choices carry 68% of the weight and are 75% usable, so an arm must help there too, not only mid-hand.
+
+**The arms.** Each changes only the warm-up, on the same 200-step budget. All end with 50 plain swaps at slip 0.01, and every saved deal is drawn that way.
+
+| Arm | Warm-up |
+|---|---|
+| `plain` (control) | 200 plain swaps at slip 0.01 from a random deal |
+| `tighten` | 50 swaps each at slip 0.3, 0.1, 0.03, then 0.01, each stage continuing from the last |
+| `best-start` | score 50 random deals, start from the one that explains the most moves; 150 plain swaps |
+| `aimed` | 150 swaps, half of them aimed: one card of a rival whose moves are not all explained changes places with an unseen card held elsewhere; then the 50 plain swaps |
+
+- No arm sees the real deal, or it would repeat the luck this check removes.
+- **Limit.** More matching deals does not prove the right mix of deals. Annealing gives no such guarantee (Neal 1998, library note), and aimed moves are only near-uniform (Wei 2004, library note). Three guards stay: the tiny-endgame frequency test, chains must agree, and the pilot's real-deal check.
+
+**Comparison.** One teapot run after all three are built: the same 36 dev deals (seed 45, not used elsewhere) for all four, 4 chains. Only match counts are read, never gains.
+- **Main number:** the weighted share of chains with 4 or more matching deals, arm minus `plain`, with a 95% bootstrap CI over deals. Also reported: usable share by weight, by part of the hand, and time.
+- **An arm passes** if its CI low is above 0. The passing arm with the highest usable share becomes the pilot's warm-up. The pilot then tests the 80% with 16 chains and the full readable rule.
+- **None passes:** keep `plain`; Nate decides whether to change the readable rule or accept "No gain where we could look".
+
+**Build, one turn per arm.** Functions go in `scripts/mistake_replay/warm_up.py`; `redeal_position` and the runner get a `warm_up` option, default `plain`.
+
+| Turn | Built | Test catches |
+|---|---|---|
+| 1 | the option and `tighten` | stages out of order, or a stage restarting from a new deal; `plain` no longer giving the same deals as before |
+| 2 | `best-start` | the first, last or worst deal kept instead of the best |
+| 3 | `aimed`, and the reader `compare_warm_ups.py` | swaps aimed at a rival already explained; reader: wrong weights or unpaired deals (small hand-worked table) |
+| each | the tiny-endgame frequency test, run on that arm | saved deals drawn with the wrong odds |
 
 ## Reading rule (set before any run; the same table is in the decision log)
 | Reading | Condition | Next |
@@ -96,4 +134,4 @@ Pilot and main run each get: a 2-minute probe on teapot → ETA in PST and EST �
 None: no sealed deals and no test seeds. The reading rule above is fixed before the pilot.
 
 ## Outcome
-Not run yet.
+Not run yet. The probe and warm-up test above are sizing runs; no gains were read.

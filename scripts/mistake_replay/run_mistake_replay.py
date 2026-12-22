@@ -47,6 +47,7 @@ from mistake_replay.read_mistake_replay import (
     RAW_DIR,
 )
 from mistake_replay.redeal_position import rebuild_position, redeal_position
+from mistake_replay.warm_up import PLAIN, WARM_UPS
 from oracle_arms.cheating_search import noisy_specialist
 from oracle_arms.run_eval_path import BASE_RUN, load_run
 from oracle_arms.run_weighted_guess import V01_RUN, mixed_field_seats
@@ -117,7 +118,7 @@ def replay_game(job, tested_agent, q_scorer, rivals):
     """
     One deal at one home table: its kept positions, each with the raw scores of its re-deals.
     job: dict with deck_order, deal, seed, home_table, keep_rate, chains, deals_per_chain,
-      warm_up_swaps and spacing_swaps.
+      warm_up_swaps, spacing_swaps and warm_up.
     tested_agent: v0.1 as an agent. q_scorer: q_scorer(observation, actions) -> its Q per action.
     rivals: dict, table name -> its three rival agents.
     Returns a list of dicts, one per position: home_table, deal, seat, turn_index, unseen_cards, flagged,
@@ -175,7 +176,8 @@ def replay_game(job, tested_agent, q_scorer, rivals):
 
         deals = redeal_position(
             state, trace, tested_seat, remembering_agents, job["chains"], job["deals_per_chain"],
-            job["warm_up_swaps"], job["spacing_swaps"], random.Random(f"{label}:{turn_index}:redeal"))
+            job["warm_up_swaps"], job["spacing_swaps"], random.Random(f"{label}:{turn_index}:redeal"),
+            warm_up=job["warm_up"])
 
         chains = []
         values = {}
@@ -220,6 +222,7 @@ def main(argv=None):
     parser.add_argument("--chains", type=int, default=DEFAULT_CHAINS)
     parser.add_argument("--deals-per-chain", type=int, default=DEFAULT_DEALS_PER_CHAIN)
     parser.add_argument("--warm-up-swaps", type=int, default=DEFAULT_WARM_UP_SWAPS)
+    parser.add_argument("--warm-up", choices=WARM_UPS, default=PLAIN, help="how chains warm up (warm_up.py)")
     parser.add_argument("--spacing-swaps", type=int, default=DEFAULT_SPACING_SWAPS)
     parser.add_argument("--keep-rate", type=float, default=PILOT_KEEP_RATE, help="share of unflagged choices kept")
     parser.add_argument("--output-dir", type=Path, default=RAW_DIR, help="where the files go (smoke runs: scratch/)")
@@ -240,10 +243,14 @@ def main(argv=None):
                 "deals_per_chain": args.deals_per_chain,
                 "warm_up_swaps": args.warm_up_swaps,
                 "spacing_swaps": args.spacing_swaps,
+                "warm_up": args.warm_up,
             })
 
     run_name = (f"replay_dev_n{args.deals}_seed{args.seed}_c{args.chains}x{args.deals_per_chain}"
                 f"_s{args.warm_up_swaps}-{args.spacing_swaps}_keep{args.keep_rate:g}")
+    # Plain runs keep the name they had before there was a choice of warm-up.
+    if args.warm_up != PLAIN:
+        run_name = run_name + "_" + args.warm_up
     args.output_dir.mkdir(parents=True, exist_ok=True)
     raw_path = args.output_dir / (run_name + ".jsonl")
 
@@ -272,6 +279,7 @@ def main(argv=None):
         "deals_per_chain": args.deals_per_chain,
         "warm_up_swaps": args.warm_up_swaps,
         "spacing_swaps": args.spacing_swaps,
+        "warm_up": args.warm_up,
         "keep_rate": args.keep_rate,
         "workers": args.workers,
         "positions": num_positions,

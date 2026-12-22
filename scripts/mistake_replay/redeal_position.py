@@ -11,6 +11,7 @@ card-swap chains of oracle_arms/weighted_guess.py (mcmc_guessed_deals).
 
 import random
 
+from mistake_replay.warm_up import PLAIN, TIGHTEN, settling_swaps, tighten_warm_up
 from oracle_arms.weighted_guess import BotStyles, guess_log_likelihood, mcmc_guessed_deals
 
 from stacker.cards import CONFIGS, deal_from_order
@@ -53,7 +54,7 @@ def rebuild_position(deck_order, deal_index, num_players, seat_agents, seed, rot
 
 
 def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_chain, warm_up_swaps,
-                    spacing_swaps, rng, slip=CHAIN_SLIP):
+                    spacing_swaps, rng, slip=CHAIN_SLIP, warm_up=PLAIN):
     """
     Draws deals of the unseen cards that could have led to this position.
     state, trace: the position, from rebuild_position; not changed. Only what the deciding seat can see
@@ -63,15 +64,19 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
     chains: C independent chains. deals_per_chain: D deals taken from each.
     warm_up_swaps: swaps before a chain's first deal. spacing_swaps: swaps between its later deals.
     rng: random.Random the caller owns. slip: see CHAIN_SLIP.
+    warm_up: how a chain spends its warm-up swaps, one of warm_up.WARM_UPS. PLAIN makes them all at slip.
     Returns a list of (chain, deal) in draw order: chain is 0 to C - 1, deal a HandState at the choice.
       At most C * D entries, since deals that do not match are dropped. A deal drawn twice is listed
       twice: how often a deal comes up is its weight.
 
     Mechanism. A chain starts from a random deal and swaps two unseen cards at a time, leaning towards
-    deals that explain the rivals' moves. The slip lets it pass through deals that break a move, or it
-    could get stuck. But the bots here never slip, so a deal in which some rival would have moved
-    differently could not have led to this position. Those deals are used to move around and then
-    dropped (Solinas et al. 2023, Def. 1: such histories are invalid, not just unlikely).
+    deals that explain the rivals' moves. The warm-up is the swaps made before its first saved deal; a
+    warm-up other than PLAIN changes only the first part of them (warm_up.py).
+
+    The slip lets a chain pass through deals that break a move, or it could get stuck. But the bots here
+    never slip, so a deal in which some rival would have moved differently could not have led to this
+    position. Those deals are used to move around and then dropped (Solinas et al. 2023, Def. 1: such
+    histories are invalid, not just unlikely).
 
     Known limits. Forced turns are not scored, so a matching deal with one more scored choice is drawn
     about 1% less often at slip 0.01; a larger slip widens that. The heuristic estimates some odds with
@@ -85,11 +90,20 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
 
     matching_deals = []
     for chain in range(chains):
-        # The first stretch starts from a random deal; each later one continues from the last deal.
-        chain_deal = None
+        # The first part of the warm-up, if it has one of its own. None: start from a random deal.
+        if warm_up == PLAIN:
+            chain_deal = None
+            first_swaps = warm_up_swaps
+        elif warm_up == TIGHTEN:
+            chain_deal = tighten_warm_up(state, trace, deciding_seat, seat_bots, warm_up_swaps, rng)
+            first_swaps = settling_swaps(warm_up_swaps)
+        else:
+            raise ValueError(f"unknown warm-up: {warm_up}")
+
+        # Each stretch of swaps continues from the chain's last deal.
         for draw in range(deals_per_chain):
             if draw == 0:
-                swaps = warm_up_swaps
+                swaps = first_swaps
             else:
                 swaps = spacing_swaps
             # No net or history window: bots answer for themselves.
