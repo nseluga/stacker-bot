@@ -1071,10 +1071,28 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Where the net stands: W512 ties W1024 at 300M, true card locations as inputs lowered Q error without better play, and no error cell was found. More inputs or width look unlikely to help; a cleaner training signal is untested.
 - **Open:**
   - Spot-finding check plan: rivals, playout rivals, sample size, budget, pass rule.
-  - Two sources in the decision-log entry are UNVERIFIED (Go-Exploit, Regret-Guided Search Control).
+  - Two sources in the decision-log entry were UNVERIFIED when this was written (Go-Exploit, Regret-Guided Search Control); both read and shelved later on 2026-12-21.
   - A net trained only by self-play may have blind spots. The heuristic-chair arm tried one style mix and lost to styles and the strong nets; its heuristic gain does not count (it trains beside the heuristic).
   - Match-aware value is unproven: 1.39 pp [0.53, 2.38] held out to 2.44 pp [1.75, 3.20] in-sample match-win chance per match (2026-12-09).
   - Slip 0.01 is the edge of the tried range; moot unless guesser work reopens.
   - Site search speed; whether the shipping check on the site's v0.1 net still runs; which net a v0.2 ships on (W512 or W1024).
   - The full test suite has not been rerun since 8123977 (46 oracle_arms tests pass); the phase-boundary review is not done.
 - **Next:** plan the spot-finding check in its own window (plan only), then build it one piece at a time.
+
+## 2026-12-21 — `mistake_replay` planned (plan only, no code, no runs)
+- **Did:** planned the check that gates the ExIt arm with Nate. It changed from a small model that spots mistakes to replaying positions on re-dealt cards (decision log 2026-12-21, stage plan `mistake_replay`).
+- **Why:** one miss on one deal cannot be told apart from bad luck.
+- **Results** (exploratory, throwaway code with no committed script, so not citable): on the saved seed-22 playouts of the 300M seed-20 W1024 net, choices were put in simple groups (leading or following, cards left, nearest rival, the two moves' types, Q gap). Groups where the 2nd move beat the top move on half the deals (≥ 30 choices) were checked on the other half. Points per choice, 2nd minus top, mean of 20 random splits of the same deals:
+
+  | Table | Picking half | Other half |
+  |---|---|---|
+  | self-play | +0.033 | −0.024 |
+  | styles | +0.032 | −0.020 |
+  | heuristic | +0.064 | +0.014 (above 0 in 16 of 20 splits) |
+
+- **Learned:**
+  - The 2nd move beats the top move on about 10% of choices, but in simple groups that did not carry over to other deals on two of three tables.
+  - Replaying the same hidden cards against new rivals does not remove the luck. The hidden cards must be re-dealt.
+  - Early positions are easier to re-deal than middle ones, because rivals have made few moves that a deal must fit.
+- **Open:** mid-hand re-deal quality; cost per position; whether every rival net is on teapot; full test suite not rerun since 8123977; phase-boundary review not done.
+- **Next:** build `mistake_replay` piece 1 (`top_moves` option on `move_playout_values`).
