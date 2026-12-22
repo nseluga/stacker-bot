@@ -530,7 +530,8 @@ def swap_unseen_cards(guess, seat, rng):
     return new_guess
 
 
-def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, play_model, chains, steps, rng):
+def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, play_model, chains, steps, rng,
+                       start_deal=None):
     """
     Guessed deals from MCMC chains (Metropolis-Hastings): where each chain ends after `steps` swaps.
     net, history_window: the field's net. play_model: TopThree or Softmax, the guesser's model of the rivals.
@@ -538,13 +539,16 @@ def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, play_mo
       it reaches the guesses: each chain starts from a uniform re-deal of every card that seat cannot see.
     trace: list of (seat, action), every move before the decision. deciding_seat: whose view.
     chains: C independent chains. steps: S proposed swaps per chain. rng: random.Random the caller owns.
+    start_deal: None to start each chain from its own uniform guess, or a HandState every chain starts
+      from (not changed). Passing a chain's endpoint back in continues that chain, so one chain can
+      give several deals (stage plan `mistake_replay`).
     Returns (feasible_deals, endpoint_deals):
       feasible_deals: list of HandStates, the endpoints that explain every rival move, in chain order;
         its length is the ESS (decision log 2026-12-12, "ESS and burn-in for the MCMC ceiling").
       endpoint_deals: list of C HandStates, every endpoint, feasible or not, in chain order.
 
-    Each chain starts from its own uniform guess, never the true deal, so it cannot start at the
-    answer. Each step proposes swap_unseen_cards and keeps it with probability
+    By default each chain starts from its own uniform guess, never the true deal, so it cannot start
+    at the answer. Each step proposes swap_unseen_cards and keeps it with probability
     min(1, L_new / L_old), L = the field's odds of every rival move in that deal. Because the swap
     is symmetric and every deal fitting the seat's view is equally likely before the moves are
     seen, this rule makes a long chain visit each deal in proportion to L: the weighted guess's
@@ -555,7 +559,10 @@ def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, play_mo
     feasible_deals = []
     endpoint_deals = []
     for unused_chain in range(chains):
-        guess = partial_redeal(state, deciding_seat, UNIFORM_GUESS, rng)
+        if start_deal is None:
+            guess = partial_redeal(state, deciding_seat, UNIFORM_GUESS, rng)
+        else:
+            guess = start_deal
         # Per-seat totals of the current guess, so a proposal rescores only the rivals it touched.
         guess_totals = rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, play_model)
         log_likelihood = sum(guess_totals)

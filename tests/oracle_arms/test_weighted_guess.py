@@ -16,6 +16,7 @@ from oracle_arms.weighted_guess import (
     bot_style_log_odds,
     field_game_decisions,
     guess_log_likelihood,
+    mcmc_guessed_deals,
     mcmc_owner_odds,
     proposal_log_likelihoods,
     remember_answers,
@@ -239,6 +240,24 @@ def test_mcmc_never_keeps_a_ruled_out_swap(monkeypatch):
                                 MCMC_TEST_CHAINS, MCMC_TEST_STEPS, random.Random(GUESS_SEED))
     assert ess == MCMC_TEST_CHAINS
     assert abs(odds[card_x, true_labels[card_x]] - 1.0) < 1e-12
+
+
+# catches: the start deal ignored, so a continued chain would restart from a fresh uniform guess.
+def test_mcmc_starts_from_the_given_deal(monkeypatch):
+    state, trace, seat = mid_game_decision()
+    start_deal = partial_redeal(state, seat, UNIFORM, random.Random(GUESS_SEED))
+
+    def every_deal_fits(net, history_window, guess, guess_trace, deciding_seat, epsilon):
+        return 0.0
+
+    # With no swaps a chain ends where it starts, so both chains must return the start deal.
+    patch_chain_scorer(monkeypatch, every_deal_fits)
+    unused_feasible, endpoints = mcmc_guessed_deals(
+        None, HISTORY_WINDOW, state, trace, seat, DEFAULT_PLAY_MODEL, chains=2, steps=0,
+        rng=random.Random(GUESS_SEED + 1), start_deal=start_deal)
+    assert len(endpoints) == 2
+    for endpoint in endpoints:
+        assert endpoint.hands == start_deal.hands
 
 
 # catches: a wrong acceptance ratio (inverted, or ignoring L_old).

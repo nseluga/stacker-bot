@@ -1,0 +1,188 @@
+"""Tests for scripts/mistake_replay/redeal_position.py (stage plan `mistake_replay`, piece 3)."""
+
+import itertools
+import pathlib
+import random
+import sys
+
+# The research scripts are not a package install, so put scripts/ on the path.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
+
+from evaluate_agents import select_deals
+from mistake_replay.redeal_position import rebuild_position, redeal_position
+from oracle_arms.weighted_guess import remember_answers
+
+from stacker.agents import greedy_agent, random_agent
+from stacker.cards import CONFIGS, find_opening
+from stacker.decision_table import action_text, move_playout_values
+from stacker.game import PASS, HandState, apply_action, legal_actions, observe
+
+FOUR_PLAYERS = 4
+DEV_SEED = 22
+TESTED_SEAT = 0
+ROTATION = 1
+# A small endgame, found by search: seats 1 and 3 hold 5 and 4 unseen cards, 126 possible deals, of
+# which 10 would have led the bots to the same 37 moves.
+ENDGAME_DEAL = 217
+ENDGAME_TURN = 37
+ENDGAME_ALL_DEALS = 126
+ENDGAME_MATCHING_DEALS = 10
+# The frequency check: chains, deals from each, and the swaps before and between them.
+CHAINS = 40
+DEALS_PER_CHAIN = 50
+WARM_UP_SWAPS = 100
+SPACING_SWAPS = 15
+SAMPLE_SEED = 0
+# How far a deal's share of the draws may sit from an equal share, as a fraction of that share.
+SHARE_TOLERANCE = 0.35
+
+
+def last_move_agent(observation, actions, rng):
+    """Plays the last action listed: PASS whenever it may, so it keeps cards into the endgame."""
+    return actions[-1]
+
+
+def most_cards_agent(observation, actions, rng):
+    """Plays the first of its plays with the most cards; passes only when it must."""
+    best_action = actions[0]
+    for action in actions:
+        if action != PASS:
+            if best_action == PASS or len(action.cards) > len(best_action.cards):
+                best_action = action
+    return best_action
+
+
+def listed_order(observation, actions):
+    """Ranks moves in the order they are listed; the replay tests need only some fixed ranking."""
+    return list(range(len(actions)))
+
+
+# catches: stopping a move early or late, or giving the agents different random draws. The random
+# rivals move by the draws alone, so a wrong rng name leads to another game.
+def test_rebuilt_position_matches_the_saved_row():
+    deck_order = select_deals(FOUR_PLAYERS, 1, DEV_SEED, confirm=False)[0]
+    seat_agents = [greedy_agent, random_agent, random_agent, random_agent]
+    rows, unused_final_points = move_playout_values(
+        deck_order, 0, FOUR_PLAYERS, seat_agents, [TESTED_SEAT], listed_order, DEV_SEED,
+        rotation=ROTATION, top_moves=1)
+    assert len(rows) > 1
+
+    for row in rows:
+        state, trace = rebuild_position(
+            deck_order, 0, FOUR_PLAYERS, seat_agents, DEV_SEED, ROTATION, row["turn_index"])
+        assert len(trace) == row["turn_index"]
+        assert state.turn == row["seat"]
+        move_texts = []
+        for action in legal_actions(state):
+            move_texts.append(action_text(action))
+        assert move_texts == row["move_texts"]
+
+
+def small_endgame():
+    """The endgame named at the top: (state, trace, seat_agents), with bots that always play the same way."""
+    deck_order = select_deals(FOUR_PLAYERS, ENDGAME_DEAL + 1, DEV_SEED, confirm=False)[ENDGAME_DEAL]
+    seat_agents = [last_move_agent, greedy_agent, most_cards_agent, greedy_agent]
+    state, trace = rebuild_position(
+        deck_order, ENDGAME_DEAL, FOUR_PLAYERS, seat_agents, DEV_SEED, 0, ENDGAME_TURN)
+    assert state.turn == TESTED_SEAT
+    return state, trace, seat_agents
+
+
+def bots_replay_the_moves(start_hands, trace, seat_agents):
+    """
+    True if the agents, dealt start_hands, make exactly the moves in trace.
+    A plain replay that shares no code with the sampler, so the two can disagree.
+    """
+    leader_seat, opening_card = find_opening(start_hands)
+    state = HandState(start_hands, CONFIGS[FOUR_PLAYERS].num_decks, leader_seat, opening_card, [])
+    history = []
+    for seat, action in trace:
+        if state.turn != seat:
+            return False
+        if seat_agents[seat](observe(state, history), legal_actions(state), None) != action:
+            return False
+        history.append((seat, action))
+        apply_action(state, action)
+    return True
+
+
+def list_matching_deals(state, trace, seat_agents):
+    """
+    Every way to deal the unseen cards of the endgame to seats 1 and 3, tried one by one.
+    Returns (number of ways, list of the seat 1 hands, as tuples, that explain the trace). Seat 3
+    holds the rest, so seat 1's hand names the deal.
+    """
+    unseen_cards = sorted(state.hands[1] + state.hands[3])
+    ways = 0
+    matching_hands = []
+    for seat_1_hand in itertools.combinations(unseen_cards, len(state.hands[1])):
+        ways = ways + 1
+        start_hands = [list(state.hands[0]), list(seat_1_hand), [], []]
+        for card in unseen_cards:
+            if card not in seat_1_hand:
+                start_hands[3].append(card)
+        # Give each seat back the cards it has already played.
+        for seat, action in trace:
+            if action != PASS:
+                start_hands[seat].extend(action.cards)
+        for hand in start_hands:
+            hand.sort()
+        if bots_replay_the_moves(start_hands, trace, seat_agents):
+            matching_hands.append(seat_1_hand)
+    return ways, matching_hands
+
+
+# catches: wrong odds. Every deal that explains the moves must come up equally often, and no other
+# deal at all. Also a chain label that does not name the chain a deal came from.
+def test_redeals_match_the_full_list_of_possible_deals():
+    state, trace, seat_agents = small_endgame()
+    ways, matching_hands = list_matching_deals(state, trace, seat_agents)
+    assert ways == ENDGAME_ALL_DEALS
+    assert len(matching_hands) == ENDGAME_MATCHING_DEALS
+
+    remembering_agents = []
+    for agent in seat_agents:
+        remembering_agents.append(remember_answers(agent))
+    deals = redeal_position(state, trace, TESTED_SEAT, remembering_agents, CHAINS, DEALS_PER_CHAIN,
+                            WARM_UP_SWAPS, SPACING_SWAPS, random.Random(SAMPLE_SEED))
+
+    times_drawn = {}
+    for hand in matching_hands:
+        times_drawn[hand] = 0
+    deals_from_chain = [0] * CHAINS
+    for chain, deal in deals:
+        assert deal.hands[TESTED_SEAT] == state.hands[TESTED_SEAT]
+        # A deal outside the full list raises KeyError here.
+        times_drawn[tuple(deal.hands[1])] += 1
+        deals_from_chain[chain] = deals_from_chain[chain] + 1
+
+    equal_share = 1.0 / ENDGAME_MATCHING_DEALS
+    for count in times_drawn.values():
+        share = count / len(deals)
+        print(f"share {share:.3f}, expected {equal_share:.3f}")
+        assert abs(share - equal_share) < SHARE_TOLERANCE * equal_share
+    print(f"kept {len(deals)} of {CHAINS * DEALS_PER_CHAIN}, per chain {deals_from_chain}")
+    for count in deals_from_chain:
+        assert 0 < count <= DEALS_PER_CHAIN
+
+
+# catches: a chain started from the real deal, which would leak the hidden cards into the re-deals.
+# With no swaps a chain returns its start. Random starts seldom explain the moves (10 of 126 deals),
+# while the real deal always does, so a leak would keep every chain's deal.
+def test_chains_do_not_start_from_the_real_deal():
+    state, trace, seat_agents = small_endgame()
+    deals = redeal_position(state, trace, TESTED_SEAT, seat_agents, CHAINS, deals_per_chain=1,
+                            warm_up_swaps=0, spacing_swaps=0, rng=random.Random(SAMPLE_SEED))
+    assert len(deals) < CHAINS / 2
+
+
+# catches: a chain restarting for each draw, which would throw its warm-up away. With no swaps
+# between draws, a chain that continues must give the same deal again.
+def test_each_draw_continues_its_chain():
+    state, trace, seat_agents = small_endgame()
+    deals = redeal_position(state, trace, TESTED_SEAT, seat_agents, chains=2, deals_per_chain=2,
+                            warm_up_swaps=WARM_UP_SWAPS, spacing_swaps=0, rng=random.Random(SAMPLE_SEED))
+    assert len(deals) == 4
+    for first, second in [(0, 1), (2, 3)]:
+        assert deals[first][0] == deals[second][0]
+        assert deals[first][1].hands == deals[second][1].hands
