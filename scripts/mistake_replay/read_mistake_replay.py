@@ -13,7 +13,12 @@ no games, so a run can be read again without running it again.
 
 Run: PYTHONPATH=src:scripts .venv/bin/python scripts/mistake_replay/read_mistake_replay.py --run <run name>
      --chains C reads only the first C chains, to see whether the gain still rises with more re-deals.
-Input: runs/mistake_replay/<run name>.{jsonl,json}. Output: results/mistake_replay/<run name>[_c<C>].json
+     --run A B joins a run and the run that carried it on (--first-deal), and reads them as one.
+     --step 1 or 2 applies the main run's two-step rule (decision log 2026-12-22). Step 1 reads the flagged
+       choices only and can only say "gain" or "go on to step 2". Step 2 reads every choice. Two looks give
+       luck two chances to look like a gain, so each look must be 97.5% sure instead of 95%.
+Input: runs/mistake_replay/<run name>.{jsonl,json}.
+Output: results/mistake_replay/<last run name>[_c<C>][_step<S>].json
 """
 
 import argparse
@@ -25,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
-from stacker.evaluate import bootstrap_ci
+from stacker.evaluate import QUANTILE_STEPS, bootstrap_ci
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = REPO_ROOT / "runs" / "mistake_replay"
@@ -55,7 +60,17 @@ STYLE_SPECIFIC = "style-specific"
 NO_GAIN = "no gain"
 NO_GAIN_WHERE_READABLE = "no gain where we could look"
 UNCLEAR = "unclear"
+GO_ON = "go on to step 2"
 NOT_READ = "not read: the re-dealt scores do not match the real-deal scores"
+
+# The two looks of the main run. Each uses a 97.5% CI for "is the gain above zero": 1/80 is left out at each
+# end, so the two looks together keep the false-alarm chance at 5% (Bonferroni).
+STEP_ONE = 1
+STEP_TWO = 2
+TWO_LOOK_QUANTILE_STEPS = 80
+# Settings that must match before two runs may be read as one.
+SHARED_SETTINGS = ("tested_net", "seed", "chains", "deals_per_chain", "warm_up_swaps", "spacing_swaps", "warm_up",
+                   "keep_rate")
 
 # Parts of the hand by unseen cards (39 at the start). 15 is as far as the sampler had settled in
 # earlier work; the rest of the hand is cut in half.
@@ -170,13 +185,14 @@ def split_half_gain(chains, pick_values, measure_values, top_index):
     return float(np.mean(gains))
 
 
-def points_per_hand(positions, value_name, home_tables, num_deals, rng):
+def points_per_hand(positions, value_name, home_tables, num_deals, rng, quantile_steps=QUANTILE_STEPS):
     """
-    A per-choice value added up to points per hand, with its 95% CI over deals.
+    A per-choice value added up to points per hand, with its CI over deals (95% by default).
     positions: list of dicts with home_table, deal, weight, readable and value_name (position_summary).
     value_name: the entry to add up, e.g. "gain". home_tables: the home tables to average over.
     num_deals: deals played at each home table, including deals where no position was kept.
-    rng: random.Random for the bootstrap. Returns a dict: mean, low, high, sd (of the per-deal totals).
+    rng: random.Random for the bootstrap. quantile_steps: the CI's width, as in bootstrap_ci.
+    Returns a dict: mean, low, high, sd (of the per-deal totals).
 
     Each home table plays one hand per deal. A position counts weight times, since it stands for that
     many choices. An unreadable one adds 0: no gain was shown there. Positions of one deal share its
@@ -187,7 +203,7 @@ def points_per_hand(positions, value_name, home_tables, num_deals, rng):
     for position in positions:
         if position["home_table"] in home_tables and position["readable"]:
             deal_totals[position["deal"]] += position["weight"] * position[value_name] / len(home_tables)
-    mean, low, high = bootstrap_ci(deal_totals, rng)
+    mean, low, high = bootstrap_ci(deal_totals, rng, quantile_steps)
     return {"mean": mean, "low": low, "high": high, "sd": statistics.stdev(deal_totals)}
 
 
@@ -270,48 +286,108 @@ def readable_weight_share(positions):
     return readable_weight / total_weight
 
 
+def load_runs(run_names, raw_dir):
+    """
+    The saved lines of one run, or of a run and the runs that carried it on.
+    run_names: list of run names in deal order. raw_dir: Path with their .jsonl and .json files.
+    Returns (records, run_configs): the saved positions of all runs, and each run's saved arguments.
+    Raises ValueError when the runs differ in a setting, or leave out or repeat a deal.
+    """
+    records = []
+    run_configs = []
+    next_deal = 0
+    for run_name in run_names:
+        run_config = json.loads((raw_dir / (run_name + ".json")).read_text())
+        # Runs saved before --first-deal existed all start at deal 0.
+        first_deal = run_config.get("first_deal", 0)
+        if first_deal != next_deal:
+            raise ValueError(f"{run_name} starts at deal {first_deal}, expected {next_deal}")
+        next_deal = run_config["deals"]
+        run_configs.append(run_config)
+        for setting in SHARED_SETTINGS:
+            # Runs saved before there was a choice of warm-up do not name one.
+            if run_config.get(setting) != run_configs[0].get(setting):
+                raise ValueError(f"{run_name} has a different {setting} from {run_names[0]}")
+
+        with open(raw_dir / (run_name + ".jsonl")) as raw_file:
+            for line in raw_file:
+                records.append(json.loads(line))
+    return records, run_configs
+
+
+def read_step(step, main_result, strict_low, table_results, readable_share):
+    """
+    The two-step reading rule (decision log 2026-12-22).
+    step: STEP_ONE (main_result and table_results cover flagged choices only) or STEP_TWO (every choice).
+    strict_low: the low end of main_result's 97.5% CI. The other arguments are read_result's.
+    Returns GAIN or GO_ON at step 1, and any reading of read_result at step 2.
+
+    Only "is the gain above zero" uses the stricter CI. The bar and the table check keep the 95% CI.
+    """
+    reading = read_result({"low": strict_low, "high": main_result["high"]}, table_results, readable_share)
+    # The flagged choices are only part of the hand, so step 1 can show a gain but never rule one out.
+    if step == STEP_ONE and reading != GAIN:
+        return GO_ON
+    else:
+        return reading
+
+
 def main(argv=None):
-    """Reads one run's saved scores, applies the reading rule, writes the summary. Returns its path."""
+    """Reads the saved scores, applies the reading rule, writes the summary. Returns its path."""
     parser = argparse.ArgumentParser(description="Read a mistake replay run.")
-    parser.add_argument("--run", required=True, help="run name, as run_mistake_replay.py printed it")
+    parser.add_argument("--run", required=True, nargs="+", help="run names, as run_mistake_replay.py printed them, in deal order")
+    parser.add_argument("--step", type=int, choices=(STEP_ONE, STEP_TWO), help="apply the two-step rule; default: one look")
     parser.add_argument("--chains", type=int, help="read only the first C chains; default all")
     parser.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     parser.add_argument("--output-dir", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)
 
-    run_config = json.loads((args.raw_dir / (args.run + ".json")).read_text())
-    num_deals = run_config["deals"]
-    output_name = args.run
-    num_chains = run_config["chains"]
+    records, run_configs = load_runs(args.run, args.raw_dir)
+    # --deals counts from deal 0, so the last run's count covers them all.
+    num_deals = run_configs[-1]["deals"]
+    output_name = args.run[-1]
+    num_chains = run_configs[0]["chains"]
     if args.chains is not None:
         if not 2 <= args.chains <= num_chains:
             parser.error(f"--chains must be 2 to {num_chains} for this run")
         num_chains = args.chains
         output_name = output_name + f"_c{num_chains}"
+    if args.step is not None:
+        output_name = output_name + f"_step{args.step}"
 
     positions = []
-    with open(args.raw_dir / (args.run + ".jsonl")) as raw_file:
-        for line in raw_file:
-            positions.append(position_summary(json.loads(line), num_chains))
+    for record in records:
+        positions.append(position_summary(record, num_chains))
+
+    # The choices whose gains are read. The checks further down always use every choice.
+    gain_positions = []
+    for position in positions:
+        if args.step != STEP_ONE or position["flagged"]:
+            gain_positions.append(position)
 
     # The main number, then each table by itself. A held-out table finishes the hands of both home tables.
     rng = random.Random(BOOTSTRAP_SEED)
-    main_result = points_per_hand(positions, "gain", HOME_TABLES, num_deals, rng)
+    main_result = points_per_hand(gain_positions, "gain", HOME_TABLES, num_deals, rng)
     tables = {}
     for table in HOME_TABLES:
-        tables[table] = points_per_hand(positions, "gain", (table,), num_deals, rng)
+        tables[table] = points_per_hand(gain_positions, "gain", (table,), num_deals, rng)
     for table in HELD_OUT_TABLES:
-        tables[table] = points_per_hand(positions, table, HOME_TABLES, num_deals, rng)
+        tables[table] = points_per_hand(gain_positions, table, HOME_TABLES, num_deals, rng)
 
     # The check that comes first: the real deal is one of the deals that fit, so on average the net's
     # move must score the same on it as on the re-deals. The weights undo the picking of flagged misses.
     real_deal_check = points_per_hand(positions, "real_minus_redealt", HOME_TABLES, num_deals, rng)
     check_passes = real_deal_check["low"] <= 0.0 <= real_deal_check["high"]
     readable_share = readable_weight_share(positions)
-    if check_passes:
+    # The same seed as main_result, so both CIs come from the same resamples.
+    strict_result = points_per_hand(gain_positions, "gain", HOME_TABLES, num_deals, random.Random(BOOTSTRAP_SEED),
+                                    TWO_LOOK_QUANTILE_STEPS)
+    if not check_passes:
+        reading = NOT_READ
+    elif args.step is None:
         reading = read_result(main_result, list(tables.values()), readable_share)
     else:
-        reading = NOT_READ
+        reading = read_step(args.step, main_result, strict_result["low"], list(tables.values()), readable_share)
 
     # How much of each part of the hand could be read.
     parts = {}
@@ -324,16 +400,18 @@ def main(argv=None):
 
     # The largest mistakes that stick. Descriptive only: a few pass by chance.
     readable_positions = []
-    for position in positions:
+    for position in gain_positions:
         if position["readable"]:
             readable_positions.append(position)
     readable_positions.sort(key=lambda position: position["gain"], reverse=True)
 
     summary = {
-        "run": args.run,
+        "runs": args.run,
+        "step": args.step,
         "chains_read": num_chains,
         "reading": reading,
         "recoverable_points_per_hand": main_result,
+        "recoverable_points_per_hand_97.5": strict_result,
         "tables": tables,
         "real_deal_check": real_deal_check,
         "real_deal_check_passes": check_passes,
@@ -343,7 +421,7 @@ def main(argv=None):
         "deals": num_deals,
         "deals_needed": math.ceil((POWER_FACTOR * main_result["sd"] / GAIN_BAR) ** 2),
         "largest_gains": readable_positions[:LISTED_MISTAKES],
-        "run_config": run_config,
+        "run_configs": run_configs,
     }
     args.output_dir.mkdir(parents=True, exist_ok=True)
     output_path = args.output_dir / (output_name + ".json")
@@ -354,6 +432,7 @@ def main(argv=None):
           f"[{real_deal_check['low']:+.3f}, {real_deal_check['high']:+.3f}]")
     print(f"recoverable points per hand: {main_result['mean']:+.4f} "
           f"[{main_result['low']:+.4f}, {main_result['high']:+.4f}]")
+    print(f"97.5% interval: [{strict_result['low']:+.4f}, {strict_result['high']:+.4f}]")
     print(f"reading: {reading}")
     print(f"output: {output_path}")
     return output_path

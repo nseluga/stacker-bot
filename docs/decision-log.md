@@ -1685,3 +1685,14 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** as in the 2026-12-21 warm-up entry (Neal 1998, Wei et al. 2004). Joining the two is this project's version.
 - **Limits:** changing a rule after seeing its result is a weaker process than keeping it. The middle of the hand barely moved (38% to 41% usable), so a plain "no gain", which needs 80% readable, is still unlikely. The pilot sized the main run and checked the re-deals with `aimed`, so both need repeating with the joint arm.
 - **Revisit if:** the main run fails its real-deal check.
+
+## 2026-12-22 — The main run is read in two steps, flagged choices first (`mistake_replay`)
+- **Decision (Nate):** set before any seed-44 deal is run. Full table in the stage plan, "Main run in two steps".
+  - **Step 1:** 456 deals, reading only the flagged choices (the 2nd or 3rd move beat the top one on the real deal). It can say Gain, which stops the run, or go on. It cannot say "no gain".
+  - **Step 2:** the same run carried on to 1,539 deals, reading every choice by the 2026-12-21 rule.
+  - **Gain needs a 97.5% CI above 0 at each step.** The 0.015 bar and the "no table loses" check keep the 95% CI. The real-deal check comes first at both steps, on all choices.
+- **Alternatives:** one run of 1,539 deals and one look (simpler, about three times the time before any answer); more search work first (four warm-ups barely moved the middle of the hand).
+- **Rationale:** in the pilot the flagged choices gave +0.035 [+0.013, +0.064] and the unflagged sample −0.007 [−0.049, +0.037]. That was noticed after the pilot was read, so it is tested here on new deals.
+- **Reference:** none for the split into flagged and unflagged (judgment call). Two looks at 2.5% each is the Bonferroni bound: the chance of at least one false alarm is at most the sum of the two.
+- **Limits:** two large mistakes gave about half of the pilot's flagged gain. A step 1 Gain says the flagged mistakes are worth fixing, not how large the gain is over the whole hand. The sizes use the pilot's spread, measured with `aimed`.
+- **Revisit if:** the real-deal check fails.

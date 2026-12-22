@@ -1,5 +1,6 @@
 """Tests for scripts/mistake_replay/read_mistake_replay.py (stage plan `mistake_replay`, pieces 5, 6, 8, 9)."""
 
+import json
 import pathlib
 import random
 import sys
@@ -12,6 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
 from mistake_replay.read_mistake_replay import (
     GAIN,
+    GO_ON,
     HELD_OUT_NETS,
     HELD_OUT_NOISY,
     HOME_SELF,
@@ -19,12 +21,17 @@ from mistake_replay.read_mistake_replay import (
     HOME_TABLES,
     NO_GAIN,
     NO_GAIN_WHERE_READABLE,
+    STEP_ONE,
+    STEP_TWO,
     STYLE_SPECIFIC,
     UNCLEAR,
     is_readable,
+    load_runs,
+    main,
     points_per_hand,
     position_summary,
     read_result,
+    read_step,
     split_half_gain,
 )
 
@@ -205,3 +212,63 @@ def test_position_summary_reads_the_chains_and_tables_asked_for():
     record["chains"] = []
     record["values"] = {HOME_STYLES: [], HELD_OUT_NETS: [], HELD_OUT_NOISY: []}
     assert not position_summary(record, num_chains=4)["readable"]
+
+
+# catches: step 1 ruling a gain out, step 2 judged on the looser 95% CI, or the stricter low end also
+# moving the 0.015 bar.
+@pytest.mark.parametrize("step, main_result, strict_low, last_table, reading", [
+    (STEP_ONE, interval(0.004, 0.03), 0.001, interval(-0.01, 0.01), GAIN),
+    (STEP_ONE, interval(0.004, 0.03), 0.0, interval(-0.01, 0.01), GO_ON),
+    (STEP_ONE, interval(-0.01, 0.0149), -0.02, interval(-0.01, 0.01), GO_ON),
+    (STEP_ONE, interval(0.004, 0.03), 0.001, interval(-0.02, -0.001), GO_ON),
+    (STEP_TWO, interval(0.004, 0.03), 0.0, interval(-0.01, 0.01), UNCLEAR),
+    (STEP_TWO, interval(-0.01, 0.0149), -0.02, interval(-0.01, 0.01), NO_GAIN),
+])
+def test_two_step_rule(step, main_result, strict_low, last_table, reading):
+    fine_table = interval(-0.01, 0.03)
+    assert read_step(step, main_result, strict_low, [fine_table, last_table], 0.9) == reading
+
+
+def write_run(raw_dir, name, first_deal, deals, seed=44):
+    """
+    Saves a made-up run: at every deal, one flagged choice (weight 1) and one unflagged (weight 10). At
+    both, the 2nd move gains 1 over the net's on every re-deal.
+    """
+    chains = chain_labels([4] * 4).tolist()
+    values = [[0.0, 1.0, 0.0]] * 16
+    with open(raw_dir / (name + ".jsonl"), "w") as raw_file:
+        for deal in range(first_deal, deals):
+            for flagged, weight in ((True, 1.0), (False, 10.0)):
+                raw_file.write(json.dumps({
+                    "home_table": HOME_SELF, "deal": deal, "seat": 0, "turn_index": 5, "unseen_cards": 39,
+                    "flagged": flagged, "weight": weight, "moves": ["PASS", "3♦", "4♦"], "top_index": 0,
+                    "real_values": [0.0, 0.0, 0.0], "chains": chains,
+                    "values": {HOME_SELF: values, HELD_OUT_NETS: values, HELD_OUT_NOISY: values},
+                }) + "\n")
+    (raw_dir / (name + ".json")).write_text(json.dumps(
+        {"deals": deals, "first_deal": first_deal, "seed": seed, "chains": 4}))
+
+
+# catches: unflagged choices counted at step 1, or the deals of a joined run counted wrongly.
+def test_step_one_reads_only_flagged_choices(tmp_path):
+    write_run(tmp_path, "start", 0, 4)
+    write_run(tmp_path, "rest", 4, 10)
+    output_path = main(["--run", "start", "rest", "--step", "1", "--raw-dir", str(tmp_path), "--output-dir", str(tmp_path)])
+    summary = json.loads(output_path.read_text())
+    # One flagged gain of 1 per deal, at one of the two home tables. With the unflagged one it would be 5.5.
+    assert summary["recoverable_points_per_hand"]["mean"] == pytest.approx(0.5)
+    assert summary["deals"] == 10
+    assert summary["reading"] == GAIN
+    # The unflagged choices still count towards the checks.
+    assert summary["positions"] == 20
+
+
+# catches: two runs read as one although a deal is missing, repeated, or played under other settings.
+def test_runs_that_do_not_fit_together_are_refused(tmp_path):
+    write_run(tmp_path, "start", 0, 4)
+    write_run(tmp_path, "gap", 5, 8)
+    write_run(tmp_path, "overlap", 3, 8)
+    write_run(tmp_path, "other_seed", 4, 8, seed=45)
+    for wrong_run in ("gap", "overlap", "other_seed"):
+        with pytest.raises(ValueError):
+            load_runs(["start", wrong_run], tmp_path)

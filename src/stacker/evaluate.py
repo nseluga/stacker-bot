@@ -198,15 +198,16 @@ def mixed_table_differences(deck_orders, num_players, test_agent, field_agents, 
     return differences
 
 
-def bootstrap_ci(values, rng):
+def bootstrap_ci(values, rng, quantile_steps=QUANTILE_STEPS):
     """
-    Mean and percentile-bootstrap 95% CI of values (the per-deal differences).
+    Mean and percentile-bootstrap CI of values (the per-deal differences), 95% by default.
     values: list of floats, one per deal. rng: a random.Random, so a seed replays the CI.
+    quantile_steps: the CI leaves 1 / quantile_steps out at each end: 40 is a 95% CI, 80 a 97.5% CI.
     Returns (mean, low, high). The ladder gate (plan §3 rule 3) passes when low > 0.
 
     How: draw len(values) values from values with replacement and take the mean; repeat
     BOOTSTRAP_RESAMPLES times. The spread of those means shows how much the mean would move on a
-    different draw of deals. The 2.5th and 97.5th percentiles of them are the CI.
+    different draw of deals. The 2.5th and 97.5th percentiles of them are the 95% CI.
     Percentile, not BCa: for a mean over 150+ deals the two give nearly the same coverage, and
     percentile is the most robust (Agarwal et al. 2021 Fig. 6; André et al. 2026 §4.1, §5).
     """
@@ -220,7 +221,7 @@ def bootstrap_ci(values, rng):
         resample = rng.choices(values, k=len(values))
         resample_means.append(sum(resample) / len(resample))
 
-    cut_points = statistics.quantiles(resample_means, n=QUANTILE_STEPS, method="inclusive")
+    cut_points = statistics.quantiles(resample_means, n=quantile_steps, method="inclusive")
     low = cut_points[0]
     high = cut_points[-1]
     return mean, low, high

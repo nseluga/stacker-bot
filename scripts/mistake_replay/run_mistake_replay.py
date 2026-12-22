@@ -16,6 +16,7 @@ Held-out rivals only finish the hands. The moves before the choice always come f
 
 Dev deals only: diagnostic, no claims. Run from the repo root:
   PYTHONPATH=src:scripts .venv/bin/python scripts/mistake_replay/run_mistake_replay.py --deals N --workers W
+--first-deal K skips deals 0 to K-1, so a finished run of K deals can be carried on instead of repeated.
 Output: runs/mistake_replay/<run name>.jsonl (one line per position) and .json (arguments, commit, time).
 """
 
@@ -213,25 +214,17 @@ def game_job(job):
     return replay_game(job, worker_agents["tested"], worker_agents["q_scorer"], worker_agents["rivals"])
 
 
-def main(argv=None):
-    """Plays the deals at both home tables in parallel workers and saves every score. Returns the .jsonl path."""
-    parser = argparse.ArgumentParser(description="Mistake replay of v0.1, dev deals.")
-    parser.add_argument("--deals", type=int, required=True, help="dev deals; each is played at both home tables")
-    parser.add_argument("--seed", type=int, default=PILOT_DEAL_SEED, help="dev deal seed, at least 10")
-    parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--chains", type=int, default=DEFAULT_CHAINS)
-    parser.add_argument("--deals-per-chain", type=int, default=DEFAULT_DEALS_PER_CHAIN)
-    parser.add_argument("--warm-up-swaps", type=int, default=DEFAULT_WARM_UP_SWAPS)
-    parser.add_argument("--warm-up", choices=WARM_UPS, default=PLAIN, help="how chains warm up (warm_up.py)")
-    parser.add_argument("--spacing-swaps", type=int, default=DEFAULT_SPACING_SWAPS)
-    parser.add_argument("--keep-rate", type=float, default=PILOT_KEEP_RATE, help="share of unflagged choices kept")
-    parser.add_argument("--output-dir", type=Path, default=RAW_DIR, help="where the files go (smoke runs: scratch/)")
-    args = parser.parse_args(argv)
+def list_jobs(deck_orders, args):
+    """
+    The games to play: every deal from args.first_deal on, at both home tables, in deal order.
+    deck_orders: list, one shuffled deck per deal, from deal 0. args: main's parsed arguments.
+    Returns a list of job dicts (see replay_game).
 
-    # confirm=False: dev shuffles from the seed; select_deals refuses a test seed (0-2).
-    deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
+    A job keeps its deal's own number, which names all of its random draws. So a deal gives the same
+    rows whether it is played in one long run or in a later part.
+    """
     jobs = []
-    for deal_index in range(args.deals):
+    for deal_index in range(args.first_deal, len(deck_orders)):
         for home_table in HOME_TABLES:
             jobs.append({
                 "deck_order": deck_orders[deal_index],
@@ -245,12 +238,38 @@ def main(argv=None):
                 "spacing_swaps": args.spacing_swaps,
                 "warm_up": args.warm_up,
             })
+    return jobs
+
+
+def main(argv=None):
+    """Plays the deals at both home tables in parallel workers and saves every score. Returns the .jsonl path."""
+    parser = argparse.ArgumentParser(description="Mistake replay of v0.1, dev deals.")
+    parser.add_argument("--deals", type=int, required=True, help="dev deals; each is played at both home tables")
+    parser.add_argument("--first-deal", type=int, default=0, help="skip the deals before this one; --deals still counts from 0")
+    parser.add_argument("--seed", type=int, default=PILOT_DEAL_SEED, help="dev deal seed, at least 10")
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--chains", type=int, default=DEFAULT_CHAINS)
+    parser.add_argument("--deals-per-chain", type=int, default=DEFAULT_DEALS_PER_CHAIN)
+    parser.add_argument("--warm-up-swaps", type=int, default=DEFAULT_WARM_UP_SWAPS)
+    parser.add_argument("--warm-up", choices=WARM_UPS, default=PLAIN, help="how chains warm up (warm_up.py)")
+    parser.add_argument("--spacing-swaps", type=int, default=DEFAULT_SPACING_SWAPS)
+    parser.add_argument("--keep-rate", type=float, default=PILOT_KEEP_RATE, help="share of unflagged choices kept")
+    parser.add_argument("--output-dir", type=Path, default=RAW_DIR, help="where the files go (smoke runs: scratch/)")
+    args = parser.parse_args(argv)
+    if not 0 <= args.first_deal < args.deals:
+        parser.error(f"--first-deal must be 0 to {args.deals - 1}")
+
+    # confirm=False: dev shuffles from the seed; select_deals refuses a test seed (0-2).
+    deck_orders = select_deals(FOUR_PLAYERS, args.deals, args.seed, confirm=False)
+    jobs = list_jobs(deck_orders, args)
 
     run_name = (f"replay_dev_n{args.deals}_seed{args.seed}_c{args.chains}x{args.deals_per_chain}"
                 f"_s{args.warm_up_swaps}-{args.spacing_swaps}_keep{args.keep_rate:g}")
     # Plain runs keep the name they had before there was a choice of warm-up.
     if args.warm_up != PLAIN:
         run_name = run_name + "_" + args.warm_up
+    if args.first_deal > 0:
+        run_name = run_name + f"_from{args.first_deal}"
     args.output_dir.mkdir(parents=True, exist_ok=True)
     raw_path = args.output_dir / (run_name + ".jsonl")
 
@@ -274,6 +293,7 @@ def main(argv=None):
     run_config = {
         "tested_net": V01_RUN,
         "deals": args.deals,
+        "first_deal": args.first_deal,
         "seed": args.seed,
         "chains": args.chains,
         "deals_per_chain": args.deals_per_chain,

@@ -103,6 +103,33 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 
 "No table" means all four, held-out tables included.
 
+## Main run in two steps (agreed with Nate 2026-12-22, before any seed-44 deal)
+**Why.** In the pilot, the flagged choices carried the signal and the unflagged sample carried most of the noise, because each counts 10 times. So a real gain may show on far fewer deals if the flagged choices are read first.
+
+**Settings.** Dev seed 44, warm-up `best-start-aimed`, 16 chains of 8 deals, 1 in 10 unflagged choices kept, both home tables.
+
+| | Step 1 | Step 2, only if step 1 says "go on" |
+|---|---|---|
+| Deals | 456 | on to 1,539 in total, the first 456 not replayed |
+| Choices read for the gain | flagged only | all, by weight |
+| Real-deal check, before anything is read | all choices | all choices |
+| Can say | **Gain** (stop, plan the ExIt arm), or go on | any reading in the table above |
+
+- **Gain needs a 97.5% CI above 0 at both steps.** Two looks give luck two chances, so each look must be surer (Bonferroni: 2.5% + 2.5% = 5%). The 0.015 bar and the "no table loses" check keep the 95% CI.
+- **Step 1 cannot say "no gain".** The flagged choices are only part of the hand.
+- **If the real-deal check fails at either step,** nothing else is read.
+- **Sizes.** Step 1: (3.08 × 0.104 / 0.015)² = 456, with the pilot's spread on flagged choices; about 80% power for a true gain of 0.015. Step 2 keeps the pilot's 1,539; at 97.5% that is 80% power for 0.0165. Both spreads come from `aimed`, so they are estimates. Neither size changes after the run starts.
+- **Time, before the probe:** about 5 to 6 hours for step 1, 16 to 19 in total.
+
+**Build.** `--first-deal` in the runner carries a run on. The reader gets `--step` and takes several run names.
+
+| Built | Test catches |
+|---|---|
+| `load_runs` | a deal missing or repeated between the parts, or parts run under different settings |
+| `read_step` | step 1 ruling a gain out, or a gain judged on the looser CI |
+| flagged-only reading in `main` | unflagged choices counted at step 1, or left out of the checks |
+| `list_jobs` | none; checked by a real run: 1 deal plus 2 carried-on deals gave the same rows as 3 deals in one go |
+
 **Limits to state with any result**
 - The re-dealing knows exactly who the rivals are and v0.1 does not, so this can overstate what ExIt could learn.
 - Mistakes are tested one at a time, so adding them up is approximate.
@@ -143,4 +170,4 @@ Pilot and main run each get: a 2-minute probe on teapot → ETA in PST and EST �
 None: no sealed deals and no test seeds. The reading rule above is fixed before the pilot.
 
 ## Outcome
-Not run yet. The probe and warm-up test above are sizing runs; no gains were read.
+Pilot run 2026-12-22: unclear, 51% of choices readable (lab notebook 2026-12-22). Main run not started.
