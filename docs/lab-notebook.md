@@ -1121,3 +1121,29 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Under 80% readable, a low result can only read "no gain where we could look".
   - A combined arm (best of 50 starts, then aimed swaps) is untested. It would need new deals and its own pass rule.
 - **Next:** the pilot with `aimed` (dev seed 43, about 200 positions, 16 chains), after a probe, a finish time and Nate's yes.
+
+## 2026-12-22 — `mistake_replay` pilot is unclear; the joint warm-up narrowly misses its rule
+- **Did:** ran the pilot on teapot (63 dev deals, seed 43, 229 positions, 16 chains of 8 deals, warm-up `aimed`; commit 2e3b8ac, 62 minutes on 36 workers). Built a joint warm-up arm, `best-start-aimed`, and compared it with `aimed` (72 dev deals, seed 46, 231 positions, 4 chains of 8 deals; commit 06d3e93, 32 minutes, both arms side by side).
+- **Why:** the pilot checks that the re-deals are right and sizes the main run. The joint arm goes after the share of choices we can read.
+- **Pilot results** (`results/mistake_replay/replay_dev_n63_seed43_c16x8_s200-50_keep0.1_aimed.json`; `_c8` is the same run read with 8 chains):
+  - **Real-deal check: passes, but weakly.** Real minus re-dealt −0.162 [−0.504, +0.186] points per hand. An error of a few tenths of a point would not show.
+  - **Recoverable points per hand:** +0.029 [−0.023, +0.081]. Reading: unclear. By table: self +0.003, styles +0.054, held-out nets −0.014, held-out noisy −0.053; every interval includes 0.
+  - **Readable by weight:** 51% (early 69%, middle 19%, late 70%).
+  - **Deals needed** for the 0.015 bar: 1,539, about 15 to 18 hours. The pilot's own hour spent long stretches waiting on a few slow games.
+- **Joint arm results** (`results/mistake_replay/warm_up_comparison_joint.json`; match counts only, no gains read). Shares are by weight:
+
+  | Warm-up | Chains with 4+ matching deals | Minus `aimed`, 95% CI over deals | Usable | Early | Middle | Late |
+  |---|---|---|---|---|---|---|
+  | `aimed` | 0.707 | – | 63% | 80% | 38% | 68% |
+  | `best-start-aimed` | 0.748 | +0.041 [−0.003, +0.087] | 71% | 85% | 41% | 86% |
+
+  The rule needed the interval above 0, so **the joint arm misses**. Nate chose it for the main run anyway, as the better bet at nearly the same cost (decision log 2026-12-22).
+- **Learned** (the pilot items are quick looks, no committed script):
+  - The joint arm is probably a little better, but not shown to be. The middle of the hand barely moved, and that is where most of the unreadable weight sits.
+  - 16 chains are worth keeping. On the 99 positions readable at both, 8 chains give +0.034 and 16 give +0.037, but 8 chains would need about twice the deals (2,498 against 1,284).
+  - Choices flagged on the real deal carry the signal: +0.035 [+0.013, +0.064] points per hand from 135 flagged choices, 64 of them readable. The unflagged sample gives −0.007 [−0.049, +0.037] and most of the noise, because each counts 10 times. This was seen after the fact, and two choices make up about half of it (+0.019 without them), so it is a lead to test on new deals, not a result.
+- **Open:**
+  - A plain "no gain" needs 80% readable, and we are at 51%.
+  - A two-step main run (flagged choices first, on fewer deals) could give a clear gain sooner. It cannot show "no gain". It needs its own rule, logged before seed 44 is run.
+  - The real-deal check stays loose even in the main run.
+- **Next:** settle the main run with Nate (one step or two), then a speed test with the joint arm.

@@ -1676,3 +1676,12 @@ plan §0 and §6, dated 2026-10-22.
 - **Outcome (2026-12-22):** `aimed` passed, +0.047 [+0.003, +0.092], with 66% usable against 54%. It becomes the pilot's warm-up (lab notebook 2026-12-22).
 - **Limits:** a narrow pass, with three arms tried and no correction. More matching deals does not prove the right mix of deals; the pilot's real-deal check tests that.
 - **Revisit if:** the pilot fails its real-deal check, or mid-hand coverage has to rise for the main run.
+
+## 2026-12-22 — The main run re-deals with the joint warm-up, although it missed its rule (`mistake_replay`)
+- **Decision (Nate):** the main run (dev seed 44) uses `best-start-aimed`: each chain starts from the best of 50 random deals, makes 100 swaps, about half of them aimed, then 50 plain ones. This overrides the rule agreed earlier the same day, which said to keep `aimed` unless the gain's 95% CI was above 0.
+- **What the rule said:** on 72 dev deals (seed 46), the weighted share of chains with 4 or more matching deals was +0.041 [−0.003, +0.087] over `aimed`, with 71% usable against 63%. The joint arm **missed**, and that result stands.
+- **Alternatives:** keep `aimed`, as the rule says; more work on the search before the main run.
+- **Rationale:** this picks a tool, it does not claim the joint arm is better. The estimate favors it, it took about 6% longer, and it passed the same correctness checks. Only match counts were read, never gains, so the choice cannot tilt the main result. Made before any seed-44 deal was run.
+- **Reference:** as in the 2026-12-21 warm-up entry (Neal 1998, Wei et al. 2004). Joining the two is this project's version.
+- **Limits:** changing a rule after seeing its result is a weaker process than keeping it. The middle of the hand barely moved (38% to 41% usable), so a plain "no gain", which needs 80% readable, is still unlikely. The pilot sized the main run and checked the re-deals with `aimed`, so both need repeating with the joint arm.
+- **Revisit if:** the main run fails its real-deal check.

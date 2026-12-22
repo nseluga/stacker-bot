@@ -1,0 +1,517 @@
+{
+  "run": "replay_dev_n63_seed43_c16x8_s200-50_keep0.1_aimed",
+  "chains_read": 8,
+  "reading": "unclear",
+  "recoverable_points_per_hand": {
+    "mean": 0.0743945043622008,
+    "low": -0.015160135356522917,
+    "high": 0.1881579091512416,
+    "sd": 0.4237708550464289
+  },
+  "tables": {
+    "home-self": {
+      "mean": 0.061520819974335686,
+      "low": -0.08498910001764234,
+      "high": 0.2704975476210139,
+      "sd": 0.7426867471607685
+    },
+    "home-styles": {
+      "mean": 0.0872681887500659,
+      "low": -0.006273073125803876,
+      "high": 0.20854057165584455,
+      "sd": 0.4416670537932154
+    },
+    "held-out-nets": {
+      "mean": -0.03356530119227964,
+      "low": -0.12930504030621998,
+      "high": 0.05207195174488947,
+      "sd": 0.37636873172526236
+    },
+    "held-out-noisy": {
+      "mean": -0.07780843395730339,
+      "low": -0.17342148733197355,
+      "high": 0.001576814705124756,
+      "sd": 0.3634088023737648
+    }
+  },
+  "real_deal_check": {
+    "mean": -0.06712177361245929,
+    "low": -0.49383197570225273,
+    "high": 0.4285877192020672,
+    "sd": 1.8998747232041342
+  },
+  "real_deal_check_passes": true,
+  "positions": 229,
+  "readable_share": 0.5330232558139535,
+  "parts": {
+    "early": {
+      "positions": 118,
+      "readable_share": 0.6700251889168766
+    },
+    "middle": {
+      "positions": 78,
+      "readable_share": 0.2885572139303483
+    },
+    "late": {
+      "positions": 33,
+      "readable_share": 0.6920289855072463
+    }
+  },
+  "deals": 63,
+  "deals_needed": 6258,
+  "largest_gains": [
+    {
+      "home_table": "home-styles",
+      "deal": 1,
+      "seat": 1,
+      "turn_index": 40,
+      "unseen_cards": 17,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "8\u2666",
+        "2\u2663",
+        "pass"
+      ],
+      "top_index": 1,
+      "part": "middle",
+      "matching_deals": 49,
+      "readable": true,
+      "gain": 1.0,
+      "held-out-nets": 1.0,
+      "held-out-noisy": 0.2425,
+      "real_minus_redealt": 0.0
+    },
+    {
+      "home_table": "home-self",
+      "deal": 21,
+      "seat": 1,
+      "turn_index": 35,
+      "unseen_cards": 13,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "Q\u2665",
+        "K\u2663",
+        "A\u2660"
+      ],
+      "top_index": 1,
+      "part": "late",
+      "matching_deals": 62,
+      "readable": true,
+      "gain": 1.0,
+      "held-out-nets": 1.0,
+      "held-out-noisy": -0.06354166666666666,
+      "real_minus_redealt": 0.0
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 37,
+      "seat": 1,
+      "turn_index": 4,
+      "unseen_cards": 39,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "4\u2665",
+        "8\u2660",
+        "J\u2666"
+      ],
+      "top_index": 1,
+      "part": "early",
+      "matching_deals": 64,
+      "readable": true,
+      "gain": 0.5625,
+      "held-out-nets": -0.171875,
+      "held-out-noisy": 0.25,
+      "real_minus_redealt": -1.078125
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 36,
+      "seat": 0,
+      "turn_index": 9,
+      "unseen_cards": 33,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "2\u2665",
+        "pass"
+      ],
+      "top_index": 1,
+      "part": "early",
+      "matching_deals": 52,
+      "readable": true,
+      "gain": 0.39170506912442393,
+      "held-out-nets": -0.014592933947772654,
+      "held-out-noisy": -0.27035330261136714,
+      "real_minus_redealt": -0.17307692307692313
+    },
+    {
+      "home_table": "home-self",
+      "deal": 31,
+      "seat": 3,
+      "turn_index": 21,
+      "unseen_cards": 24,
+      "flagged": false,
+      "weight": 10.0,
+      "moves": [
+        "2\u2660 2\u2663",
+        "pass"
+      ],
+      "top_index": 0,
+      "part": "middle",
+      "matching_deals": 43,
+      "readable": true,
+      "gain": 0.32918552036199095,
+      "held-out-nets": -0.16402714932126697,
+      "held-out-noisy": -0.13348416289592763,
+      "real_minus_redealt": 0.9069767441860466
+    },
+    {
+      "home_table": "home-self",
+      "deal": 50,
+      "seat": 2,
+      "turn_index": 7,
+      "unseen_cards": 33,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "A\u2660",
+        "2\u2666",
+        "pass"
+      ],
+      "top_index": 2,
+      "part": "early",
+      "matching_deals": 64,
+      "readable": true,
+      "gain": 0.296875,
+      "held-out-nets": -0.140625,
+      "held-out-noisy": 0.109375,
+      "real_minus_redealt": 0.09375
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 11,
+      "seat": 3,
+      "turn_index": 22,
+      "unseen_cards": 26,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "J\u2666",
+        "K\u2660",
+        "K\u2666"
+      ],
+      "top_index": 1,
+      "part": "middle",
+      "matching_deals": 56,
+      "readable": true,
+      "gain": 0.2835249042145594,
+      "held-out-nets": 0.9310344827586207,
+      "held-out-noisy": 0.25287356321839083,
+      "real_minus_redealt": -0.5892857142857142
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 39,
+      "seat": 3,
+      "turn_index": 7,
+      "unseen_cards": 33,
+      "flagged": false,
+      "weight": 10.0,
+      "moves": [
+        "Q\u2666",
+        "Q\u2665",
+        "pass"
+      ],
+      "top_index": 2,
+      "part": "early",
+      "matching_deals": 62,
+      "readable": true,
+      "gain": 0.27419354838709675,
+      "held-out-nets": 0.1774193548387097,
+      "held-out-noisy": 0.03225806451612903,
+      "real_minus_redealt": 0.29032258064516125
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 45,
+      "seat": 1,
+      "turn_index": 15,
+      "unseen_cards": 30,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "Q\u2665",
+        "K\u2663",
+        "pass"
+      ],
+      "top_index": 0,
+      "part": "early",
+      "matching_deals": 55,
+      "readable": true,
+      "gain": 0.2540322580645161,
+      "held-out-nets": -0.038978494623655914,
+      "held-out-noisy": -0.03965053763440861,
+      "real_minus_redealt": -0.8
+    },
+    {
+      "home_table": "home-self",
+      "deal": 29,
+      "seat": 1,
+      "turn_index": 15,
+      "unseen_cards": 17,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "2\u2663",
+        "2\u2665",
+        "pass"
+      ],
+      "top_index": 2,
+      "part": "middle",
+      "matching_deals": 62,
+      "readable": true,
+      "gain": 0.22395833333333331,
+      "held-out-nets": 0.225,
+      "held-out-noisy": 0.046875,
+      "real_minus_redealt": -0.3225806451612903
+    },
+    {
+      "home_table": "home-self",
+      "deal": 31,
+      "seat": 3,
+      "turn_index": 17,
+      "unseen_cards": 26,
+      "flagged": false,
+      "weight": 10.0,
+      "moves": [
+        "9\u2666 9\u2665",
+        "10\u2663 10\u2666",
+        "pass"
+      ],
+      "top_index": 0,
+      "part": "middle",
+      "matching_deals": 52,
+      "readable": true,
+      "gain": 0.20389805097451275,
+      "held-out-nets": 0.24212893553223389,
+      "held-out-noisy": -0.2691154422788606,
+      "real_minus_redealt": 1.1730769230769231
+    },
+    {
+      "home_table": "home-self",
+      "deal": 58,
+      "seat": 2,
+      "turn_index": 5,
+      "unseen_cards": 36,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "K\u2666",
+        "A\u2665",
+        "pass"
+      ],
+      "top_index": 1,
+      "part": "early",
+      "matching_deals": 55,
+      "readable": true,
+      "gain": 0.19775132275132276,
+      "held-out-nets": -0.10978835978835978,
+      "held-out-noisy": 0.03571428571428571,
+      "real_minus_redealt": -0.7636363636363637
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 60,
+      "seat": 0,
+      "turn_index": 13,
+      "unseen_cards": 32,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "2\u2666",
+        "pass"
+      ],
+      "top_index": 0,
+      "part": "early",
+      "matching_deals": 61,
+      "readable": true,
+      "gain": 0.19073275862068967,
+      "held-out-nets": 0.2300646551724138,
+      "held-out-noisy": 0.10021551724137931,
+      "real_minus_redealt": -1.1311475409836065
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 41,
+      "seat": 1,
+      "turn_index": 3,
+      "unseen_cards": 36,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "10\u2666",
+        "10\u2665",
+        "pass"
+      ],
+      "top_index": 0,
+      "part": "early",
+      "matching_deals": 58,
+      "readable": true,
+      "gain": 0.18629807692307693,
+      "held-out-nets": -0.027644230769230768,
+      "held-out-noisy": -0.3028846153846154,
+      "real_minus_redealt": 0.24137931034482762
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 6,
+      "seat": 2,
+      "turn_index": 3,
+      "unseen_cards": 37,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "A\u2660",
+        "A\u2665",
+        "pass"
+      ],
+      "top_index": 0,
+      "part": "early",
+      "matching_deals": 54,
+      "readable": true,
+      "gain": 0.175,
+      "held-out-nets": 0.03333333333333333,
+      "held-out-noisy": 0.17916666666666667,
+      "real_minus_redealt": -0.5925925925925926
+    },
+    {
+      "home_table": "home-self",
+      "deal": 9,
+      "seat": 1,
+      "turn_index": 1,
+      "unseen_cards": 37,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "5\u2660 5\u2666",
+        "9\u2660 9\u2663",
+        "K\u2660 K\u2666"
+      ],
+      "top_index": 0,
+      "part": "early",
+      "matching_deals": 64,
+      "readable": true,
+      "gain": 0.171875,
+      "held-out-nets": 0.171875,
+      "held-out-noisy": 0.1875,
+      "real_minus_redealt": -1.171875
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 13,
+      "seat": 1,
+      "turn_index": 0,
+      "unseen_cards": 39,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "3\u2660",
+        "3\u2660 3\u2666",
+        "3\u2660 4\u2665 5\u2665"
+      ],
+      "top_index": 0,
+      "part": "early",
+      "matching_deals": 64,
+      "readable": true,
+      "gain": 0.171875,
+      "held-out-nets": -0.03125,
+      "held-out-noisy": -0.03125,
+      "real_minus_redealt": -0.515625
+    },
+    {
+      "home_table": "home-self",
+      "deal": 20,
+      "seat": 0,
+      "turn_index": 0,
+      "unseen_cards": 39,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "3\u2660 4\u2666 5\u2663 6\u2666 7\u2660",
+        "3\u2660 4\u2666 5\u2663 6\u2666 7\u2660 8\u2663",
+        "3\u2660 4\u2666 5\u2663 6\u2666 7\u2660 8\u2666"
+      ],
+      "top_index": 0,
+      "part": "early",
+      "matching_deals": 64,
+      "readable": true,
+      "gain": 0.171875,
+      "held-out-nets": 0.0625,
+      "held-out-noisy": -0.0625,
+      "real_minus_redealt": -0.125
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 13,
+      "seat": 1,
+      "turn_index": 11,
+      "unseen_cards": 33,
+      "flagged": true,
+      "weight": 1.0,
+      "moves": [
+        "J\u2660",
+        "2\u2663",
+        "pass"
+      ],
+      "top_index": 2,
+      "part": "early",
+      "matching_deals": 54,
+      "readable": true,
+      "gain": 0.16761363636363635,
+      "held-out-nets": -0.22301136363636365,
+      "held-out-noisy": -0.10795454545454546,
+      "real_minus_redealt": -0.4074074074074074
+    },
+    {
+      "home_table": "home-styles",
+      "deal": 61,
+      "seat": 1,
+      "turn_index": 10,
+      "unseen_cards": 33,
+      "flagged": false,
+      "weight": 10.0,
+      "moves": [
+        "Q\u2660",
+        "Q\u2665",
+        "pass"
+      ],
+      "top_index": 2,
+      "part": "early",
+      "matching_deals": 60,
+      "readable": true,
+      "gain": 0.14955357142857142,
+      "held-out-nets": -0.3169642857142857,
+      "held-out-noisy": -0.1986607142857143,
+      "real_minus_redealt": -0.45
+    }
+  ],
+  "run_config": {
+    "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+    "deals": 63,
+    "seed": 43,
+    "chains": 16,
+    "deals_per_chain": 8,
+    "warm_up_swaps": 200,
+    "spacing_swaps": 50,
+    "warm_up": "aimed",
+    "keep_rate": 0.1,
+    "workers": 36,
+    "positions": 229,
+    "seconds": 3737.1655484596267,
+    "git_commit": "2e3b8ac9b8a499b801bb0eb958c40c50a251c809",
+    "uncommitted_code": false
+  }
+}

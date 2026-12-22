@@ -1,0 +1,91 @@
+{
+  "picked": "aimed",
+  "control_name": "aimed",
+  "control": {
+    "run": "replay_dev_n72_seed46_c4x8_s200-50_keep0.1_aimed",
+    "positions": 231,
+    "chain_share": 0.7069651741293532,
+    "usable_share": 0.6318407960199005,
+    "parts": {
+      "early": {
+        "positions": 106,
+        "chain_share": 0.8677184466019418,
+        "usable_share": 0.7985436893203883
+      },
+      "middle": {
+        "positions": 80,
+        "chain_share": 0.47832817337461303,
+        "usable_share": 0.37770897832817335
+      },
+      "late": {
+        "positions": 45,
+        "chain_share": 0.7351851851851852,
+        "usable_share": 0.6814814814814815
+      }
+    },
+    "seconds": 1800.3626480353996,
+    "run_config": {
+      "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+      "deals": 72,
+      "seed": 46,
+      "chains": 4,
+      "deals_per_chain": 8,
+      "warm_up_swaps": 200,
+      "spacing_swaps": 50,
+      "warm_up": "aimed",
+      "keep_rate": 0.1,
+      "workers": 18,
+      "positions": 231,
+      "seconds": 1800.3626480353996,
+      "git_commit": "06d3e932dfc470f28496de47a56494dcd66127cb",
+      "uncommitted_code": false
+    }
+  },
+  "arms": {
+    "best-start-aimed": {
+      "run": "replay_dev_n72_seed46_c4x8_s200-50_keep0.1_best-start-aimed",
+      "positions": 231,
+      "chain_share": 0.7477611940298508,
+      "usable_share": 0.7114427860696517,
+      "parts": {
+        "early": {
+          "positions": 106,
+          "chain_share": 0.8658980582524272,
+          "usable_share": 0.8495145631067961
+        },
+        "middle": {
+          "positions": 80,
+          "chain_share": 0.48297213622291024,
+          "usable_share": 0.4086687306501548
+        },
+        "late": {
+          "positions": 45,
+          "chain_share": 0.8842592592592593,
+          "usable_share": 0.8629629629629629
+        }
+      },
+      "seconds": 1901.2080877963454,
+      "run_config": {
+        "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+        "deals": 72,
+        "seed": 46,
+        "chains": 4,
+        "deals_per_chain": 8,
+        "warm_up_swaps": 200,
+        "spacing_swaps": 50,
+        "warm_up": "best-start-aimed",
+        "keep_rate": 0.1,
+        "workers": 18,
+        "positions": 231,
+        "seconds": 1901.2080877963454,
+        "git_commit": "06d3e932dfc470f28496de47a56494dcd66127cb",
+        "uncommitted_code": false
+      },
+      "difference": {
+        "mean": 0.040796019900497506,
+        "low": -0.0027363184079602,
+        "high": 0.08731343283582088
+      }
+    }
+  }
+}
