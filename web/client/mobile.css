@@ -115,6 +115,15 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   .tablecol .hand { --cw: calc(66px + var(--hk)); min-height: calc(var(--cw) * 1.4 + 28px); }
   .tablecol .play { --cw: calc(54px + var(--hk) * .8); }
   .tablecol .ring { width: min(100%, 680px, max(320px, calc(100svh - 420px - var(--hk) * 1.9))); margin-top: clamp(24px, 9svh - 20px, 90px); translate: calc(-4% - clamp(0px, 14vw - 120px, 110px)) 0; }
+  /* in a game the top seat stands higher, so the cards it holds clear the turn arc on the rim: they reach .6 of the avatar
+     (+ 5px) below the seat's middle, the rim is 9% of the ring below it, and the arc curves down 8px by the fan's outer
+     cards. Never nearer the rail than a skin's own --seatout. --lift: the most it may rise. Where Exit reaches over the
+     seat (a window under 1360px, or Casino's wide wordmark) that is until its name meets Exit's foot (58px down; the
+     name rests 12.8svh + 24px - half the avatar from the top, measured), so a short window there still hides some arc. */
+  html:root .tablegrid:not(.lobbygrid) .ring .pod.far:not(.left, .right) { --lift: max(0px, 12.8svh - 34px - var(--av) / 2);
+    --up: min(-1 * var(--seatout, 0px), max(-1 * var(--lift), 9cqw - var(--av) * .6 + 3px)); margin-top: var(--up); }
+  html:root .tablegrid:not(.lobbygrid) .ring .pod.far:not(.left, .right) .emote { bottom: calc(100% + var(--up)); } /* its bubble stays put, or a short window cuts it off */
+  @media (min-width: 1360px) { html:root:not([data-skin="casino"]) .tablegrid:not(.lobbygrid) .ring .pod.far:not(.left, .right) { --lift: 100px; } }
   .tablecol .actions .btn { min-height: calc(56px + var(--hk) * .45); padding-inline: calc(1.7rem + var(--hk) * .3); font-size: calc(1.2rem + var(--hk) * .12); }
   .tablecol { min-height: calc(100svh - 74px - env(safe-area-inset-top)); } /* the taller bar, so the page still fits the window */
 }
