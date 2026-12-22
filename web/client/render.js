@@ -236,8 +236,8 @@ const ferr = (err, at) => `<span class="ferr" role="alert">${err.at === at ? esc
 
 // "You have a seat at table X": shown on home, join and the editor while a match is unfinished.
 export function seatBanner({ code, here, name, lobby, pending }) {
-  const what = !lobby ? "" : lobby.phase === "lobby" ? " · waiting to deal" : ` · hand ${lobby.handNumber}, in progress`;
-  return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? "Your game is still going." : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. While you're away your turns pass.`}</span></span>` +
+  const what = !lobby ? "" : lobby.phase === "lobby" ? " · waiting to deal" : lobby.phase === "matchOver" ? " · game over" : ` · hand ${lobby.handNumber}, in progress`;
+  return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? (lobby?.phase === "matchOver" ? "Joining another table leaves this one." : "Your game is still going.") : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. While you're away your turns pass.`}</span></span>` +
     (here ? `<a class="btn" href="#lobby=${esc(code)}">Back to your table</a>` : `<span class="actions">${btn("forfeit", "Forfeit", { cls: "ghost" })}${btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })}</span>`) + `</div>`;
 }
 

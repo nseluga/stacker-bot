@@ -416,8 +416,18 @@ const friendly = (msg) =>
 
 const oneTable = (code) => `You still have a seat at table ${code}. One table at a time: rejoin it above, or finish that game first.`;
 const tableCode = () => S.joined?.code ?? S.seated?.code;
-// Your table hasn't dealt and no one else is sitting at it: joining or starting another one leaves it for you.
+// Your table hasn't dealt and no one else is sitting at it, or its match is over (matchDone): joining or starting another one leaves it for you.
 const aloneAt = (lobby) => lobby?.phase === "lobby" && lobby.seats.filter((s) => s.kind === "human").length <= 1;
+const matchDone = (lobby) => lobby?.phase === "matchOver";
+// Give up your seat without leaving the page you're on, so the next message can sit you somewhere else.
+function dropSeat() {
+  // This tab sits there: leave it. Saved in another tab or an earlier visit: give the seat up with its token.
+  const s = loadSession();
+  if (S.joined) net.send({ type: "leave" });
+  else if (s) net.send({ type: "forfeit", code: s.code, token: s.token });
+  clearSession();
+  Object.assign(S, { joined: null, lobby: null, st: null, over: null, final: null, reviewing: false, seated: null });
+}
 
 // Your dealt hand's blind strength (server-cached), kept for the match-over average. Set-up positions and watchers: none.
 function scoreMyHand(record) {
@@ -463,9 +473,12 @@ const net = createNet({
     } else if (m.type === "joined") {
       if (S.joined?.code !== m.code) S.handScores.clear(), S.invited.clear();
       S.invites = S.invites.filter((v) => v.code !== m.code); invites();
+      // The seat reconnecting on its own (page load, dropped socket) must not pull you off another table's link you opened.
+      const auto = S.joined?.code === m.code || (S.rejoining && S.lastAct !== "rejoin");
+      const stay = auto && route().lobbyCode && route().lobbyCode !== m.code;
       S.joined = { code: m.code, seat: m.seat }; S.rejoining = false; S.seated = null; S.error = "";
       saveSession({ code: m.code, token: m.token, name: loadSession()?.code === m.code ? loadSession().name : store.get() });
-      if (location.hash !== `#lobby=${m.code}`) location.hash = `lobby=${m.code}`;
+      if (!stay && location.hash !== `#lobby=${m.code}`) location.hash = `lobby=${m.code}`;
     } else if (m.type === "watching") {
       S.watch = m.code; S.error = "";
     } else if (m.type === "lobby") {
@@ -1117,9 +1130,10 @@ function send(msg) {
 }
 
 function rejoin() {
+  const code = route().lobbyCode, yours = S.peek?.yours ?? -1;
+  if (S.joined && matchDone(S.lobby) && code && code !== S.joined.code && yours >= 0) dropSeat();
   const s = loadSession();
   if (S.joined) { location.hash = `lobby=${S.joined.code}`; return; }
-  const code = route().lobbyCode, yours = S.peek?.yours ?? -1;
   // A seat this player code holds from another device: join by player code, which hands it back.
   if (code && s?.code !== code && yours >= 0) return send({ type: "join", code, name: S.peek.seats[yours].name, pid });
   if (!s) return;
@@ -1387,14 +1401,9 @@ screen.addEventListener("click", (e) => {
     if (act === "join" && !code) { S.error = "Enter the table code from your invite link."; S.errAt = "code"; return render(); }
     const mine = tableCode();
     if (mine && code === mine) return rejoin();
-    if (mine && aloneAt(S.joined ? S.lobby : S.seated)) {
-      // This tab sits there: leave it. Saved in another tab or an earlier visit: give the seat up with its token.
-      const s = loadSession();
-      if (S.joined) net.send({ type: "leave" });
-      else if (s) net.send({ type: "forfeit", code: s.code, token: s.token });
-      clearSession();
-      Object.assign(S, { joined: null, lobby: null, st: null, over: null, final: null, reviewing: false, seated: null });
-    } else if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
+    const at = S.joined ? S.lobby : S.seated;
+    if (mine && (aloneAt(at) || matchDone(at))) dropSeat();
+    else if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
     if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, numDecks: formValues().numDecks, target: Math.max(1, Number($("target").value) || 6), moveSecs: Number($("clock").value), botWait: $("botwait").value });
     else send({ type: "join", code, name, pid });
   } else if (act === "rejoin") rejoin();
@@ -1462,7 +1471,10 @@ screen.addEventListener("click", (e) => {
   else if (act === "holdHint") { /* handled by holdPass (pointer events) */ }
   else if (act === "howNext" || act === "howBack") { S.howto = Math.max(0, Math.min(GUIDES[route().howto].steps.length - 1, S.howto + (act === "howNext" ? 1 : -1))); render(); }
   else if (act === "review") { S.reviewing = !S.reviewing; S.swingAt = performance.now(); render(); }
-  else if (act === "spectate") send({ type: "spectate", code: route().lobbyCode, name: store.get(), pid });
+  else if (act === "spectate") {
+    if (S.joined && matchDone(S.lobby)) dropSeat(); // the server won't let a seated socket watch
+    send({ type: "spectate", code: route().lobbyCode, name: store.get(), pid });
+  }
   else if (act === "view") { const v = Number(e.target.closest("[data-seat]").dataset.seat); setView(!S.watch && v === S.joined?.seat ? null : v); }
   else if (act === "watchAll") setView(S.view === null ? S.st?.turn ?? 0 : null);
   else if (act === "leave" && S.watch) {
