@@ -1,5 +1,6 @@
 """Tests for scripts/mistake_replay/redeal_position.py (stage plan `mistake_replay`, piece 3)."""
 
+import copy
 import itertools
 import pathlib
 import random
@@ -13,11 +14,25 @@ from evaluate_agents import select_deals
 from mistake_replay import redeal_position as redeal_module
 from mistake_replay import warm_up as warm_up_module
 from mistake_replay.redeal_position import CHAIN_SLIP, rebuild_position, redeal_position
-from mistake_replay.warm_up import BEST_START, TIGHTEN, WARM_UPS, best_start_warm_up
-from oracle_arms.weighted_guess import IMPOSSIBLE, guess_log_likelihood, mcmc_guessed_deals, remember_answers
+from mistake_replay.warm_up import (
+    AIMED,
+    BEST_START,
+    TIGHTEN,
+    WARM_UPS,
+    aimed_swap,
+    best_start_warm_up,
+    cards_to_blame,
+)
+from oracle_arms.weighted_guess import (
+    IMPOSSIBLE,
+    BotStyles,
+    guess_log_likelihood,
+    mcmc_guessed_deals,
+    remember_answers,
+)
 
 from stacker.agents import greedy_agent, random_agent
-from stacker.cards import CONFIGS, find_opening
+from stacker.cards import CONFIGS, find_opening, parse_cards
 from stacker.decision_table import action_text, move_playout_values
 from stacker.game import PASS, HandState, apply_action, legal_actions, observe
 
@@ -203,10 +218,11 @@ def record_stretches(monkeypatch, chains=1, **options):
     """
     stretches = []
 
-    def recording_chain(net, window, state, trace, seat, play_model, chains, steps, rng, start_deal=None):
+    def recording_chain(net, window, state, trace, seat, play_model, chains, steps, rng, start_deal=None,
+                        **swap_options):
         """The real sampler, with a note of what it was asked for."""
         feasible, endpoints = mcmc_guessed_deals(
-            net, window, state, trace, seat, play_model, chains, steps, rng, start_deal=start_deal)
+            net, window, state, trace, seat, play_model, chains, steps, rng, start_deal=start_deal, **swap_options)
         stretches.append((play_model.slip, steps, start_deal, endpoints[0]))
         return feasible, endpoints
 
@@ -290,3 +306,90 @@ def test_best_start_gives_each_chain_its_own_start(monkeypatch):
         assert start_deal is not None
         start_hands.append(start_deal.hands)
     assert start_hands[0] != start_hands[1]
+
+
+def one_bot_per_seat(seat_agents):
+    """The agents as redeal_position hands them to the sampler."""
+    seat_bots = []
+    for agent in seat_agents:
+        seat_bots.append([agent])
+    return BotStyles(seat_bots, CHAIN_SLIP)
+
+
+def deal_with_one_unexplained_move():
+    """
+    The endgame's trace and bots with a wrong deal: (deal, trace, play_model).
+    Every move is explained but one: seat 3, a greedy bot, would have played the 10♠ it holds here.
+    """
+    state, trace, seat_agents = small_endgame()
+    deal = copy.deepcopy(state)
+    deal.hands[1] = parse_cards("4c 4d 7c 7d 9d")
+    deal.hands[3] = parse_cards("6d 7s 8h 10s")
+    assert sorted(deal.hands[1] + deal.hands[3]) == sorted(state.hands[1] + state.hands[3])
+    return deal, trace, one_bot_per_seat(seat_agents)
+
+
+# catches: moving a card of a rival whose moves are explained, or another card of the right rival; also a
+# partner card that is always the same one.
+def test_aimed_swap_moves_the_card_to_blame():
+    deal, trace, play_model = deal_with_one_unexplained_move()
+    ten_of_spades = parse_cards("10s")[0]
+    assert cards_to_blame(deal, trace, TESTED_SEAT, play_model) == [(3, [ten_of_spades])]
+
+    rng = random.Random(SAMPLE_SEED)
+    cards_given_back = set()
+    for unused_try in range(100):
+        new_deal = aimed_swap(deal, trace, TESTED_SEAT, play_model, rng)
+        assert ten_of_spades in new_deal.hands[1]
+        for card in new_deal.hands[3]:
+            if card not in deal.hands[3]:
+                cards_given_back.add(card)
+    assert cards_given_back == set(deal.hands[1])
+
+
+# catches: no card to move when the bot would have passed, and aiming at a rival with no cards left. Both
+# would crash or hang the chain. Here every bot always passes when it can, so the plays go unexplained.
+def test_any_card_is_to_blame_when_the_bot_would_have_passed():
+    state, trace, unused_agents = small_endgame()
+    assert state.hands[2] == []
+    blamed = cards_to_blame(state, trace, TESTED_SEAT, one_bot_per_seat([last_move_agent] * FOUR_PLAYERS))
+    seats = set()
+    whole_hands = 0
+    for seat, cards in blamed:
+        seats.add(seat)
+        if cards == state.hands[seat]:
+            whole_hands += 1
+    # Seat 2 made moves these bots do not explain, but it is out of cards.
+    assert seats == {1, 3}
+    assert whole_hands > 0
+
+
+# catches: a search without end for a swap when one rival holds every unseen card.
+def test_aimed_swap_gives_up_when_no_card_can_move(monkeypatch):
+    deal, trace, play_model = deal_with_one_unexplained_move()
+    deal.hands[1] = []
+    monkeypatch.setattr(warm_up_module, "cards_to_blame", lambda *unused: [(3, deal.hands[3])])
+    assert aimed_swap(deal, trace, TESTED_SEAT, play_model, random.Random(SAMPLE_SEED)).hands == deal.hands
+
+
+# catches: aimed swaps left on while the chain settles, which would give saved deals the wrong odds; a new
+# deal after the warm-up; another slip; more swaps than plain; all of the swaps aimed, or none.
+def test_aimed_swaps_stop_before_the_settling_swaps(monkeypatch):
+    aimed_starts = []
+
+    def recording_aimed_swap(deal, trace, seat, play_model, rng):
+        """The real aimed swap, counted."""
+        aimed_starts.append(deal)
+        return aimed_swap(deal, trace, seat, play_model, rng)
+
+    monkeypatch.setattr(warm_up_module, "aimed_swap", recording_aimed_swap)
+    stretches = record_stretches(monkeypatch, warm_up=AIMED)
+    assert len(stretches) == 2
+    (first_slip, first_swaps, first_start, first_end), (last_slip, last_swaps, last_start, unused_end) = stretches
+    assert first_slip == last_slip == CHAIN_SLIP
+    assert first_start is None
+    assert last_start is first_end
+    assert first_swaps == 0.75 * WARM_UP_SWAPS
+    assert last_swaps == 0.25 * WARM_UP_SWAPS
+    # A coin flip for each of the 75 swaps: about 37 aimed.
+    assert 22 < len(aimed_starts) < 53

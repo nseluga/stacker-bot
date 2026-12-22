@@ -9,18 +9,32 @@ is still drawn the usual way.
 """
 
 from oracle_arms.cheating_search import partial_redeal
-from oracle_arms.weighted_guess import UNIFORM_GUESS, BotStyles, guess_log_likelihood, mcmc_guessed_deals
+from oracle_arms.weighted_guess import (
+    IMPOSSIBLE,
+    UNIFORM_GUESS,
+    BotStyles,
+    guess_log_likelihood,
+    mcmc_guessed_deals,
+    rival_log_likelihoods,
+    swap_unseen_cards,
+)
+
+from stacker.game import PASS
 
 # The names redeal_position and the runner know the warm-ups by.
 PLAIN = "plain"
 TIGHTEN = "tighten"
 BEST_START = "best-start"
-WARM_UPS = (PLAIN, TIGHTEN, BEST_START)
+AIMED = "aimed"
+WARM_UPS = (PLAIN, TIGHTEN, BEST_START, AIMED)
 
-# `tighten` leaves its last quarter for settling: plain swaps at the usual slip.
+# `tighten` and `aimed` leave their last quarter for settling: plain swaps at the usual slip.
 SETTLING_SHARE = 0.25
 # `best-start` spends its first quarter on scoring random deals, one deal in place of one swap.
 SCORING_SHARE = 0.25
+# The chance that a swap of `aimed` is an aimed one. Half and half, as in Wei et al. 2004: aimed moves
+# reach solutions, and plain ones keep the search from favouring a few of them.
+AIMED_SHARE = 0.5
 
 # The slips of the loose stages, in order. At 0.3 a broken move costs a deal little, so the chain moves
 # freely; by 0.03 it costs nearly as much as at the usual 0.01.
@@ -28,7 +42,7 @@ LOOSE_SLIPS = (0.3, 0.1, 0.03)
 
 
 def settling_swaps(warm_up_swaps):
-    """The plain swaps that end a `tighten` warm-up of warm_up_swaps in all."""
+    """The plain swaps that end a `tighten` or `aimed` warm-up of warm_up_swaps in all."""
     return round(warm_up_swaps * SETTLING_SHARE)
 
 
@@ -91,3 +105,117 @@ def best_start_warm_up(state, trace, deciding_seat, play_model, warm_up_swaps, r
             best_deal = deal
             best_score = score
     return best_deal
+
+
+def cards_to_blame(deal, trace, deciding_seat, play_model):
+    """
+    For each past move a deal does not explain: who made it, and which cards to try moving away.
+    deal: HandState, a guessed deal; not changed. trace, deciding_seat: as in redeal_position.
+    play_model: BotStyles with one bot per seat.
+    Returns a list of (seat, cards), one entry per unexplained move. Empty when every move is explained,
+      or when a move is illegal or out of turn, since the replay then stops before it is done.
+
+    A rival that really passed, but whose bot would have played 9s from the hand guessed here, probably
+    does not hold those 9s. So the cards to blame are the ones in the bot's own choice that the rival
+    still holds. If there are none, because the bot would have passed or the rival has played those cards
+    since, any card it holds may be the cause. A rival with no cards left has nothing to move and is
+    left out.
+    """
+    choices = []
+
+    def noting(bot):
+        """The same bot, writing down each question it gets and its answer."""
+
+        def noting_bot(observation, actions, rng):
+            choice = bot(observation, actions, rng)
+            choices.append((observation, choice))
+            return choice
+
+        return noting_bot
+
+    # The normal scoring replays the deal and asks each rival's bot at every turn with a choice.
+    noting_bots = []
+    for bots in play_model.seat_bots:
+        noting_bots.append([noting(bots[0])])
+    totals = rival_log_likelihoods(
+        None, None, deal, trace, deciding_seat, BotStyles(noting_bots, play_model.slip))
+    if totals[0] == IMPOSSIBLE:
+        return []
+
+    blamed = []
+    for observation, choice in choices:
+        # The moves made before this turn number it, so they find the real move in the trace.
+        seat, real_move = trace[len(observation.history)]
+        hand = deal.hands[seat]
+        if choice == real_move or len(hand) == 0:
+            continue
+        cards = []
+        if choice != PASS:
+            for card in choice.cards:
+                if card in hand:
+                    cards.append(card)
+        if len(cards) == 0:
+            cards = list(hand)
+        blamed.append((seat, cards))
+    return blamed
+
+
+def aimed_swap(deal, trace, deciding_seat, play_model, rng):
+    """
+    One aimed swap: moves a card that keeps some past move from being explained.
+    Arguments as in cards_to_blame; rng: random.Random the caller owns.
+    Returns a new HandState, or a plain swap's result when there is nothing to aim at.
+
+    One unexplained move is drawn at random, then one of its cards to blame, which changes places with
+    a random unseen card held elsewhere.
+    """
+    blamed = cards_to_blame(deal, trace, deciding_seat, play_model)
+    if len(blamed) == 0:
+        return swap_unseen_cards(deal, deciding_seat, rng)
+    seat, cards = blamed[rng.randrange(len(blamed))]
+
+    # With every unseen card in this one hand there is nowhere to move a card to.
+    cards_elsewhere = len(deal.aside)
+    for other_seat in range(len(deal.hands)):
+        if other_seat != seat and other_seat != deciding_seat:
+            cards_elsewhere = cards_elsewhere + len(deal.hands[other_seat])
+    if cards_elsewhere == 0:
+        return deal
+
+    # Draw plain swaps until one moves a blamed card. Every pair of cards is equally likely in a plain
+    # swap, so each blamed card, and each card it can change places with, stays equally likely here.
+    while True:
+        new_deal = swap_unseen_cards(deal, deciding_seat, rng)
+        for card in cards:
+            if card not in new_deal.hands[seat]:
+                return new_deal
+
+
+def aimed_warm_up(state, trace, deciding_seat, play_model, warm_up_swaps, rng):
+    """
+    Warm-up arm `aimed`: half the swaps go for a card that keeps a move from being explained.
+    state, trace, deciding_seat, rng: as in redeal_position. play_model: the BotStyles the chain moves
+      with. warm_up_swaps: the whole warm-up, settling included.
+    Returns the HandState the chain has reached when only the settling swaps are left.
+
+    A plain swap touches one given card only about 7% of the time with 27 unseen, so most swaps do nothing for
+    the move that is stuck. Every swap, aimed or not, is kept or refused by the chain's usual rule.
+
+    The idea is from Wei et al. 2004, who pick a broken rule and change something in it; keeping the
+    usual rule for aimed swaps is this project's own version. Aimed swaps are not as likely to be drawn
+    backwards as forwards, so they can favour some deals. They are used only here, before the settling
+    swaps, and the re-deals still need their own checks.
+    """
+
+    def propose_swap(deal, seat, proposal_rng):
+        """An aimed swap or a plain one, by a coin flip."""
+        if proposal_rng.random() < AIMED_SHARE:
+            return aimed_swap(deal, trace, seat, play_model, proposal_rng)
+        else:
+            return swap_unseen_cards(deal, seat, proposal_rng)
+
+    # No net or history window: bots answer for themselves.
+    unused_feasible, endpoints = mcmc_guessed_deals(
+        None, None, state, trace, deciding_seat, play_model, 1,
+        warm_up_swaps - settling_swaps(warm_up_swaps), rng, propose_swap=propose_swap)
+    return endpoints[0]

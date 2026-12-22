@@ -64,8 +64,9 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 | `plain` (control) | 200 plain swaps at slip 0.01 from a random deal |
 | `tighten` | 50 swaps each at slip 0.3, 0.1, 0.03, then 0.01, each stage continuing from the last |
 | `best-start` | each chain scores its own 50 random deals at slip 0.01 and starts from the best score (nearly always the fewest unexplained moves); 150 plain swaps |
-| `aimed` | 150 swaps, half of them aimed: one card of a rival whose moves are not all explained changes places with an unseen card held elsewhere; then the 50 plain swaps |
+| `aimed` | 150 swaps, each with a 50% chance of being aimed; then the 50 plain swaps. An aimed swap picks one unexplained move at random, asks the bot what it would have played instead, and moves one of those cards, if the rival still holds it, to another hand. If the bot would have passed or the cards are gone, any card of that rival moves. A plain swap when every move is explained or the deal is impossible |
 
+- **Changed 2026-12-21 (Nate):** `aimed` first meant any card of a rival with an unexplained move. A plain swap already touches a given one of three rivals about 2 times in 3, so that would hardly aim. A given card is touched only about 7% of the time with 27 unseen.
 - No arm sees the real deal, or it would repeat the luck this check removes.
 - **Limit.** More matching deals does not prove the right mix of deals. Annealing gives no such guarantee (Neal 1998, library note), and aimed moves are only near-uniform (Wei 2004, library note). Three guards stay: the tiny-endgame frequency test, chains must agree, and the pilot's real-deal check.
 
@@ -80,7 +81,7 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 |---|---|---|
 | 1 | the option and `tighten` | stages out of order, or a stage restarting from a new deal; `plain` no longer giving the same deals as before |
 | 2 | `best-start` | the first, last or worst deal kept instead of the best; no deal returned when all are impossible; chains sharing one start |
-| 3 | `aimed`, and the reader `compare_warm_ups.py` | swaps aimed at a rival already explained; reader: wrong weights or unpaired deals (small hand-worked table) |
+| 3 | `aimed`, and the reader `compare_warm_ups.py` | wrong card or wrong rival moved; a crash or endless search when no card can move; aimed swaps left on while settling, or a wrong budget or slip; reader: wrong weights or counts (hand-worked table), runs with different positions, a failing arm picked |
 | each | the tiny-endgame frequency test, run on that arm | saved deals drawn with the wrong odds |
 
 ## Reading rule (set before any run; the same table is in the decision log)

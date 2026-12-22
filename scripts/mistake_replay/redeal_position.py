@@ -12,9 +12,11 @@ card-swap chains of oracle_arms/weighted_guess.py (mcmc_guessed_deals).
 import random
 
 from mistake_replay.warm_up import (
+    AIMED,
     BEST_START,
     PLAIN,
     TIGHTEN,
+    aimed_warm_up,
     best_start_warm_up,
     deals_to_score,
     settling_swaps,
@@ -108,6 +110,9 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
         elif warm_up == BEST_START:
             chain_deal = best_start_warm_up(state, trace, deciding_seat, chain_model, warm_up_swaps, rng)
             first_swaps = warm_up_swaps - deals_to_score(warm_up_swaps)
+        elif warm_up == AIMED:
+            chain_deal = aimed_warm_up(state, trace, deciding_seat, chain_model, warm_up_swaps, rng)
+            first_swaps = settling_swaps(warm_up_swaps)
         else:
             raise ValueError(f"unknown warm-up: {warm_up}")
 

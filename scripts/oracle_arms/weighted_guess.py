@@ -531,7 +531,7 @@ def swap_unseen_cards(guess, seat, rng):
 
 
 def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, play_model, chains, steps, rng,
-                       start_deal=None):
+                       start_deal=None, propose_swap=swap_unseen_cards):
     """
     Guessed deals from MCMC chains (Metropolis-Hastings): where each chain ends after `steps` swaps.
     net, history_window: the field's net. play_model: TopThree or Softmax, the guesser's model of the rivals.
@@ -542,13 +542,16 @@ def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, play_mo
     start_deal: None to start each chain from its own uniform guess, or a HandState every chain starts
       from (not changed). Passing a chain's endpoint back in continues that chain, so one chain can
       give several deals (stage plan `mistake_replay`).
+    propose_swap: propose_swap(deal, deciding_seat, rng) -> the deal to try next. The default is symmetric.
+      One that is not (mistake_replay's aimed swaps) breaks the odds promised below, so use it only
+      to find a start.
     Returns (feasible_deals, endpoint_deals):
       feasible_deals: list of HandStates, the endpoints that explain every rival move, in chain order;
         its length is the ESS (decision log 2026-12-12, "ESS and burn-in for the MCMC ceiling").
       endpoint_deals: list of C HandStates, every endpoint, feasible or not, in chain order.
 
     By default each chain starts from its own uniform guess, never the true deal, so it cannot start
-    at the answer. Each step proposes swap_unseen_cards and keeps it with probability
+    at the answer. Each step proposes propose_swap's deal and keeps it with probability
     min(1, L_new / L_old), L = the field's odds of every rival move in that deal. Because the swap
     is symmetric and every deal fitting the seat's view is equally likely before the moves are
     seen, this rule makes a long chain visit each deal in proportion to L: the weighted guess's
@@ -567,7 +570,7 @@ def mcmc_guessed_deals(net, history_window, state, trace, deciding_seat, play_mo
         guess_totals = rival_log_likelihoods(net, history_window, guess, trace, deciding_seat, play_model)
         log_likelihood = sum(guess_totals)
         for unused_step in range(steps):
-            proposal = swap_unseen_cards(guess, deciding_seat, rng)
+            proposal = propose_swap(guess, deciding_seat, rng)
             proposal_totals = proposal_log_likelihoods(
                 net, history_window, guess, guess_totals, proposal, trace, deciding_seat, play_model)
             proposal_log_likelihood = sum(proposal_totals)
