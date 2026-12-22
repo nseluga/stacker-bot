@@ -1664,3 +1664,15 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Vehtari et al. 2021 §§2, 3.1 (split R-hat; advises 1.01 and warns that 1.1 can pass before convergence; library `vehtari-2021-rank-normalized-rhat.md`). Margossian et al. 2024 §1.1 (short chains cannot reach 1.01 even when their pooled average is accurate; `margossian-2024-nested-rhat.md`). van Hasselt 2010 §2.2 (one half picks and the other scores: on average never above the true best; `van-hasselt-2010-double-q-learning.md`). The 1.1 limit, the 75% and 4-deal minimums, and splitting by whole chains are this project's choices.
 - **Limits:** 1.1 is looser than standard practice, and with so few deals per chain it often misses a chain that is only moderately stuck (quick simulation, no committed script). The real-deal check on the pilot is the stronger guard. With 4 to 6 deals per chain it also rejects some healthy positions. The split-half gain can understate the true gain, which leans toward "no gain".
 - **Revisit if:** the pilot fails its real-deal check, many positions are unreadable, or the gain still rises when the re-deals double.
+
+## 2026-12-21 — Three ways to warm up a re-deal chain, and the rule for picking one (`mistake_replay`)
+- **Decision (Nate):** test `tighten`, `best-start` and `aimed` against `plain`, each changing only the 200-swap warm-up (stage plan `mistake_replay`, "Warm-up arms"). All saved deals are still drawn with plain swaps at slip 0.01.
+  - **Pass rule, set before the run:** the weighted share of chains with 4 or more matching deals, arm minus `plain`, has a 95% CI (over deals) above 0. The passing arm with the highest usable share becomes the pilot's warm-up. If none passes, keep `plain` and Nate decides.
+  - **Only match counts are read,** never gains, so the choice cannot favor a wanted result.
+  - **`aimed` was changed before it was built:** it moves a card the bot would have played, not any card of that rival. A plain swap already touches a given rival about 2 times in 3, but a given card only about 7% of the time with 27 unseen.
+- **Alternatives:** four times the warm-up swaps (70% to 76% usable in a 12-deal probe, about 1.6 times the run time); starting from the real deal (would repeat the luck this check removes).
+- **Rationale:** most chains gave 8 matching deals of 8, or none, so the problem is chains that get stuck, not chains that are too short.
+- **Reference:** Neal 1998 (starting loose and tightening; library `neal-1998-annealed-importance-sampling.md`). Wei et al. 2004 (mixing aimed and random moves; library `wei-2004-samplesat.md`). Keeping the usual accept rule for aimed swaps is this project's version.
+- **Outcome (2026-12-22):** `aimed` passed, +0.047 [+0.003, +0.092], with 66% usable against 54%. It becomes the pilot's warm-up (lab notebook 2026-12-22).
+- **Limits:** a narrow pass, with three arms tried and no correction. More matching deals does not prove the right mix of deals; the pilot's real-deal check tests that.
+- **Revisit if:** the pilot fails its real-deal check, or mid-hand coverage has to rise for the main run.

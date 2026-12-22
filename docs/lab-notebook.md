@@ -1099,3 +1099,25 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Earlier test, another net against bots (decision log 2026-12-08, T3): holding the bomb back scored +0.100 [−0.009, +0.212] points per spot where it was spent. Same direction, not proven, and at most about 0.005 points per hand because such spots are rare. It tested one move at a time and no human rivals, so it could miss what Nate sees.
   - To settle first: does v0.1 lose points this way? Then how many extra bomb hands. Any gain must be measured on normal deals.
 - **Next:** build `mistake_replay` piece 1 (`top_moves` option on `move_playout_values`).
+
+## 2026-12-21 to 2026-12-22 — `mistake_replay` built; three warm-ups compared
+- **Did:** built the nine pieces, then three new ways to warm up a re-deal chain (`tighten`, `best-start`, `aimed`), and compared them with `plain` on teapot.
+- **Why:** in the first teapot probe (12 dev deals, seed 43, 41 positions), only 70% of choices by weight were usable: at least 3 of 4 chains with 4 or more matching deals. A plain "no gain" needs 80%. Four times the warm-up (800 swaps) gave only 76%.
+- **How:** 36 dev deals (seed 45), 115 positions, the same in every arm; 4 chains of 8 deals, 200 warm-up swaps. Only match counts were read, never gains.
+- **Results** (`results/mistake_replay/warm_up_comparison.json`, commit 2e3b8ac, `compare_warm_ups.py`). Shares are by weight:
+
+  | Warm-up | Chains with 4+ matching deals | Minus `plain`, 95% CI over deals | Usable | Early | Middle | Late |
+  |---|---|---|---|---|---|---|
+  | `plain` | 0.616 | – | 54% | 81% | 33% | 51% |
+  | `tighten` | 0.612 | −0.004 [−0.089, +0.076] | 54% | 81% | 24% | 76% |
+  | `best-start` | 0.674 | +0.058 [−0.014, +0.133] | 63% | 88% | 33% | 88% |
+  | `aimed` | 0.663 | +0.047 [+0.003, +0.092] | 66% | 94% | 39% | 76% |
+
+- **Learned:**
+  - `aimed` passes the pre-set rule, but barely, and three arms were tried without correcting for it. It is not shown to be better than `best-start`.
+  - The middle of the hand holds 46% of the weight and is the bottleneck. Counting a position as usable when `aimed` or `best-start` managed it gives 70% overall and 45% mid-hand, still under 80% (quick look, no committed script).
+- **Open:**
+  - Do re-dealt scores match real-deal scores? The pilot tests this first.
+  - Under 80% readable, a low result can only read "no gain where we could look".
+  - A combined arm (best of 50 starts, then aimed swaps) is untested. It would need new deals and its own pass rule.
+- **Next:** the pilot with `aimed` (dev seed 43, about 200 positions, 16 chains), after a probe, a finish time and Nate's yes.
