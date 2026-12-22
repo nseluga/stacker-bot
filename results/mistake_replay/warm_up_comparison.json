@@ -1,0 +1,180 @@
+{
+  "picked": "aimed",
+  "plain": {
+    "run": "replay_dev_n36_seed45_c4x8_s200-50_keep0.1",
+    "positions": 115,
+    "chain_share": 0.6160714285714286,
+    "usable_share": 0.5357142857142857,
+    "parts": {
+      "early": {
+        "positions": 61,
+        "chain_share": 0.8828125,
+        "usable_share": 0.8125
+      },
+      "middle": {
+        "positions": 44,
+        "chain_share": 0.3895631067961165,
+        "usable_share": 0.3300970873786408
+      },
+      "late": {
+        "positions": 10,
+        "chain_share": 0.6646341463414634,
+        "usable_share": 0.5121951219512195
+      }
+    },
+    "seconds": 1385.7525146510452,
+    "run_config": {
+      "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+      "deals": 36,
+      "seed": 45,
+      "chains": 4,
+      "deals_per_chain": 8,
+      "warm_up_swaps": 200,
+      "spacing_swaps": 50,
+      "warm_up": "plain",
+      "keep_rate": 0.1,
+      "workers": 9,
+      "positions": 115,
+      "seconds": 1385.7525146510452,
+      "git_commit": "2e3b8ac9b8a499b801bb0eb958c40c50a251c809",
+      "uncommitted_code": false
+    }
+  },
+  "arms": {
+    "tighten": {
+      "run": "replay_dev_n36_seed45_c4x8_s200-50_keep0.1_tighten",
+      "positions": 115,
+      "chain_share": 0.6121651785714286,
+      "usable_share": 0.5401785714285714,
+      "parts": {
+        "early": {
+          "positions": 61,
+          "chain_share": 0.8609375,
+          "usable_share": 0.8125
+        },
+        "middle": {
+          "positions": 44,
+          "chain_share": 0.375,
+          "usable_share": 0.24271844660194175
+        },
+        "late": {
+          "positions": 10,
+          "chain_share": 0.7225609756097561,
+          "usable_share": 0.7560975609756098
+        }
+      },
+      "seconds": 1406.6976373214275,
+      "run_config": {
+        "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+        "deals": 36,
+        "seed": 45,
+        "chains": 4,
+        "deals_per_chain": 8,
+        "warm_up_swaps": 200,
+        "spacing_swaps": 50,
+        "warm_up": "tighten",
+        "keep_rate": 0.1,
+        "workers": 9,
+        "positions": 115,
+        "seconds": 1406.6976373214275,
+        "git_commit": "2e3b8ac9b8a499b801bb0eb958c40c50a251c809",
+        "uncommitted_code": false
+      },
+      "difference": {
+        "mean": -0.0039062499999999952,
+        "low": -0.08928571428571427,
+        "high": 0.07645089285714285
+      }
+    },
+    "best-start": {
+      "run": "replay_dev_n36_seed45_c4x8_s200-50_keep0.1_best-start",
+      "positions": 115,
+      "chain_share": 0.6741071428571429,
+      "usable_share": 0.6272321428571429,
+      "parts": {
+        "early": {
+          "positions": 61,
+          "chain_share": 0.9171875,
+          "usable_share": 0.88125
+        },
+        "middle": {
+          "positions": 44,
+          "chain_share": 0.4053398058252427,
+          "usable_share": 0.3300970873786408
+        },
+        "late": {
+          "positions": 10,
+          "chain_share": 0.875,
+          "usable_share": 0.8780487804878049
+        }
+      },
+      "seconds": 1446.7199720926583,
+      "run_config": {
+        "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+        "deals": 36,
+        "seed": 45,
+        "chains": 4,
+        "deals_per_chain": 8,
+        "warm_up_swaps": 200,
+        "spacing_swaps": 50,
+        "warm_up": "best-start",
+        "keep_rate": 0.1,
+        "workers": 9,
+        "positions": 115,
+        "seconds": 1446.7199720926583,
+        "git_commit": "2e3b8ac9b8a499b801bb0eb958c40c50a251c809",
+        "uncommitted_code": false
+      },
+      "difference": {
+        "mean": 0.05803571428571429,
+        "low": -0.013950892857142858,
+        "high": 0.1333705357142857
+      }
+    },
+    "aimed": {
+      "run": "replay_dev_n36_seed45_c4x8_s200-50_keep0.1_aimed",
+      "positions": 115,
+      "chain_share": 0.6629464285714286,
+      "usable_share": 0.65625,
+      "parts": {
+        "early": {
+          "positions": 61,
+          "chain_share": 0.91875,
+          "usable_share": 0.94375
+        },
+        "middle": {
+          "positions": 44,
+          "chain_share": 0.42718446601941745,
+          "usable_share": 0.3932038834951456
+        },
+        "late": {
+          "positions": 10,
+          "chain_share": 0.7560975609756098,
+          "usable_share": 0.7560975609756098
+        }
+      },
+      "seconds": 1380.625510203652,
+      "run_config": {
+        "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+        "deals": 36,
+        "seed": 45,
+        "chains": 4,
+        "deals_per_chain": 8,
+        "warm_up_swaps": 200,
+        "spacing_swaps": 50,
+        "warm_up": "aimed",
+        "keep_rate": 0.1,
+        "workers": 9,
+        "positions": 115,
+        "seconds": 1380.625510203652,
+        "git_commit": "2e3b8ac9b8a499b801bb0eb958c40c50a251c809",
+        "uncommitted_code": false
+      },
+      "difference": {
+        "mean": 0.046875,
+        "low": 0.003348214285714285,
+        "high": 0.09207589285714285
+      }
+    }
+  }
+}
