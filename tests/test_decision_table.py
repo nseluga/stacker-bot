@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from test_net import seeded_net
 
-from stacker.agents import random_agent
+from stacker.agents import greedy_agent, random_agent
 from stacker.cards import Card, deal_from_order
 from stacker.decision_table import (
     move_playout_values,
@@ -446,6 +446,39 @@ def test_chosen_move_playout_equals_the_game():
         for row in rows:
             assert row["playout_values"][row["chosen_index"]] == row["final_points"]
             assert row["move_texts"][row["chosen_index"]] == row["action"]
+
+
+def last_move_agent(_observation, actions, _rng):
+    """Plays the move index_scorer ranks first, so the tested seat's agent and scorer agree."""
+    return actions[-1]
+
+
+# catches: top_moves playing out the wrong moves (the first 3 listed, the worst 3) or putting a value
+# on the wrong move; and the wrong agent in a seat during the playouts, which needs a different
+# agent in every seat to show (with one agent everywhere, any mix-up plays the same game).
+def test_top_moves_plays_out_only_the_best_ranked_moves():
+    top_moves = 3
+    tested_seat = 1
+    seat_agents = [random_agent, last_move_agent, greedy_agent, heuristic_agent]
+    skipped_moves = 0
+    deck_orders = select_deals(FOUR_PLAYERS, 5, DEV_DEAL_SEED, confirm=False)
+    for deal_index in range(len(deck_orders)):
+        full_rows, full_points = move_playout_values(deck_orders[deal_index], deal_index, FOUR_PLAYERS,
+                                                     seat_agents, [tested_seat], index_scorer, RUN_SEED)
+        top_rows, top_points = move_playout_values(deck_orders[deal_index], deal_index, FOUR_PLAYERS,
+                                                   seat_agents, [tested_seat], index_scorer, RUN_SEED,
+                                                   top_moves=top_moves)
+        assert top_points == full_points
+        assert len(top_rows) == len(full_rows)
+        for full_row, top_row in zip(full_rows, top_rows):
+            # index_scorer's Q is the move's index, so the best 3 moves are the last 3 listed.
+            first_top_index = max(0, len(full_row["playout_values"]) - top_moves)
+            expected_values = [None] * first_top_index + full_row["playout_values"][first_top_index:]
+            assert top_row["playout_values"] == expected_values
+            assert top_row["playout_values"][top_row["chosen_index"]] == top_row["final_points"]
+            skipped_moves += first_top_index
+    # With no choice of 4 or more moves, nothing would be skipped and the test would check nothing.
+    assert skipped_moves > 0
 
 
 # catches: ranks counted from the wrong end (rank 1 = lowest Q), or ties split.

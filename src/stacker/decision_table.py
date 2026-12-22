@@ -374,7 +374,8 @@ def net_ranks(q_values):
     return ranks
 
 
-def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_seats, q_scorer, seed, rotation=0):
+def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_seats, q_scorer, seed, rotation=0,
+                        top_moves=None):
     """
     Plays one deal and, at every choice a net seat makes, plays out every legal move on the real deal
     (stage plan `specialist_analysis`, stage 3, the A2/A3 oracle; decision log 2026-12-07).
@@ -384,9 +385,12 @@ def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_se
     q_scorer: q_scorer(observation, actions) -> one Q per action, the net in net_seats.
     rotation: names the agent rng as evaluate.rotation_scores does, f"{seed}:{deal_index}:{rotation}",
       so the game is the one evaluation plays for this rotation.
+    top_moves: play out only the moves the net ranks 1 to top_moves (stage plan `mistake_replay`);
+      None plays out every legal move. Tied Q share a rank, so an exact tie can add a move.
     Returns (rows, seat_points): one row per net choice (2 or more legal moves), in play order:
       decision_row's fields plus final_points, rotation, chosen_index, net_rank (K ints, 1 = top Q)
-      playout_values (K points, entry i what the seat scored after playing move i), move_texts and
+      playout_values (K points, entry i what the seat scored after playing move i, None for a move
+      top_moves left out), move_texts and
       move_patterns (each legal move as text and as its pattern_label).
 
     Mechanism. At a net choice the agent picks first (as in the real game); then each legal move
@@ -423,8 +427,13 @@ def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_se
         # Branch only a net seat's real choices: a forced turn has one move and nothing to compare.
         if acting_seat in net_seats and len(actions) >= 2:
             q_values = q_scorer(observation, actions)
+            ranks = net_ranks(q_values)
             playout_values = []
-            for candidate in actions:
+            for candidate, rank in zip(actions, ranks):
+                # A move below the cut keeps its place as None, so entry i still belongs to move i.
+                if top_moves is not None and rank > top_moves:
+                    playout_values.append(None)
+                    continue
                 branch_state = copy.deepcopy(state)
                 branch_rng = copy.deepcopy(agent_rng)
                 branch_trace = list(trace)
@@ -436,7 +445,7 @@ def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_se
             row = decision_row(deal_index, observation, actions, chosen_index, q_values)
             row["rotation"] = rotation
             row["chosen_index"] = chosen_index
-            row["net_rank"] = net_ranks(q_values)
+            row["net_rank"] = ranks
             row["playout_values"] = playout_values
 
             # Every legal move as text and as its pattern (pass, single, pair, ... bomb), so A3 can
