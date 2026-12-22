@@ -63,7 +63,7 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 |---|---|
 | `plain` (control) | 200 plain swaps at slip 0.01 from a random deal |
 | `tighten` | 50 swaps each at slip 0.3, 0.1, 0.03, then 0.01, each stage continuing from the last |
-| `best-start` | score 50 random deals, start from the one that explains the most moves; 150 plain swaps |
+| `best-start` | each chain scores its own 50 random deals at slip 0.01 and starts from the best score (nearly always the fewest unexplained moves); 150 plain swaps |
 | `aimed` | 150 swaps, half of them aimed: one card of a rival whose moves are not all explained changes places with an unseen card held elsewhere; then the 50 plain swaps |
 
 - No arm sees the real deal, or it would repeat the luck this check removes.
@@ -79,7 +79,7 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 | Turn | Built | Test catches |
 |---|---|---|
 | 1 | the option and `tighten` | stages out of order, or a stage restarting from a new deal; `plain` no longer giving the same deals as before |
-| 2 | `best-start` | the first, last or worst deal kept instead of the best |
+| 2 | `best-start` | the first, last or worst deal kept instead of the best; no deal returned when all are impossible; chains sharing one start |
 | 3 | `aimed`, and the reader `compare_warm_ups.py` | swaps aimed at a rival already explained; reader: wrong weights or unpaired deals (small hand-worked table) |
 | each | the tiny-endgame frequency test, run on that arm | saved deals drawn with the wrong odds |
 

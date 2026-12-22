@@ -13,8 +13,8 @@ from evaluate_agents import select_deals
 from mistake_replay import redeal_position as redeal_module
 from mistake_replay import warm_up as warm_up_module
 from mistake_replay.redeal_position import CHAIN_SLIP, rebuild_position, redeal_position
-from mistake_replay.warm_up import TIGHTEN, WARM_UPS
-from oracle_arms.weighted_guess import mcmc_guessed_deals, remember_answers
+from mistake_replay.warm_up import BEST_START, TIGHTEN, WARM_UPS, best_start_warm_up
+from oracle_arms.weighted_guess import IMPOSSIBLE, guess_log_likelihood, mcmc_guessed_deals, remember_answers
 
 from stacker.agents import greedy_agent, random_agent
 from stacker.cards import CONFIGS, find_opening
@@ -195,9 +195,9 @@ def test_each_draw_continues_its_chain():
         assert deals[first][1].hands == deals[second][1].hands
 
 
-def record_stretches(monkeypatch, **options):
+def record_stretches(monkeypatch, chains=1, **options):
     """
-    Runs one chain to its first saved deal and notes every stretch of swaps the sampler made.
+    Runs each chain to its first saved deal and notes every stretch of swaps the sampler made.
     options: extra arguments for redeal_position. Returns a list of (slip, swaps, start deal, end deal)
     in the order they ran; the start deal is None when the stretch began from a random deal.
     """
@@ -213,7 +213,7 @@ def record_stretches(monkeypatch, **options):
     monkeypatch.setattr(redeal_module, "mcmc_guessed_deals", recording_chain)
     monkeypatch.setattr(warm_up_module, "mcmc_guessed_deals", recording_chain)
     state, trace, seat_agents = small_endgame()
-    redeal_position(state, trace, TESTED_SEAT, seat_agents, chains=1, deals_per_chain=1,
+    redeal_position(state, trace, TESTED_SEAT, seat_agents, chains=chains, deals_per_chain=1,
                     warm_up_swaps=WARM_UP_SWAPS, spacing_swaps=0, rng=random.Random(SAMPLE_SEED), **options)
     return stretches
 
@@ -242,3 +242,51 @@ def test_tighten_runs_loose_to_tight_on_one_chain(monkeypatch):
         previous_end = end_deal
     assert slips == [0.3, 0.1, 0.03, CHAIN_SLIP]
     assert total_swaps == WARM_UP_SWAPS
+
+
+# catches: the first, last or worst deal kept instead of the best; a crash or no deal when every one is
+# impossible; too many or too few deals scored. The scores are made up, so the right answer is known.
+@pytest.mark.parametrize("scores, best_index", [
+    ([-9.0, IMPOSSIBLE, -2.0, -5.0, -30.0], 2),
+    ([IMPOSSIBLE] * 5, 0),
+])
+def test_best_start_keeps_the_deal_with_the_highest_score(monkeypatch, scores, best_index):
+    scored_deals = []
+
+    def listed_score(net, window, deal, trace, seat, play_model):
+        """Gives the next score on the list and notes which deal got it."""
+        scored_deals.append(deal)
+        return scores[len(scored_deals) - 1]
+
+    monkeypatch.setattr(warm_up_module, "guess_log_likelihood", listed_score)
+    state, trace, unused_agents = small_endgame()
+    # A quarter of the warm-up goes to scoring, so 20 swaps' worth is 5 deals.
+    best_deal = best_start_warm_up(state, trace, TESTED_SEAT, None, 20, random.Random(SAMPLE_SEED))
+    assert len(scored_deals) == len(scores)
+    assert best_deal is scored_deals[best_index]
+
+
+# catches: chains sharing one start, which would make them agree for the wrong reason; the best deal
+# found but not used; deals scored or swapped at another slip; or an arm that gets more than plain's budget.
+def test_best_start_gives_each_chain_its_own_start(monkeypatch):
+    scoring_slips = []
+
+    def recording_score(net, window, deal, trace, seat, play_model):
+        """The real score, with a note of the slip it was asked for."""
+        scoring_slips.append(play_model.slip)
+        return guess_log_likelihood(net, window, deal, trace, seat, play_model)
+
+    monkeypatch.setattr(warm_up_module, "guess_log_likelihood", recording_score)
+    stretches = record_stretches(monkeypatch, chains=2, warm_up=BEST_START)
+    # Each of the two chains scores a quarter of its budget.
+    assert len(scoring_slips) == 2 * 0.25 * WARM_UP_SWAPS
+    assert set(scoring_slips) == {CHAIN_SLIP}
+    assert len(stretches) == 2
+    start_hands = []
+    for slip, swaps, start_deal, unused_end_deal in stretches:
+        assert slip == CHAIN_SLIP
+        # The other quarter of the budget went to scoring deals.
+        assert swaps == 0.75 * WARM_UP_SWAPS
+        assert start_deal is not None
+        start_hands.append(start_deal.hands)
+    assert start_hands[0] != start_hands[1]

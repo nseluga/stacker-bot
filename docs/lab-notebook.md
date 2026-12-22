@@ -1095,4 +1095,7 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Replaying the same hidden cards against new rivals does not remove the luck. The hidden cards must be re-dealt.
   - Early positions are easier to re-deal than middle ones, because rivals have made few moves that a deal must fit.
 - **Open:** mid-hand re-deal quality; cost per position; whether every rival net is on teapot; full test suite not rerun since 8123977; phase-boundary review not done.
+- **Open, only if we retrain (Nate, 2026-12-21): deal the net more bombs.** Nate sees the site's net spend bombs far too early, and on plays that do not need one. The idea is to force more bomb hands into training.
+  - Earlier test, another net against bots (decision log 2026-12-08, T3): holding the bomb back scored +0.100 [−0.009, +0.212] points per spot where it was spent. Same direction, not proven, and at most about 0.005 points per hand because such spots are rare. It tested one move at a time and no human rivals, so it could miss what Nate sees.
+  - To settle first: does v0.1 lose points this way? Then how many extra bomb hands. Any gain must be measured on normal deals.
 - **Next:** build `mistake_replay` piece 1 (`top_moves` option on `move_playout_values`).
