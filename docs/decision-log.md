@@ -1645,3 +1645,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Tesauro & Galperin 1996 (rollouts of a fixed policy to judge candidate moves; perfect information; library `tesauro-1996-online-policy-improvement-rollouts.md`). Rebstock et al. 2019 §III (weighting deals by the odds of the observed moves is exact when the rivals' policy is known; `rebstock-2019-policy-based-inference.md`). Solinas et al. 2023 §2.3 (sampling deals that fit the history; `solinas-2023-history-filtering.md`). Combining them to audit a net's mistakes in a shedding game is this project's extension; no direct precedent found.
 - **Limits:** the re-dealing knows exactly who the rivals are and v0.1 does not, so the result can overstate what ExIt could learn. Mistakes are tested one at a time, so their sum is approximate. The sampler had not settled above 15 unseen cards (2026-12-14 Finding), so mid-hand coverage may be thin.
 - **Revisit if:** the pilot fails its real-deal check, under 80% of choices are readable, or the main run costs too much.
+
+## 2026-12-21 — Only exact matches are kept when a position is re-dealt (`mistake_replay`)
+- **Decision (Nate):** a re-dealt hand counts only if every rival's bot would have made every move it made in the real game. The slip of 0.01 is used only so the sampler can move between deals; deals that need a slip are dropped.
+- **Alternatives:** keep every deal the sampler ends on, with slips counted as unlikely but possible.
+- **Rationale:** the bots at these tables never slip. A deal where a bot would have played differently could not have led to this position.
+- **Reference:** Solinas et al. 2023 §2.2, Def. 1 (a history the policies could not have reached is not a valid sample; library `solinas-2023-history-filtering.md`).
+- **Limits:** forced turns are not scored, so two valid deals can differ by about 1% in weight for each extra scored choice. The heuristic estimates some odds with random draws and is asked with a fixed seed, so a valid deal can sometimes be dropped.
+- **Revisit if:** the pilot finds too few exact matches, or the heuristic drops many valid deals.

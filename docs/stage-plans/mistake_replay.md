@@ -25,7 +25,7 @@ Diagnostic only: dev deals, no claims. The main net is not trained. Decision log
 
 **2. Find positions.** At each v0.1 choice, play out its top 3 on the real deal. Keep every **flagged** choice (2nd or 3rd beat the top) and a random sample of **unflagged** ones. Unflagged choices matter because a real mistake often ties on one deal. Each sampled choice is weighted by how many it stands for.
 
-**3. Re-deal.** Keep v0.1's hand and all past moves. Draw many deals of the unseen cards, favoring those where these rivals would have made the moves they made. The real deal is not used for scoring.
+**3. Re-deal.** Keep v0.1's hand and all past moves. Draw many deals of the unseen cards, and keep only those where every rival would have made every move it made (decision log 2026-12-21, "Only exact matches are kept"). The sampler's 0.01 slip only lets its chains move between deals. The real deal is not used for scoring.
 - **Early:** few rival moves, so many deals fit.
 - **Middle:** the hard part. In an older probe with 1,024 random deals, a third of positions at choices 10–19 had no deal that fit. The newer card-swap sampler does better, but had not settled above 15 unseen cards.
 - **Late:** few cards left; this already worked.
@@ -65,8 +65,10 @@ New code goes in `scripts/mistake_replay/`, tests in `tests/mistake_replay/`.
 | # | Piece | Test catches |
 |---|---|---|
 | 1 | `top_moves` option on `move_playout_values` (`src/stacker/decision_table.py`); default unchanged | wrong moves tried or wrong net in a seat: must equal the full version's values at the top 3 |
-| 2 | `find_positions`: play a deal, flag misses, sample the rest with weights | wrong weights: weighted counts must recover the true number of choices |
-| 3 | `redeal_position`: many deals for one frozen position | wrong odds: in a tiny endgame, frequencies must match the full list of possible deals |
+| 2 | `find_positions`: take piece 1's rows, flag misses, sample the rest with weights | wrong weights: weighted counts must recover the true number of choices; wrong move compared, a tie flagged, or a skipped move (None) read as a score |
+| 3a | `rebuild_position`: replay a saved game up to the choice | a different game replayed: the choice must match the saved row |
+| 3b | `start_deal` option on `mcmc_guessed_deals` (`scripts/oracle_arms/weighted_guess.py`); default unchanged | a chain that ignores the deal it was given |
+| 3c | `redeal_position`: many deals for one frozen position, exact matches only | wrong odds: in a tiny endgame, frequencies must match the full list of possible deals; a chain started from the real deal; a chain that restarts at each draw |
 | 4 | `replay_moves`: top 3 on one deal, any rivals | wrong seat or lost history: the real deal with the original rivals must reproduce piece 1 |
 | 5 | `is_readable` | a stuck sampler passing as good: identical or disagreeing chains must fail |
 | 6 | `split_half_gain` | luck counted as gain: pure noise must average zero |
