@@ -1653,3 +1653,14 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Solinas et al. 2023 §2.2, Def. 1 (a history the policies could not have reached is not a valid sample; library `solinas-2023-history-filtering.md`).
 - **Limits:** forced turns are not scored, so two valid deals can differ by about 1% in weight for each extra scored choice. The heuristic estimates some odds with random draws and is asked with a fixed seed, so a valid deal can sometimes be dropped.
 - **Revisit if:** the pilot finds too few exact matches, or the heuristic drops many valid deals.
+
+## 2026-12-21 — When a re-dealt position counts as readable, and how its gain is measured (`mistake_replay`)
+- **Decision (Nate):**
+  - **Readable:** at least 75% of the sampling chains give 4 or more matching deals, and for each other move's gain over the net's move, split R-hat is at most 1.1. Split R-hat compares how much the chains (each cut in half) differ from one another with how much they vary inside; 1 means they agree.
+  - **No second, longer run per position.** The first-half against second-half comparison inside split R-hat replaces "a longer sampling run gives the same answer". The pilot still checks that doubling the re-deals does not raise the gain.
+  - **"No table may lose" covers all four tables**, the two held-out ones included.
+- **Alternatives:** the standard limit of 1.01; nested R-hat, made for many short chains; a second, longer run at every position (about doubles the cost); only the two home tables in the no-loss rule.
+- **Rationale:** a chain here gives about 8 deals, too few to reach 1.01 even when it is healthy. The held-out tables are there to show a switch that only works against one style, so they must be able to block a plain "gain".
+- **Reference:** Vehtari et al. 2021 §§2, 3.1 (split R-hat; advises 1.01 and warns that 1.1 can pass before convergence; library `vehtari-2021-rank-normalized-rhat.md`). Margossian et al. 2024 §1.1 (short chains cannot reach 1.01 even when their pooled average is accurate; `margossian-2024-nested-rhat.md`). van Hasselt 2010 §2.2 (one half picks and the other scores: on average never above the true best; `van-hasselt-2010-double-q-learning.md`). The 1.1 limit, the 75% and 4-deal minimums, and splitting by whole chains are this project's choices.
+- **Limits:** 1.1 is looser than standard practice, and with so few deals per chain it often misses a chain that is only moderately stuck (quick simulation, no committed script). The real-deal check on the pilot is the stronger guard. With 4 to 6 deals per chain it also rejects some healthy positions. The split-half gain can understate the true gain, which leans toward "no gain".
+- **Revisit if:** the pilot fails its real-deal check, many positions are unreadable, or the gain still rises when the re-deals double.
