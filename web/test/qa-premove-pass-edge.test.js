@@ -66,7 +66,7 @@ test("edge: a single higher card than the table: premove of a lower single is no
   assert.deepEqual([...S.selected], [c(0, 0)]);
 });
 
-test("edge: stuck with three queued: pass takes the first only; next turn (new history) takes the next in order", () => {
+test("edge: stuck with three queued: one pass, all three back in the hand; nothing left to fire next turn", () => {
   const pair2 = [c(12, 2), c(12, 3)];
   const st = { hand: [c(0, 0), c(1, 0), c(2, 0)], table: tableOf(pair2) };
   assert.equal(plays(st).length, 0);
@@ -74,14 +74,12 @@ test("edge: stuck with three queued: pass takes the first only; next turn (new h
   const { S, sent, run } = mk([a, b, d], st);
   run();
   assert.deepEqual(sent, [{ type: "move", action: "pass" }]);
-  assert.deepEqual(S.premoves, [b, d]);
+  assert.deepEqual(S.premoves, []);
   assert.deepEqual([...S.selected], a);
   assert.equal(S.error, "");
   S.st = { ...S.st, history: [{}, {}, {}] }; // a full round later, still stuck
   run();
-  assert.equal(sent.length, 2);
-  assert.deepEqual(S.premoves, [d]);
-  assert.deepEqual([...S.selected], b);
+  assert.equal(sent.length, 1);
 });
 
 test("edge: after the not-passed case, a re-sent state does nothing more (no late pass)", () => {

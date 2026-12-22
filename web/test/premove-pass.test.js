@@ -119,9 +119,9 @@ test("edge: no premove -> no move from the premove branch", () => {
   assert.deepEqual(sent, []);
 });
 
-// catches: a queue that plays more than one premove a turn, drops later premoves after a pass, or keeps them after a
-// failed lead (whose cards would then stay hidden from the hand).
-test("queue: one premove per turn, in order; a failed one passes and keeps the rest; a failed lead clears all", () => {
+// catches: a queue that plays more than one premove a turn, or keeps later premoves after the first one fails (stuck, on
+// a lead, or a queued pass on a lead), whose cards would then stay hidden from the hand.
+test("queue: one premove per turn, in order; a failed one gives them all back, stuck or on a lead", () => {
   const nines = [c(6, 0), c(6, 1)];
   const q = mk({ premoves: [nines, [c(10, 0)]] });
   q.run();
@@ -131,7 +131,7 @@ test("queue: one premove per turn, in order; a failed one passes and keeps the r
   const p = mk({ premoves: [[c(2, 0)], nines] }, stuck); // a single can't beat the pair, and nothing else can
   p.run();
   assert.deepEqual(p.sent, [{ type: "move", action: "pass" }]);
-  assert.deepEqual(p.S.premoves, [nines]);
+  assert.deepEqual(p.S.premoves, []);
   assert.deepEqual([...p.S.selected], [c(2, 0)]);
 
   const l = mk({ premoves: [[c(2, 0)], nines] }, { table: null, openingCard: c(0, 0), hand: [c(0, 0), ...hand] });
@@ -149,4 +149,29 @@ test("unplayable premove but another move is legal: no pass, cards re-selected, 
   assert.deepEqual([...S.selected], [c(2, 0)]);
   assert.deepEqual(S.premoves, []);
   assert.match(S.error, /premoves are back in your hand/);
+});
+
+test("queue: a queued pass on your lead gives every premove back and plays nothing", () => {
+  const { S, sent, run } = mk({ premoves: ["pass", [c(2, 0)]] }, { table: null });
+  run(); run();
+  assert.deepEqual(sent, []);
+  assert.deepEqual(S.premoves, []);
+  assert.match(S.error, /can't pass/);
+});
+
+// catches: an illegal-move toast that stays up, or whose timer wipes a different error that replaced it.
+test("moveError clears itself after the 2 s + fade, but not a newer error", () => {
+  const S = {}, timers = [];
+  let bars = 0;
+  const moveError = new Function("S", "setTimeout", "clearTimeout", "bar", `${block}; return moveError;`)(
+    S, (fn, ms) => timers.push({ fn, ms }), () => {}, () => bars++);
+  moveError("no");
+  assert.equal(timers[0].ms, 2300);
+  timers[0].fn();
+  assert.equal(S.error, "");
+  assert.equal(bars, 1);
+  moveError("no");
+  S.error = "Not connected";
+  timers[1].fn();
+  assert.equal(S.error, "Not connected");
 });

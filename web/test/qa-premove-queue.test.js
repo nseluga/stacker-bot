@@ -35,12 +35,12 @@ test("three queued: only the head fires per turn, order kept across turns", () =
   assert.deepEqual(q.S.premoves, [B, C]);
 });
 
-test("head fails (passes) with 3 queued: the other two keep their order", () => {
+test("head fails (passes) with 3 queued: all three go back to the hand", () => {
   const A = [c(2, 0)], B = [c(6, 0), c(6, 1)], C = [c(10, 0), c(10, 1)];
   const q = mk({ premoves: [A, B, C] }, stuck);
   q.autoPass();
   assert.deepEqual(q.sent, [{ type: "move", action: "pass" }]);
-  assert.deepEqual(q.S.premoves, [B, C]);
+  assert.deepEqual(q.S.premoves, []);
   assert.deepEqual([...q.S.selected], [c(2, 0)]);
 });
 
@@ -71,7 +71,7 @@ test("premove cards whose hand cards are gone: head with a card missing from the
   const q = mk({ premoves: [[c(6, 0), c(12, 3)], [c(10, 0), c(10, 1)]] }, { ...stuck, table: { cards: [c(12, 0), c(12, 1)], pattern: classify([c(12, 0), c(12, 1)], 1, true) } });
   q.autoPass();
   assert.deepEqual(q.sent, [{ type: "move", action: "pass" }]);
-  assert.equal(q.S.premoves.length, 1);
+  assert.equal(q.S.premoves.length, 0);
 });
 
 test("not my turn: queue untouched; not joined: queue untouched", () => {

@@ -562,6 +562,7 @@ const net = createNet({
     } else if (m.type === "error") {
       S.error = friendly(m.message);
       S.errAt = S.lastAct === "addFriend" ? "friend" : ["rename", "setCode", "setBio"].includes(S.lastAct) ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
+      if (S.lastAct === "move") moveError(S.error);
       if (S.lastAct === "join") peekAll();
       if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
     } else if (m.type === "friends") {
@@ -710,8 +711,15 @@ function premoveable() {
   return { canPremove: !!live && S.selected.size > 0 && !!classify([...S.selected], st.numDecks, true), premoves: S.watch ? [] : S.premoves };
 }
 
-// On your turn: the next premove plays at once if it still beats the table, else it goes back to the hand selected
-// and you pass (later premoves stay queued); on a lead (no pass allowed) every premove goes back to the hand.
+// A move that isn't allowed: its toast fades after 2 s (.fades in style.css draws the fade), unless another error took its place.
+function moveError(text) {
+  S.error = S.moveErr = text; S.errAt = null;
+  clearTimeout(S.moveErrTimer);
+  S.moveErrTimer = setTimeout(() => { if (S.error === text) S.error = "", bar(); }, 2300);
+}
+
+// On your turn: the next premove plays at once if it's still legal. If not, every premove goes back to the hand (the
+// failed one selected), and you pass only when nothing in the hand can be played.
 // Then auto-pass: "pass every turn" passes whenever a pass is allowed (not on a lead); otherwise only when nothing
 // in the hand beats the table. Both after a short beat, once per turn.
 function autoPass() {
@@ -724,18 +732,17 @@ function autoPass() {
     const cards = S.premoves.shift();
     if (cards === "pass") {
       if (legality().canPass) return send({ type: "move", action: "pass" });
-      // a lead can't be passed: skip it, and the next premove (if any) gets this turn
-      S.premoveKey = null;
-      notice("It's your lead, so your queued pass was skipped.");
-      return S.premoves.length ? autoPass() : render();
+      S.premoves = [];
+      moveError("It's your lead, so you can't pass. Any other premoves are back in your hand.");
+      return render();
     }
     const can = legality(cards);
     if (can.canPlay) return send({ type: "move", action: cards });
+    S.premoves = [];
     S.selected = new Set(cards.filter((c) => st.hand.includes(c)));
     // Pass for you only when nothing in your hand can be played; otherwise the turn is yours to pick another move.
     if (can.canPass && legality().stuck) return send({ type: "move", action: "pass" });
-    S.premoves = [];
-    S.error = "Your premove can't be played now, so your premoves are back in your hand to adjust.";
+    moveError("Your premove can't be played now, so your premoves are back in your hand to adjust.");
     return render();
   }
   const when = legality();
@@ -763,6 +770,7 @@ function bar() {
   $("status").textContent = S.status;
   const toast = !!S.error && !((onForm() && S.errAt) || (S.fsheet && S.errAt === "friend")); // the lobby Friends sheet shows its own
   $("error").hidden = !toast;
+  $("error").classList.toggle("fades", toast && S.error === S.moveErr);
   $("error").textContent = toast ? S.error : "";
 }
 
