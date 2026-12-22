@@ -26,11 +26,14 @@ PLAIN = "plain"
 TIGHTEN = "tighten"
 BEST_START = "best-start"
 AIMED = "aimed"
-WARM_UPS = (PLAIN, TIGHTEN, BEST_START, AIMED)
+# `best-start`, then `aimed` from the deal it found.
+BEST_START_AIMED = "best-start-aimed"
+WARM_UPS = (PLAIN, TIGHTEN, BEST_START, AIMED, BEST_START_AIMED)
 
-# `tighten` and `aimed` leave their last quarter for settling: plain swaps at the usual slip.
+# All but `plain` and `best-start` leave their last quarter for settling: plain swaps at the usual slip.
 SETTLING_SHARE = 0.25
-# `best-start` spends its first quarter on scoring random deals, one deal in place of one swap.
+# `best-start`, alone or before aimed swaps, spends its first quarter on scoring random deals, one deal in
+# place of one swap.
 SCORING_SHARE = 0.25
 # The chance that a swap of `aimed` is an aimed one. Half and half, as in Wei et al. 2004: aimed moves
 # reach solutions, and plain ones keep the search from favouring a few of them.
@@ -42,7 +45,7 @@ LOOSE_SLIPS = (0.3, 0.1, 0.03)
 
 
 def settling_swaps(warm_up_swaps):
-    """The plain swaps that end a `tighten` or `aimed` warm-up of warm_up_swaps in all."""
+    """The plain swaps that settle a chain at the end of a warm-up of warm_up_swaps in all."""
     return round(warm_up_swaps * SETTLING_SHARE)
 
 
@@ -191,11 +194,12 @@ def aimed_swap(deal, trace, deciding_seat, play_model, rng):
                 return new_deal
 
 
-def aimed_warm_up(state, trace, deciding_seat, play_model, warm_up_swaps, rng):
+def aimed_warm_up(state, trace, deciding_seat, play_model, swaps, rng, start_deal=None):
     """
     Warm-up arm `aimed`: half the swaps go for a card that keeps a move from being explained.
     state, trace, deciding_seat, rng: as in redeal_position. play_model: the BotStyles the chain moves
-      with. warm_up_swaps: the whole warm-up, settling included.
+      with. swaps: how many swaps to make here, without the settling swaps that follow.
+    start_deal: the HandState to start from, as best_start_warm_up gives it; None starts from a random deal.
     Returns the HandState the chain has reached when only the settling swaps are left.
 
     A plain swap touches one given card only about 7% of the time with 27 unseen, so most swaps do nothing for
@@ -216,6 +220,6 @@ def aimed_warm_up(state, trace, deciding_seat, play_model, warm_up_swaps, rng):
 
     # No net or history window: bots answer for themselves.
     unused_feasible, endpoints = mcmc_guessed_deals(
-        None, None, state, trace, deciding_seat, play_model, 1,
-        warm_up_swaps - settling_swaps(warm_up_swaps), rng, propose_swap=propose_swap)
+        None, None, state, trace, deciding_seat, play_model, 1, swaps, rng, start_deal=start_deal,
+        propose_swap=propose_swap)
     return endpoints[0]

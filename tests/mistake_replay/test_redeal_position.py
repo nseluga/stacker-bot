@@ -17,6 +17,7 @@ from mistake_replay.redeal_position import CHAIN_SLIP, rebuild_position, redeal_
 from mistake_replay.warm_up import (
     AIMED,
     BEST_START,
+    BEST_START_AIMED,
     TIGHTEN,
     WARM_UPS,
     aimed_swap,
@@ -393,3 +394,35 @@ def test_aimed_swaps_stop_before_the_settling_swaps(monkeypatch):
     assert last_swaps == 0.25 * WARM_UP_SWAPS
     # A coin flip for each of the 75 swaps: about 37 aimed.
     assert 22 < len(aimed_starts) < 53
+
+
+# catches: the best deal found and then ignored; aimed swaps missing, or left on while the chain settles; a new
+# deal between the stages; or a budget that is not plain's once the scored deals are counted.
+def test_best_start_aimed_aims_from_the_best_deal(monkeypatch):
+    best_deals = []
+    aimed_starts = []
+
+    def recording_best_start(*arguments):
+        """The real best start, with a note of the deal it returned."""
+        best_deals.append(best_start_warm_up(*arguments))
+        return best_deals[-1]
+
+    def recording_aimed_swap(deal, trace, seat, play_model, rng):
+        """The real aimed swap, counted."""
+        aimed_starts.append(deal)
+        return aimed_swap(deal, trace, seat, play_model, rng)
+
+    monkeypatch.setattr(redeal_module, "best_start_warm_up", recording_best_start)
+    monkeypatch.setattr(warm_up_module, "aimed_swap", recording_aimed_swap)
+    stretches = record_stretches(monkeypatch, warm_up=BEST_START_AIMED)
+    assert len(best_deals) == 1
+    assert len(stretches) == 2
+    (first_slip, first_swaps, first_start, first_end), (last_slip, last_swaps, last_start, unused_end) = stretches
+    assert first_slip == last_slip == CHAIN_SLIP
+    assert first_start is best_deals[0]
+    assert last_start is first_end
+    # The first quarter of the budget went to scoring deals.
+    assert first_swaps == 0.5 * WARM_UP_SWAPS
+    assert last_swaps == 0.25 * WARM_UP_SWAPS
+    # A coin flip for each of the 50 swaps: about 25 aimed.
+    assert 13 < len(aimed_starts) < 37

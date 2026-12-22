@@ -1,13 +1,13 @@
 """
 Compares the ways to warm up a re-deal chain (stage plan `mistake_replay`, "Warm-up arms").
 
-Each run of run_mistake_replay.py re-dealt the same positions with one warm-up. A warm-up is better when
-more of its chains reach deals that match every rival move. This script counts those chains, and compares
-each arm with `plain` on the same positions. It never looks at what the moves scored, so choosing a
-warm-up here cannot favour one that makes the net look better or worse.
+Each run of run_mistake_replay.py re-dealt the same positions with one warm-up. A warm-up is better when more
+of its chains reach deals that match every rival move. This script counts those chains, and compares each arm
+with a control on the same positions: `plain` at first, later the warm-up now in use. It never looks at what
+the moves scored, so choosing a warm-up here cannot favour one that makes the net look better or worse.
 
 Run: PYTHONPATH=src:scripts .venv/bin/python scripts/mistake_replay/compare_warm_ups.py
-     --plain <run name> --arms <run name> <run name> <run name> --output-name <name>
+     --control <run name> --arms <run name> [<run name> ...] --output-name <name>
 Input: runs/mistake_replay/<run name>.{jsonl,json}. Output: results/mistake_replay/<name>.json
 """
 
@@ -25,7 +25,6 @@ from mistake_replay.read_mistake_replay import (
     RESULTS_DIR,
     part_of_hand,
 )
-from mistake_replay.warm_up import PLAIN
 
 from stacker.evaluate import bootstrap_ci
 
@@ -75,10 +74,10 @@ def weighted_share(positions, value_name):
     return total / total_weight
 
 
-def paired_difference(plain_positions, arm_positions, num_deals, rng):
+def paired_difference(control_positions, arm_positions, num_deals, rng):
     """
-    The weighted share of good chains, arm minus plain, with its 95% CI over deals.
-    plain_positions, arm_positions: lists from count_chains, the same positions in the same order.
+    The weighted share of good chains, arm minus control, with its 95% CI over deals.
+    control_positions, arm_positions: lists from count_chains, the same positions in the same order.
     num_deals: deals played, including deals where no position was kept. rng: random.Random.
     Returns a dict: mean, low, high.
 
@@ -87,15 +86,15 @@ def paired_difference(plain_positions, arm_positions, num_deals, rng):
     weight per deal turns the average into a share. That average is held fixed, so the CI's width
     is approximate; whether it lies above 0 does not depend on it.
     """
-    if len(plain_positions) != len(arm_positions):
+    if len(control_positions) != len(arm_positions):
         raise ValueError("the runs hold different positions, so they cannot be paired")
     deal_totals = [0.0] * num_deals
     total_weight = 0.0
-    for plain, arm in zip(plain_positions, arm_positions, strict=True):
-        if plain["key"] != arm["key"] or plain["weight"] != arm["weight"]:
-            raise ValueError(f"the runs hold different positions: {plain['key']} and {arm['key']}")
-        deal_totals[plain["deal"]] += plain["weight"] * (arm["chain_share"] - plain["chain_share"])
-        total_weight += plain["weight"]
+    for control, arm in zip(control_positions, arm_positions, strict=True):
+        if control["key"] != arm["key"] or control["weight"] != arm["weight"]:
+            raise ValueError(f"the runs hold different positions: {control['key']} and {arm['key']}")
+        deal_totals[control["deal"]] += control["weight"] * (arm["chain_share"] - control["chain_share"])
+        total_weight += control["weight"]
 
     weight_per_deal = total_weight / num_deals
     differences = []
@@ -105,17 +104,18 @@ def paired_difference(plain_positions, arm_positions, num_deals, rng):
     return {"mean": mean, "low": low, "high": high}
 
 
-def pick_warm_up(arms):
+def pick_warm_up(arms, control_name, control_usable_share):
     """
-    The pass rule set before the run (Nate, 2026-12-21).
+    The pass rule set before the runs (Nate, 2026-12-21 and 2026-12-22).
+    control_name, control_usable_share: the warm-up the arms are compared with, and its usable share.
     arms: dict, warm-up name -> dict with usable_share and difference (paired_difference).
-    Returns the passing arm with the highest usable share, or PLAIN if none passes. An arm passes
-    when the low end of its CI is above 0.
+    Returns the passing arm with the highest usable share, or control_name if none passes. An arm
+    passes when the low end of its CI is above 0 and its usable share is not below the control's.
     """
-    picked = PLAIN
+    picked = control_name
     for name in arms:
-        if arms[name]["difference"]["low"] > 0.0:
-            if picked == PLAIN or arms[name]["usable_share"] > arms[picked]["usable_share"]:
+        if arms[name]["difference"]["low"] > 0.0 and arms[name]["usable_share"] >= control_usable_share:
+            if picked == control_name or arms[name]["usable_share"] > arms[picked]["usable_share"]:
                 picked = name
     return picked
 
@@ -131,7 +131,7 @@ def load_run(raw_dir, run_name):
 
 
 def describe_run(run_name, run_config, positions):
-    """What is reported for every run, plain included: its shares, overall and by part of the hand."""
+    """What is reported for every run, the control included: its shares, overall and by part of the hand."""
     parts = {}
     for part in PARTS:
         part_positions = []
@@ -155,47 +155,46 @@ def describe_run(run_name, run_config, positions):
 
 
 def main(argv=None):
-    """Compares each arm's run with the plain run and writes the summary. Returns its path."""
+    """Compares each arm's run with the control's and writes the summary. Returns its path."""
     parser = argparse.ArgumentParser(description="Compare warm-ups by how many chains find matching deals.")
-    parser.add_argument("--plain", required=True, help="run name of the plain warm-up")
+    parser.add_argument("--control", required=True, help="run name of the warm-up to beat")
     parser.add_argument("--arms", nargs="+", required=True, help="run names of the arms")
     parser.add_argument("--output-name", required=True)
     parser.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     parser.add_argument("--output-dir", type=Path, default=RESULTS_DIR)
     args = parser.parse_args(argv)
 
-    plain_config, plain_positions = load_run(args.raw_dir, args.plain)
-    if plain_config["warm_up"] != PLAIN:
-        parser.error(f"--plain names a {plain_config['warm_up']} run")
-    plain_summary = describe_run(args.plain, plain_config, plain_positions)
+    control_config, control_positions = load_run(args.raw_dir, args.control)
+    control_name = control_config["warm_up"]
+    control_summary = describe_run(args.control, control_config, control_positions)
 
     rng = random.Random(BOOTSTRAP_SEED)
     arms = {}
     for run_name in args.arms:
         arm_config, arm_positions = load_run(args.raw_dir, run_name)
-        for setting in plain_config:
-            if setting not in MAY_DIFFER and arm_config[setting] != plain_config[setting]:
-                parser.error(f"{run_name} differs from the plain run in {setting}")
+        for setting in control_config:
+            if setting not in MAY_DIFFER and arm_config[setting] != control_config[setting]:
+                parser.error(f"{run_name} differs from the control in {setting}")
         warm_up = arm_config["warm_up"]
-        if warm_up == PLAIN or warm_up in arms:
-            parser.error(f"--arms needs one run per warm-up other than plain; {run_name} is {warm_up}")
+        if warm_up == control_name or warm_up in arms:
+            parser.error(f"--arms needs one run per warm-up other than the control; {run_name} is {warm_up}")
         arms[warm_up] = describe_run(run_name, arm_config, arm_positions)
         arms[warm_up]["difference"] = paired_difference(
-            plain_positions, arm_positions, plain_config["deals"], rng)
+            control_positions, arm_positions, control_config["deals"], rng)
 
-    picked = pick_warm_up(arms)
-    summary = {"picked": picked, "plain": plain_summary, "arms": arms}
+    picked = pick_warm_up(arms, control_name, control_summary["usable_share"])
+    summary = {"picked": picked, "control_name": control_name, "control": control_summary, "arms": arms}
     args.output_dir.mkdir(parents=True, exist_ok=True)
     output_path = args.output_dir / (args.output_name + ".json")
     output_path.write_text(json.dumps(summary, indent=2) + "\n")
 
-    print(f"positions: {len(plain_positions)}")
-    print(f"{PLAIN}: chains {plain_summary['chain_share']:.3f}, usable {plain_summary['usable_share']:.3f}, "
-          f"{plain_summary['seconds']:.0f} s")
+    print(f"positions: {len(control_positions)}")
+    print(f"{control_name}: chains {control_summary['chain_share']:.3f}, "
+          f"usable {control_summary['usable_share']:.3f}, {control_summary['seconds']:.0f} s")
     for name in arms:
         difference = arms[name]["difference"]
         print(f"{name}: chains {arms[name]['chain_share']:.3f}, usable {arms[name]['usable_share']:.3f}, "
-              f"{arms[name]['seconds']:.0f} s, minus plain {difference['mean']:+.3f} "
+              f"{arms[name]['seconds']:.0f} s, minus {control_name} {difference['mean']:+.3f} "
               f"[{difference['low']:+.3f}, {difference['high']:+.3f}]")
     print(f"picked: {picked}")
     print(f"output: {output_path}")

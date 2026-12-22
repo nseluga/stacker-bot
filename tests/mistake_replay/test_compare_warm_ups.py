@@ -75,7 +75,8 @@ def test_runs_with_different_positions_are_refused():
             paired_difference(plain, arm, NUM_DEALS, random.Random(0))
 
 
-# catches: a failing arm picked because its usable share is highest, or the wrong one of two that pass.
+# catches: a failing arm picked because its usable share is highest, or the wrong one of two that pass; an arm
+# with fewer usable positions than the control passing; `plain` kept when the control is another warm-up.
 def test_only_a_passing_arm_is_picked():
     arms = {
         "fails": {"usable_share": 0.9, "difference": {"low": 0.0}},
@@ -83,5 +84,8 @@ def test_only_a_passing_arm_is_picked():
         "passes-better": {"usable_share": 0.8, "difference": {"low": 0.02}},
         "passes-worse": {"usable_share": 0.6, "difference": {"low": 0.3}},
     }
-    assert pick_warm_up(arms) == "passes-better"
-    assert pick_warm_up({"fails": arms["fails"]}) == "plain"
+    assert pick_warm_up(arms, "aimed", 0.5) == "passes-better"
+    assert pick_warm_up({"fails": arms["fails"]}, "aimed", 0.5) == "aimed"
+    # The same usable share as the control is enough; a lower one is not.
+    assert pick_warm_up({"passes": arms["passes"]}, "aimed", 0.7) == "passes"
+    assert pick_warm_up({"passes": arms["passes"]}, "aimed", 0.71) == "aimed"

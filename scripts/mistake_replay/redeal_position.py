@@ -14,6 +14,7 @@ import random
 from mistake_replay.warm_up import (
     AIMED,
     BEST_START,
+    BEST_START_AIMED,
     PLAIN,
     TIGHTEN,
     aimed_warm_up,
@@ -111,8 +112,16 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
             chain_deal = best_start_warm_up(state, trace, deciding_seat, chain_model, warm_up_swaps, rng)
             first_swaps = warm_up_swaps - deals_to_score(warm_up_swaps)
         elif warm_up == AIMED:
-            chain_deal = aimed_warm_up(state, trace, deciding_seat, chain_model, warm_up_swaps, rng)
             first_swaps = settling_swaps(warm_up_swaps)
+            chain_deal = aimed_warm_up(
+                state, trace, deciding_seat, chain_model, warm_up_swaps - first_swaps, rng)
+        elif warm_up == BEST_START_AIMED:
+            # Scoring deals and settling keep their usual parts, so the aimed stage gets what is left.
+            first_swaps = settling_swaps(warm_up_swaps)
+            aimed_stage_swaps = warm_up_swaps - deals_to_score(warm_up_swaps) - first_swaps
+            best_deal = best_start_warm_up(state, trace, deciding_seat, chain_model, warm_up_swaps, rng)
+            chain_deal = aimed_warm_up(
+                state, trace, deciding_seat, chain_model, aimed_stage_swaps, rng, start_deal=best_deal)
         else:
             raise ValueError(f"unknown warm-up: {warm_up}")
 

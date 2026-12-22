@@ -75,6 +75,13 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 - **An arm passes** if its CI low is above 0. The passing arm with the highest usable share becomes the pilot's warm-up. The pilot then tests the 80% with 16 chains and the full readable rule.
 - **None passes:** keep `plain`; Nate decides whether to change the readable rule or accept "No gain where we could look".
 
+**Joint arm `best-start-aimed`** (asked for and agreed by Nate 2026-12-22; runs after the pilot and before the main run).
+- **Why:** `aimed` helped most early in the hand and `best-start` late, and each got some positions the other missed. Counting a position as usable when either managed it gave 70% by weight (quick look, no committed script), so expect a gain, not a sure 80%.
+- **Warm-up, same 200 steps:** score 50 random deals and start from the best; 100 swaps with a 50% chance of being aimed; then the 50 plain swaps.
+- **Comparison:** against `aimed`, the warm-up it would replace, on 72 new dev deals (seed 46), 4 chains, match counts only. Twice the deals of the first comparison, because the gain over `aimed` is probably small.
+- **Pass:** weighted share of chains with 4 or more matching deals, joint minus `aimed`, 95% CI over deals above 0, and usable share no lower. Then the main run uses it. Otherwise the main run keeps `aimed`.
+- **Order:** if the pilot fails its real-deal check, that is fixed first. The main run repeats that check, so a new warm-up is checked too.
+
 **Build, one turn per arm.** Functions go in `scripts/mistake_replay/warm_up.py`; `redeal_position` and the runner get a `warm_up` option, default `plain`.
 
 | Turn | Built | Test catches |
@@ -82,6 +89,7 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 | 1 | the option and `tighten` | stages out of order, or a stage restarting from a new deal; `plain` no longer giving the same deals as before |
 | 2 | `best-start` | the first, last or worst deal kept instead of the best; no deal returned when all are impossible; chains sharing one start |
 | 3 | `aimed`, and the reader `compare_warm_ups.py` | wrong card or wrong rival moved; a crash or endless search when no card can move; aimed swaps left on while settling, or a wrong budget or slip; reader: wrong weights or counts (hand-worked table), runs with different positions, a failing arm picked |
+| 4 | `best-start-aimed`, and a `--control` option in the reader in place of `--plain` | the best deal found and then ignored; a wrong swap count; aimed swaps left on while settling; reader: `plain` kept when the control is `aimed`, or an arm with a lower usable share picked |
 | each | the tiny-endgame frequency test, run on that arm | saved deals drawn with the wrong odds |
 
 ## Reading rule (set before any run; the same table is in the decision log)
