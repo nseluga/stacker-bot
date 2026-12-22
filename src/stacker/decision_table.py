@@ -374,6 +374,38 @@ def net_ranks(q_values):
     return ranks
 
 
+def replay_moves(state, trace, moves, seat_agents, rng):
+    """
+    Tries each move at one choice on one deal and plays the hand to its end.
+    state: HandState at the choice, with every hand known; not changed. The seat to act is the one tested.
+    trace: list of (seat, action) made before the choice; not changed.
+    moves: the legal actions to try. seat_agents: seat_agents[seat] finishes the hand for that seat;
+      they need not be the agents that made the moves in trace. rng: random.Random; not changed.
+    Returns a list of len(moves) points, entry i what the acting seat scored after moves[i].
+
+    Every move starts from its own copy of the deal, the history and the rng, so two scores differ
+    only by the move (common random numbers, Long et al. 2010). play_out is not used here because it
+    restarts the history at empty, and the net reads the history.
+    """
+    acting_seat = state.turn
+    values = []
+    for move in moves:
+        branch_state = copy.deepcopy(state)
+        branch_rng = copy.deepcopy(rng)
+        branch_trace = list(trace)
+        branch_trace.append((acting_seat, move))
+        apply_action(branch_state, move)
+
+        # Every seat, the tested one included, now plays from its own view until the hand is over.
+        while branch_state.turn is not None:
+            seat = branch_state.turn
+            action = seat_agents[seat](observe(branch_state, branch_trace), legal_actions(branch_state), branch_rng)
+            branch_trace.append((seat, action))
+            apply_action(branch_state, action)
+        values.append(points(branch_state)[acting_seat])
+    return values
+
+
 def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_seats, q_scorer, seed, rotation=0,
                         top_moves=None):
     """
@@ -405,17 +437,6 @@ def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_se
     state = HandState(dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside)
     agent_rng = random.Random(f"{seed}:{deal_index}:{rotation}")
 
-    # play_out restarts the history at empty, so a branch continues the hand with this loop instead,
-    # which carries the real history on (the net reads it).
-    def play_on(branch_state, branch_trace, branch_rng):
-        while branch_state.turn is not None:
-            branch_actions = legal_actions(branch_state)
-            branch_observation = observe(branch_state, branch_trace)
-            branch_action = seat_agents[branch_state.turn](branch_observation, branch_actions, branch_rng)
-            branch_trace.append((branch_state.turn, branch_action))
-            apply_action(branch_state, branch_action)
-        return points(branch_state)
-
     rows = []
     trace = []
     while state.turn is not None:
@@ -433,13 +454,8 @@ def move_playout_values(deck_order, deal_index, num_players, seat_agents, net_se
                 # A move below the cut keeps its place as None, so entry i still belongs to move i.
                 if top_moves is not None and rank > top_moves:
                     playout_values.append(None)
-                    continue
-                branch_state = copy.deepcopy(state)
-                branch_rng = copy.deepcopy(agent_rng)
-                branch_trace = list(trace)
-                branch_trace.append((acting_seat, candidate))
-                apply_action(branch_state, candidate)
-                playout_values.append(play_on(branch_state, branch_trace, branch_rng)[acting_seat])
+                else:
+                    playout_values.extend(replay_moves(state, trace, [candidate], seat_agents, agent_rng))
 
             chosen_index = actions.index(action)
             row = decision_row(deal_index, observation, actions, chosen_index, q_values)
