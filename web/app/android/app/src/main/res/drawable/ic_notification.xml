@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon: Android draws only its shape, in white. A card with the heart cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M7,2h10a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-10a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2zM12,17C10.4,15.9 8,13.8 8,11.7C8,10.3 9,9.4 10.1,9.4C10.9,9.4 11.6,9.8 12,10.5C12.4,9.8 13.1,9.4 13.9,9.4C15,9.4 16,10.3 16,11.7C16,13.8 13.6,15.9 12,17z" />
+</vector>

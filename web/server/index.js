@@ -102,7 +102,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const isCardList = (a) => Array.isArray(a) && a.length > 0 && a.length <= 104 && a.every((c) => Number.isInteger(c) && c >= 0);
 
 // ---- static files ----
-// The iOS app's update check (@capgo/capacitor-updater, POSTed on launch): the latest client bundle from
+// The phone apps' update check (@capgo/capacitor-updater, POSTed on launch): the latest client bundle from
 // web/bundle/latest.json (built by web/app/bundle.sh at deploy), or "no update" when there is none.
 async function serveAppUpdate(res) {
   let body;
@@ -331,16 +331,17 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   let crateWatchId = 0; // watched crate openings (Epic, Legendary) so far
   const okPid = (p) => typeof p === "string" && p.length >= 8 && p.length <= 64;
   const tableOf = (pid) => [...lobbies.values()].find((l) => !l.dead && l.seats.some((s) => s.kind === "human" && s.pid === pid && s.ws));
+  const devicesOf = (pid) => (push ? board.pushTokensOf(pid).filter((d) => push.sends?.[d.platform] ?? true) : []); // the ones a push can reach
   const statusOf = (pid) => {
     const l = tableOf(pid);
     if (l) return { status: "table", code: l.code, phase: l.phase, open: l.phase === "lobby" ? l.seats.filter((s) => s.kind === "open").length : 0 };
     if (online.has(pid)) return { status: "online" };
-    return push && board.pushTokensOf(pid).length ? { status: "offline", push: true } : { status: "offline" };
+    return devicesOf(pid).length ? { status: "offline", push: true } : { status: "offline" };
   };
-  // ---- iOS push: invites to a friend whose app is closed, and "X is on" to friends who are away ----
+  // ---- Phone push: invites to a friend whose app is closed, and "X is on" to friends who are away ----
   const lastSeen = new Map(), pushedAt = new Map(), startedAt = Date.now(); // pushedAt: "to>from" → time
   const notify = (pid, msg) => {
-    if (push) for (const t of board.pushTokensOf(pid)) push(t, msg).then((r) => r === "gone" && !closed && board.setPushToken(pid, t, false));
+    for (const { token, platform } of devicesOf(pid)) push(token, msg, platform).then((r) => r === "gone" && !closed && board.setPushToken(pid, token, false));
   };
   function cameOnline(pid) {
     const name = board.lastNameOf(pid);
@@ -395,8 +396,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (!okPid(m.pid)) return fail(ws, "bad pid");
     if (m.type === "friends") return identify(ws, m.pid);
     if (m.type === "pushToken") {
-      if (typeof m.token !== "string" || !/^[0-9a-f]{32,200}$/i.test(m.token)) return fail(ws, "bad push token");
-      board.setPushToken(m.pid, m.token.toLowerCase(), m.on !== false);
+      // Apple's tokens are hex in either case; Google's are not hex and are case sensitive. No platform means Apple.
+      const android = m.platform === "android";
+      if (typeof m.token !== "string" || !(android ? /^[\w:.-]{32,1024}$/ : /^[0-9a-f]{32,200}$/i).test(m.token)) return fail(ws, "bad push token");
+      board.setPushToken(m.pid, android ? m.token : m.token.toLowerCase(), m.on !== false, android ? "android" : "ios");
       pushFriends(); // friends can now invite this player while the app is closed
       return identify(ws, m.pid);
     }
@@ -415,7 +418,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (!friend) return fail(ws, "you can only invite friends");
     const from = board.lastNameOf(m.pid), code = b.l.code;
     if (online.has(friend.id)) for (const w of online.get(friend.id)) sendTo(w, { type: "invited", from, code });
-    else if (push && board.pushTokensOf(friend.id).length) notify(friend.id, { title: `${from} invited you to a game`, body: `Tap to join table ${code}.`, data: { open: `#lobby=${code}`, code } });
+    else if (devicesOf(friend.id).length) notify(friend.id, { title: `${from} invited you to a game`, body: `Tap to join table ${code}.`, data: { open: `#lobby=${code}`, code } });
     else return fail(ws, "they're not online");
     sendTo(ws, { type: "inviteSent", name: friend.name });
   }
@@ -1331,7 +1334,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (paid) for (const s of online.get(by) ?? []) sendTo(s, { type: "locker", ...locker.get(by, season), gift: { title: "Your invite worked", message: "A new player joined with your link. Here's a Legendary crate.", crates: ["legendary"] } });
           return;
         }
-        // Where a new player came from (?src= tag, "ios-app" or "direct"); first touch only, no reply.
+        // Where a new player came from (?src= tag, "ios-app", "android-app" or "direct"); first touch only, no reply.
         if (m.type === "source") {
           if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64 || typeof m.src !== "string" || !/^[a-z0-9-]{1,32}$/.test(m.src)) return;
           if (sourced.has(m.pid) || board.profile(m.pid).played) return;

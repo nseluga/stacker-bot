@@ -36,7 +36,7 @@ cd web && npm test                               # then fix web/engine/ until it
 | `models.json` | Model list. Empty until a net is chosen |
 | `PROTOCOL.md` | Every message between server and browser |
 | `QUESTIONS.md` | Open questions about how the bots play, for analysis and visualization |
-| `app/` | The iPhone app: a Capacitor shell around a copy of `client/` and `engine/` |
+| `app/` | The iPhone and Android apps: Capacitor shells around a copy of `client/` and `engine/` |
 
 ## Emotes
 
@@ -90,25 +90,46 @@ sh web/app/archive.sh                                      # release: fresh copy
 `archive.sh` is the only way to make a release build: it re-copies the site first, so a stale or dev copy
 cannot ship. Upload the result from Xcode (Window > Organizer) or Transporter.
 
+### Android app
+Same `app/`, same copy of the site: `sync.sh` fills both shells. Platform differences are branches in `client/`
+on `PLATFORM` (`net.js`). Needs Java 21 and the Android SDK (`brew install --cask android-commandlinetools`, then
+`sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"`), with its path in `ANDROID_HOME` or
+`app/android/local.properties` (`sdk.dir=...`).
+```
+STACKER_SERVER=http://localhost:8080 sh web/app/sync.sh    # dev copy; only debug builds allow plain http
+(cd web/app/android && ./gradlew installDebug)             # onto a running emulator or a plugged-in phone
+adb reverse tcp:8080 tcp:8080                              # lets it reach the Mac's localhost:8080
+bash web/deploy/android-setup.sh                           # once: Firebase, the upload key, the Play Console app
+sh web/app/sync.sh && (cd web/app/android && ./gradlew bundleRelease)   # release: app/build/outputs/bundle/release/app-release.aab
+```
+Always run a plain `sync.sh` right before `bundleRelease`, or a dev copy could ship. Raise `versionCode` in
+`app/android/app/build.gradle` for every upload. Without the upload key the `.aab` builds unsigned and Play refuses it.
+There is no "new version" popup on Android yet: the iPhone one asks the App Store, and Google Play has no such lookup.
+
 ### Releasing the app
 From the build with `@capgo/capacitor-updater` (1.3 build 6) on, the app updates its own copy of the site
 over the air: every deploy runs `app/bundle.sh`, which zips `client/` + `engine/` into `web/bundle/`
-(gitignored); the app POSTs `/app/update` on launch, downloads a new bundle in the background, checks its
+(gitignored); the app (both platforms get the same bundle) POSTs `/app/update` on launch, downloads a new bundle in the background, checks its
 sha256, and switches to it the next time it goes to the background. A bundle that never calls
 `notifyAppReady` (end of `client/app.js`) within 10 s is rolled back. Apple allows this for JavaScript that
 keeps the app's purpose (Developer Program License Agreement 3.3.1(B)); keep it to the game, not a new app.
 - **Web-only change** (looks, features, wording): deploy the site. Phones get it within a launch or two.
 - **Native change** (a new Capacitor plugin, entitlements, icon, `capacitor.config.json`): needs a store
   release (`sh web/app/archive.sh`, upload, review). Do not deploy client code that calls the new plugin
-  until that release is out: older shells would get it over the air without the plugin.
+  until that release is out: older shells would get it over the air without the plugin. The exception is a call
+  that is optional-chained and tested with the plugin missing, like the Android back button (`App`).
 - **A change an old client cannot handle** (a `PROTOCOL.md` message or `engine/` rule change): the server
   still has to accept both until phones have updated. Bump `CLIENT_VERSION` (`client/net.js`), deploy, and
   raise `MIN_CLIENT_VERSION` (`server/index.js`) only after the new bundle has had time to reach phones.
   Phones still on a pre-updater build see "update Stacker".
 
-### Push notifications (iOS app)
+### Push notifications
 
 The app uses `@capacitor/push-notifications`; `ios/App/App/App.entitlements` carries `aps-environment`
 (`development` in the repo; the App Store export re-signs it as `production`). The server sends pushes only when
 `APNS_KEY_FILE`, `APNS_KEY_ID` and `APNS_TEAM_ID` are set (`server/push.js`). For an Xcode dev build on a phone, also
 set `APNS_HOST=api.sandbox.push.apple.com`. To try one in the simulator: `xcrun simctl push <udid> org.stackerbot.app file.apns`.
+
+On Android the server sends through Firebase (FCM) when `FCM_KEY_FILE` names a service account's JSON key.
+`web/deploy/android-setup.sh` creates and installs it. The app side needs `app/android/app/google-services.json`;
+until it is there, `sync.sh` leaves the push plugin out of the Android app, because registering without it crashes.

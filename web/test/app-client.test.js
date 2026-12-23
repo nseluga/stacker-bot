@@ -14,6 +14,9 @@ test("app: a browser tab dials the host that served it; the bundled app dials th
   assert.equal(wsUrl({ protocol: "capacitor:", origin: "capacitor://localhost" }), `wss://stackerbot.org/ws?v=${CLIENT_VERSION}`);
   assert.equal(serverOrigin(at("http://localhost:8080/")), "http://localhost:8080");
   assert.equal(serverOrigin({ protocol: "capacitor:", origin: "capacitor://localhost" }), "https://stackerbot.org");
+  // The Android app's pages are https://localhost; a dev browser on https://localhost:PORT is still a browser.
+  assert.equal(wsUrl(at("https://localhost/")), `wss://stackerbot.org/ws?v=${CLIENT_VERSION}`);
+  assert.equal(serverOrigin(at("https://localhost:8443/")), "https://localhost:8443");
 });
 
 // Phones run the engine that was inside the app when it was approved. Recorded for CLIENT_VERSION 1.
@@ -50,7 +53,7 @@ test("storeUpdateHtml (render.js is browser-only, so read as source): Update lin
   const fn = src.slice(src.indexOf("export const storeUpdateHtml"), src.indexOf("export const seasonNameHtml"));
   assert.match(src, /export const APP_STORE = "itms-apps:\/\/apps\.apple\.com\/app\/id6843182837"/);
   assert.match(fn, /\$\{esc\(version\)\}/);
-  assert.match(fn, /<a class="btn" href="\$\{APP_STORE\}" data-act="gateBack">Update<\/a>/);
+  assert.match(fn, /<a class="btn" href="\$\{STORE_LINK\}" data-act="gateBack">Update<\/a>/);
   assert.match(fn, /btn\("gateBack", "Later"/);
 });
 

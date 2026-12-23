@@ -81,6 +81,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const medals = new Map(); // id → [{ place, season }]: each finished season where they ended top 3 on that board, oldest first
   const pushTokens = new Map(), MAX_DEVICES = 5;
   const pushOf = (id) => pushTokens.get(id) ?? new Set();
+  const androidTokens = new Set(); // every other token is Apple's, including lines saved before platforms were
   let seasonNow = 1, seasonT = null; // seasonT: when this season started; null for a file with no season line (never rolls)
   const follows = new Map(); // id → Set of ids it added as a friend (one direction; mutual = friends)
   const followsOf = (id) => follows.get(id) ?? new Set();
@@ -119,6 +120,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       const set = pushOf(line.id);
       set.delete(line.token); // re-adding moves it to the newest end
       if (line.on) set.add(line.token);
+      if (line.on && line.platform === "android") androidTokens.add(line.token);
       if (set.size > MAX_DEVICES) set.delete(set.values().next().value);
       pushTokens.set(line.id, set);
       return;
@@ -309,13 +311,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       if (!on && followsOf(other).has(id)) write({ type: "friend", id: other, other: id, on: false });
       return null;
     },
-    // iOS device tokens for push, per player (a few devices each; the oldest drops off).
+    // Device tokens for push, per player (a few devices each; the oldest drops off).
     // A device is one player: registering a token under a new id (a reinstall, a new code) takes it off the old one.
-    setPushToken(id, token, on) {
+    setPushToken(id, token, on, platform) {
       if (on) for (const [other, set] of pushTokens) if (other !== id && set.has(token)) write({ type: "push", id: other, token, on: false });
-      if (pushOf(id).has(token) !== on) write({ type: "push", id, token, on });
+      if (pushOf(id).has(token) !== on) write({ type: "push", id, token, on, ...(on && platform === "android" && { platform }) });
     },
-    pushTokensOf: (id) => [...pushOf(id)],
+    pushTokensOf: (id) => [...pushOf(id)].map((token) => ({ token, platform: androidTokens.has(token) ? "android" : "ios" })),
     setBio(id, bio) {
       if ((bios.get(id) ?? "") !== bio) write({ type: "bio", id, bio });
     },

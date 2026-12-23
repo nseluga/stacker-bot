@@ -12,7 +12,7 @@ import { BACKGROUNDS } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
-import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
+import { PLATFORM, clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
 import { APP_STORE_WEB, CAMS, GUIDES, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
@@ -101,8 +101,8 @@ else if (location.hash.startsWith("#ref=")) {
 if (!pref.get("pid") && !location.hash) history.replaceState(null, "", "#tutorial");
 // A first visit headed for the tutorial, not from an invite link: ask first whether a friend invited you.
 if (!pref.get("pid") && !pref.get("ref") && location.hash === "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
-// A new player's first-touch source (PROTOCOL.md, `source`): ?src=TAG from a video link, else ios-app or direct. Sent once on hello.
-if (!pref.get("pid")) pref.set("src", (new URLSearchParams(location.search).get("src") ?? "").toLowerCase().slice(0, 32) || (inApp() ? "ios-app" : "direct"));
+// A new player's first-touch source (PROTOCOL.md, `source`): ?src=TAG from a video link, else ios-app, android-app or direct. Sent once on hello.
+if (!pref.get("pid")) pref.set("src", (new URLSearchParams(location.search).get("src") ?? "").toLowerCase().slice(0, 32) || (inApp() ? `${PLATFORM}-app` : "direct"));
 let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
 const fetchLocker = () => lockerOpen((x) => net.send({ ...x, pid }), pid);
 const screen = $("screen");
@@ -639,19 +639,19 @@ const net = createNet({
   },
 });
 
-// Links that leave the app always point at the site (inside the iOS app, location is capacitor://localhost).
-const SITE = location.protocol.startsWith("http") ? location.origin : "https://stackerbot.org";
+// Links that leave the app always point at the site (inside the apps, location is not it: net.js).
+const SITE = serverOrigin();
 // Share sheet where there is one (phones, the app); else a text message on a phone; else copy to the clipboard.
 function shareText(text, url, button) {
   if (navigator.share) return void navigator.share({ text, url }).catch(() => {});
   if (matchMedia("(pointer: coarse)").matches) return void (location.href = `sms:?&body=${encodeURIComponent(`${text} ${url}`)}`);
   navigator.clipboard?.writeText(`${text} ${url}`).then(() => { const was = button.textContent; button.textContent = "Copied, paste it in a text"; setTimeout(() => (button.textContent = was), 2000); });
 }
-// iOS app only (no-op on the web): notifications for invites and friends coming on. The device token goes to the
-// server, which pushes through Apple. Tapping a notification opens what it points at (#lobby=CODE or #friends).
+// Apps only (no-op on the web): notifications for invites and friends coming on. The device token goes to the
+// server, which pushes through Apple or Google. The Android app has no plugin until Firebase is set up (app/sync.sh). Tapping a notification opens what it points at (#lobby=CODE or #friends).
 const Push = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.PushNotifications;
 if (Push) {
-  Push.addListener("registration", ({ value }) => { S.pushToken = value; net.send({ type: "pushToken", pid, token: value }); });
+  Push.addListener("registration", ({ value }) => { S.pushToken = value; net.send({ type: "pushToken", pid, token: value, platform: PLATFORM }); });
   Push.addListener("pushNotificationActionPerformed", ({ notification }) => {
     const to = notification.data?.open;
     if (typeof to === "string" && /^#(lobby=[A-Za-z0-9]+|friends)$/.test(to)) location.hash = to;
@@ -666,7 +666,7 @@ function askPush() {
 }
 function peekAll() {
   net.send({ type: "friends", pid }); // who this socket is: friends see you on, and your list keeps itself fresh
-  if (S.pushToken) net.send({ type: "pushToken", pid, token: S.pushToken });
+  if (S.pushToken) net.send({ type: "pushToken", pid, token: S.pushToken, platform: PLATFORM });
   const s = loadSession();
   if (s && !S.joined && !S.rejoining) net.send({ type: "peek", code: s.code });
   const code = route().lobbyCode;
@@ -1655,6 +1655,33 @@ function leaveTable(to = "") {
   peekAll();
   render();
 }
+// Android's back button: close what is open, else go back to your table or home, else put the app in the background. Mid-match it takes a
+// second press, like Forfeit. Only Android sends it, and older iPhone shells have no App plugin.
+let backAt = -Infinity;
+function goBack() {
+  const layer = [...document.querySelectorAll(".crateview:not([hidden])")].at(-1), inspect = document.querySelector("#cardinspect:not([hidden])");
+  const dd = document.querySelector(".dd[data-open] button"), pop = document.querySelector(":popover-open");
+  const phase = S.joined && S.lobby?.phase;
+  if (S.gate && S.gate.kind !== "update") return S.gate.kind === "invite" ? inviteDone() : ((S.gate = null), render());
+  if (S.gate) return App.minimizeApp(); // too old to play: nothing behind it to go back to
+  if (inspect) return inspect.click(); // a tap on the backdrop closes it, and the crate and look popups
+  if (layer) return layer.click();
+  if (dd) return dd.click();
+  if (pop) return pop.hidePopover();
+  if (!emotePop.hidden) return emotePicker(false);
+  if (S.menu !== null) return closeMenu();
+  if (S.fsheet) return setPop("fsheet", false);
+  if (S.sheet) return (S.sheet = null), render();
+  if (S.reviewing) return (S.reviewing = false), (S.swingAt = performance.now()), render();
+  if (S.joined && !route().home && route().lobbyCode !== S.joined.code) return void (location.hash = `lobby=${S.joined.code}`); // looking at another page mid-game
+  if (phase && !route().home && phase !== "lobby" && phase !== "matchOver" && performance.now() - backAt > 3000) return (backAt = performance.now()), notice("Press back again to leave the table.", true);
+  if (S.joined && !route().home) return leaveTable();
+  if (!route().home || location.hash === "#tutorial") return void (location.hash = "");
+  if (S.tab !== "play") return setTab("play");
+  App.minimizeApp();
+}
+const App = window.Capacitor?.Plugins?.App;
+App?.addListener?.("backButton", goBack);
 window.addEventListener("hashchange", () => {
   takeCodeLink();
   // Navigating off a watched table stops watching it.
@@ -1664,11 +1691,12 @@ window.addEventListener("hashchange", () => {
   S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); startTutorial(); render(); });
 render();
 
-// iOS app: the over-the-air updater rolls a downloaded bundle back if it never reports a good start. Reaching
+// The apps: the over-the-air updater rolls a downloaded bundle back if it never reports a good start. Reaching
 // the end of this module is that start.
-// The iOS app: html.ios lets CSS lay out for the phone app (e.g. the emote button by your seat).
-if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add("ios"), window.Capacitor.Plugins?.CapacitorUpdater?.notifyAppReady?.();
-// iOS app: the updater downloads a new bundle on launch but only swaps it in the next time the app goes to the
+// The iOS app only: html.ios lets CSS lay out for the phone app (e.g. the emote button by your seat).
+if (PLATFORM === "ios") document.documentElement.classList.add("ios");
+if (window.Capacitor?.isNativePlatform?.()) window.Capacitor.Plugins?.CapacitorUpdater?.notifyAppReady?.();
+// The apps: the updater downloads a new bundle on launch but only swaps it in the next time the app goes to the
 // background, so the first open after a deploy runs the old client. Swap it in now (set() reloads the page),
 // but only from the home screen with no seat or watched table; elsewhere it waits until you're back home.
 const ota = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.CapacitorUpdater : null;
@@ -1684,7 +1712,8 @@ ota?.addListener?.("updateAvailable", (e) => otaReady(e?.bundle));
 ota?.getNextBundle?.().then(otaReady).catch(() => {}); // downloaded before this listener existed
 addEventListener("hashchange", otaApply);
 // iOS app: a newer shell on the App Store gets a popup on launch (over-the-air updates cannot change the shell).
-if (window.Capacitor?.isNativePlatform?.()) Promise.all([
+// Not on Android: the App Store's version number says nothing about the one on Google Play.
+if (PLATFORM === "ios") Promise.all([
   window.Capacitor.Plugins?.CapacitorUpdater?.getBuiltinVersion?.().then((r) => r?.version),
   fetch("https://itunes.apple.com/lookup?bundleId=org.stackerbot.app&country=us").then((r) => r.json()).then((d) => d.results?.[0]?.version),
 ]).then(([mine, store]) => { if (mine && store && newerVersion(store, mine) && !S.gate) { S.gate = { kind: "store", version: store }; render(); } }).catch(() => {});

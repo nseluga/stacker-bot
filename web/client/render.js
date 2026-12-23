@@ -2,6 +2,7 @@
 import { DECK_CHOICE } from "/engine/cards.js";
 import { classify } from "/engine/patterns.js";
 import { placePoints } from "/engine/game.js";
+import { PLATFORM } from "./net.js";
 import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
 import { ANIMS, CUSTOM, emoteMs, isCustom, isPhrase, isSaid } from "./emote.js";
@@ -856,8 +857,10 @@ ${body}</section></div>`;
 }
 
 // Blocking screens (app.js draws them over everything).
-// The server refused this client as too old: the app updates from the App Store, a browser reloads.
+// The server refused this client as too old: the app updates from its store, a browser reloads.
 export const APP_STORE = "itms-apps://apps.apple.com/app/id6843182837";
+const ANDROID = PLATFORM === "android";
+const STORE = ANDROID ? "Google Play" : "the App Store", STORE_LINK = ANDROID ? "market://details?id=org.stackerbot.app" : APP_STORE;
 export const APP_STORE_WEB = "https://apps.apple.com/app/id6843182837";
 // First visit, before the tutorial: who invited you (refer), or skip.
 export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Invited by a friend?"><h2>Invited by a friend, or got a code?</h2>
@@ -866,13 +869,13 @@ export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<sec
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}
 <div class="actions start">${btn("inviteSend", "Get my crate", { pending })}${btn("inviteSkip", "No, skip", { cls: "ghost" })}</div></section>`;
 export const updateHtml = (app) => `<section class="panel" role="alertdialog" aria-label="Update needed"><h2>${app ? "Update Stacker to keep playing" : "This page is out of date"}</h2>
-<p>${app ? "This version of the app is too old for the tables. Get the new one from the App Store, then open Stacker again." : "Reload it to get the new version and keep playing."}</p>
-<div class="actions start">${app ? `<a class="btn" href="${APP_STORE}">Update</a>` : btn("reload", "Reload")}</div></section>`;
+<p>${app ? `This version of the app is too old for the tables. Get the new one from ${STORE}, then open Stacker again.` : "Reload it to get the new version and keep playing."}</p>
+<div class="actions start">${app ? `<a class="btn" href="${STORE_LINK}">Update</a>` : btn("reload", "Reload")}</div></section>`;
 // This season's leaderboard name, picked once before the first table. err: why the last try was refused.
 // The App Store has a newer app than this one: a popup, not a block (Later closes it).
 export const storeUpdateHtml = (version) => `<section class="panel" role="dialog" aria-label="Update available"><h2>Stacker ${esc(version)} is out</h2>
-<p>A new version of the app is on the App Store.</p>
-<div class="actions start"><a class="btn" href="${APP_STORE}" data-act="gateBack">Update</a>${btn("gateBack", "Later", { cls: "ghost" })}</div></section>`;
+<p>A new version of the app is on ${STORE}.</p>
+<div class="actions start"><a class="btn" href="${STORE_LINK}" data-act="gateBack">Update</a>${btn("gateBack", "Later", { cls: "ghost" })}</div></section>`;
 export const seasonNameHtml = ({ season, seasonEnds, name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Pick your name"><h2>Pick your name for ${season ? `Season ${sn(season)}` : "this season"}</h2>
 <p>This is your name on the leaderboard. It is <b>locked until the season ends</b>${seasonEnds ? ` (${day(seasonEnds)})` : ""}, so pick one you like.</p>
 <label class="field" for="sname"><span>Leaderboard name</span></label><input id="sname" maxlength="24" autocomplete="nickname" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
