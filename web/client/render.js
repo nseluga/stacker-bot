@@ -153,7 +153,7 @@ function jitter(seed) {
 function pileHtml(pile, land, me = 0, n = 4, deck = {}) {
   return pile.map((p, k) => {
     const top = k === pile.length - 1;
-    const r = jitter(p.cards[0] * 31 + k);
+    const r = jitter(p.cards[0] * 31 + p.cards.length); // by its cards, not its place: only the last few plays are drawn, so places shift
     const spread = top ? 0.35 : 1;
     const dx = (r() - 0.5) * 70 * spread, dy = (r() - 0.5) * 44 * spread, rot = (r() - 0.5) * (top ? 12 : 40);
     let from = "";
@@ -163,7 +163,7 @@ function pileHtml(pile, land, me = 0, n = 4, deck = {}) {
     } else if (!top && land !== null) from = `;--sk:${Math.round(land)}ms`;
     // a landing plays once, as it lands; a dart (Casino) stays stuck in its cards for as long as they are on the pile
     const fx = p.fx && ((top && from) || p.fx === "dart") ? ` fx-${p.fx}` : "";
-    return `<div class="play${top ? " top" : " old"}${top && from ? " land" : ""}${fx}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}">${cardsHtml(p.cards, { themes: deck })}</div>`;
+    return `<div class="play${top ? " top" : " old"}${top && from ? " land" : ""}${fx}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}" data-key="${p.seat}:${p.cards.join()}">${cardsHtml(p.cards, { themes: deck })}</div>`;
   }).join("");
 }
 
@@ -835,10 +835,11 @@ function perfectSeal(names, moves) {
 }
 
 // The hand-over screen redraws on every message (someone leaving, a ready tally). A review already open
-// on the same hand (key) is moved into the fresh markup instead of remounted, so it keeps its place
-// until the player closes it. old: the #review before the redraw; fresh: the one handOverHtml made.
+// on the same hand (key) is left alone instead of remounted, so it keeps its place until the player closes
+// it. old: the #review before the redraw; fresh: the one there now (the same element when the redraw kept it).
 export function keepReview(old, fresh, key, mount) {
-  if (old && old.reviewKey === key) return void fresh.replaceWith(old);
+  if (old && old.reviewKey === key) return void (old !== fresh && fresh.replaceWith(old));
+  if (fresh.reviewKey !== undefined) { const empty = fresh.cloneNode(false); fresh.replaceWith(empty); fresh = empty; } // it holds another hand's review
   fresh.reviewKey = key;
   mount(fresh);
 }

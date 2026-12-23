@@ -13,6 +13,7 @@ import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
+import { paint } from "./patch.js";
 import { APP_STORE_WEB, CAMS, GUIDES, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
@@ -864,7 +865,7 @@ function draw() {
   // Profile redraws when its data arrives; refill the linked code each time until the player taps Use.
   if (S.linkCode && $("usecode") && !$("usecode").value) $("usecode").value = S.linkCode;
   const again = fieldSel ? screen.querySelector(fieldSel) : null;
-  if (again) { if (typed != null && !S.clearFname) again.value = typed; again.focus(); } // a just-added friend's name clears, focus stays
+  if (again) { if (typed != null) again.value = S.clearFname ? "" : typed; again.focus(); } // a just-added friend's name clears, focus stays
   S.clearFname = false; // the lobby's Friends sheet has an #fname too; the home screen resets this itself
   drawGate();
   updateCoach();
@@ -988,6 +989,8 @@ const seatAsk = (s) => s.lb ?? (s.kind === "bot" ? s.name.replace(/ #\d+$/, "") 
 const titleFit = new ResizeObserver(() => fitTitle(screen));
 document.fonts.addEventListener("loadingdone", () => fitTitle(screen));
 
+// The screen this is, for paint(): home's tabs are one screen, every other address is its own.
+const show = (html) => paint(screen, html, screenKind() === "home" ? "home" : screenKind() + location.hash);
 function drawScreen() {
   bar();
   document.documentElement.classList.toggle("decks2", ((S.joined?.code ?? S.watch) === route().lobbyCode ? S.lobby?.numDecks : null) === 2);
@@ -997,22 +1000,22 @@ function drawScreen() {
   const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
   if (r.board) {
     shown = null;
-    screen.innerHTML = boardHtml(S.board, S.boardAll, S.friends, S.season);
+    show(boardHtml(S.board, S.boardAll, S.friends, S.season));
     return;
   }
   if (r.locker) {
     shown = null;
-    screen.innerHTML = lockerHtml();
+    show(lockerHtml());
     return;
   }
   if (r.peek) {
     shown = null;
-    screen.innerHTML = peekHtml(r.peek, S.player?.ask === r.peek ? S.player : undefined);
+    show(peekHtml(r.peek, S.player?.ask === r.peek ? S.player : undefined));
     return;
   }
   if (r.player) {
     shown = null;
-    screen.innerHTML = profileHtml(S.player?.ask === r.player ? S.player : undefined, null);
+    show(profileHtml(S.player?.ask === r.player ? S.player : undefined, null));
     return;
   }
   if (r.games) {
@@ -1021,18 +1024,18 @@ function drawScreen() {
     const key = `games:${list?.map((m) => m.id + m.hands)}:${match?.id}:${match?.hands.length}:${hand}:${err}`;
     if (shown === key) return;
     shown = key;
-    screen.innerHTML = gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" });
+    paint(screen, gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" }), null);
     if (match?.hands[hand]) mountExtra("review", $("review"), { record: match.hands[hand].record, names: match.names, agents: S.agents, askRank, askStrength, askControl, me: match.me }, "mountReview");
     return;
   }
   if (r.howto) {
     shown = null;
-    screen.innerHTML = howtoHtml(S.howto, r.howto);
+    show(howtoHtml(S.howto, r.howto));
     return;
   }
   if (r.scenario !== undefined && code) {
     shown = null;
-    screen.innerHTML = `<div class="narrow">${banner}<section class="panel"><h2>Practice a position</h2><p>You're in the middle of a match. Finish it (or wait for it to end), then come back to practice.</p></section></div>`;
+    show(`<div class="narrow">${banner}<section class="panel"><h2>Practice a position</h2><p>You're in the middle of a match. Finish it (or wait for it to end), then come back to practice.</p></section></div>`);
     return;
   }
   if (r.scenario !== undefined) {
@@ -1041,7 +1044,7 @@ function drawScreen() {
     shown = key;
     let scenario = null;
     try { scenario = r.scenario ? decodeScenario(r.scenario) : null; } catch { S.error = "That position link is damaged or incomplete, so it can't be opened."; bar(); }
-    screen.innerHTML = `${banner}<div id="extra"></div>`;
+    paint(screen, `${banner}<div id="extra"></div>`, null);
     mountExtra("scenario-editor", $("extra"), {
       scenario, agents: S.agents, askRank, askStrength, askControl,
       onPlay(sc) {
@@ -1062,10 +1065,10 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} });
+      show(lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} }));
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review"), openStr = $("hostr"), bodyTop = screen.querySelector(".overbody")?.scrollTop ?? 0;
-      screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
+      show(handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) }));
       // a results screen opens at the top once (the table's scroll would hide its head under the status-bar mask); redraws keep the user's scroll
       const top = lobby.code + JSON.stringify(over.record.hands);
       const sameHand = S.overTop === top;
@@ -1088,7 +1091,7 @@ function drawScreen() {
       if (S.premoves.length > S.pmLen) S.pmAt = performance.now();
       S.pmLen = S.premoves.length;
       const was = cardSpots();
-      slideMarker(() => (screen.innerHTML = tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), fx: liveFx(), typing: liveTyping(),
+      slideMarker(() => show(tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), fx: liveFx(), typing: liveTyping(),
         lobby: S.myDeck && joined.seat !== lobby.host ? { ...lobby, deck: myCards() } : lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
         pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : st.table || performance.now() < S.holdUntil ? S.pile : [], autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
         sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, pmEl: performance.now() - S.pmAt < 400 ? performance.now() - S.pmAt : null, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView, myDeck: joined.seat === lobby.host ? null : S.myDeck }, holding: S.holdAt === null ? null : performance.now() - S.holdAt, status: S.status, clockLeft: S.turnEnds == null ? null : Math.max(0, S.turnEnds - performance.now()),
@@ -1102,11 +1105,11 @@ function drawScreen() {
       hintCards();
       slideCards(was);
       spinTable();
-    } else screen.innerHTML = "<p>Loading the table…</p>";
+    } else show("<p>Loading the table…</p>");
     return;
   }
-  if (S.rejoining) { screen.innerHTML = "<p>Reconnecting to your seat…</p>"; return; }
-  if (location.hash === "#tutorial" && !S.error) { screen.innerHTML = "<p>Dealing your tutorial…</p>"; return; }
+  if (S.rejoining) { show("<p>Reconnecting to your seat…</p>"); return; }
+  if (location.hash === "#tutorial" && !S.error) { show("<p>Dealing your tutorial…</p>"); return; }
   const form = formValues();
   const err = onForm() ? { at: S.errAt, msg: S.error } : {};
   const fin = $("fname"), fname = fin?.value, ffocus = fin && document.activeElement === fin && [fin.selectionStart, fin.selectionEnd]; // a half-typed friend name survives list pushes
@@ -1115,17 +1118,19 @@ function drawScreen() {
   const edited = (id) => { const el = $(id); return el && el.value !== el.defaultValue ? el.value : undefined; };
   const typed = { pname: edited("pname"), pcode: edited("pcode"), pbio: edited("pbio") };
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
-  screen.innerHTML = r.lobbyCode
+  show(r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
     : homeHtml({ ...form, pass: passStrip(), pending: S.pending, banner, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
-      pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() });
+      pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
+  const done = $(Object.keys(actOf).find((id) => actOf[id] === S.justSaved));
+  if (done) done.value = done.defaultValue; // still focused, so the redraw left its text alone
   S.justSaved = null;
   // the thumb was drawn at the last tab; move it two frames later so the slide plays across the re-render
   const tabsEl = screen.querySelector(".home .tabs"), tabNow = TABS.indexOf(S.tab);
   if (tabsEl && S.tabFrom !== S.tab) requestAnimationFrame(() => requestAnimationFrame(() => tabsEl.style.setProperty("--i", tabNow)));
   S.tabFrom = S.tab;
-  if (fname && $("fname") && !S.clearFname) $("fname").value = fname;
+  if ($("fname")) $("fname").value = S.clearFname ? "" : fname ?? "";
   if (ffocus && $("fname")) $("fname").focus(), $("fname").setSelectionRange(...ffocus);
   S.clearFname = false;
 }
@@ -1331,7 +1336,7 @@ function follow(el) {
 const cardSpots = () => new Map(handCards().map((c) => [c.dataset.card, c.getBoundingClientRect()]));
 // Opening another hand (a watcher, or a player who's out) turns the table so that seat sits at the bottom. The new
 // layout is drawn at once; the seats then ride the rim from their old spots the short way round, and the table (felt,
-// turn arc, pile) turns with them. A re-render mid-spin draws fresh elements, so spinTable re-applies the animation at
+// turn arc, pile) turns with them. A re-render mid-spin can draw fresh elements, so spinTable re-applies the animation at
 // the same point. S.spin: { s: slots turned (signed), me: the seat now at the bottom, n, at }.
 const SPIN_MS = 700;
 function setView(v) {
@@ -1349,7 +1354,10 @@ function spinTable() {
   const el = performance.now() - sp.at, ring = screen.querySelector(".ring");
   if (el >= SPIN_MS || !ring) { S.spin = null; return; }
   const opts = { duration: SPIN_MS, easing: "cubic-bezier(.5, 0, .2, 1)" };
-  const go = (node, frames) => { node.animate(frames, opts).currentTime = el; };
+  const go = (node, frames, more) => {
+    for (const a of node.getAnimations()) if (a.id === "spin") a.cancel(); // the one put on before this redraw
+    node.animate(frames, { ...opts, ...more, id: "spin" }).currentTime = el;
+  };
   for (const pod of ring.querySelectorAll(".pod[data-pod]")) {
     const d = (((Number(pod.dataset.pod) - sp.me) % sp.n) + sp.n) % sp.n;
     // evenly spaced points on the rim; the easing above paces the whole ride
@@ -1358,13 +1366,17 @@ function spinTable() {
   const turn = `${(-sp.s * 360) / sp.n}deg`;
   for (const node of ring.querySelectorAll(":scope > .disc, :scope > .rimarc, .pile, .mess")) go(node, [{ rotate: turn }, { rotate: "0deg" }]);
   // frost ice already sits at its seat's angle (inline rotate): add the turn on top of it
-  for (const node of ring.querySelectorAll(":scope > .icerim")) node.animate([{ rotate: turn }, { rotate: "0deg" }], { ...opts, composite: "add" }).currentTime = el;
+  for (const node of ring.querySelectorAll(":scope > .icerim")) go(node, [{ rotate: turn }, { rotate: "0deg" }], { composite: "add" });
 }
 
 function slideCards(was) {
-  for (const el of handCards()) {
-    if (lift && Number(el.dataset.card) === lift.id) { follow(el); continue; }
-    const a = was.get(el.dataset.card), b = el.getBoundingClientRect();
+  const cards = handCards();
+  for (const el of cards) el.style.transition = "none"; // a card may still be sliding: measure where it comes to rest
+  const rest = cards.map((el) => el.getBoundingClientRect());
+  for (const [i, el] of cards.entries()) {
+    if (lift && Number(el.dataset.card) === lift.id) { el.style.transition = ""; follow(el); continue; }
+    const a = was.get(el.dataset.card), b = rest[i];
+    el.style.transition = "";
     if (!a || calm.matches || (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1)) continue;
     el.style.transition = "none";
     el.style.translate = `${a.left - b.left}px ${a.top - b.top}px`;
