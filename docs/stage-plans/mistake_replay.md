@@ -136,6 +136,43 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 - Mistakes are tested one at a time, so adding them up is approximate.
 - Dev deals and one trained net: a diagnostic, not a strength claim.
 
+## Check A: does the gain hold when the re-dealing does not know the rivals? (agreed with Nate 2026-12-22, before any code)
+**Why.** Step 1's gain leaned on knowing exactly which bot sits in each seat. v0.1 never knows that, and neither would a net trained on such re-deals.
+
+**The change.** Every rival is modelled by the same six bots: v0.1, its two siblings, the heuristic, greedy and the 60M net.
+- A re-dealt hand fits if, for every rival move, at least one of the six would have made it.
+- Its weight is the share of the six that would make each move, multiplied over all rival moves.
+- Different bots may explain different moves of one rival, since the player is unknown.
+
+Unchanged: the choices, seeds, search, early stop, pick and score halves, and the four tables. The real bots still finish each hand.
+
+**The heuristic stays, though it is the slow one.** Without it the true deal would be rejected at 23 of 70 flagged styles-table choices (60 deals), with it at none. 21 of the 102 heuristic moves checked are made by no other bot (exploratory, no committed script).
+
+**Settings.** Dev seed 44, the first 228 of step 1's deals, flagged choices only (612: styles 344, self 268), `best-start-aimed`, 16 chains of 8 deals, `--stop-early`.
+
+**Two parts of the search must change.**
+- **The fit cutoff.** A deal that fits can now score as low as log(1/6) per rival move. So the cutoff becomes (rival moves × log(1/number of bots)) − 1, and a mismatch costs about 230 instead of 27. With one bot the cutoff is −1, as before.
+- **Aimed swaps.** Only a move that none of the six explains is blamed. The cards to move are those in any of the six bots' choices that the rival still holds.
+
+| # | Piece | Test catches |
+|---|---|---|
+| A1 | `rival_bots` option on `redeal_position`; `cards_to_blame` for several bots; defaults unchanged | wrong odds: tiny-endgame frequencies must match the full weighted list; the true deal rejected in a long game where one of six bots explains each move; a move some bot explains being blamed |
+| A2 | runner: `--rivals six`, `--flagged-only`, and the number of different re-deals saved | other choices or other rows than the full run; checked too by a real run: with both off, a few step 1 deals must come out identical |
+| A3 | `compare_rivals.py` | mispaired choices, or deals with no gain left out of the average (hand-worked table) |
+
+**Reading rule** (home-table average in points per hand; an unreadable choice adds 0; 95% CI over deals; the same table is in the decision log):
+| Result | Next |
+|---|---|
+| CI low > 0, CI high ≥ 0.015, and no table has CI high < 0 | Plan the ExIt arm with these re-deals |
+| CI high < 0.015, and ≥ 80% of the flagged choices readable | No ExIt: the gain needed knowing the rivals |
+| Anything else | Nate decides |
+
+Also reported, never decisive: the difference from step 1 on the same deals; both gains on choices readable in both; different re-deals per choice; early, middle and late.
+
+**Launch rule (Nate).** Check A and the bomb check together take at most 12 hours on teapot. If the probes say more, cut Check A's deals, to no fewer than 150. If 150 still does not fit, do not launch; ask Nate. Rough guess for 228 deals: 6 to 9 hours.
+
+**Limits.** The real bots are among the six, so this is easier than facing people. Flagged choices only, so harm elsewhere is not measured, and step 1's real-deal check cannot be run. Same deals as step 1, so it is not a fresh confirmation of the gain. Dev deals, one net.
+
 ## Pieces (one function each; plan → code → checkpoint)
 New code goes in `scripts/mistake_replay/`, tests in `tests/mistake_replay/`.
 
@@ -173,3 +210,4 @@ None: no sealed deals and no test seeds. The reading rule above is fixed before 
 ## Outcome
 Pilot run 2026-12-22: unclear, 51% of choices readable (lab notebook 2026-12-22). 
 Main run step 1, 2026-12-22 (5.0 hours): **gain**, +0.097 [+0.072, +0.125] points per hand on the flagged choices, so step 2 is not run. About two thirds of it comes from 53 choices where every re-deal scores exactly like the real deal, because the re-dealing knows exactly how the rivals play. The other choices give +0.034 [+0.025, +0.045] at the home tables and nothing clear against the held-out rivals (lab notebook 2026-12-22). `results/mistake_replay/replay_dev_n456_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_step1.json`
+Check A: open.

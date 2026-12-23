@@ -40,6 +40,7 @@ Process rules (moved here from plan §4, 2026-10-22):
 | Phase A | `specialist_levers` | a stronger specialist: match-aware check, then a rival-hand aux head (match-aware play if the check clears 1 pp; longer training maybe); picked at the review 2026-12-08 |
 | Phase A (arms) | `specialist_arms` | runs only if `specialist_levers` pa-s3-decision picks a build arm (aux head, match-aware play); each built arm passes the ml-engineer gates and its paired ablation vs vanilla is recorded, win or loss; added 2026-12-10 |
 | Phase A (check before the ExIt arm) | `mistake_replay` | diagnostic only (dev deals, no claims): the pre-set reading rule is applied to the recoverable points per hand of the site's v0.1 net, and the ExIt arm is opened or not; added 2026-12-21 |
+| Phase A (check before bomb training) | `bomb_timing` | diagnostic only (dev deals, no claims): the pre-set reading rule is applied to the points v0.1 gains per bomb hand when it is made to hold its bomb, and bomb training is opened or not; added 2026-12-22 |
 | M6 (explore) | `generalist_explore` | exploration (dev deals, seeds ≥ 10, no claims): MLP and transformer generalist arms, size and lr curves, processes 1–3, history arm; picks logged |
 | M6 | `generalist` | pre-registered report-only table over six configs: MLP generalist, transformer generalist, 4p1d specialist (zero-shot off 4p1d), 3 test seeds, paired CI |
 | M7 | `dashboard` | stackerbot.org serves the strongest model through the net sidecar (replaced GitHub Pages, 2026-12-01) |

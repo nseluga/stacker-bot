@@ -1696,3 +1696,42 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** none for the split into flagged and unflagged (judgment call). Two looks at 2.5% each is the Bonferroni bound: the chance of at least one false alarm is at most the sum of the two.
 - **Limits:** two large mistakes gave about half of the pilot's flagged gain. A step 1 Gain says the flagged mistakes are worth fixing, not how large the gain is over the whole hand. The sizes use the pilot's spread, measured with `aimed`.
 - **Revisit if:** the real-deal check fails.
+
+## 2026-12-22 — Check A: re-deal without knowing the rivals, before any ExIt plan (`mistake_replay`)
+- **Decision (Nate):** set before any code or run. Full plan in the stage plan, "Check A".
+  - **Change:** every rival is modelled by the same six bots (v0.1, its two siblings, the heuristic, greedy, the 60M net). A re-dealt hand fits if at least one of them would have made each rival move. Its weight is the share of the six that would, multiplied over the moves.
+  - **Size:** dev seed 44, the first 228 of step 1's 456 deals, flagged choices only (612).
+  - **Reading rule,** on the home-table average in points per hand, unreadable choices adding 0, 95% CI over deals:
+
+  | Result | Next |
+  |---|---|
+  | CI low > 0, CI high ≥ 0.015, and no table has CI high < 0 | Plan the ExIt arm with these re-deals |
+  | CI high < 0.015, and ≥ 80% of the flagged choices readable | No ExIt: the gain needed knowing the rivals |
+  | Anything else | Nate decides |
+
+  - **Launch rule:** this check and the bomb check together take at most 12 hours on teapot. If the probes say more, cut this check's deals, to no fewer than 150. If that still does not fit, ask Nate.
+- **Alternatives:** plan the ExIt arm now on step 1's gain; drop the heuristic from the six because it is the slow one (the true deal would then be rejected at 23 of 70 flagged styles-table choices, against none with it; exploratory).
+- **Rationale:** about two thirds of step 1's gain came from choices where knowing the rivals exactly fixed the outcome. A net at the table does not have that knowledge, so that part may not be learnable.
+- **Reference:** Rebstock et al. 2019 §III (one shared policy models every rival; library `rebstock-2019-policy-based-inference.md`). Averaging six bots equally is this project's choice; searched 2026-12-21, nothing found.
+- **Limits:** the real bots are among the six, so this is easier than facing people. Flagged choices only, so harm elsewhere is not measured. The deals are step 1's, so this is not a fresh confirmation. Dev deals, one net.
+- **Revisit if:** many choices are unreadable, or 150 deals do not fit in the time.
+
+## 2026-12-22 — Check B: does v0.1 waste its bombs? (`bomb_timing`)
+- **Decision (Nate):** set before any code or run. Full plan in the stage plan `bomb_timing`.
+  - **Test:** play each deal twice, normally and with v0.1 made to hold its bomb until the closest rival, or v0.1 after the bomb, has C cards or fewer. C is 2, 4, 6 or 8, with or without the same limit on breaking up the four: 8 rules.
+  - **Hands:** only deals where v0.1's seat holds four of a kind. The best rule is picked on 4,000 (dev seed 47) and scored on 8,000 new ones (dev seed 48).
+  - **Reading rule,** on the gain per bomb hand, home-table average, 95% CI over deals:
+
+  | Result | Next |
+  |---|---|
+  | CI low > 0, average ≥ 0.10, and no table has CI high < 0 | Plan bomb training |
+  | CI low > 0, average < 0.10, and no table has CI high < 0 | Real but small: Nate decides |
+  | CI includes 0, CI high < 0.10 | Not confirmed against bots: no bomb training |
+  | Anything else | Nate decides |
+
+  - **Sanity check:** an "always bomb when you can" rule should lose points. If it does not, "no gain" says little about people.
+- **Alternatives:** start bomb training on Nate's observation alone; read it from step 1 of `mistake_replay`, where only 13 flagged choices had a bomb among the top 3; re-deal the unseen cards as `mistake_replay` does.
+- **Rationale:** many different deals average out the luck without any re-dealing. A whole-hand rule also counts what holding costs later, which a single choice cannot.
+- **Reference:** Li et al. 2021 (same deal played both ways to cut luck; library `li-2021-openholdem-duplicate-poker.md`). van Hasselt 2010 §2.2 (one half picks and the other scores, so picking the best of 8 adds no luck; `van-hasselt-2010-double-q-learning.md`). The four card limits, the 0.10 bar and the sizes are this project's choices.
+- **Limits:** all rivals are bots. 0.10 per bomb hand is about 0.0035 per normal hand. Dev deals, one net.
+- **Revisit if:** the sanity check fails, or real games against people show the pattern.
