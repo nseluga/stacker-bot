@@ -1735,3 +1735,22 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Li et al. 2021 (same deal played both ways to cut luck; library `li-2021-openholdem-duplicate-poker.md`). van Hasselt 2010 §2.2 (one half picks and the other scores, so picking the best of 8 adds no luck; `van-hasselt-2010-double-q-learning.md`). The four card limits, the 0.10 bar and the sizes are this project's choices.
 - **Limits:** all rivals are bots. 0.10 per bomb hand is about 0.0035 per normal hand. Dev deals, one net.
 - **Revisit if:** the sanity check fails, or real games against people show the pattern.
+
+## 2026-12-23 — Practice check: does a longer-trained net waste its bombs less? (`bomb_timing`)
+- **Decision (Nate):** set before any code or run. Check B read "real but small" (+0.069 per bomb hand, under the 0.10 bar), which left the next step to Nate. Full plan in the stage plan `bomb_timing`, "Practice check".
+  - **Test:** waste = points per bomb hand a net gains from Check B's winning rule, "hold until 2, keep the four". Compare one run (W1024, seed 20) at 120M and 300M decisions. Seeds 21 and 23 at 120M show how much waste differs between training runs.
+  - **Hands:** 8,000 new bomb hands (dev seed 49), the two home tables, the same hands and rivals for every net.
+  - **Reading rule,** first match wins, home-table average, 95% CI over deals. Drop = seed 20's waste at 120M minus its waste at 300M, paired by deal.
+
+  | Result | Next |
+  |---|---|
+  | 1. 300M's waste: CI high < 0.035 | Longer training mostly fixes it: no bomb training, use the 300M net |
+  | 2. Drop: CI low > 0; 300M's waste is under all three 120M nets' (averages); 300M's waste: CI low > 0 | Practice helps, more is needed: plan training with extra bomb hands |
+  | 3. Drop: CI low ≤ 0; 300M's waste minus half of seed 20's at 120M: CI low > 0 | Practice alone is not the fix: do not just add bomb hands, look at training against mixed styles |
+  | 4. Anything else | Nate decides |
+
+- **Alternatives:** plan bomb training now on Check B's result (Nate's first view); compare only the two seed 20 nets, which could mistake a difference between nets for an effect of practice.
+- **Rationale:** v0.1 already made many bomb choices in training, so more of them may not be the fix. Both checkpoints exist, so this costs under an hour, against a full training run.
+- **Reference:** Li et al. 2021 (same deal played both ways; library `li-2021-openholdem-duplicate-poker.md`). Agarwal et al. 2021 §3: "Statistical concerns cannot be satisfactorily addressed with few runs" (library `agarwal-2021-rl-statistical-precipice.md`), hence the two extra nets. The 0.035 bar (half of v0.1's waste) is this project's choice.
+- **Limits:** the 300M net had 2.5 times the practice at everything, so this is a clue and not proof. One run at 300M. All rivals are bots. The rule was picked for v0.1. Dev deals.
+- **Revisit if:** v0.1 on Check B's hands does not reproduce Check B's scores.

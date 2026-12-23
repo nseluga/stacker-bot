@@ -10,8 +10,9 @@ deals, no claims, no training. Decision log 2026-12-22 ("Check B: does v0.1 wast
 ## Steps
 | Step | Status |
 |---|---|
-| Check B: build | in progress |
-| Check B: run and reading | planned 2026-12-22, runs right after `mistake_replay` Check A |
+| Check B: build | done 2026-12-22 |
+| Check B: run and reading | done 2026-12-23: real but small, Nate decides |
+| Practice check: does a longer-trained net waste less? | build in progress |
 
 ## Check B: build (agreed with Nate 2026-12-22, before any code)
 **Idea.** Play the same deal twice, once normally and once with v0.1 forced to hold its bomb. If holding scores more, v0.1 bombs too early. Many different deals average out the luck, so nothing is re-dealt.
@@ -58,5 +59,48 @@ A gain of 0.10 per bomb hand is about 0.0035 per normal hand, so this fixes a vi
 **Budget.** Rough guess 1 hour on teapot, 36 workers; a 2-minute probe sets the real number. It starts when Check A ends, even if A fails. Both together take at most 12 hours (launch rule in `mistake_replay`, Check A).
 
 **Limits.** All rivals are bots, which may not punish an early bomb as people do, so "not confirmed" would not prove the observation wrong about people. Single choices are tested one at a time. Dev deals, one net.
+
+**Outcome (2026-12-23).** Real but small: Nate decides. The best rule is "hold until 2, keep the four". It gains +0.069 [+0.055, +0.083] per bomb hand on the home average, under the 0.10 bar, and no table loses.
+- **By table:** home-self +0.030 [+0.010, +0.050], home-styles +0.108 [+0.090, +0.127], held-out-nets +0.017 [−0.002, +0.037], held-out-noisy +0.025 [+0.007, +0.045].
+- **Sanity check passes:** always bombing loses, −0.192 [−0.204, −0.179].
+- **Where it comes from (descriptive):** bombs on a single below a 2 cost 0.088 [+0.061, +0.114] each (4,270 of 11,727 bombs). Bombs that opened a round did not cost points.
+- 38 minutes on teapot, commit `58535f5`. Result: `results/bomb_timing/bombs_dev_tune4000-seed47_test8000-seed48.json`.
+- **Next (Nate, 2026-12-23):** the practice check below, before any choice about bomb training.
+
+## Practice check: does a longer-trained net waste less? (agreed with Nate 2026-12-23, before any code)
+**Idea.** Points a net gains from Check B's winning hold rule are points it was wasting. Measure that waste for one training run saved at 120M and at 300M decisions. If the waste shrinks, more practice helps.
+
+**Nets.** All W1024, Adam 3e-4.
+| Net | Why |
+|---|---|
+| seed 20 at 120M and at 300M, the same run (checkpoints 37500 and 93750 of the 300M run) | the main comparison |
+| seed 21 at 120M; seed 23 at 120M (v0.1) | how much waste differs between training runs |
+
+**Hands and tables.** 8,000 new bomb hands (dev seed 49), the same for every net, at the two home tables. The rivals are Check B's and stay the same for every net, so only the tested seat changes. Each hand is played normally and with "hold until 2, keep the four". The rule is fixed, so there is no picking half.
+
+**Main numbers.** Waste = the rule's gain per bomb hand, home average. Drop = waste at 120M minus waste at 300M (seed 20), paired by deal. Expected precision of the drop: about ±0.02.
+
+**Reading rule** (first match wins; 95% CI over deals; the same table is in the decision log).
+| Result | Next |
+|---|---|
+| 1. 300M's waste: CI high < 0.035 | Longer training mostly fixes it: no bomb training, use the 300M net |
+| 2. Drop: CI low > 0; 300M's waste is under all three 120M nets' (averages); 300M's waste: CI low > 0 | Practice helps, more is needed: plan training with extra bomb hands |
+| 3. Drop: CI low ≤ 0; 300M's waste minus half of seed 20's at 120M: CI low > 0 | Practice alone is not the fix: do not just add bomb hands, look at training against mixed styles |
+| 4. Anything else | Nate decides |
+
+0.035 is half of v0.1's 0.069. Descriptive only: how often each net bombs a single below a 2 and what that costs, the waste per table, and each net's normal score.
+
+**Check before the run.** v0.1 replayed on some of Check B's test hands (seed 48) must give exactly Check B's scores.
+
+**Pieces** (`scripts/bomb_timing/`, tests in `tests/bomb_timing/`, one turn).
+| # | Piece | Test catches |
+|---|---|---|
+| C1 | `run_bomb_practice.py`: load the four nets, each file checked by its hash | wrong checkpoint loaded; rivals changing with the tested net |
+| C2 | the same runner: every net on the same hands | nets getting different cards, seats or luck |
+| C3 | `read_bomb_practice.py`: comparison and reading rule | flipped sign; hands paired wrongly; outcomes mixed up |
+
+**Budget.** Rough guess 30 to 45 minutes on teapot. A 2-minute probe with all workers busy sets the real number, then Nate's yes.
+
+**Limits.** The 300M net had 2.5 times the practice at everything, not only at bombs, so this is a clue and not proof. One training run at 300M. All rivals are bots. The hold rule was picked for v0.1, so another net's waste could be understated. In home-self, seeds 21 and 23 each meet an exact copy of themselves; the seed 20 net there comes from a separate 120M run.
 
 **Outcome.** Open.

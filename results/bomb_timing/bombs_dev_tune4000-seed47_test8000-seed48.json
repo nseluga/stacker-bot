@@ -1,0 +1,404 @@
+{
+  "run": "bombs_dev_tune4000-seed47_test8000-seed48",
+  "run_config": {
+    "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+    "tune_hands": 4000,
+    "tune_seed": 47,
+    "test_hands": 8000,
+    "test_seed": 48,
+    "chosen_rule": "hold until 2, keep the four",
+    "workers": 34,
+    "tune_seconds": 858.6001312732697,
+    "test_seconds": 1395.266215633601,
+    "git_commit": "58535f54d94a15dfda45a7a275cebfa499036cd4",
+    "uncommitted_code": false
+  },
+  "tune_gain_by_rule": {
+    "hold until 2": 0.028125,
+    "hold until 2, keep the four": 0.058875,
+    "hold until 4": 0.022,
+    "hold until 4, keep the four": 0.048625,
+    "hold until 6": 0.0115,
+    "hold until 6, keep the four": 0.036,
+    "hold until 8": -0.020375,
+    "hold until 8, keep the four": 0.00425
+  },
+  "best_rule": "hold until 2, keep the four",
+  "home_gain": [
+    0.0689375,
+    0.05493749999999999,
+    0.08275
+  ],
+  "gain_by_table": {
+    "home-self": [
+      0.03,
+      0.010249999999999999,
+      0.0495
+    ],
+    "home-styles": [
+      0.107875,
+      0.08987500000000001,
+      0.126875
+    ],
+    "held-out-nets": [
+      0.01725,
+      -0.002,
+      0.036875
+    ],
+    "held-out-noisy": [
+      0.025375,
+      0.006875000000000001,
+      0.04450312499999999
+    ]
+  },
+  "next_step": "real but small: Nate decides",
+  "always_bomb_home_gain": [
+    -0.1916875,
+    -0.20400000000000001,
+    -0.1793734375
+  ],
+  "always_bomb_gain_by_table": {
+    "home-self": [
+      -0.195625,
+      -0.211375,
+      -0.18012500000000004
+    ],
+    "home-styles": [
+      -0.18775,
+      -0.20387499999999997,
+      -0.17162499999999997
+    ],
+    "held-out-nets": [
+      -0.199875,
+      -0.215125,
+      -0.18412187500000002
+    ],
+    "held-out-noisy": [
+      -0.174375,
+      -0.191,
+      -0.158375
+    ]
+  },
+  "always_bomb_loses": true,
+  "single_choices": [
+    {
+      "test": "bombed",
+      "subset": "a normal play was also legal",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 7989,
+      "mean": -0.010264113155588934,
+      "low": -0.030692834781993847,
+      "high": 0.010002179368343696
+    },
+    {
+      "test": "bombed",
+      "subset": "all",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 11727,
+      "mean": -0.011170802421761746,
+      "low": -0.02719613630109531,
+      "high": 0.005401945644941819
+    },
+    {
+      "test": "bombed",
+      "subset": "closest rival 1-3",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 557,
+      "mean": -0.05745062836624776,
+      "low": -0.12094007348690211,
+      "high": 0.007194568669388809
+    },
+    {
+      "test": "bombed",
+      "subset": "closest rival 4-7",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 1419,
+      "mean": 0.04298801973220578,
+      "low": 0.000704163577958982,
+      "high": 0.0866532786097445
+    },
+    {
+      "test": "bombed",
+      "subset": "closest rival 8+",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 9751,
+      "mean": -0.016408573479643113,
+      "low": -0.0344194292186072,
+      "high": 0.0015408676947118373
+    },
+    {
+      "test": "bombed",
+      "subset": "landed on bomb",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 279,
+      "mean": -0.035842293906810034,
+      "low": -0.1267618391508471,
+      "high": 0.05054151624548736
+    },
+    {
+      "test": "bombed",
+      "subset": "landed on nothing (it opened the round)",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 1243,
+      "mean": -0.3491552695092518,
+      "low": -0.40356805969918136,
+      "high": -0.29246548694779123
+    },
+    {
+      "test": "bombed",
+      "subset": "landed on other single",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 4270,
+      "mean": 0.08758782201405152,
+      "low": 0.06148400285091916,
+      "high": 0.11359887834576643
+    },
+    {
+      "test": "bombed",
+      "subset": "landed on pair or more",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 3444,
+      "mean": 0.008420441347270616,
+      "low": -0.022067571644343573,
+      "high": 0.03917055270429514
+    },
+    {
+      "test": "bombed",
+      "subset": "landed on run",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 1740,
+      "mean": -0.04597701149425287,
+      "low": -0.0861298993473589,
+      "high": -0.006924109386509108
+    },
+    {
+      "test": "bombed",
+      "subset": "landed on single 2",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 751,
+      "mean": -0.013315579227696404,
+      "low": -0.07029177718832891,
+      "high": 0.04576197247989317
+    },
+    {
+      "test": "bombed",
+      "subset": "only a bomb was legal",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 3738,
+      "mean": -0.013108614232209739,
+      "low": -0.03965930263508118,
+      "high": 0.014100245349284689
+    },
+    {
+      "test": "bombed",
+      "subset": "other cards 0-3",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 434,
+      "mean": -0.029953917050691243,
+      "low": -0.09813084112149532,
+      "high": 0.036783727951692324
+    },
+    {
+      "test": "bombed",
+      "subset": "other cards 4-6",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 1614,
+      "mean": 0.0030978934324659233,
+      "low": -0.03558282208588957,
+      "high": 0.041276709243398615
+    },
+    {
+      "test": "bombed",
+      "subset": "other cards 7+",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 9679,
+      "mean": -0.012707924372352516,
+      "low": -0.031102277186141777,
+      "high": 0.005664322004098666
+    },
+    {
+      "test": "broke up the four",
+      "subset": "all",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 4116,
+      "mean": -0.05515063168124393,
+      "low": -0.0798931681342937,
+      "high": -0.030691046263857935
+    },
+    {
+      "test": "broke up the four",
+      "subset": "closest rival 1-3",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 320,
+      "mean": -0.09375,
+      "low": -0.18209876543209877,
+      "high": -0.006288815283610347
+    },
+    {
+      "test": "broke up the four",
+      "subset": "closest rival 4-7",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 771,
+      "mean": -0.05317769130998703,
+      "low": -0.11010391719132506,
+      "high": 0.005174811815884547
+    },
+    {
+      "test": "broke up the four",
+      "subset": "closest rival 8+",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 3025,
+      "mean": -0.051570247933884296,
+      "low": -0.08122441433869264,
+      "high": -0.021046316446584112
+    },
+    {
+      "test": "broke up the four",
+      "subset": "other cards 0-3",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 144,
+      "mean": -0.013888888888888888,
+      "low": -0.14285714285714285,
+      "high": 0.11724137931034483
+    },
+    {
+      "test": "broke up the four",
+      "subset": "other cards 4-6",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 1010,
+      "mean": -0.07722772277227723,
+      "low": -0.12178217821782178,
+      "high": -0.033235581622678395
+    },
+    {
+      "test": "broke up the four",
+      "subset": "other cards 7+",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 2962,
+      "mean": -0.04962862930452397,
+      "low": -0.07947829238325124,
+      "high": -0.019040818969695443
+    },
+    {
+      "test": "held the four",
+      "subset": "all",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 20289,
+      "mean": -0.33905071713736507,
+      "low": -0.36172360194392006,
+      "high": -0.31672576830079324
+    },
+    {
+      "test": "held the four",
+      "subset": "closest rival 1-3",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 1879,
+      "mean": -0.18839808408728048,
+      "low": -0.23284003971925707,
+      "high": -0.14354029663578888
+    },
+    {
+      "test": "held the four",
+      "subset": "closest rival 4-7",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 4180,
+      "mean": -0.3179425837320574,
+      "low": -0.35664376444642365,
+      "high": -0.27991502161463216
+    },
+    {
+      "test": "held the four",
+      "subset": "closest rival 8+",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 14230,
+      "mean": -0.3651440618411806,
+      "low": -0.38853898569620926,
+      "high": -0.3417254244391722
+    },
+    {
+      "test": "held the four",
+      "subset": "other cards 0-3",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 269,
+      "mean": -0.30855018587360594,
+      "low": -0.4225378687217645,
+      "high": -0.19850187265917604
+    },
+    {
+      "test": "held the four",
+      "subset": "other cards 4-6",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 3787,
+      "mean": -0.3733826247689464,
+      "low": -0.4185485860320091,
+      "high": -0.32985906783689034
+    },
+    {
+      "test": "held the four",
+      "subset": "other cards 7+",
+      "field": "home tables",
+      "type": "gap",
+      "x": null,
+      "y": 16233,
+      "mean": -0.33154684901127335,
+      "low": -0.3533597156747369,
+      "high": -0.30971483588666376
+    }
+  ]
+}
