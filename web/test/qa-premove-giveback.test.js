@@ -112,3 +112,20 @@ test("an error that isn't about a move does not fade, even when a move was the l
   for (const message of ["wait a few seconds before you report again", "unlock that emote in your Locker first"])
     assert.deepEqual(errorAfter("move", message), [], message);
 });
+
+test("notice(): the hold-Pass hint fades and hides at 2.3 s, any other notice stays 5 s", () => {
+  const classes = new Set(), timers = [];
+  const n = { classList: { toggle: (k, on) => (on ? classes.add(k) : classes.delete(k)) } };
+  const notice = new Function("$", "setTimeout", "clearTimeout", `${cut("function notice(", "\n}\n")}\n}; return notice;`)(
+    () => n, (fn, ms) => timers.push({ fn, ms }), () => {});
+  notice("hold", true);
+  assert.ok(classes.has("fades"));
+  assert.equal(n.hidden, false);
+  assert.equal(timers[0].ms, 2300);
+  timers[0].fn();
+  assert.equal(n.hidden, true);
+  notice("ranked");
+  assert.ok(!classes.has("fades"));
+  assert.equal(timers[1].ms, 5000);
+  assert.match(src, /notice\("Hold Pass to pass your next turn\.", true\)/);
+});

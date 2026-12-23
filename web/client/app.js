@@ -1279,7 +1279,7 @@ function holdPass(e) {
     removeEventListener("pointerup", stop); removeEventListener("pointercancel", stop);
     if (!holdT) return;
     clearTimeout(holdT); holdT = null; S.holdAt = null;
-    if (u.type === "pointerup") notice("Hold Pass to pass your next turn.");
+    if (u.type === "pointerup") notice("Hold Pass to pass your next turn.", true);
     render();
   };
   addEventListener("pointerup", stop); addEventListener("pointercancel", stop);
@@ -1578,13 +1578,15 @@ onTipAct((b) => {
 addEventListener("resize", () => updateCoach());
 setInterval(updateCoach, 500); // ponytail: polling; hook animationend if it ever costs anything
 
-// A short message at the bottom of the screen for 5 s.
-function notice(text) {
+// A short message at the bottom of the screen for 5 s, or with `fades` for 2 s and then the same fade as a move error.
+function notice(text, fades = false) {
   const n = $("notice");
   n.textContent = text;
+  n.classList.toggle("fades", fades);
+  n.hidden = true; void n.offsetWidth; // hidden for one layout, so a repeat restarts the animation
   n.hidden = false;
   clearTimeout(n.timer);
-  n.timer = setTimeout(() => (n.hidden = true), 5000);
+  n.timer = setTimeout(() => (n.hidden = true), fades ? 2300 : 5000);
 }
 
 // Moving the create form off the ranked setup (4 players, first to 6, 30s) pops a short notice, once per move off.
