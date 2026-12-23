@@ -13,7 +13,7 @@ import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
-import { APP_STORE_WEB, CAMS, GUIDES, TABS, esc, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
+import { APP_STORE_WEB, CAMS, GUIDES, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -983,6 +983,10 @@ const seatMenu = (mySeat) => {
 // Whose leaderboard stats the seat card shows: a person's leaderboard name, a bot's own name (bots have board rows); null for a guest.
 const seatAsk = (s) => s.lb ?? (s.kind === "bot" ? s.name.replace(/ #\d+$/, "") : null); // a bot seat is "Greedo #3"; its board row is "Greedo"
 
+// the results title is fitted again whenever its tables fill in or the screen turns, and when a skin's font arrives
+const titleFit = new ResizeObserver(() => fitTitle(screen));
+document.fonts.addEventListener("loadingdone", () => fitTitle(screen));
+
 function drawScreen() {
   bar();
   document.documentElement.classList.toggle("decks2", ((S.joined?.code ?? S.watch) === route().lobbyCode ? S.lobby?.numDecks : null) === 2);
@@ -1059,16 +1063,20 @@ function drawScreen() {
     if (phase === "lobby") {
       screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
-      const open = $("review"), openStr = $("hostr");
+      const open = $("review"), openStr = $("hostr"), bodyTop = screen.querySelector(".overbody")?.scrollTop ?? 0;
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
       // a results screen opens at the top once (the table's scroll would hide its head under the status-bar mask); redraws keep the user's scroll
       const top = lobby.code + JSON.stringify(over.record.hands);
-      if (S.overTop !== top) { S.overTop = top; scrollTo(0, 0); }
+      const sameHand = S.overTop === top;
+      if (!sameHand) { S.overTop = top; scrollTo(0, 0); }
       // the starting-hands table is kept across redraws like the review, so its scores aren't asked for again
       keepReview(openStr, $("hostr"), JSON.stringify(over.record.hands), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askStrength, askControl, me: joined.seat }, "mountStartingHands"));
+      titleFit.disconnect(); titleFit.observe($("hostr")); titleFit.observe(screen.querySelector(".overgrid")); // fires before the first paint too
+      if (sameHand) screen.querySelector(".overbody").scrollTop = bodyTop; // on a phone the tables scroll, not the page (mobile.css)
       if (S.reviewing) keepReview(open, $("review"), JSON.stringify(over.record), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, askControl, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
         () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" }))));
     } else if (st) {
+      import("./review.js").catch(() => {}); // ready before the results need it, so their tables are there on the first paint
       const ending = (phase === "handOver" || phase === "matchOver") && S.final;
       const dealt = performance.now() - (S.dealAt ?? -1e9);
       // the tray slides away when you go out and back when you open a hand to watch (or are dealt in); the first draw

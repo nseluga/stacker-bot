@@ -375,28 +375,75 @@ body:has(.rvscreen) header.top, #screen:has(.rvscreen) > .topmeta { display: non
   .rvbody #review { max-width: 110rem; }
 }
 
-/* Hand summary on a phone: one screen. Tighter rows (a bot's "(bot)" tag stays on the name's line); on its side, the
-   result and buttons on the left and the standings on the right. */
+/* Hand summary on a phone: one screen, and the page never scrolls. The panel is heading, tables, buttons; if they can't
+   all fit (8 players, a very short phone) only the tables scroll and the buttons stay. On its side: the result and
+   buttons on the left, the tables on the right. .reveal: not the past-games page, which shares .overgrid and scrolls. */
 @media (max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
-  body:has(.overgrid) { padding-bottom: 0; } /* no overflow: hidden here: the page scrolls and the buttons stick */
-  .overgrid { padding: 6px 0 0; }
-  .overgrid > .panel .standings td, .overgrid > .panel .standings th { padding-top: 6px; padding-bottom: 6px; }
-  .overgrid > .panel .standings td small { display: inline; white-space: nowrap; }
-  .overgrid > .panel .winner { margin-bottom: 4px; }
-  .overgrid > .panel > .actions { margin-bottom: 0; }
-  /* a long summary (the match end's starting-hands table) scrolls under the buttons; they stay on screen */
-  .overgrid > .panel > .actions { position: sticky; bottom: 0; z-index: 2; margin-inline: -18px;
-    padding: 18px 18px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 16px); }
+  body:has(.overgrid.reveal) { display: flex; flex-direction: column; height: 100svh; min-height: 0; padding-bottom: 0; overflow: hidden; }
+  body:has(.overgrid.reveal) header.top { flex: none; width: 100%; }
+  html body:has(.overgrid.reveal) .wordmark { font-size: min(1.9rem, 6.4vw); } /* room for the table code beside the widest skin's logo */
+  #screen:has(> .overgrid.reveal) { flex: 1; width: 100%; min-height: 0; display: flex; flex-direction: column; }
+  #screen:has(> .overgrid.reveal) > .topmeta { position: relative; z-index: 1; margin: -44px 0 12px; pointer-events: none; } /* the table code sits in the header's row; taps go through to the logo */
+  body:has(#status:not(:empty)) #screen:has(> .overgrid.reveal) > .topmeta { visibility: hidden; } /* "Reconnecting…" takes its place */
+  .overgrid.reveal { flex: 1; width: 100%; min-height: 0; padding: 4px 0 calc(8px + env(safe-area-inset-bottom)); grid-template-rows: minmax(0, 1fr); }
+  .overgrid.reveal > .panel { align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 14px 18px; }
+  .overhead { flex: none; display: flow-root; }
+  .overhead > p { margin-bottom: 2px; }
+  .overhead > .perfseal + .kick ~ .winner:has(+ .avgstat) { min-height: 46px; } /* the average starts below the seal */
+  .overhead:has(> .perfseal) > p { padding-left: 64px; } /* the line under a one-line title sits beside the seal too */
+  .overhead:has(> .elostamp) > .winner { font-size: 1.8rem; } /* the rating stamp takes a third of the width */
+  .overhead .elostamp { margin-bottom: 9px; padding: 4px 12px 6px; } /* its tilted corner stays off the title */
+  .overhead .elostamp b { font-size: 2.4rem; } .overhead .elostamp.casual b { font-size: 1.6rem; }
+  html .overhead > .perfseal { top: 4px; left: 2px; width: 74px; height: 74px; } /* inside the panel: the header is right above it */
+  .overhead > .avgstat { clear: both; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; margin: 4px 0; white-space: nowrap; }
+  .overhead > .avgstat .kick { font-size: .75rem; letter-spacing: 0; } .overhead > .avgstat small { font-size: .75rem; }
+  .overhead > .avgstat b { font-size: 1.6rem; } .overhead > .avgstat small { margin: 0; }
+  .overbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .overbody .standings { margin-top: 2px; }
+  .overbody .standings td, .overbody .standings th { padding-top: 5px; padding-bottom: 5px; }
+  .overbody .standings td { font-size: .9rem; overflow-wrap: anywhere; } .overbody .standings .barcell { width: 18%; }
+  .overbody .standings .nm { display: -webkit-inline-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; word-break: break-all; vertical-align: bottom; } /* a long name takes one line */
+  .overbody .standings td small { display: inline; white-space: nowrap; }
+  .overbody .rv-strengths { margin: 6px 0 0; }
+  .overbody .rv-strengths th, .overbody .rv-strengths td { padding-top: 3px; padding-bottom: 3px; }
+  .overbody .rv-strengths :is(td, thead th + th) { padding-left: 8px; padding-right: 0; }
+  .overbody .rv-strengths thead th { font-size: .64rem; letter-spacing: 0; } /* narrow number columns, so the names fit */
+  .overbody .rv-strengths tbody th { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long name takes one line */
+  .overgrid.reveal > .panel > .actions { flex: none; margin: 10px 0 0; grid-auto-columns: auto; justify-content: stretch; }
+  .overgrid.reveal > .panel > .actions .btn { padding-inline: .3rem; font-size: .8rem; white-space: normal; } /* "Ready for next hand (0/3 ready)" beside Review hand, on two lines if it must */
 }
+@media (max-width: 700px) and (orientation: portrait) { .overbody .standings td .bottag { display: none; } } /* it would wrap to a second line; bots are named stackerbot */
+/* short phones: tighter still, so every skin's fonts fit four players */
+@media (max-width: 700px) and (max-height: 700px) and (orientation: portrait) {
+  .overgrid.reveal > .panel { padding-block: 10px; }
+  .overgrid.reveal .overhead > .winner { font-size: 1.7rem; }
+  .overgrid.reveal .overhead:has(> .elostamp) > .winner { font-size: 1.3rem; }
+  .overhead .elostamp b { font-size: 1.8rem; }
+  .overbody .standings td, .overbody .standings th { padding-top: 3px; padding-bottom: 3px; }
+  .overbody .rv-strengths { margin-top: 3px; }
+  .overbody .rv-strengths th, .overbody .rv-strengths td { padding-top: 2px; padding-bottom: 2px; }
+  .overgrid.reveal > .panel > .actions { margin-top: 6px; }
+}
+/* fitTitle's last step before the tables would scroll */
+.overgrid.tight .overhead .elostamp b { font-size: 1.3rem; }
+.overgrid.tight .overbody :is(.standings, .rv-strengths) :is(td, th) { padding-top: 1px; padding-bottom: 1px; }
+.overgrid.tight .overbody .standings td :is(.perftag, .btn) { padding-inline: 4px; font-size: .58rem; letter-spacing: 0; }
+@media (max-width: 340px) and (orientation: portrait) { .overbody .standings .nm { -webkit-line-clamp: 2; word-break: normal; } } /* the tables scroll there anyway: keep "#3" */
+@media (max-width: 374px) and (orientation: portrait) { .overbody .rv-strengths tbody { font-size: .8rem; } } /* "stackerbot v0.1 #4" in full */
+@media (max-width: 700px) { [data-skin]:is([data-skin="rooftop"], [data-skin="notebook"]) .overbody :is(.rv-strengths tbody, .standings td) { font-size: .68rem; } } /* typewriter fonts run wide */
 @media (orientation: landscape) and (max-height: 500px) {
   .overgrid { max-width: none; }
-  .overgrid > .panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: 22px; align-content: start; padding: 12px 18px; }
-  .overgrid > .panel > * { grid-column: 1; margin-top: 0; }
-  .overgrid > .panel > .standings { grid-column: 2; grid-row: 1 / span 12; align-self: start; margin: 0; }
-  .overgrid > .panel .winner { font-size: clamp(1.4rem, 3.4vw, 2rem); }
-  .overgrid > .panel > .actions { flex-wrap: wrap; gap: 8px; }
-  .overgrid > .panel > .actions .btn { min-height: 42px; }
+  .overgrid.reveal > .panel { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: minmax(0, 1fr) auto; column-gap: 22px; padding: 12px 18px; }
+  .overhead { min-height: 0; overflow: hidden auto; margin: -10px -10px 0 0; padding: 10px 10px 0 0; } /* never over the buttons; room for the stamp's tilted corner */
+  .overgrid.reveal .overhead:has(> .elostamp) > .winner { font-size: 1.2rem; }
+  .overhead .elostamp b, .overhead > .avgstat b { font-size: 1.3rem; }
+  .overbody { grid-column: 2; grid-row: 1 / span 2; }
+  .overhead > .winner { font-size: clamp(1.4rem, 3.4vw, 2rem); }
+  .overgrid.reveal > .panel > .actions { grid-column: 1; grid-row: 2; gap: 8px; }
+  .overgrid.reveal > .panel > .actions .btn { min-height: 42px; }
 }
+
+@media (orientation: landscape) and (max-height: 340px) { .overhead > .avgstat small { display: none; } } /* the smallest phone: just the score */
 
 /* Join with a code: a box of its own under Start a table, on the Play tab (there's no Join tab). */
 .joinbox { margin-top: 18px; padding: 12px 14px 14px; border-radius: 14px; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); }

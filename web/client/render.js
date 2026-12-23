@@ -758,13 +758,15 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const perf = (i) => perfect.find((p) => p.seat === i);
   const out = (i) => (over.lost?.includes(i) ? 1 : 0); // away 1+ minute: ranked below everyone who stayed
   const order = lobby.seats.map((_, i) => i).sort((a, b) => out(a) - out(b) || over.scores[b] - over.scores[a] || over.points[b] - over.points[a]);
-  const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td>${esc(name(i))}${lobby.seats[i]?.kind === "bot" ? " <small>(bot)</small>" : ""}${over.lost?.includes(i) ? " <small>(away · counts as a loss)</small>" : ""}${perf(i) ? ` <span class="perftag" title="Every choice this hand was stackerbot's top move">Perfect ${perf(i).moves}/${perf(i).moves}</span>` : ""} ${seatFriend(lobby, i, seat, friends)}</td>` +
+  const rows = order.map((i, k) => `<tr style="--d:${250 + k * 70}ms"${i === seat ? ' class="me"' : ""}><td class="num">${k + 1}</td><td><span class="nm">${esc(name(i))}</span>${lobby.seats[i]?.kind === "bot" ? ' <small class="bottag">(bot)</small>' : ""}${over.lost?.includes(i) ? " <small>(away · counts as a loss)</small>" : ""}${perf(i) ? ` <span class="perftag" title="Every choice this hand was stackerbot's top move">Perfect ${perf(i).moves}/${perf(i).moves}</span>` : ""} ${seatFriend(lobby, i, seat, friends)}</td>` +
     `<td class="num">${over.points[i] > 0 ? "+" : ""}${over.points[i]}</td><td class="barcell"><div class="bar${i === seat ? " me" : ""}"><i style="width:${pct(over.scores[i], lobby.target)}%;--from:${pct(over.scores[i] - over.points[i], lobby.target)}%"></i></div></td><td class="num"><b>${over.scores[i]}</b></td></tr>`).join("");
   const best = order.reduce((a, i) => (over.points[i] > over.points[a] ? i : a), order[0]);
   const won = over.matchWinner !== null && over.matchWinner !== undefined;
   const tied = !won && over.scores.some((s) => s >= lobby.target);
   const champ = won && out(over.matchWinner) ? order[0] : over.matchWinner;
   const title = won ? `${name(champ)} ${champ === seat ? "win" : "wins"} the match` : `${name(best)} ${best === seat ? "take" : "takes"} the hand`;
+  // a 13+ letter word may break (zero-width spaces), shorter ones never do; on a phone fitTitle sizes it
+  const titleHtml = `<p class="winner">${esc(title.replace(/\S{13,}/gu, (w) => w.replace(/.{6}(?=.)/gu, "$&\u200b")))}</p>`;
   const avgScore = handScores.length ? Math.round(handScores.reduce((a, b) => a + b, 0) / handScores.length) : 0;
   const avg = won && handScores.length ? `<div class="avgstat"><span class="kick">Average hand score</span><b>${avgScore}</b><small>/100 over ${handScores.length} hand${handScores.length === 1 ? "" : "s"}</small></div>` : "";
   // Your rating change, as a big tilted stamp beside the title; a casual match says so instead of showing nothing.
@@ -789,11 +791,35 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const review = reviewing ? `<section class="rvscreen" aria-label="Hand review"><div class="rvbar"><button type="button" class="btn ghost rvback" data-act="review"><span aria-hidden="true">‹</span> Back</button><b>Hand review</b>${barNext}</div>
 <div class="rvbody"><div id="review"></div></div></section>` : "";
   return `${chips([`Table ${esc(lobby.code)}`])}<div class="overgrid reveal${reviewing ? " reviewing" : ""}${sw}"><section class="panel"${reviewing ? " inert" : ""}>
-${seal}${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span><p class="winner">${esc(title)}</p>${sub ? `<p>${sub}</p>` : ""}${avg}
-<table class="standings"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Hand</th><th>To ${lobby.target}</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
-<div id="hostr" class="hostr"></div>
+<div class="overhead">${seal}${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span>${titleHtml}${sub ? `<p>${sub}</p>` : ""}${avg}</div>
+<div class="overbody"><table class="standings"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Hand</th><th>To ${lobby.target}</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
+<div id="hostr" class="hostr"></div></div>
 <div class="actions start">${next}${btn("review", "Review hand", { cls: "ghost" })}</div></section>
 ${review}</div>`;
+}
+
+// Phone results never scroll (mobile.css), so the title gives way: 1px smaller at a time until its longest word fits
+// the line, the heading fits its box and, upright, the tables fit under it. Not enough at 15px: the same again with .tight
+// rows. If even that can't fit (8 players, a tiny phone) the tables scroll at the normal size.
+export function fitTitle(root) {
+  const head = root.querySelector(".overgrid.reveal .overhead"), title = head?.querySelector(".winner");
+  if (!title) return;
+  const grid = head.closest(".overgrid");
+  grid.classList.remove("tight"); title.style.fontSize = "";
+  if (!matchMedia("(max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px)").matches) return;
+  const body = root.querySelector(".overbody"), last = body.querySelector(".hostr");
+  const shrink = (over, min) => { for (let px = parseFloat(getComputedStyle(title).fontSize); over() && px > min;) title.style.fontSize = `${(px = Math.max(min, px - 1))}px`; };
+  const side = matchMedia("(orientation: landscape)").matches; // on its side the heading's box is a fixed height
+  // offsets, not head.scrollHeight: that counts the stamp at 1.8x while it lands. 5px: its tilt, and letters below their line
+  const wide = () => title.scrollWidth > title.clientWidth || (side && [...head.children].some((e) => e.offsetTop + e.offsetHeight > head.offsetTop + head.clientHeight - 5));
+  shrink(wide, 11);
+  if (side) return;
+  const at = body.scrollTop, was = title.style.fontSize, tall = () => last.getBoundingClientRect().bottom + body.scrollTop > body.getBoundingClientRect().bottom + .1; // not scrollHeight: the rows slide in
+  shrink(tall, 15);
+  if (!tall()) return;
+  grid.classList.add("tight"); title.style.fontSize = was;
+  shrink(tall, 15);
+  if (tall()) { grid.classList.remove("tight"); title.style.fontSize = was; body.scrollTop = at; } // measuring shortened the tables, which moves their scroll
 }
 
 // Perfect hand: a gold seal pinned to the results' top-left corner, for everyone at the table. names: who got it.

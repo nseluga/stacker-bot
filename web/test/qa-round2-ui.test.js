@@ -192,3 +192,90 @@ test("css: a player's page sets stats and matches side by side (>=861px only)", 
 test("hand over while reviewing: the panel is inert at every width", () => {
   assert.match(handOver({ reviewing: true }), /<section class="panel" inert>/);
 });
+
+test("phone hand over: the page is locked to the screen; only the tables between the heading and the buttons may scroll", () => {
+  assert.match(mobile, /body:has\(\.overgrid\.reveal\) \{[^}]*height: 100svh;[^}]*overflow: hidden;/);
+  assert.match(mobile, /\.overbody \{[^}]*min-height: 0;[^}]*overflow-y: auto;/);
+  const h = handOver();
+  assert.match(h, /<div class="overhead">.*class="winner".*<\/div>\n<div class="overbody"><table class="standings">.*id="hostr" class="hostr"><\/div><\/div>\n<div class="actions start">/s);
+});
+
+// catches: "stackerbot" split mid-word beside the rating stamp, or a long unbroken name running off a phone.
+test("hand over title: only a 13+ letter word may break, and it gets the smaller size", () => {
+  const title = (name) => handOverHtml({ lobby: { code: "AAAA", target: 10, seats: [name, "b"].map((n) => ({ kind: "human", name: n })) }, over: { points: [1, 0], scores: [1, 0], matchWinner: null }, seat: 1 }).match(/<p class="winner.*?<\/p>/)[0];
+  assert.equal(title("stackerbot v0.1"), '<p class="winner">stackerbot v0.1 takes the hand</p>');
+  assert.equal(title("Maximilianthe"), '<p class="winner">Maximi\u200blianth\u200be takes the hand</p>');
+  assert.ok(title("<b>aaaaaaaaaaaaaaa").includes("&lt;b&gt;"));
+});
+
+test("match over edge: seal and rating stamp sit in the fixed heading, never in the scrolling tables; buttons stay outside too", () => {
+  const h = handOver({}, { ...over, matchWinner: 1, ratings: { 0: { change: -14, rating: 1486 } }, perfect: [{ seat: 1, moves: 7 }] });
+  const [head, rest] = h.split('<div class="overbody">');
+  assert.match(head, /class="overhead"><div class="perfseal".*class="elostamp down".*class="winner">p1 wins the match</s);
+  assert.doesNotMatch(rest, /perfseal|elostamp/);
+  assert.match(rest, /<\/div><\/div>\n<div class="actions start"><button[^>]*data-act="leave"/);
+});
+
+// catches: Ready or Review ending up inside the scrolling tables (or lost) in the states the happy path skips.
+test("hand over edge: watcher, already ready and pending keep one heading, one scroll area, buttons outside it", () => {
+  const states = [handOver({ seat: null }), handOver({ pending: "nextHand" }), handOverHtml({ lobby: { ...lobbyOf(4), ready: [0], readyNeeded: 3 }, over, seat: 0 })];
+  for (const h of states) {
+    for (const c of ['class="overhead"', 'class="overbody"', 'class="actions start"']) assert.equal(h.split(c).length, 2, c);
+    const [, tail] = h.split('<div class="actions start">');
+    assert.match(tail, /data-act="review"[^]*<\/section>/);
+    assert.doesNotMatch(h.split('<div class="actions start">')[0], /data-act="(nextHand|review|leave)"/);
+  }
+});
+
+// catches: the phone title not shrinking for a wide name or tall tables, .tight rows used when the title alone is
+// enough, or a table that can't fit anyway (8 players) being left tiny.
+test("fitTitle: shrinks the title until it fits, then tightens the rows, else leaves the normal size to scroll", async () => {
+  const { fitTitle } = await import("../client/render.js");
+  const fit = ({ wideAt = 99, tableH = 0, phone = true }) => { // a title 1em tall over tables that lose 40px when tight, in a 300px panel
+    const cls = new Set(), title = { style: { fontSize: "" }, clientWidth: 200, get scrollWidth() { return px() > wideAt ? 201 : 200; } };
+    const px = () => parseFloat(title.style.fontSize || "30px");
+    const hostr = { getBoundingClientRect: () => ({ bottom: px() + tableH - (cls.has("tight") ? 40 : 0) }) };
+    const body = { scrollTop: 0, querySelector: () => hostr, getBoundingClientRect: () => ({ bottom: 300 }) };
+    const head = { offsetTop: 0, clientHeight: 50, children: [{ offsetTop: 0, offsetHeight: 50 }], querySelector: () => title, closest: () => ({ classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }) };
+    const old = [globalThis.matchMedia, globalThis.getComputedStyle];
+    globalThis.matchMedia = (q) => ({ matches: phone && !q.startsWith("(orientation: landscape)") });
+    globalThis.getComputedStyle = () => ({ fontSize: `${px()}px` });
+    try { fitTitle({ querySelector: (s) => (s === ".overbody" ? body : head) }); } finally { [globalThis.matchMedia, globalThis.getComputedStyle] = old; }
+    return [px(), cls.has("tight")];
+  };
+  assert.deepEqual(fit({}), [30, false]);
+  assert.deepEqual(fit({ wideAt: 20 }), [20, false]);
+  assert.deepEqual(fit({ tableH: 280 }), [20, false]);
+  assert.deepEqual(fit({ tableH: 320 }), [20, true]);
+  assert.deepEqual(fit({ tableH: 500, wideAt: 25 }), [25, false]);
+  assert.deepEqual(fit({ tableH: 500, wideAt: 20, phone: false }), [30, false]);
+});
+
+// catches: the tables jumping to the top on a redraw (measuring the .tight rows shortens them and clamps the scroll), and
+// the title stuck tiny on a phone on its side because the stamp's entry animation inflates the heading's scrollHeight.
+test("fitTitle edge: puts the tables' scroll back after measuring; a landing stamp does not shrink a sideways title", async () => {
+  const { fitTitle } = await import("../client/render.js");
+  const fit = ({ side = false, tableH = 0, scroll = 0, childH = () => 40 }) => {
+    const title = { style: { fontSize: "" }, clientWidth: 200, scrollWidth: 200 };
+    const px = () => parseFloat(title.style.fontSize || "30px");
+    const body = { scrollTop: scroll, querySelector: () => hostr, getBoundingClientRect: () => ({ bottom: 300 }) };
+    const hostr = { getBoundingClientRect: () => ({ bottom: px() + tableH - body.scrollTop }) };
+    const classList = { add: () => { body.scrollTop = Math.min(body.scrollTop, 10); }, remove: () => {} };
+    const head = { offsetTop: 0, clientHeight: 50, scrollHeight: 90, children: [{ offsetTop: 0, get offsetHeight() { return childH(px()); } }], querySelector: () => title, closest: () => ({ classList }) };
+    const old = [globalThis.matchMedia, globalThis.getComputedStyle];
+    globalThis.matchMedia = (q) => ({ matches: side || !q.startsWith("(orientation: landscape)") });
+    globalThis.getComputedStyle = () => ({ fontSize: `${px()}px` });
+    try { fitTitle({ querySelector: (s) => (s === ".overbody" ? body : head) }); } finally { [globalThis.matchMedia, globalThis.getComputedStyle] = old; }
+    return [px(), body.scrollTop];
+  };
+  assert.deepEqual(fit({ tableH: 500, scroll: 180 }), [30, 180]);
+  assert.deepEqual(fit({ side: true }), [30, 0]);
+  assert.deepEqual(fit({ side: true, childH: (px) => px + 20 }), [25, 0]);
+});
+
+// catches: the table-code row, pulled up over the header on phones, eating taps on the logo; and the results' tables
+// arriving late (review.js still downloading), which resizes the title in front of the player.
+test("phone results: taps reach the logo through the table-code row, and review.js loads during the hand", () => {
+  assert.match(mobile, /#screen:has\(> \.overgrid\.reveal\) > \.topmeta \{[^}]*pointer-events: none/);
+  assert.match(css("app.js"), /\} else if \(st\) \{\s*import\("\.\/review\.js"\)\.catch/);
+});

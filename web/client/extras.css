@@ -410,16 +410,16 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 @keyframes stampin { from { opacity: 0; transform: rotate(-20deg) scale(1.8); } }
 @media (prefers-reduced-motion: reduce) { .elostamp { animation: none; } }
 /* Perfect hand (handOver.perfect): a gold seal with stackerbot's face on the results' top-left corner, seen by the whole table. */
-.panel:has(> .perfseal) { position: relative; }
+.panel:has(.perfseal) { position: relative; }
 .perfseal { position: absolute; top: -26px; left: -26px; width: 104px; height: 104px; z-index: 2; filter: drop-shadow(0 4px 8px #0008);
   animation: perfseal .6s cubic-bezier(.3,1.5,.5,1) calc(1100ms - var(--el, 0ms)) backwards; }
 .perfseal svg { display: block; width: 100%; height: 100%; }
 .perfseal .ring { transform-origin: 50px 50px; animation: perfspin 18s linear infinite; }
-.panel:has(> .perfseal) > .kick, .panel:has(> .perfseal) > .winner { padding-left: 76px; }
+.overhead:has(> .perfseal) > .kick, .overhead:has(> .perfseal) > .winner { padding-left: 76px; }
 .perftag { display: inline-block; padding: 1px 6px; border-radius: 3px; background: #e6b84a; color: #1b140c; font: 900 .7rem/1.3 var(--display); letter-spacing: .08em; text-transform: uppercase; vertical-align: 1px; }
 @keyframes perfseal { from { opacity: 0; transform: scale(.2) rotate(-90deg); } }
 @keyframes perfspin { to { transform: rotate(360deg); } }
-@media (max-width: 600px) { .perfseal { top: -14px; left: -8px; width: 80px; height: 80px; } .panel:has(> .perfseal) > .kick, .panel:has(> .perfseal) > .winner { padding-left: 64px; } }
+@media (max-width: 600px) { .perfseal { top: -14px; left: -8px; width: 80px; height: 80px; } .overhead:has(> .perfseal) > .kick, .overhead:has(> .perfseal) > .winner { padding-left: 64px; } }
 @media (prefers-reduced-motion: reduce) { .perfseal, .perfseal .ring { animation: none; } }
 /* Average hand score at match end: a label over one big number, like the site's other stats. */
 .avgstat { margin: 10px 0 14px; } .avgstat .kick { margin: 0; }

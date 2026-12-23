@@ -141,7 +141,7 @@ test("edge (patched copy): guest present in match 1 leaves at the match-over scr
 // ---- render: match-over ordering and title ----
 const seats = [0, 1, 2, 3].map((i) => ({ kind: i === 3 ? "bot" : "human", name: `p${i}` }));
 const lobby = { code: "ABCD", target: 6, seats, ready: [], readyNeeded: 1 };
-const rows = (html) => [...html.matchAll(/<tr[^>]*><td class="num">(\d)<\/td><td>(p\d|You)/g)].map((m) => m[2]);
+const rows = (html) => [...html.matchAll(/<tr[^>]*><td class="num">(\d)<\/td><td><span class="nm">(p\d|You)/g)].map((m) => m[2]);
 const title = (html) => html.match(/<h2[^>]*>([^<]*)</)?.[1] ?? html.match(/(p\d|You) (wins?) the match/)?.[0];
 const over = (o) => ({ record: {}, points: [0, 0, 0, 0], scores: [7, 5, 3, 1], matchWinner: 0, ratings: null, ...o });
 
