@@ -62,7 +62,7 @@ async function hand(order, { topIdx = 0, skipReal = false, pid: withPid = true, 
   });
   await new Promise((r) => ws.once("open", r));
   const pid = "pid-qa-forced-" + Math.random().toString(36).slice(2, 8);
-  send({ type: "rename", pid, name: "F" + pid.slice(-5) });
+  send({ type: "rename", pid, name: "Forced" }); // fixed: a random name sometimes trips the profanity filter
   const wait = async (pred, ms = 30000) => { for (let i = 0; i < ms / 10; i++) { const h = msgs.find(pred); if (h) return h; await sleep(10); } throw new Error("timeout; last " + JSON.stringify(msgs.at(-1))?.slice(0, 200)); };
   await wait((m) => m.type === "profile");
   send({ type: "create", name: "host", ...(withPid ? { pid } : {}), numPlayers: 4, target: 6, moveSecs: skipReal ? 10 : 0 });
