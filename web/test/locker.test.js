@@ -332,6 +332,15 @@ test("server: three people at one table, only first gets a crate; everyone plays
   for (const c of cs) c.close();
 });
 
+// catches: the bug's art moved without its anchor, so a hat and glasses sit beside its off-centre head.
+test("the bug's hat and glasses land on its head", async () => {
+  const { avatarSvg } = await import("../client/avatars.js");
+  const at = [...avatarSvg({ ...DEFAULT_LOOK, base: "bug", hat: "crown", glasses: "shades" }).matchAll(/<g transform="translate\(([\d.]+ [\d.]+)\) scale\(([\d.]+)\)/g)].map((m) => [m[1], Number(m[2])]);
+  assert.equal(at.length, 3, "the bug, its glasses, its hat");
+  assert.deepEqual(at[1], at[0], "glasses");
+  assert.deepEqual(at[2], at[0], "hat");
+});
+
 // catches: a catalog item with no drawing (an empty or "undefined" bust), or art that writes NaN into the SVG.
 test("every catalog item draws: parts, skins with a hat and glasses, every deck's face cards in every suit", async () => {
   const { avatarSvg, PART_DRAW, AVATARS } = await import("../client/avatars.js");

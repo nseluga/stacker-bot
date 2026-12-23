@@ -243,7 +243,7 @@ export const AVATARS = [
     ${line("M26 38.8v4.2M29.4 38.8v4.2M32.8 38.8v4.2M36.2 38.8v4.2", 1.1, "#7d7668")}${line("M24 38.4h14", 1, "#7d7668", 0.7)}`],
   // Only ever given, never listed: the 🐛 emoji. Bristly yellow-green segments with dark bands trail down to the right
   // from an orange head with black antennae. Drawn past the 64 box, so scaled and shifted to sit centred in it.
-  ["bug", "Bug", `<g transform="translate(32 33) scale(.84) translate(-40 -41)">${[[56, 64, 8], [51, 56, 8.6], [46, 48.4, 9.2], [41, 41, 9.6]].map(([x, y, r]) =>
+  ["bug", "Bug", `<g transform="translate(25 24) scale(.76) translate(-32 -27)">${[[56, 64, 8], [51, 56, 8.6], [46, 48.4, 9.2], [41, 41, 9.6]].map(([x, y, r]) =>
       [0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const c = Math.cos(a * Math.PI / 180), d = Math.sin(a * Math.PI / 180); return line(`M${(x + c * r).toFixed(1)} ${(y + d * r).toFixed(1)}l${(c * 3.4).toFixed(1)} ${(d * 3.4).toFixed(1)}`, 0.9, "#d8e6a0"); }).join("") +
       P(`M${x - r * 0.5} ${y + r * 0.6}l-3 4.4h4z`, "#ff8c2b", 1.2, "#a8480c") +
       C(x, y, r, "#2f3a14", 1.6, "#1c2410") + E(x - r * 0.18, y - r * 0.2, r * 0.8, r * 0.78, "#b9d63a", 0, "none") + FE(x - r * 0.4, y - r * 0.5, r * 0.3, r * 0.16, "#f4ffc0", 0.7, -35)).join("")}
@@ -278,16 +278,16 @@ export const AVATARS = [
     P("M8 30C8 12 20 4 32 4S56 12 56 30Q32 36 8 30Z", "#d9463a", 2, "#7a1e18") + crescent(32, 20, 24, 14, "#b0352b", 0.5) +
     [[18, 16, 3.4], [32, 10, 4], [46, 17, 3], [26, 24, 2.4], [40, 25, 2.6]].map(([x, y, r]) => FE(x, y, r, r * 0.8, "#fff4e6")).join("") + zero(32, 10, 3)]
 ];
-// Where each premade skin's head is, as [centre y, radius, eye y], so a hat and glasses land on it.
+// Where each premade skin's head is, as [centre y, radius, eye y, centre x (32 if left out)], so a hat and glasses land on it.
 const ANCHOR = { plain: [29, 14, 30], doctor: [29, 14, 30], frog: [24, 15, 20], cat: [31, 16, 29], cowboy: [29, 14, 30], alien: [29, 16, 29], wizard: [29, 14, 30],
   shark: [31, 17, 27], duck: [29, 15, 26], ghost: [27, 19, 28], robot: [28, 16, 26], zombie: [29, 14, 29.5], skeleton: [29, 14, 29], vampire: [29, 14, 30],
-  plainlong: [29, 14, 30], princess: [29, 14, 30], witch: [29, 14, 30], athena: [29, 14, 30], bug: [21.2, 11.8, 21.2], myco: [38, 8, 38] };
+  plainlong: [29, 14, 30], princess: [29, 14, 30], witch: [29, 14, 30], athena: [29, 14, 30], bug: [24, 10.64, 24, 25], myco: [38, 8, 38] };
 function accessories(l) {
-  const [cy, r, ey] = ANCHOR[l.base] ?? ANCHOR.plain, s = r / 14;
+  const [cy, r, ey, cx = 32] = ANCHOR[l.base] ?? ANCHOR.plain, s = r / 14;
   const hat = hatAllowed(l) ? (HAT[l.hat] ?? HAT.none)() : "";
   const glasses = (GLASSES[l.glasses] ?? GLASSES.none)();
-  return (glasses ? `<g transform="translate(32 ${ey}) scale(${s.toFixed(3)}) translate(-32 -${EY})">${glasses}</g>` : "") +
-    (hat ? `<g transform="translate(32 ${cy}) scale(${s.toFixed(3)}) translate(-32 -29)">${hat}</g>` : "");
+  return (glasses ? `<g transform="translate(${cx} ${ey}) scale(${s.toFixed(3)}) translate(-32 -${EY})">${glasses}</g>` : "") +
+    (hat ? `<g transform="translate(${cx} ${cy}) scale(${s.toFixed(3)}) translate(-32 -29)">${hat}</g>` : "");
 }
 
 // An open chair: a dashed outline.
