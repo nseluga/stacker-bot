@@ -1,0 +1,86 @@
+/* Motion: one set of speeds and curves for every menu, popup and list. Loaded last, so it has the final word.
+   Cards, bombs and emotes on the table keep their own curves. The sliding highlight is moved by motion.js.
+   "Reduce motion" turns all of it off (style.css). Nothing here ever holds up a tap. */
+:root {
+  --fast: .14s; --mid: .24s; --slow: .4s;
+  --ease: cubic-bezier(.2, .8, .25, 1); /* arrives and settles */
+  --pop: cubic-bezier(.3, 1.6, .5, 1); /* a touch past, then back: rewards and icons */
+  --pick: var(--door); --pick-line: var(--door-hi); --pick-ink: #fff; --pick-glow: 0 0 transparent; /* the chosen one in a row of choices; skins.css changes it */
+}
+
+/* ---- Presses: every button sinks at once and springs back ---- */
+:where(button:not(.cbtn), .btn, .pdoor, .learn a) { transition: scale var(--mid) var(--ease); }
+.btn { transition: filter .15s, scale var(--mid) var(--ease); }
+.lktile, .lkrank { transition: transform .12s, border-color .12s, scale var(--mid) var(--ease); }
+.gear { transition: rotate .4s, scale var(--mid) var(--ease); }
+:is(button, .btn, .pdoor, .learn a):not(.cbtn, :disabled):active { scale: .96; transition-duration: .05s; }
+
+/* ---- A row of choices: the lit background is the chosen one's ::before, slid over from the last choice ---- */
+.tabs, .lktabs, .lkslots, .seg, .segrow { isolation: isolate; }
+.tabs button, .lktabs button, .lkslots button, .segrow button, .seg span { position: relative; z-index: 1; transition: color var(--mid), scale var(--mid) var(--ease); }
+html:root :is(.tabs, .lktabs, .lkslots, .segrow) button:is([aria-selected="true"], [aria-pressed="true"]), .seg input:checked + span { z-index: 0; }
+:is(.tabs, .lktabs) button[aria-selected="true"]::before, :is(.lkslots, .segrow) button[aria-pressed="true"]::before, .seg input:checked + span::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--pick-line), var(--pick-glow); }
+
+.seg { padding: 3px; gap: 2px; border-radius: 12px; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); }
+.seg span { border-radius: 9px; }
+.seg input:checked + span, .lkslots button[aria-pressed="true"], .segrow button[aria-pressed="true"] { color: var(--pick-ink); }
+.segrow { --pick: var(--amber); --pick-line: transparent; --pick-ink: #2e2c33; --pick-glow: 0 0 transparent; }
+.lktabs button[aria-selected="true"]::before { inset: auto 0 -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--amber); box-shadow: none; }
+
+/* home's tabs. Wide: a lit plate. Phone: a glow behind the icon, which pops as it is chosen */
+html:root .home .tabs button[aria-selected="true"]::before { border-radius: 9px; background: color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
+  html:root .home .tabs button[aria-selected="true"]::before { background: color-mix(in srgb, var(--amber) 20%, transparent); box-shadow: none; clip-path: inset(0 calc(50% - 30px) calc(100% - 28px) round 14px); }
+  .tabs button[aria-selected="true"] .ti { animation: tipop var(--slow) var(--pop); }
+}
+@keyframes tipop { from { scale: .75; } }
+
+/* A tab's page comes in from the side it was on (--dir, render.js). */
+.pane.enter { animation: panein var(--mid) var(--ease); }
+@keyframes panein { from { opacity: 0; translate: calc(var(--dir, 0) * 32px) 0; } }
+
+/* ---- Lists and tiles arrive one after another, quickly. Only new ones do: a redraw leaves the rest alone ---- */
+:is(.lkgrid, .lkranks, .lkthemes, .lkpane, .learn, .board tbody, .fl2) > * { animation: rise var(--mid) var(--ease) backwards; animation-delay: calc(var(--k, 0) * 20ms); }
+.lkpane > :is(.lkgrid, .lkranks, .lkthemes) { animation: none; } /* its tiles do */
+.lkpane > .lkask { animation: lkask .18s ease-out; }
+:is(.lkgrid, .lkranks, .lkthemes, .lkpane, .learn, .board tbody, .fl2) > * {
+  &:nth-child(2) { --k: 1; } &:nth-child(3) { --k: 2; } &:nth-child(4) { --k: 3; } &:nth-child(5) { --k: 4; } &:nth-child(6) { --k: 5; } &:nth-child(7) { --k: 6; }
+  &:nth-child(8) { --k: 7; } &:nth-child(9) { --k: 8; } &:nth-child(10) { --k: 9; } &:nth-child(11) { --k: 10; } &:nth-child(n + 12) { --k: 11; }
+}
+@keyframes rise { from { opacity: 0; translate: 0 10px; } }
+
+/* ---- Screens (render() in app.js). Only the old screen becomes a picture, which leaves over the new one. The new one
+   is live from its first frame: anything that is itself a picture can't be tapped until the transition ends. ---- */
+:root { view-transition-name: none; }
+.leaving #screen { view-transition-name: page; }
+.leaving header.top { view-transition-name: pagetop; }
+::view-transition { pointer-events: none; }
+::view-transition-old(page), ::view-transition-old(pagetop) { animation: screenout var(--mid) var(--ease) both; }
+[data-way="back"] { --far: .94; } /* going back, it sinks away */
+@keyframes screenout { to { opacity: 0; scale: var(--far, 1.05); } }
+::view-transition-old(tabbar) { animation: bardrop var(--mid) var(--ease) both; }
+@keyframes bardrop { to { translate: 0 100%; } }
+
+/* ---- Popups, sheets and toasts leave as well as arrive ---- */
+/* These go by the hidden attribute; display waits for the fade (iOS 18 and up; older ones just go, as before). */
+.crateview, .cardinspect, .gate, .cratenote, .emotepop, #notice, #error, .tipfinger { transition: opacity var(--fast) ease-in, display var(--fast) allow-discrete; }
+.tip { transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity var(--fast) ease-in, display var(--fast) allow-discrete; }
+.tipdim { transition: left .45s, top .45s, width .45s, height .45s, opacity var(--fast) ease-in, display var(--fast) allow-discrete; }
+:is(.crateview, .cardinspect, .gate, .cratenote, .emotepop, #notice, #error, .tip, .tipdim, .tipfinger)[hidden] { opacity: 0; pointer-events: none; }
+.crateview, .gate { animation: fadein var(--fast) ease-out; }
+.cardinspect { animation-fill-mode: none; }
+.cvbox, .gate .panel { animation: boxin var(--mid) var(--ease); transition: scale var(--fast) ease-in; }
+[hidden] > :is(.cvbox, .panel) { scale: .95; }
+.emotepop { animation: boxin .18s var(--ease); }
+.cratenote { animation: notein var(--slow) var(--pop); }
+@keyframes fadein { from { opacity: 0; } }
+@keyframes boxin { from { opacity: 0; scale: .92; } }
+@keyframes notein { from { opacity: 0; scale: .8; } }
+
+/* A sheet lives in the screen itself; patch.js marks it .out and waits for this to end. */
+.sheetwrap.out { animation: fadeout var(--mid) ease-in 0s forwards; pointer-events: none; }
+.sheetwrap.out .sheet { animation: sheetout var(--mid) cubic-bezier(.5, 0, .8, .4) 0s forwards; }
+@keyframes fadeout { to { opacity: 0; } }
+@keyframes sheetout { to { translate: 0 -100%; } }
+@media (min-width: 701px) { .sheetwrap.out .sheet { animation-name: cardout; } @keyframes cardout { to { opacity: 0; translate: 0 -8px; scale: .98; } } }

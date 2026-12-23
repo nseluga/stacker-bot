@@ -10,7 +10,7 @@ function fakeEl(depth = 0) {
   const handlers = {};
   let inner;
   const el = {
-    hidden: false, innerHTML: "", className: "", id: "", dataset: {}, children: [],
+    hidden: false, innerHTML: "", className: "", id: "", style: {}, dataset: {}, children: [],
     addEventListener(type, fn) { (handlers[type] ??= []).push(fn); },
     click() { for (const fn of handlers.click ?? []) fn({ target: el }); },
     append(...kids) { el.children.push(...kids); },

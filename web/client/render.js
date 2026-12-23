@@ -397,8 +397,8 @@ function rankChip(lobby, full) {
   if (lobby.seats.some((s) => s.kind === "bot")) return casual("only the hardest bot ranks");
   return "";
 }
-// `from` is the tab that was open before this render: the switch thumb starts there (--i) and app.js slides it to `tab`.
-export function homeHtml({ tab = "play", from, fresh = false, ...form }) {
+// fresh: the tab was just switched, from the tab `from`; its page slides in from the side it was on (--dir).
+export function homeHtml({ tab = "play", from = tab, fresh = false, ...form }) {
   const p = panes(form);
   const on = onlineCount(form.friends);
   const badge = (t) => (t === "friends" && on ? ` <span class="badge" aria-label="${on} online">${on}</span>` : "");
@@ -407,7 +407,7 @@ export function homeHtml({ tab = "play", from, fresh = false, ...form }) {
   // pass: the season pass strip (locker.js passStrip), above the logo; its slot is where home's notices dock (app.js).
   return `<div class="home">
 <div class="hero"><div class="bpslot" id="bpslot">${form.pass ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml()}</div>
-<section class="panel tabbed">${form.banner}<div class="tabs" role="tablist" aria-label="Home" style="--n:${TABS.length};--i:${Math.max(0, TABS.indexOf(from ?? tab))}"><span class="thumb" aria-hidden="true"></span>${tabs}</div><div class="panes">${body}</div></section></div>`;
+<section class="panel tabbed">${form.banner}<div class="tabs" role="tablist" aria-label="Home" style="--n:${TABS.length}">${tabs}</div><div class="panes" style="--dir:${Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))}">${body}</div></section></div>`;
 }
 
 // A page one step in from a tab (the Locker and past games from Profile, a player from the leaderboard): a way back.
@@ -581,7 +581,7 @@ ${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="
 ${rank}</div>
 <div class="actions">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${seat !== null ? `<button type="button" class="btn ghost" data-act="lookPop">Your look</button>` : ""}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div>`;
   const sheetBody = sheet === "settings" ? `${isHost && !lobby.scenario ? settingsHtml(lobby, offered.length > 0) : ""}${quickSettingsHtml({ prefs, autoPass, watch: seat === null })}` : "";
-  const sheetHtml = sheetBody ? `<div class="sheetwrap" data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet settings" role="dialog" aria-modal="true" aria-label="Settings" data-act="noop">
+  const sheetHtml = sheetBody ? `<div class="sheetwrap" data-out data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet settings" role="dialog" aria-modal="true" aria-label="Settings" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, ...rules.slice(1)])}<div class="tablegrid lobbygrid">
 <div class="tablecol">${ring(center + pods, null, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, seat, n))}${opts}</div>
@@ -720,7 +720,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const sheetBody = sheet === "stats"
     ? `<h3>Table ${esc(lobby.code)}</h3><ul class="rules">${rules.map((r) => `<li>${r}</li>`).join("")}</ul><h4>Scores</h4>${scoresHtml(lobby, you)}<h4>Recent plays</h4>${log ? `<ol class="log">${log}</ol>` : `<p class="aside">No plays yet.</p>`}`
     : sheet === "settings" ? quickSettingsHtml({ prefs, autoPass, watch }) : "";
-  const sheetHtml = sheetBody ? `<div class="sheetwrap" data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet ${sheet}" role="dialog" aria-modal="true" aria-label="${sheet === "stats" ? "Game stats" : "Settings"}" data-act="noop">
+  const sheetHtml = sheetBody ? `<div class="sheetwrap" data-out data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet ${sheet}" role="dialog" aria-modal="true" aria-label="${sheet === "stats" ? "Game stats" : "Settings"}" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
 <div class="tablecol${tray.el === null ? (tray.up ? "" : " trayaway") : tray.up ? " trayin" : " trayout"}"${tray.el === null ? "" : ` style="--tel:${Math.round(tray.el)}ms"`}>${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, me, n))}

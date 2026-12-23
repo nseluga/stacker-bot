@@ -11,7 +11,9 @@ import { BACKGROUNDS, BOMBS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_S
   themeOf, themeSuitName, tierOf } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
 import { CUSTOM } from "./emote.js";
+import { glide, replay } from "./motion.js";
 import { serverOrigin } from "./net.js";
+import { paint } from "./patch.js";
 import { pop, tick, win } from "./sfx.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -94,7 +96,7 @@ export function lockerHtml(popup = false) {
   return `${popup ? "" : `<div class="lkback">${L.peek ? peekBack(L.peek) : backLink}</div>`}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
 <div class="lkmeta"><h2>${L.peek ? `${esc(L.peek)}'s Locker` : popup ? "Your look" : "Locker"}</h2><p class="aside">${have} of ${all} unlocked${L.peek ? " · what they wear is highlighted" : ` · ${L.data.frags} fragment${L.data.frags === 1 ? "" : "s"}${L.data.picked ? "" : " · pick anything to start wearing it"}`}</p>
 <div class="actions start">${links}</div></div></div>
-${bar}${L.peek ? "" : askBar(popup)}<div class="lkpane">${body}</div></section></div>`;
+${bar}${L.peek ? "" : askBar(popup)}<div class="lkpane" data-key="${L.tab}">${body}</div></section></div>`;
 }
 // The unlock bar for the locked item tapped last: what it is, Unlock for its fragments (or where it comes from), and
 // a way to the crates. Gone once the item is yours.
@@ -117,7 +119,7 @@ function buildPane() {
   const slots = `<div class="lkslots">${SLOTS.map((s) => `<button type="button" data-act="lkSlot" data-slot="${s}" aria-pressed="${L.slot === s}">${SLOT_NAME[s]}</button>`).join("")}</div>`;
   const skinNote = look.base !== "custom" && !["hat", "glasses"].includes(L.slot) ? `<p class="aside">You're wearing a premade skin. Picking a part here switches you to your own build.</p>` : "";
   const hatNote = L.slot === "hat" && !hatAllowed(look) ? `<p class="aside">This skin already wears a hat.</p>` : "";
-  return slots + skinNote + hatNote + `<div class="lkgrid">${partsOf(L.slot).map((it) => tile(it.id, { on: look[L.slot] === it.key && (look.base === "custom" || ["hat", "glasses"].includes(L.slot)) })).join("")}</div>`;
+  return slots + skinNote + hatNote + `<div class="lkgrid" data-key="${L.slot}">${partsOf(L.slot).map((it) => tile(it.id, { on: look[L.slot] === it.key && (look.base === "custom" || ["hat", "glasses"].includes(L.slot)) })).join("")}</div>`;
 }
 function skinsPane() {
   const look = L.draft;
@@ -299,7 +301,7 @@ export function peekHtml(name, p) {
 
 // The popups draw from the same state as the screen: redraw whichever is open.
 function redraw() {
-  if (lookView && !lookView.hidden) lookView.firstChild.innerHTML = lockerHtml(true);
+  if (lookView && !lookView.hidden) drawLook();
   if (passView && !passView.hidden) drawPass();
 }
 
@@ -321,6 +323,8 @@ function layer(id, onClick) {
   v.addEventListener("click", (e) => { if (e.target === v) v.hidden = true; else onClick?.(e); });
   return v;
 }
+// Close a popup that is made anew each time: it fades out, then goes.
+const shut = (v) => { v.hidden = true; setTimeout(() => v.remove(), 600); };
 let lookView = null, passView = null, giftView = null, view = null;
 // It sits outside #screen, so its clicks don't reach app.js: route them to onLockerClick here.
 const look = () => (lookView ??= layer("lookview", (e) => {
@@ -334,8 +338,9 @@ function openLook() {
   const v = look();
   v.firstChild.className = "cvbox lkpop";
   v.hidden = false;
-  v.firstChild.innerHTML = lockerHtml(true);
+  drawLook();
 }
+function drawLook() { paint(lookView.firstChild, lockerHtml(true), "look"); glide(lookView); }
 
 // The one-time gift (PROTOCOL.md, "Locker"): its message and crates, with a way to open them. app.js calls this
 // whenever the coach is idle; it shows a gift that is waiting, once.
@@ -363,7 +368,7 @@ function showChest() {
   L.chest = null;
   const v = layer("chestview", (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
-    if (act === "chClose" || act === "chOpen") v.remove();
+    if (act === "chClose" || act === "chOpen") shut(v);
     if (act === "chOpen") spin(c.tier, { item, title: c.title });
   });
   v.firstChild.className = "cvbox gfbox";
@@ -381,7 +386,7 @@ function showFollow() {
   // never over a table (the hash is #lobby=CODE whenever you are seated, mid-hand too): it comes once you are back home
   if (!L.data || pref.get("followSeen") === "1" || location.hash.startsWith("#lobby=") || document.querySelector(".crateview:not([hidden])")) return;
   pref.set("followSeen", "1");
-  const v = layer("followview", (e) => { if (e.target.closest("[data-act='flClose']")) v.remove(); });
+  const v = layer("followview", (e) => { if (e.target.closest("[data-act='flClose']")) shut(v); });
   v.firstChild.className = "cvbox gfbox";
   v.firstChild.innerHTML = `<span class="kick">We're on social media</span><h2 class="gfmsg">Give us a follow</h2>
 <p class="flsay">Stacker is on TikTok, YouTube and Instagram. A follow is the best way to help the game grow.</p>
@@ -424,7 +429,6 @@ function inspect(theme, ck, from, have = owned()) {
 function closeInspect() {
   if (!inspectView || inspectView.hidden) return;
   inspectView.hidden = true;
-  inspectView.innerHTML = "";
   if (inspectFrom?.isConnected) inspectFrom.focus({ preventScroll: true });
   inspectFrom = null;
 }
@@ -679,6 +683,7 @@ function note(html, onTap = () => { L.tab = "crates"; location.hash = "#locker";
   n._tap = onTap;
   n.innerHTML = html;
   n.hidden = false;
+  replay(n);
   clearTimeout(n._t);
   n._t = setTimeout(() => (n.hidden = true), 5000); // untapped, it goes after 5 s
 }

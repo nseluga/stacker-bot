@@ -116,8 +116,8 @@ test("an error that isn't about a move does not fade, even when a move was the l
 test("notice(): the hold-Pass hint fades and hides at 2.3 s, any other notice stays 5 s", () => {
   const classes = new Set(), timers = [];
   const n = { classList: { toggle: (k, on) => (on ? classes.add(k) : classes.delete(k)) } };
-  const notice = new Function("$", "setTimeout", "clearTimeout", `${cut("function notice(", "\n}\n")}\n}; return notice;`)(
-    () => n, (fn, ms) => timers.push({ fn, ms }), () => {});
+  const notice = new Function("$", "setTimeout", "clearTimeout", "replay", `${cut("function notice(", "\n}\n")}\n}; return notice;`)(
+    () => n, (fn, ms) => timers.push({ fn, ms }), () => {}, () => {});
   notice("hold", true);
   assert.ok(classes.has("fades"));
   assert.equal(n.hidden, false);

@@ -46,7 +46,7 @@
 .sheetx { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--field); font-size: 1rem; }
 .segrow { display: flex; flex-wrap: wrap; gap: 6px; }
 .segrow button { min-height: 36px; padding: .3rem .8rem; border-radius: 999px; border: 0; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); font-size: .85rem; }
-.segrow button[aria-pressed="true"] { background: var(--amber); color: #2e2c33; box-shadow: none; font-weight: 700; }
+.segrow button[aria-pressed="true"] { box-shadow: none; font-weight: 700; }
 .tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: .92rem; cursor: pointer; }
 .tog input { position: absolute; opacity: 0; pointer-events: none; }
 .tog i { flex: none; position: relative; width: 44px; height: 26px; border-radius: 999px; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); transition: background .15s; }
@@ -326,8 +326,8 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   html:root .home .panel input, html:root .home .panel .btn, html:root .home .seg span, html:root .home .panel .dd-btn { min-height: 40px; font-size: .95rem; }
   /* the tab bar along the bottom, as on a phone held upright */
   html:root .home .tabs { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-radius: 0; box-shadow: none;
-    background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid var(--line); view-transition-name: tabbar; }
-  html:root .tabs .thumb { display: none; }
+    background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid var(--line); }
+  .leaving .home .tabs { view-transition-name: tabbar; } /* motion.css: drops away with the old screen */
   html:root .home .tabs button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 48px; font-size: .68rem; }
   html:root .home .tabs button:is([aria-selected="true"], [aria-current="page"]) { color: var(--amber); }
   html:root .tabs .ti { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

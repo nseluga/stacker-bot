@@ -21,7 +21,9 @@ class Node {
   insertBefore(n, at) { n.remove(); this.childNodes.splice(at ? this.childNodes.indexOf(at) : this.childNodes.length, 0, n); n.parent = this; return n; }
   querySelectorAll() { return this.childNodes.flatMap((c) => [...(c.attrs.has("style") ? [c] : []), ...c.querySelectorAll()]); }
   isEqualNode(o) { return html(this) === html(o); }
-  getAnimations() { return (this.runs ??= [{ animationName: "x", currentTime: 900 }]); }
+  getAnimations() { return (this.runs ??= [{ animationName: "x", currentTime: 900, playState: "running" }]); }
+  get classList() { return { add: (c) => this.attrs.set("class", `${this.className} ${c}`) }; }
+  addEventListener(type, fn) { this[`on${type}`] = fn; }
   get content() { return this; }
   set innerHTML(src) {
     this.childNodes.length = 0;
@@ -111,6 +113,24 @@ test("an element added while its parent's animation runs gets today's clock, not
   const [one, two] = el.childNodes[0].childNodes;
   assert.equal(one.getAttribute("style"), null);
   assert.match(two.getAttribute("style"), /--el:600ms/);
+  clock = 900;
+  draw(`<div class="hand" style="--el:900ms"><i data-card="1"></i><i data-card="2"></i></div>`); // and keeps it: losing it would jump
+  assert.match(two.getAttribute("style"), /--el:600ms/);
+});
+
+test("a data-out element stays, out of the way, until it has animated out", () => {
+  const sheet = `<div class="wrap" data-out><b>s</b></div>`, [el, draw] = fresh(`<p id="a">A</p>${sheet}<p id="b">B</p>`), [a, old, b] = el.childNodes;
+  draw(`<p id="a">A</p><p id="b">B</p>`);
+  assert.equal(old.className, "wrap out");
+  assert.deepEqual(el.childNodes, [a, old, b]);
+  draw(`<p id="a">A2</p>${sheet}<p id="b">B</p>`); // opened again before it had gone: a new one
+  const again = el.childNodes.find((n) => n.className === "wrap");
+  assert.ok(again && again !== old);
+  old.onanimationend({ target: old });
+  assert.deepEqual(el.childNodes, [a, again, b]);
+  again.runs = []; // motion is off: gone at once
+  draw(`<p id="a">A2</p><p id="b">B</p>`);
+  assert.deepEqual(el.childNodes, [a, b]);
 });
 
 test("the field being typed in keeps its text; other fields and ticks take the new HTML's", () => {

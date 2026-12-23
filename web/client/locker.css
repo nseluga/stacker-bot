@@ -17,24 +17,22 @@
 
 /* the seven tabs: equal columns, an icon over a short label, so every one shows on a phone */
 .lktabs { display: grid; grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr)); margin: 0 -18px 14px; padding: 0 6px; border-bottom: 1px solid var(--line); }
-.lktabs button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; min-height: 56px; padding: 6px 2px 4px; background: none; border: 0;
-  border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--mute); cursor: pointer; font: 800 .78rem var(--display); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.lktabs button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; min-height: 56px; padding: 6px 2px 4px; background: none; border: 0; color: var(--mute); cursor: pointer; font: 800 .78rem var(--display); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 .lktabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .lktabs button:hover { color: var(--ink); }
-.lktabs button[aria-selected="true"] { color: var(--amber); border-bottom-color: var(--amber); }
+.lktabs button[aria-selected="true"] { color: var(--amber); }
 .lktabs button[aria-selected="true"] svg { stroke-width: 2.2; }
 .lktabs .lkbadge { position: absolute; top: 3px; left: calc(50% + 6px); }
 .lkbadge { display: inline-grid; place-items: center; min-width: 1.3em; height: 1.3em; padding: 0 .3em; border-radius: 1em; background: #d6453d; color: #fff; font-size: .75rem; letter-spacing: 0; }
 
 .lkslots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.lkslots button { min-height: 36px; padding: .3rem .75rem; border-radius: 999px; border: 2px solid var(--field-line); background: var(--field); color: var(--mute); cursor: pointer; font: 600 .85rem inherit; white-space: nowrap; }
-.lkslots button[aria-pressed="true"] { color: #fff; background: var(--door); border-color: var(--door-hi); }
+.lkslots button { min-height: 36px; padding: .3rem .75rem; border-radius: 999px; border: 0; box-shadow: inset 0 0 0 1px var(--field-line); background: var(--field); color: var(--mute); cursor: pointer; font: 600 .85rem inherit; white-space: nowrap; }
 
 .lkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin-bottom: 14px; }
 .lkgrid.small { grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); }
 .lktile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; cursor: pointer; color: var(--ink);
-  background: var(--field); border: 2px solid var(--field-line); border-bottom: 4px solid var(--rc, var(--field-line)); border-radius: 6px; font: inherit; transition: transform .12s, border-color .12s; }
-.lktile:hover { transform: translateY(-2px); }
+  background: var(--field); border: 2px solid var(--field-line); border-bottom: 4px solid var(--rc, var(--field-line)); border-radius: 6px; font: inherit; }
+@media (hover: hover) { .lktile:hover { transform: translateY(-2px); } }
 .lktile.on { border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber), 0 6px 16px rgba(0, 0, 0, .3); border-bottom-color: var(--rc, var(--amber)); }
 .lktile.locked .lkic { filter: grayscale(.9) brightness(.55); }
 .lktile.locked .lkname { color: var(--mute); }
@@ -87,8 +85,8 @@
 
 .lkranks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 2px 0 16px; }
 .lkrank { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 8px 4px 6px; cursor: pointer; color: var(--mute); font: inherit;
-  background: var(--field); border: 2px solid var(--field-line); border-bottom: 4px solid var(--rc); border-radius: 8px; transition: transform .12s, border-color .12s; }
-.lkrank:hover { transform: translateY(-2px); }
+  background: var(--field); border: 2px solid var(--field-line); border-bottom: 4px solid var(--rc); border-radius: 8px; }
+@media (hover: hover) { .lkrank:hover { transform: translateY(-2px); } }
 .lkrank.on { color: var(--ink); border-color: var(--amber); border-bottom-color: var(--rc); box-shadow: 0 0 0 2px var(--amber), 0 6px 16px rgba(0, 0, 0, .3); }
 .lkrank .card { width: min(100%, 76px); filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .4)); }
 .lkrank .lkname { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -289,11 +287,10 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 
 /* After a match, or your first visit of the day: the crate you earned, linking to the Locker. Over the home panel,
    the tab bar and the sheets, under the popups (.crateview: crates, the gift, the pass) and the tutorial; centred by
-   translate, since its pop-in animation owns transform. */
+   translate; its pop-in (motion.css) owns scale. */
 .cratenote { border: 0; font: inherit; cursor: pointer; text-align: left; position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 90; translate: -50% 0; display: flex; gap: 10px; align-items: center;
   width: max-content; max-width: calc(100vw - 24px);
-  padding: 8px 16px 8px 8px; border-radius: 10px; background: linear-gradient(var(--panel), var(--panel)), var(--bg); box-shadow: 0 0 0 2px var(--amber), 0 12px 30px rgba(0, 0, 0, .5); color: var(--ink); text-decoration: none;
-  animation: cvpop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+  padding: 8px 16px 8px 8px; border-radius: 10px; background: linear-gradient(var(--panel), var(--panel)), var(--bg); box-shadow: 0 0 0 2px var(--amber), 0 12px 30px rgba(0, 0, 0, .5); color: var(--ink); text-decoration: none; }
 .cratenote[hidden] { display: none; }
 body:has(.tablecol) .cratenote { bottom: auto; top: calc(62px + env(safe-area-inset-top)); } /* mid-hand: the bottom is Play and Pass */
 .cratenote .lkbox { width: 48px; }

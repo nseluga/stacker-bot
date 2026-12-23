@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { replay } from "../client/motion.js";
 
 const read = (f) => readFileSync(new URL(`../client/${f}`, import.meta.url), "utf8");
 const src = read("app.js"), css = read("style.css");
@@ -20,10 +21,11 @@ const mkNotice = () => {
     classList: { toggle: (k, on) => (on ? classes.add(k) : classes.delete(k)) },
     get hidden() { return hidden; },
     set hidden(v) { hidden = v; log.push(v ? "hide" : "show"); },
+    style: { set animation(v) { log.push(v ? "stop" : "play"); } },
     get offsetWidth() { log.push("layout"); return 1; },
   };
-  const notice = new Function("$", "setTimeout", "clearTimeout", `${cut("function notice(", "\n}\n")}\n}; return notice;`)(
-    () => n, (fn, ms) => (timers.set(++id, { fn, at: now + ms }), id), (t) => timers.delete(t));
+  const notice = new Function("$", "setTimeout", "clearTimeout", "replay", `${cut("function notice(", "\n}\n")}\n}; return notice;`)(
+    () => n, (fn, ms) => (timers.set(++id, { fn, at: now + ms }), id), (t) => timers.delete(t), replay);
   const to = (t) => {
     now = t;
     for (const [k, x] of timers) if (x.at <= now) timers.delete(k), x.fn();
@@ -31,14 +33,14 @@ const mkNotice = () => {
   return { n, notice, to, log, classes, timers };
 };
 
-test("a repeat tap restarts: hidden, laid out, shown, and the old timer cannot hide it early", () => {
+test("a repeat tap restarts: animation off, laid out, on again, and the old timer cannot hide it early", () => {
   for (const again of [500, 2100, 2299]) { // up, fading, about to go
     const { n, notice, to, log, timers } = mkNotice();
     notice("hold", true);
     to(again);
     log.length = 0;
     notice("hold", true);
-    assert.deepEqual(log, ["hide", "layout", "show"]);
+    assert.deepEqual(log, ["show", "stop", "layout", "play"]);
     assert.equal(timers.size, 1);
     to(again + 2299);
     assert.equal(n.hidden, false, `still up 2299 ms after a repeat at ${again}`);

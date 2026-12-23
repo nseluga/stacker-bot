@@ -5,10 +5,13 @@
 // Clocks are the custom properties that say how far along an animation is (ms since it began). A page built from
 // scratch needs them to carry on where the last one was. An element that stayed is already running, so a clock that
 // describes the same run is left alone (writing it would jump the animation); a new run writes it and starts over.
+//
+// An element marked data-out animates away (its CSS for the class "out") before it goes.
 const CLOCK = /(?:--(b?ph|fel|tel|el|sk|hel|pmel|shel|swel|bel|jel|rem|l0)|animation-delay)\s*:\s*(-?[\d.]+)(?:ms)?\s*;?/g;
 const SAME = 250; // ms: two readings of one start differ by a slow frame at most; two events in one spot are further apart
 const wroteAt = new WeakMap(); // element -> when its clocks were written (missing: when the screen was)
-let drawnAt = 0, drawnKey = null;
+const screens = new WeakMap(); // painted element -> the key it was last built for, and when
+let drawnAt = 0;
 
 const styleOf = (n) => n.getAttribute("style") ?? "";
 const still = (css) => css.replace(CLOCK, "").replace(/[\s;]+/g, "");
@@ -58,7 +61,8 @@ function patch(live, fresh, now, run = false, inherited = "") {
   const top = restart && !run;
   run ||= restart;
   if (run) wroteAt.set(live, now);
-  for (const { name } of [...live.attributes]) if (!fresh.hasAttribute(name) && !(name === "open" && live.nodeName === "DETAILS")) live.removeAttribute(name);
+  const keep = (name) => (name === "open" && live.nodeName === "DETAILS") || (name === "style" && !run && !still(was)); // only clocks, given when it was added
+  for (const { name } of [...live.attributes]) if (!fresh.hasAttribute(name) && !keep(name)) live.removeAttribute(name);
   for (const { name, value } of fresh.attributes) if (name !== "style" && live.getAttribute(name) !== value) live.setAttribute(name, value);
   if (css && (run ? was !== css : still(was) !== still(css))) live.setAttribute("style", run ? css : `${css.replace(CLOCK, "")};${(was.match(CLOCK) ?? []).join("")}`);
 
@@ -71,11 +75,22 @@ function patch(live, fresh, now, run = false, inherited = "") {
   if (top) for (const a of live.getAnimations?.({ subtree: true }) ?? []) if (a.animationName) a.currentTime = 0;
 }
 
+// Later redraws and taps pass it by until its animation is over.
+function drop(n) {
+  if (n.nodeType !== 1 || !n.hasAttribute("data-out")) return n.remove();
+  n.classList.add("out");
+  if (!n.getAnimations().some((a) => a.playState === "running")) return n.remove(); // motion is off
+  n.leaving = n.inert = true;
+  n.addEventListener("animationend", (e) => e.target === n && n.remove());
+  setTimeout(() => n.remove(), 600); // an animation that never ends (the tab was hidden)
+}
+
+const past = (n) => { while (n?.leaving) n = n.nextSibling; return n; };
 function patchKids(live, fresh, now, run, clocks) {
-  const old = [...live.childNodes], byLabel = new Map(labels(old).map((k, i) => [k, old[i]]));
+  const old = [...live.childNodes].filter((n) => !n.leaving), byLabel = new Map(labels(old).map((k, i) => [k, old[i]]));
   const want = [...fresh.childNodes], keys = labels(want), keep = new Set(keys);
-  for (const [k, n] of byLabel) if (!keep.has(k)) n.remove(); // first, so what stays rarely has to move: moving restarts animations
-  let at = live.firstChild;
+  for (const [k, n] of byLabel) if (!keep.has(k)) drop(n); // first, so what stays rarely has to move: moving restarts animations
+  let at = past(live.firstChild);
   want.forEach((n, i) => {
     const have = byLabel.get(keys[i]);
     if (!have) {
@@ -84,15 +99,16 @@ function patchKids(live, fresh, now, run, clocks) {
       for (const d of n.querySelectorAll?.("[style]") ?? []) wroteAt.set(d, now);
       return live.insertBefore(n, at);
     }
-    if (have === at) at = at.nextSibling; else live.insertBefore(have, at);
+    if (have === at) at = past(at.nextSibling); else live.insertBefore(have, at);
     patch(have, n, now, run, clocks);
   });
 }
 
 // key: which screen this is. The same one again is patched; another (or null) is built fresh.
 export function paint(el, html, key) {
-  const now = performance.now();
-  if (key === null || key !== drawnKey) { el.innerHTML = html; drawnKey = key; drawnAt = now; return; }
+  const now = performance.now(), last = screens.get(el);
+  if (key === null || key !== last?.key) { el.innerHTML = html; screens.set(el, { key, at: now }); return; }
+  drawnAt = last.at;
   const t = document.createElement("template");
   t.innerHTML = html;
   patchKids(el, t.content, now, false, "");

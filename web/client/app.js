@@ -13,6 +13,7 @@ import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
+import { PICKERS, arrive, glide, replay } from "./motion.js";
 import { paint } from "./patch.js";
 import { APP_STORE_WEB, CAMS, GUIDES, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
@@ -66,7 +67,7 @@ const TAB_HASH = { "#friends": "friends", "#ranks": "ranks", "#profile": "profil
 S.tab = TAB_HASH[location.hash] ?? (TABS.includes(pref.get("tab")) ? pref.get("tab") : "play");
 S.tabAt = -1e9;
 function setTab(t, focus = false) {
-  S.tab = t; S.tabAt = performance.now(); S.error = ""; S.errAt = null;
+  S.tabFrom = S.tab; S.tab = t; S.tabAt = performance.now(); S.error = ""; S.errAt = null;
   pref.set("tab", t);
   if (TAB_HASH[location.hash] && TAB_HASH[location.hash] !== t) history.replaceState(null, "", location.pathname + location.search); // a reload opens the tab you're on
   render();
@@ -315,8 +316,10 @@ function drawGate() {
   const g = S.gate;
   const html = !g ? "" : g.kind === "update" ? updateHtml(inApp()) : g.kind === "store" ? storeUpdateHtml(g.version) : g.kind === "invite" ? inviteAskHtml(g) : seasonNameHtml({ season: S.profile?.season, seasonEnds: S.profile?.seasonEnds, name: g.name, err: g.err, pending: g.pending });
   if (html === gateShown) return;
-  const field = $("sname") ? "sname" : "rname", typed = $(field)?.value;
-  gateShown = html; gateEl.hidden = !g; gateEl.innerHTML = html;
+  const field = $("sname") ? "sname" : "rname", typed = gateEl.hidden ? undefined : $(field)?.value;
+  gateShown = html; gateEl.hidden = !g;
+  if (!g) return; // what it showed stays while it fades out
+  gateEl.innerHTML = html;
   const f = $("sname") ?? $("rname");
   if (f) { if (typed !== undefined && f.id === field) f.value = typed; f.focus(); }
 }
@@ -786,7 +789,7 @@ function bar() {
   const toast = !!S.error && !((onForm() && S.errAt) || (S.fsheet && S.errAt === "friend")); // the lobby Friends sheet shows its own
   $("error").hidden = !toast;
   $("error").classList.toggle("fades", toast && S.error === S.moveErr);
-  $("error").textContent = toast ? S.error : "";
+  if (toast) $("error").textContent = S.error; // the old words stay while it fades out
 }
 
 // The turn marker is rebuilt on every render; carry its angle over so it slides (shortest way round).
@@ -844,13 +847,21 @@ function screenKind() {
   if (joined && lobby && r.lobbyCode === joined.code) return lobby.phase === "lobby" ? "lobby" : "table";
   return S.rejoining ? "wait" : r.lobbyCode ? "join" : "home";
 }
+// How far in from home each screen is: a deeper one opens towards you, going back sinks away (motion.css "Screens").
+const DEPTH = { home: 0, lobby: 2, table: 3, player: 2, games: 2 };
 let lastKind = null;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function render() {
-  const kind = screenKind();
-  const fade = lastKind !== null && kind !== lastKind && document.startViewTransition && !calm.matches;
+  const kind = screenKind(), html = document.documentElement, moved = lastKind !== null && kind !== lastKind && !calm.matches;
+  const way = (DEPTH[kind] ?? 1) >= (DEPTH[lastKind] ?? 1) ? "in" : "back";
   lastKind = kind;
-  if (fade) document.startViewTransition(draw).ready.catch(() => {}); else draw(); // a newer transition can cut this one short; that is fine
+  if (!moved) return draw();
+  // Only the old screen is turned into a picture, which fades out over the new one. The new one is live from its first
+  // frame: a screen that is itself a picture can't be tapped until the transition ends.
+  const next = () => { html.classList.remove("leaving"); html.dataset.way = way; draw(); arrive(screen, way); };
+  if (!document.startViewTransition) return next();
+  html.classList.add("leaving");
+  document.startViewTransition(next).ready.catch(() => {}); // a newer transition can cut this one short; that is fine
 }
 
 function draw() {
@@ -872,6 +883,7 @@ function draw() {
   if (!emotePop.hidden && !document.querySelector(".emotebtn")) emotePicker(false); // left the table
   if (key && document.activeElement === document.body) document.querySelector(key)?.focus();
   dock();
+  glide(screen);
 }
 // Home's notices (a crate to open, a friend's invite, someone's crate to watch) dock over the season pass strip, at
 // its place and size (locker.css "Docked"); on every other screen they keep their own spots. The strip's box is
@@ -1120,16 +1132,12 @@ function drawScreen() {
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
   show(r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
-    : homeHtml({ ...form, pass: passStrip(), pending: S.pending, banner, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
+    : homeHtml({ ...form, pass: passStrip(), pending: S.pending, banner, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
   const done = $(Object.keys(actOf).find((id) => actOf[id] === S.justSaved));
   if (done) done.value = done.defaultValue; // still focused, so the redraw left its text alone
   S.justSaved = null;
-  // the thumb was drawn at the last tab; move it two frames later so the slide plays across the re-render
-  const tabsEl = screen.querySelector(".home .tabs"), tabNow = TABS.indexOf(S.tab);
-  if (tabsEl && S.tabFrom !== S.tab) requestAnimationFrame(() => requestAnimationFrame(() => tabsEl.style.setProperty("--i", tabNow)));
-  S.tabFrom = S.tab;
   if ($("fname")) $("fname").value = S.clearFname ? "" : fname ?? "";
   if (ffocus && $("fname")) $("fname").focus(), $("fname").setSelectionRange(...ffocus);
   S.clearFname = false;
@@ -1596,11 +1604,14 @@ function notice(text, fades = false) {
   const n = $("notice");
   n.textContent = text;
   n.classList.toggle("fades", fades);
-  n.hidden = true; void n.offsetWidth; // hidden for one layout, so a repeat restarts the animation
   n.hidden = false;
+  replay(n); // a repeat pops in again
   clearTimeout(n.timer);
   n.timer = setTimeout(() => (n.hidden = true), fades ? 2300 : 5000);
 }
+
+document.addEventListener("change", (e) => e.target.closest?.(PICKERS) && glide(e.target.closest(PICKERS).parentNode)); // a radio changes without a redraw
+document.addEventListener("touchstart", () => {}, { passive: true }); // iOS shows :active (the pressed look) only on a page that listens for touches
 
 // Moving the create form off the ranked setup (4 players, first to 6, 30s) pops a short notice, once per move off.
 let wasRanked = true;

@@ -41,7 +41,7 @@
 [data-skin="beach"] .home .panel.tabbed::before { border-top: 0; backdrop-filter: blur(10px); }
 [data-skin="beach"] .btn { background: linear-gradient(#ffc46a, #ff8f4a); color: #3a1206; box-shadow: 0 6px 18px rgba(255, 143, 74, .35); }
 [data-skin="beach"] .btn.ghost { background: rgba(255, 243, 230, .08); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ghost-line); }
-[data-skin="beach"] .seg input:checked + span { background: #2fb3a8; border-color: #6fe0d4; color: #062a27; }
+[data-skin="beach"] { --pick: #2fb3a8; --pick-line: #6fe0d4; --pick-ink: #062a27; }
 [data-skin="beach"] .bar > i { background: #2fb3a8; } [data-skin="beach"] .bar.me > i { background: var(--amber); }
 [data-skin="beach"] :is(.disc, .demo .disc) { border: 10px solid #6b4426;
   background: radial-gradient(circle at 40% 35%, rgba(255, 200, 140, .28), transparent 55%), radial-gradient(circle, transparent 60%, rgba(40, 15, 5, .45)),
@@ -75,7 +75,7 @@
 [data-skin="alpine"] .panel, [data-skin="alpine"] .home .panel.tabbed::before { border-top: 0; box-shadow: inset 0 3px 0 #dde8f5, 0 18px 40px rgba(0, 0, 0, .5); }
 [data-skin="alpine"] .btn { background: #b2392e; color: #fff6ea; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25); }
 [data-skin="alpine"] .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ghost-line); }
-[data-skin="alpine"] .seg input:checked + span { background: #2f5d46; border-color: #6fa587; }
+[data-skin="alpine"] { --pick: #2f5d46; --pick-line: #6fa587; }
 [data-skin="alpine"] .bar > i { background: #6fa587; } [data-skin="alpine"] .bar.me > i { background: var(--amber); }
 [data-skin="alpine"] :is(.disc, .demo .disc) { border: 14px solid #3b2516;
   background: radial-gradient(circle at 45% 40%, rgba(255, 196, 107, .2), transparent 60%),
@@ -108,7 +108,7 @@
 [data-skin="rooftop"] .home .panel.tabbed::before { border-bottom: 0; }
 [data-skin="rooftop"] .btn { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px #ff4fa3, 0 0 14px rgba(255, 79, 163, .6), inset 0 0 14px rgba(255, 79, 163, .35); text-shadow: 0 0 8px #ff4fa3; }
 [data-skin="rooftop"] .btn.ghost { box-shadow: inset 0 0 0 2px rgba(63, 240, 255, .7), 0 0 10px rgba(63, 240, 255, .3); text-shadow: 0 0 8px rgba(63, 240, 255, .8); }
-[data-skin="rooftop"] .seg input:checked + span { background: rgba(255, 79, 163, .2); border-color: #ff4fa3; color: #fff; box-shadow: 0 0 12px rgba(255, 79, 163, .6); }
+[data-skin="rooftop"] { --pick: rgba(255, 79, 163, .2); --pick-line: #ff4fa3; --pick-glow: 0 0 12px rgba(255, 79, 163, .6); }
 [data-skin="rooftop"] .tabs button[aria-selected="true"] { text-shadow: 0 0 10px #3ff0ff; }
 [data-skin="rooftop"] .bar > i { background: #ff4fa3; box-shadow: 0 0 8px #ff4fa3; } [data-skin="rooftop"] .bar.me > i { background: #3ff0ff; box-shadow: 0 0 8px #3ff0ff; }
 [data-skin="rooftop"] :is(.disc, .demo .disc) { border: 6px solid #120b22;
@@ -199,7 +199,7 @@ html:root[data-skin="notebook"] .ring .pod.turn .nm { text-shadow: 1px 0 0 #fbf8
 :is([data-skin="light"], [data-skin="dark"]) :is(.btn, .seg.seg2 span) { font-family: var(--ui); font-weight: 600; text-transform: none; letter-spacing: 0; }
 :is([data-skin="light"], [data-skin="dark"]) .btn { background: var(--door); color: #fff; }
 :is([data-skin="light"], [data-skin="dark"]) .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ghost-line); }
-:is([data-skin="light"], [data-skin="dark"]) :is(input, select, .seg span, .dd-btn) { border-width: 1px; }
+:is([data-skin="light"], [data-skin="dark"]) :is(input, select, .dd-btn) { border-width: 1px; }
 :is([data-skin="light"], [data-skin="dark"]) :is(.field > span:not(.ferr), .field > legend, .kick, .pstats span, .recent .of) { font-family: var(--ui); text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .85rem; color: var(--mute); }
 :is([data-skin="light"], [data-skin="dark"]) :is(.chip, .rankchip, .tag, .badge) { font-family: var(--ui); }
 :is([data-skin="light"], [data-skin="dark"]) :is(.chip, .rankchip, .tag) { border-color: var(--line); }
@@ -293,7 +293,7 @@ html[data-skin="casino"] body::before { content: ""; position: fixed; inset: 0; 
   box-shadow: inset 0 0 0 1px rgba(224, 189, 106, .28), 0 18px 44px rgba(0, 0, 0, .5); }
 [data-skin="casino"] .btn { background: var(--red); color: #fbf1d9; box-shadow: inset 0 0 0 1px rgba(230, 197, 110, .65), 0 5px 14px rgba(0, 0, 0, .35); text-shadow: 0 1px 0 rgba(60, 0, 10, .5); }
 [data-skin="casino"] .btn.ghost { background: rgba(246, 236, 210, .05); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ghost-line); text-shadow: none; }
-[data-skin="casino"] .seg input:checked + span { background: #1d6b3e; border-color: var(--amber); color: #fbf1d9; }
+[data-skin="casino"] { --pick: #1d6b3e; --pick-line: var(--amber); --pick-ink: #fbf1d9; }
 [data-skin="casino"] .bar > i { background: #3f9a62; } [data-skin="casino"] .bar.me > i { background: var(--amber); }
 /* the table: green felt, brightest under the lamp and falling off toward the rail; the rail (casino-rail.svg: one wood,
    its grain bent round the table, lit from the top left, a soft shadow where it meets the felt); a thick ivory line inside
@@ -366,7 +366,7 @@ html:root[data-skin="casino"] .ring .pod .av::before { display: block; content: 
 [data-skin="moon"] .panel, [data-skin="moon"] .home .panel.tabbed::before { border-top: 0; backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px var(--line), 0 20px 50px rgba(0, 0, 0, .6); }
 [data-skin="moon"] .btn { background: #eef1f7; color: #141722; box-shadow: inset 0 -3px 0 rgba(20, 23, 34, .18), 0 6px 18px rgba(0, 0, 0, .4); }
 [data-skin="moon"] .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ghost-line); }
-[data-skin="moon"] .seg input:checked + span { background: #e0452b; border-color: #ff8a70; }
+[data-skin="moon"] { --pick: #e0452b; --pick-line: #ff8a70; }
 [data-skin="moon"] .bar > i { background: #8fb4ff; } [data-skin="moon"] .bar.me > i { background: var(--amber); }
 /* the table: the full Moon (skins/moonpad.svg), lit from the upper left, a soft glow round it */
 [data-skin="moon"] :is(.disc, .demo .disc) { border: 0; background: url(/skins/moonpad.svg) center / cover, #b9bbc0;
@@ -418,7 +418,7 @@ html:root[data-skin="casino"] .ring .pod .av::before { display: block; content: 
 /* at the table Pass is filled too, foam white beside Play's pink (the row's rounded-rectangle shape is style.css's) */
 [data-skin="pool"] .tablecol .actions:not(.start) .btn.ghost:not(.sortbtn) { background: linear-gradient(#ffffff, #d4f4ff); color: #063a58;
   box-shadow: inset 0 3px 0 rgba(255, 255, 255, .6), 0 6px 16px rgba(0, 40, 60, .35); }
-[data-skin="pool"] .seg input:checked + span { background: #ff5f8a; border-color: #ffb3c6; color: #fff; }
+[data-skin="pool"] { --pick: #ff5f8a; --pick-line: #ffb3c6; }
 [data-skin="pool"] .bar > i { background: #7fe7ff; } [data-skin="pool"] .bar.me > i { background: var(--amber); }
 /* the table: an inflatable ring. The disc itself is clear (the pool shows through its hole) and only throws the ring's
    shadow; the striped tube is its ::after, masked to a ring. */
