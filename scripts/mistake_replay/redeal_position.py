@@ -11,6 +11,7 @@ card-swap chains of oracle_arms/weighted_guess.py (mcmc_guessed_deals).
 
 import random
 
+from mistake_replay.read_mistake_replay import MIN_CHAIN_SHARE, MIN_DEALS_PER_CHAIN
 from mistake_replay.warm_up import (
     AIMED,
     BEST_START,
@@ -65,7 +66,7 @@ def rebuild_position(deck_order, deal_index, num_players, seat_agents, seed, rot
 
 
 def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_chain, warm_up_swaps,
-                    spacing_swaps, rng, slip=CHAIN_SLIP, warm_up=PLAIN):
+                    spacing_swaps, rng, slip=CHAIN_SLIP, warm_up=PLAIN, stop_early=False):
     """
     Draws deals of the unseen cards that could have led to this position.
     state, trace: the position, from rebuild_position; not changed. Only what the deciding seat can see
@@ -76,6 +77,8 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
     warm_up_swaps: swaps before a chain's first deal. spacing_swaps: swaps between its later deals.
     rng: random.Random the caller owns. slip: see CHAIN_SLIP.
     warm_up: how a chain spends its warm-up swaps, one of warm_up.WARM_UPS. PLAIN makes them all at slip.
+    stop_early: give up on the position, and return an empty list, once so many chains have failed that
+      is_readable must call it unreadable. False runs every chain.
     Returns a list of (chain, deal) in draw order: chain is 0 to C - 1, deal a HandState at the choice.
       At most C * D entries, since deals that do not match are dropped. A deal drawn twice is listed
       twice: how often a deal comes up is its weight.
@@ -89,6 +92,11 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
     position. Those deals are used to move around and then dropped (Solinas et al. 2023, Def. 1: such
     histories are invalid, not just unlikely).
 
+    Stopping early changes no result. A chain fails when it gives fewer than MIN_DEALS_PER_CHAIN matching
+    deals, and a position needs MIN_CHAIN_SHARE of its chains to be readable. With 16 chains it needs 12, so
+    the 5th failure settles it. An unreadable position adds nothing to the gain, however many deals it has.
+    Every chain that runs still runs to its end, and a readable position gets the same deals either way.
+
     Known limits. Forced turns are not scored, so a matching deal with one more scored choice is drawn
     about 1% less often at slip 0.01; a larger slip widens that. The heuristic estimates some odds with
     random draws and is asked here with a fixed seed, so a valid deal can sometimes be dropped.
@@ -100,7 +108,9 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
     match_model = BotStyles(seat_bots, MATCH_TEST_SLIP)
 
     matching_deals = []
+    failed_chains = 0
     for chain in range(chains):
+        deals_before_chain = len(matching_deals)
         # The first part of the warm-up, if it has one of its own. None: start from a random deal.
         if warm_up == PLAIN:
             chain_deal = None
@@ -139,4 +149,10 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
             match_score = guess_log_likelihood(None, None, chain_deal, trace, deciding_seat, match_model)
             if match_score > MATCH_LOG_CUT:
                 matching_deals.append((chain, chain_deal))
+
+        # The same test as is_readable, asked as if every chain still to come will succeed.
+        if len(matching_deals) - deals_before_chain < MIN_DEALS_PER_CHAIN:
+            failed_chains += 1
+        if stop_early and chains - failed_chains < MIN_CHAIN_SHARE * chains:
+            return []
     return matching_deals

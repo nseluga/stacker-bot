@@ -350,6 +350,10 @@ def main(argv=None):
     if args.chains is not None:
         if not 2 <= args.chains <= num_chains:
             parser.error(f"--chains must be 2 to {num_chains} for this run")
+        # A stopped position saved no deals, though its first C chains alone might have been readable.
+        for run_config in run_configs:
+            if args.chains < num_chains and run_config.get("stop_early", False):
+                parser.error("--chains cannot read fewer chains of a run made with --stop-early")
         num_chains = args.chains
         output_name = output_name + f"_c{num_chains}"
     if args.step is not None:

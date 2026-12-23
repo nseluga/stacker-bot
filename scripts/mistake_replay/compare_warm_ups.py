@@ -123,6 +123,9 @@ def pick_warm_up(arms, control_name, control_usable_share):
 def load_run(raw_dir, run_name):
     """One run's (run_config, positions), the positions as count_chains gives them."""
     run_config = json.loads((raw_dir / (run_name + ".json")).read_text())
+    # A stopped position saved no deals, so its good chains would be counted as failed.
+    if run_config.get("stop_early", False):
+        raise ValueError(f"{run_name} was made with --stop-early, so its chains cannot be counted")
     positions = []
     with open(raw_dir / (run_name + ".jsonl")) as raw_file:
         for line in raw_file:

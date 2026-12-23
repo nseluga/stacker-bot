@@ -9,10 +9,12 @@ import sys
 # The research scripts are not a package install, so put scripts/ on the path.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
+import numpy as np
 import pytest
 from evaluate_agents import select_deals
 from mistake_replay import redeal_position as redeal_module
 from mistake_replay import warm_up as warm_up_module
+from mistake_replay.read_mistake_replay import is_readable
 from mistake_replay.redeal_position import CHAIN_SLIP, rebuild_position, redeal_position
 from mistake_replay.warm_up import (
     AIMED,
@@ -426,3 +428,80 @@ def test_best_start_aimed_aims_from_the_best_deal(monkeypatch):
     assert last_swaps == 0.25 * WARM_UP_SWAPS
     # A coin flip for each of the 50 swaps: about 25 aimed.
     assert 13 < len(aimed_starts) < 37
+
+
+# catches: the early stop changing a position that can be read, or running on for one that cannot. The
+# reader's own is_readable decides which is which, so the two rules cannot drift apart.
+def test_early_stop_drops_only_unreadable_positions():
+    state, trace, seat_agents = small_endgame()
+    remembering_agents = []
+    for agent in seat_agents:
+        remembering_agents.append(remember_answers(agent))
+
+    # Chains this short fail often enough to give both kinds of position.
+    chains = 8
+    readable_count = 0
+    stopped_count = 0
+    for seed in range(20):
+        results = []
+        for stop_early in (False, True):
+            deals = redeal_position(state, trace, TESTED_SEAT, remembering_agents, chains, deals_per_chain=5,
+                                    warm_up_swaps=10, spacing_swaps=2, rng=random.Random(seed), stop_early=stop_early)
+            plain_deals = []
+            for chain, deal in deals:
+                plain_deals.append((chain, deal.hands))
+            results.append(plain_deals)
+        all_deals, kept_deals = results
+
+        # Equal scores everywhere: the chains agree, so only the number of good chains is judged.
+        chain_of_deal = []
+        for chain, unused_hands in all_deals:
+            chain_of_deal.append(chain)
+        same_scores = np.zeros((len(all_deals), 2))
+        if is_readable(np.array(chain_of_deal), same_scores, 0, chains):
+            readable_count += 1
+            assert kept_deals == all_deals
+        else:
+            stopped_count += 1
+            assert kept_deals == []
+    print(f"readable {readable_count}, stopped {stopped_count}")
+    assert readable_count > 0
+    assert stopped_count > 0
+
+
+# catches: stopping one failure early or late, or calling a chain failed at the wrong number of deals. A
+# good chain here gives 4 matching deals of 8 and a failed one 3, the two sides of the reader's limit.
+@pytest.mark.parametrize("failed_chains, chains_run, deals_kept", [
+    ((0, 3, 7, 15), 16, 12 * 4 + 4 * 3),
+    ((0, 3, 7, 9, 12), 13, 0),
+])
+def test_early_stop_waits_for_the_fifth_failed_chain(monkeypatch, failed_chains, chains_run, deals_kept):
+    deals_per_chain = 8
+    draws = []
+
+    def same_deal(net, window, state, trace, seat, play_model, chains, steps, rng, start_deal=None):
+        """Stands in for the swaps: the deal does not matter here."""
+        return True, [state]
+
+    def listed_match(net, window, deal, trace, seat, play_model):
+        """Says which draws match: the first 4 of a good chain, the first 3 of a failed one."""
+        chain = len(draws) // deals_per_chain
+        draw = len(draws) % deals_per_chain
+        draws.append(chain)
+        if chain in failed_chains:
+            matches = 3
+        else:
+            matches = 4
+        if draw < matches:
+            return 0.0
+        else:
+            return IMPOSSIBLE
+
+    monkeypatch.setattr(redeal_module, "mcmc_guessed_deals", same_deal)
+    monkeypatch.setattr(redeal_module, "guess_log_likelihood", listed_match)
+    state, trace, seat_agents = small_endgame()
+    deals = redeal_position(state, trace, TESTED_SEAT, seat_agents, 16, deals_per_chain, WARM_UP_SWAPS,
+                            SPACING_SWAPS, random.Random(SAMPLE_SEED), stop_early=True)
+    # A chain that starts always finishes.
+    assert len(draws) == chains_run * deals_per_chain
+    assert len(deals) == deals_kept

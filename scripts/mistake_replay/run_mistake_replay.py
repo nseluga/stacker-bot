@@ -17,6 +17,8 @@ Held-out rivals only finish the hands. The moves before the choice always come f
 Dev deals only: diagnostic, no claims. Run from the repo root:
   PYTHONPATH=src:scripts .venv/bin/python scripts/mistake_replay/run_mistake_replay.py --deals N --workers W
 --first-deal K skips deals 0 to K-1, so a finished run of K deals can be carried on instead of repeated.
+--stop-early gives up on a position once too many of its chains have failed for it to be read. Such a
+position is saved with no re-deals. The gains read from the run do not change (redeal_position).
 Output: runs/mistake_replay/<run name>.jsonl (one line per position) and .json (arguments, commit, time).
 """
 
@@ -119,7 +121,7 @@ def replay_game(job, tested_agent, q_scorer, rivals):
     """
     One deal at one home table: its kept positions, each with the raw scores of its re-deals.
     job: dict with deck_order, deal, seed, home_table, keep_rate, chains, deals_per_chain,
-      warm_up_swaps, spacing_swaps and warm_up.
+      warm_up_swaps, spacing_swaps, warm_up and stop_early.
     tested_agent: v0.1 as an agent. q_scorer: q_scorer(observation, actions) -> its Q per action.
     rivals: dict, table name -> its three rival agents.
     Returns a list of dicts, one per position: home_table, deal, seat, turn_index, unseen_cards, flagged,
@@ -178,7 +180,7 @@ def replay_game(job, tested_agent, q_scorer, rivals):
         deals = redeal_position(
             state, trace, tested_seat, remembering_agents, job["chains"], job["deals_per_chain"],
             job["warm_up_swaps"], job["spacing_swaps"], random.Random(f"{label}:{turn_index}:redeal"),
-            warm_up=job["warm_up"])
+            warm_up=job["warm_up"], stop_early=job["stop_early"])
 
         chains = []
         values = {}
@@ -237,6 +239,7 @@ def list_jobs(deck_orders, args):
                 "warm_up_swaps": args.warm_up_swaps,
                 "spacing_swaps": args.spacing_swaps,
                 "warm_up": args.warm_up,
+                "stop_early": args.stop_early,
             })
     return jobs
 
@@ -253,6 +256,7 @@ def main(argv=None):
     parser.add_argument("--warm-up-swaps", type=int, default=DEFAULT_WARM_UP_SWAPS)
     parser.add_argument("--warm-up", choices=WARM_UPS, default=PLAIN, help="how chains warm up (warm_up.py)")
     parser.add_argument("--spacing-swaps", type=int, default=DEFAULT_SPACING_SWAPS)
+    parser.add_argument("--stop-early", action="store_true", help="skip the rest of a position once it cannot be readable")
     parser.add_argument("--keep-rate", type=float, default=PILOT_KEEP_RATE, help="share of unflagged choices kept")
     parser.add_argument("--output-dir", type=Path, default=RAW_DIR, help="where the files go (smoke runs: scratch/)")
     args = parser.parse_args(argv)
@@ -268,6 +272,8 @@ def main(argv=None):
     # Plain runs keep the name they had before there was a choice of warm-up.
     if args.warm_up != PLAIN:
         run_name = run_name + "_" + args.warm_up
+    if args.stop_early:
+        run_name = run_name + "_stop"
     if args.first_deal > 0:
         run_name = run_name + f"_from{args.first_deal}"
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -300,6 +306,7 @@ def main(argv=None):
         "warm_up_swaps": args.warm_up_swaps,
         "spacing_swaps": args.spacing_swaps,
         "warm_up": args.warm_up,
+        "stop_early": args.stop_early,
         "keep_rate": args.keep_rate,
         "workers": args.workers,
         "positions": num_positions,
