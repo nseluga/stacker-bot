@@ -166,4 +166,6 @@ After M4's confirm: replace the placeholder with the confirmed net and drop the 
 generalist through the same sidecar with its own encoder.
 
 ## Outcome
-(filled when the gate passes)
+**Open** (checked 2026-12-22). Pieces 1–6 are done and the site is deployed (notebook 2026-12-01 and
+2026-12-02). No record was found in the notebook or decision log of the stage gate: Nate playing one
+full 4-player hand against the net.

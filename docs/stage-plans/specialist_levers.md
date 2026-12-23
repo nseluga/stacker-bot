@@ -192,4 +192,17 @@ when picked.
 Hypothesis, metric, N, seeds 0–2, budget, written in the decision log before any confirm run.
 
 ## Outcome
-(filled when the stage closes)
+Written 2026-12-22 from the decision log. The lever work ended 2026-12-21 ("Guesser work stops; next is
+a spot-finding check, then an ExIt arm and a match-aware arm"). The phase-boundary review is not done
+(notebook 2026-12-21), so the stage is not formally closed.
+
+- **Match-aware check:** inconclusive; kept as a lever (2026-12-09). It gets its own arm.
+- **Aux owner head:** not built (2026-12-11). The pieces above are history.
+- **Late search with honest guesses**, added after this plan: passed on sealed deals, +0.038
+  [+0.025, +0.051] points per hand against the ε 0.25 field (2026-12-20, Dial 6). No clear gain on the
+  heuristic or styles fields (2026-12-20, dev).
+- **Soft guesser:** failed its rules, S3 and S4 (2026-12-21, dev). The blended guesser was tuned, but
+  its reading run was stopped by choice, so it has no result.
+- **Not in this plan:** the hand-guess ceiling, late search and guesser work has no section above. Its
+  record is the notebook, 2026-12-12 to 2026-12-21, and the decision log.
+- **Next:** `mistake_replay.md`, which decides on the ExIt arm; the arms belong to `specialist_arms`.

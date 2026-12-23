@@ -66,7 +66,7 @@ Candidate, not yet in the map: `llm_tune` (open-weight LLM fine-tune; as the gen
 - Path: `docs/lab-notebook.md`
 
 ## Stage plans
-- Path: `docs/stage-plans/<slug>.md`, from `docs/stage-plans/_TEMPLATE.md`, written when the milestone is reached
+- Path: `docs/stage-plans/<slug>.md`, one per slug, a section per step. Written when the milestone is reached, from `~/os/skills/research-partner/stage-plan-template.md`; rules in that skill, "Stage plans"
 
 ## Library area
 - Path: `~/os/knowledge/library/big-two-ai/`

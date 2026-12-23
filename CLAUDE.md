@@ -4,7 +4,7 @@
 - **Architecture plan (the plan):** `~/personal-os/projects/big-two-ai/architecture-plan.md` — the spec: scope, home rules, rules of evidence, milestones, starting hypotheses
 - **Research manifest:** [`docs/research-manifest.md`](docs/research-manifest.md) — frozen rules, paths, slug map
 - **Decision log / lab notebook:** `docs/decision-log.md`, `docs/lab-notebook.md`
-- **Stage plans:** `docs/stage-plans/<slug>.md`, one per stage, written when its milestone is reached
+- **Stage plans:** `docs/stage-plans/<slug>.md`, one per slug, a section per step, written when its milestone is reached
 - **Project index:** `~/os/projects/big-two-ai/README.md`
 - **Process standard:** `~/os/knowledge/frameworks/research-standards.md`; code style `research-code-standards.md`
 - **Research work only** (not `web/`): read `~/os/knowledge/frameworks/playbooks/research.md` first.
