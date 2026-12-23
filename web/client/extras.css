@@ -239,7 +239,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
   .home .demo { grid-column: 2; grid-row: 1 / 3; width: min(34vw, 190px); margin: 0; }
   .home .panel.tabbed { margin-top: 10px; padding-bottom: 40px; }
   .home .panel.tabbed::before { -webkit-mask: linear-gradient(#000 calc(100% - 40px), transparent); mask: linear-gradient(#000 calc(100% - 40px), transparent); }
-  .home .tabs { margin-bottom: 14px; } .home .tabs button { min-height: 48px; }
+  .tabs.nav { margin-bottom: 14px; } .tabs.nav button { min-height: 48px; }
   .home .pane > .field, .home .setrow { margin-bottom: 14px; }
 }
 /* Phone table: both toggles on one line, scores side by side instead of one per row. */

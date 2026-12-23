@@ -48,9 +48,9 @@ test("render.js no longer exports the page nav; css has no .appnav", async () =>
   for (const f of ["style.css", "mobile.css", "extras.css", "locker.css", "app.js", "render.js"]) assert.doesNotMatch(read(f), /appnav|NAV_TAB|appNavHtml/, f);
 });
 
-test("app.js: #ranks/#friends/#profile open home at that tab; every menu route still resolves", () => {
+test("app.js: #play/#ranks/#friends/#profile open home at that tab; every menu route still resolves", () => {
   const a = read("app.js");
-  assert.match(a, /TAB_HASH = \{ "#friends": "friends", "#ranks": "ranks", "#profile": "profile" \}/);
+  assert.match(a, /TAB_HASH = \{ "#play": "play", "#friends": "friends", "#ranks": "ranks", "#profile": "profile" \}/);
   assert.match(a, /if \(TAB_HASH\[location\.hash\]\) S\.tab = TAB_HASH\[location\.hash\]/); // hashchange, back from the leaderboard
   assert.doesNotMatch(a, /S\.tabFrom = t; location\.hash = ""/); // the old "tab bar on a sub page" bounce is gone
   for (const h of ["#howto", "#ratings", "#leaderboard", "#games", "#locker", "#locker=", "#player="]) assert.ok(a.includes(`"${h}"`) || a.includes(`(${JSON.stringify(h)})`), h);

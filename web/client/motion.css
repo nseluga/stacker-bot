@@ -28,11 +28,12 @@ html:root :is(.tabs, .lktabs, .lkslots, .segrow) button:is([aria-selected="true"
 .segrow { --pick: var(--amber); --pick-line: transparent; --pick-ink: #2e2c33; --pick-glow: 0 0 transparent; }
 .lktabs button[aria-selected="true"]::before { inset: auto 0 -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--amber); box-shadow: none; }
 
-/* home's tabs. Wide: a lit plate. Phone: a glow behind the icon, which pops as it is chosen */
-html:root .home .tabs button[aria-selected="true"]::before { border-radius: 9px; background: color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+/* the bar: a lit plate behind the page you are on, whose icon pops as it is chosen on a phone */
+html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"]) { z-index: 0; }
+html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 9px; background: color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
 @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
-  html:root .home .tabs button[aria-selected="true"]::before { background: color-mix(in srgb, var(--amber) 20%, transparent); box-shadow: none; clip-path: inset(0 calc(50% - 30px) calc(100% - 28px) round 14px); }
-  .tabs button[aria-selected="true"] .ti { animation: tipop var(--slow) var(--pop); }
+  html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::before { inset: 0 6px; border-radius: 14px; background: color-mix(in srgb, var(--amber) 16%, transparent); box-shadow: none; }
+  .tabs button:is([aria-selected="true"], [aria-current="page"]) .ti { animation: tipop var(--slow) var(--pop); }
 }
 @keyframes tipop { from { scale: .75; } }
 
@@ -60,6 +61,7 @@ html:root .home .tabs button[aria-selected="true"]::before { border-radius: 9px;
 [data-way="back"] { --far: .94; } /* going back, it sinks away */
 @keyframes screenout { to { opacity: 0; scale: var(--far, 1.05); } }
 ::view-transition-old(tabbar) { animation: bardrop var(--mid) var(--ease) both; }
+[data-bar="stays"]::view-transition-old(tabbar) { animation: none; opacity: 0; } /* the next screen has it too, in the same place */
 @keyframes bardrop { to { translate: 0 100%; } }
 
 /* ---- Popups, sheets and toasts leave as well as arrive ---- */

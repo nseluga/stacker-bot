@@ -60,7 +60,8 @@ test("after a finished match, leave then join (or watch) lands at the other tabl
 // app.js is browser-only: read as source. A match still being played must keep its seat.
 test("app.js: create/join and watch drop a finished seat, and only a finished (or empty, undealt) one", () => {
   assert.match(src, /const matchDone = \(lobby\) => lobby\?\.phase === "matchOver";/);
-  assert.match(src, /if \(mine && \(aloneAt\(at\) \|\| matchDone\(at\)\)\) dropSeat\(\);\s*else if \(mine\) \{ S\.error = oneTable\(mine\)/);
+  assert.match(src, /const freeToGo = \(at = S\.joined \? S\.lobby : S\.seated\) => aloneAt\(at\) \|\| matchDone\(at\);/);
+  assert.match(src, /if \(mine && freeToGo\(\)\) dropSeat\(\);\s*else if \(mine\) \{ S\.error = oneTable\(mine\)/);
   assert.match(src, /act === "spectate"\) \{\s*if \(S\.joined && matchDone\(S\.lobby\)\) dropSeat\(\);[^\n]*\n\s*send\(\{ type: "spectate"/);
 });
 

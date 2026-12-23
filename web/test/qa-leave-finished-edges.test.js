@@ -15,24 +15,25 @@ const cut = (from, to) => {
   return src.slice(a, b);
 };
 const click = new Function("env", `
-  const { S, net, loadSession, clearSession, send, rejoin, render, route, store, $, pid, formValues, act } = env;
+  const { S, net, loadSession, clearSession, send, rejoin, render, route, store, $, pid, quickBot, act } = env;
   ${cut("const oneTable =", "// Your dealt hand's")}
   const val = (id) => $(id)?.value.trim() ?? "";
   if (act === "spectate") { ${cut("if (S.joined && matchDone(S.lobby)) dropSeat();", "\n  }")} }
-  else { ${cut('if (act === "create" || act === "join") {', '} else if (act === "rejoin") rejoin();')} } }
+  else { ${cut('if (act === "create" || act === "join" || act === "quick") {', '} else if (act === "rejoin") rejoin();')} } }
 `);
 
 // A player with a seat at OLDT, "joined" in this tab or only saved from an earlier visit, doing `act` toward NEWT.
 function run({ act, phase, how, humans = 2, code = "NEWT", name = "me" }) {
   const lobby = { phase, seats: Array.from({ length: 4 }, (_, i) => ({ kind: i < humans ? "human" : "bot" })) };
   const S = how === "joined" ? { joined: { code: "OLDT", seat: 0 }, lobby, seated: null } : { joined: null, lobby: null, seated: lobby };
+  S.setup = { numPlayers: 4, numDecks: 1, target: 6, clock: 30, botWait: "1" };
   if (how === "saved") lobby.code = S.seated.code = "OLDT";
   let session = { code: "OLDT", token: "t" };
   const out = [], fields = { name, jname: name, code, target: "6", clock: "30", botwait: "1" };
   click({
     act, S, pid: "p", store: { set() {}, get: () => name }, render() {}, rejoin: () => out.push({ type: "rejoin" }),
     net: { send: (m) => out.push(m) }, send: (m) => out.push(m), loadSession: () => session, clearSession: () => (session = null),
-    route: () => ({ lobbyCode: code }), $: (id) => (id in fields ? { value: fields[id] } : null), formValues: () => ({ numPlayers: 4, numDecks: 1 }),
+    route: () => ({ lobbyCode: code }), $: (id) => (id in fields ? { value: fields[id] } : null), quickBot: () => "greedy",
   });
   return { S, out, kept: !!session, types: out.map((m) => m.type) };
 }
@@ -40,9 +41,9 @@ function run({ act, phase, how, humans = 2, code = "NEWT", name = "me" }) {
 for (const how of ["joined", "saved"]) {
   const give = how === "joined" ? "leave" : "forfeit";
   test(`${how} seat, match over: create and join give the seat up first, then go`, () => {
-    for (const act of ["create", "join"]) {
+    for (const act of ["create", "join", "quick"]) {
       const r = run({ act, how, phase: "matchOver" });
-      assert.deepEqual(r.types, [give, act]);
+      assert.deepEqual(r.types, [give, act === "quick" ? "create" : act]);
       assert.equal(r.kept, false);
       assert.equal(r.S.joined, null);
       assert.equal(r.S.seated, null);
@@ -51,7 +52,7 @@ for (const how of ["joined", "saved"]) {
   });
   test(`${how} seat, match not over: create and join are refused and the seat is kept`, () => {
     for (const phase of ["hand", "handOver", "lobby"])
-      for (const act of ["create", "join"]) {
+      for (const act of ["create", "join", "quick"]) {
         const r = run({ act, how, phase });
         assert.deepEqual(r.types, [], `${phase} ${act}`);
         assert.equal(r.kept, true);
@@ -73,12 +74,16 @@ test("watching from a finished joined seat leaves first", () => {
   assert.equal(r.kept, false);
 });
 
-test("a finished seat is not given up by your own table's code, a missing name or a missing code", () => {
-  for (const [over, types] of [[{ code: "OLDT" }, ["rejoin"]], [{ name: "" }, []], [{ code: "" }, []]]) {
+test("a finished seat is not given up by your own table's code or a missing code", () => {
+  for (const [over, types] of [[{ code: "OLDT" }, ["rejoin"]], [{ code: "" }, []]]) {
     const r = run({ act: "join", how: "joined", phase: "matchOver", ...over });
     assert.deepEqual(r.types, types, JSON.stringify(over));
     assert.equal(r.kept, true);
   }
+});
+
+test("no name yet is no reason to refuse: the server asks a new player for one", () => {
+  assert.equal(run({ act: "join", how: "joined", phase: "matchOver", name: "" }).out[1].name, "Player");
 });
 
 // rejoin() and the `joined` branch, run from the source the same way.

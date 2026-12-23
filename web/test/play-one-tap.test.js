@@ -1,0 +1,67 @@
+// Home's Play button: one tap opens a table, seats a bot in every chair and deals (app.js quickStep, run here against the
+// real server). With a game still going, the same button goes back to it instead.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, test } from "node:test";
+import { register } from "node:module";
+import WebSocket from "ws";
+import { greedyAgent } from "../engine/agents.js";
+import { startServer } from "../server/index.js";
+
+register("./qa-ui-hooks.mjs", import.meta.url);
+const { homeHtml } = await import("../client/render.js");
+const { offeredBots } = await import("../client/bots.js");
+
+const src = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
+const a = src.indexOf("const quickBot ="), b = src.indexOf("function send(msg)", a);
+assert.ok(a >= 0 && b > a, "app.js no longer has quickBot ... send");
+const chain = (S, send) => new Function("S", "send", "offeredBots", `${src.slice(a, b)}; return { quickBot, quickStep };`)(S, send, offeredBots);
+
+const server = await startServer({ port: 0, botDelayMs: 0, agents: { greedy: greedyAgent } });
+after(() => server.close());
+
+// Runs the chain for one table and says what it sent. meanwhile(lobby): something else that happens on the first lobby.
+function play(numPlayers, meanwhile) {
+  return new Promise((done, fail) => {
+    const ws = new WebSocket(`ws://localhost:${server.port}/ws`), sent = [], S = { quick: "open", agents: ["greedy"], models: [], lobby: null };
+    const send = (m) => { sent.push(m.type); ws.send(JSON.stringify(m)); };
+    const { quickStep } = chain(S, send);
+    const end = (how) => { clearTimeout(late); ws.close(); done({ how, sent, S }); };
+    const late = setTimeout(() => fail(new Error(`stuck: ${sent} ${S.quick}`)), 5000);
+    ws.on("open", () => send({ type: "create", name: "me", numPlayers }));
+    ws.on("message", (d) => {
+      const m = JSON.parse(d);
+      if (m.type === "lobby") { S.lobby = m.lobby ?? m; meanwhile?.(S); quickStep(); if (S.quick === null && S.lobby.phase === "lobby") end("stopped"); }
+      if (m.type === "state") end("dealt");
+      if (m.type === "error") fail(new Error(m.message));
+    });
+  });
+}
+
+test("one tap: create, a bot in every open chair, deal, each sent once", async () => {
+  for (const n of [3, 4, 5]) {
+    const { how, sent } = await play(n);
+    assert.equal(how, "dealt");
+    assert.deepEqual(sent, ["create", ...Array(n - 1).fill("setSeat"), "start"]);
+  }
+});
+
+test("a chain called off (an error, a lost connection) sends nothing more", async () => {
+  const { how, sent } = await play(4, (S) => (S.quick = null));
+  assert.equal(how, "stopped");
+  assert.deepEqual(sent, ["create"]);
+});
+
+test("home: Play is the button, and Continue takes its place while a game is going", () => {
+  const form = { err: {}, numPlayers: 4, target: 6, clock: 30, bots: true };
+  assert.match(homeHtml(form), /data-act="quick"[^>]*><b>Play<\/b><small>Against bots/);
+  assert.match(homeHtml({ ...form, bots: false }), /<b>Play<\/b><small>No bots play 4 players yet/);
+  const lobby = { phase: "hand", handNumber: 2 }, banner = '<div class="seatbanner"></div>';
+  const here = homeHtml({ ...form, banner, seat: { code: "ABCD", here: true, lobby } });
+  assert.match(here, /href="#lobby=ABCD"><b>Continue<\/b><small>Table ABCD · hand 2, in progress/);
+  assert.doesNotMatch(here, /data-act="(quick|create|forfeit)"|seatbanner/);
+  const away = homeHtml({ ...form, banner, seat: { code: "ABCD", here: false, lobby } });
+  assert.match(away, /data-act="rejoin"[^>]*><b>Continue/);
+  assert.match(away, /data-act="forfeit"/);
+  assert.match(homeHtml({ ...form, tab: "ranks", banner, seat: { code: "ABCD", here: false, lobby } }), /seatbanner/); // the other tabs keep the note
+});

@@ -95,12 +95,8 @@ export const TIPS = {
 // The site tour on the home screen: each step points at a tab and waits for you to open it.
 // tab: the step is done once that tab is open. tap: the step waits for a tap instead.
 export const TOUR = [
-  { at: '[data-act="create"]', say: "Start a game here", tab: "play", tap: true },
-  { at: ".joinbox", say: "Got a table code? Join here", tab: "play", tap: true },
-  { at: "#tab-friends", say: "Tap Friends to play together", tab: "friends" },
-  { at: "#tab-ranks", say: "Tap Ranks for the leaderboard", tab: "ranks" },
-  { at: "#tab-profile", say: "Tap Profile for your stats", tab: "profile" },
-  { at: '.pdoor[href="#locker"]', say: "Your Locker: avatar, decks and crates", tab: "profile", tap: true },
-  { at: "#tab-learn", say: "Tap Learn for rules and practice", tab: "learn" },
+  { at: '[data-act="quick"]', say: "One tap deals you a game", tab: "play", tap: true },
+  { at: ".ptiles", say: "Friends play here. The rules are here too", tab: "play", tap: true },
+  { at: "#tab-locker", say: "Your avatar, decks and crates", tab: "play", tap: true },
   { at: null, say: "You're all set!", done: true },
 ];

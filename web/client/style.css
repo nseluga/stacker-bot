@@ -73,7 +73,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 .home .panel.tabbed { display: flex; flex-direction: column; margin: 0; padding: 0 36px 130px; background: none; box-shadow: none; border-top: 0; position: relative; isolation: isolate; }
 .home .panel.tabbed::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 4px 4px 10px 10px; border-top: 3px solid var(--door); background: var(--panel);
   -webkit-mask: linear-gradient(#000 calc(100% - 130px), transparent); mask: linear-gradient(#000 calc(100% - 130px), transparent); }
-.home .tabs { margin: 0 -36px 32px; padding: 0 14px; } .home .tabs button { min-height: 72px; font-size: 1.3rem; }
+.tabs.nav { margin: 0 -36px 32px; padding: 0 14px; } .tabs.nav button { min-height: 72px; font-size: 1.3rem; }
 .home .panel input, .home .panel .btn, .home .seg span { min-height: 60px; font-size: 1.15rem; } .home .seg span { font-size: 1.4rem; } .home .pane > .field { margin-bottom: 26px; }
 .home .field > span, .home .field > legend { font-size: .82rem; } .home .learn { gap: 14px; } .home .learn a { padding: 24px 26px; gap: 6px; } .home .learn b { font-size: 1.6rem; } .home .learn span { font-size: 1.05rem; }
 .home .panes { flex: 1; }
@@ -83,12 +83,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
   .home .pane { overflow-y: auto; } .home .pane > * { flex-shrink: 0; }
   /* the panel is as tall as the title and table beside it, and Play spreads its groups evenly down that height */
   .home .panel.tabbed { align-self: stretch; padding-bottom: 36px; } .home .panel.tabbed::before { -webkit-mask: none; mask: none; }
-  #pane-play { justify-content: space-between; } #pane-play > * { margin-bottom: 0; } }
+}
 body:has(.home) #screen { max-width: min(100vw, 94rem); padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
 body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right there */
 @media (max-width: 860px) { .home { grid-template-columns: 1fr; padding: 0; } .home .demo { width: min(78vw, 320px); margin: 10px auto 0; }
   .home .panel.tabbed { margin-top: 20px; padding: 0 16px 90px; } .home .panel.tabbed::before { -webkit-mask: linear-gradient(#000 calc(100% - 90px), transparent); mask: linear-gradient(#000 calc(100% - 90px), transparent); }
-  .home .tabs { margin: 0 -16px 20px; padding: 0 6px; } .home .tabs button { min-height: 56px; font-size: 1.1rem; } .home .panel input, .home .panel .btn, .home .seg span { min-height: 48px; font-size: 1rem; } }
+  .tabs.nav { margin: 0 -16px 20px; padding: 0 6px; } .tabs.nav button { min-height: 56px; font-size: 1.1rem; } .home .panel input, .home .panel .btn, .home .seg span { min-height: 48px; font-size: 1rem; } }
 .hero h1 { margin: 0; line-height: .92; font-size: clamp(4.5rem, 15vw, 10rem); color: var(--amber); text-shadow: 0 0 30px rgba(230,160,70,.22); }
 
 /* round table */
@@ -510,13 +510,13 @@ html:not([data-skin]) .board :is(td, th) { font-variant-numeric: tabular-nums; }
    motion.css. Phone: a fixed bottom bar with icons. Colors come from the skin's tokens; Patio's own follow each rule.
    The other menu pages (the Locker, past games, the leaderboard, a player) have no tab bar: each has a back link. */
 .tabs .ti { display: none; }
-html:root .home .tabs { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); margin: 22px 0 24px; padding: 3px; border: 0; border-radius: 12px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); }
-html:not([data-skin]) .home .tabs { background: rgba(0, 0, 0, .3); }
-html:root .home .tabs button { min-height: 42px; margin: 0; padding: 0; border: 0; color: var(--mute); font-size: 1rem; }
-html:not([data-skin]) .home .tabs button { font: 500 1rem var(--ui); text-transform: none; letter-spacing: 0; }
-html:root .home .tabs button:is([aria-selected="true"], [aria-current="page"]) { color: var(--ink); }
+html:root .tabs.nav { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); margin: 22px 0 24px; padding: 3px; border: 0; border-radius: 12px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); }
+html:not([data-skin]) .tabs.nav { background: rgba(0, 0, 0, .3); }
+html:root .tabs.nav button { min-height: 42px; margin: 0; padding: 0; border: 0; color: var(--mute); font-size: 1rem; }
+html:not([data-skin]) .tabs.nav button { font: 500 1rem var(--ui); text-transform: none; letter-spacing: 0; }
+html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"]) { color: var(--ink); }
 /* skin faces are wider and letterspaced: shrink the labels with the window so six fit the narrow two-column panel */
-html[data-skin] .home .tabs button { min-width: 0; font-size: clamp(.68rem, 1.15vw, 1rem); }
+html[data-skin] .tabs.nav button { min-width: 0; font-size: clamp(.68rem, 1.15vw, 1rem); }
 @media (max-width: 860px) {
   /* phone home: only the open tab takes room, so the panel is as tall as that tab */
   .home .pane[inert] { display: none; }
@@ -524,12 +524,12 @@ html[data-skin] .home .tabs button { min-width: 0; font-size: clamp(.68rem, 1.15
      and the panel sits above its neighbours so the bar is on top of the page. */
   html:root .home { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   html:root .home .panel.tabbed { z-index: 60; padding-top: 18px; padding-bottom: 20px; }
-  html:root .home .tabs { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 4px 4px max(6px, calc(env(safe-area-inset-bottom) - 12px)); border-radius: 0; box-shadow: none;
-    background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid var(--line); }
-  .leaving .home .tabs { view-transition-name: tabbar; } /* motion.css: drops away with the old screen */
-  html:not([data-skin]) .home .tabs { background: rgba(22, 22, 28, .82); border-top-color: rgba(255, 255, 255, .08); }
-  html:root .home .tabs button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 44px; font-size: .66rem; }
-  html:root .home .tabs button:is([aria-selected="true"], [aria-current="page"]) { color: var(--amber); }
+  html:root .tabs.nav { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 4px 4px max(6px, calc(env(safe-area-inset-bottom) - 12px)); border-radius: 0; box-shadow: none;
+    background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid var(--line); }
+  .leaving .tabs.nav { view-transition-name: tabbar; } /* motion.css: drops away with the old screen */
+  html:not([data-skin]) .tabs.nav { background: rgba(22, 22, 28, .94); border-top-color: rgba(255, 255, 255, .08); }
+  html:root .tabs.nav button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 44px; font-size: .66rem; }
+  html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"]) { color: var(--amber); }
   html:root .tabs .ti { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   html:root .tabs button:is([aria-selected="true"], [aria-current="page"]) .ti { stroke-width: 2.2; }
   html:root .tabs .badge { position: absolute; top: 2px; left: 55%; }

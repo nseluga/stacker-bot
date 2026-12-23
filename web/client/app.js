@@ -13,9 +13,10 @@ import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
+import { offeredBots } from "./bots.js";
 import { PICKERS, arrive, glide, replay } from "./motion.js";
 import { paint } from "./patch.js";
-import { APP_STORE_WEB, CAMS, GUIDES, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, isRankedSetup, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
+import { APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -63,24 +64,27 @@ const S = {
 const $ = (id) => document.getElementById(id);
 // This browser's leaderboard identity: random, kept in localStorage, never shown. Clearing site data starts a new player.
 // #friends, #ranks and #profile open home at that tab (the Profile tab is your whole profile; there is no page apart from it).
-const TAB_HASH = { "#friends": "friends", "#ranks": "ranks", "#profile": "profile" };
+const TAB_HASH = { "#play": "play", "#friends": "friends", "#ranks": "ranks", "#profile": "profile" };
 S.tab = TAB_HASH[location.hash] ?? (TABS.includes(pref.get("tab")) ? pref.get("tab") : "play");
 S.tabAt = -1e9;
 function setTab(t, focus = false) {
+  if (t === "locker") return void (location.hash = "#locker");
   S.tabFrom = S.tab; S.tab = t; S.tabAt = performance.now(); S.error = ""; S.errAt = null;
   pref.set("tab", t);
   if (TAB_HASH[location.hash] && TAB_HASH[location.hash] !== t) history.replaceState(null, "", location.pathname + location.search); // a reload opens the tab you're on
-  render();
+  if (route().home) render(); else location.hash = t; // the Locker's bar: hashchange draws home
   if (focus) $("tab-" + t)?.focus();
 }
-// Tabs follow the ARIA pattern: arrow keys (and Home/End) move between them.
+// Tabs follow the ARIA pattern: arrow keys (and Home/End) move between them. The Locker is another screen, so reaching it
+// only focuses it; Enter opens it.
 document.addEventListener("keydown", (e) => {
   if (e.target.getAttribute?.("role") !== "tab") return;
-  const i = TABS.indexOf(S.tab), n = TABS.length;
+  const i = NAV.indexOf(e.target.dataset.tab), n = NAV.length;
+  if (i < 0) return;
   const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
   if (to === undefined) return;
   e.preventDefault();
-  setTab(TABS[to], true);
+  if (NAV[to] === "locker" || NAV[to] === S.tab) $("tab-" + NAV[to]).focus(); else setTab(NAV[to], true);
 });
 // A first visit (no player id yet) opens the tutorial table (#tutorial); How to play links to it too.
 // A link from "Save your player code" (Locker): #code=<pid> opens Profile with that code in "Use a saved code", so
@@ -343,7 +347,7 @@ function saveSeasonName() {
 gateEl.addEventListener("click", (e) => {
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (act === "reload") location.reload();
-  else if (act === "gateBack") { S.gate = null; render(); }
+  else if (act === "gateBack") { S.gate = S.quick = null; render(); }
   else if (act === "seasonName") saveSeasonName();
   else if (act === "inviteSend") sendInvite();
   else if (act === "inviteSkip") inviteDone();
@@ -423,6 +427,7 @@ const tableCode = () => S.joined?.code ?? S.seated?.code;
 // Your table hasn't dealt and no one else is sitting at it, or its match is over (matchDone): joining or starting another one leaves it for you.
 const aloneAt = (lobby) => lobby?.phase === "lobby" && lobby.seats.filter((s) => s.kind === "human").length <= 1;
 const matchDone = (lobby) => lobby?.phase === "matchOver";
+const freeToGo = (at = S.joined ? S.lobby : S.seated) => aloneAt(at) || matchDone(at); // whether starting another game may simply leave this table
 // Give up your seat without leaving the page you're on, so the next message can sit you somewhere else.
 function dropSeat() {
   // This tab sits there: leave it. Saved in another tab or an earlier visit: give the seat up with its token.
@@ -449,6 +454,7 @@ function scoreMyHand(record) {
 const net = createNet({
   onStatus(s) {
     S.status = s === "connected" ? "" : "Reconnecting…";
+    if (s !== "connected") S.quick = null; // whatever table Play had opened shows as it is
     if (s === "connected") peekAll();
     if (s === "connected") S.autoKey = null; // an auto-pass sent on a dead socket never arrived: let it fire again
     if (s === "connected" && S.watch) net.send({ type: "spectate", code: S.watch, name: store.get(), pid }); // a new socket watches nothing yet
@@ -491,6 +497,7 @@ const net = createNet({
       if (m.phase === "lobby") (S.st = null), S.handScores.clear(), (S.passAll = false);
       if (m.phase === "matchOver") S.passAll = false; // "pass every turn" lasts one match
       S.error = "";
+      quickStep();
     } else if (m.type === "state") {
       // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
       if (m.history.length === 0 && (!S.st || S.st.history.length > 0)) (S.dealAt = performance.now()), S.selected.clear(), (S.order = null), (S.premoves = []), S.watch || (S.view = null);
@@ -566,7 +573,7 @@ const net = createNet({
       if (m.code === route().lobbyCode) S.peek = m.lobby && { ...m.lobby, yours: m.yours };
     } else if (m.type === "error" && m.message === "pick your season name first") {
       // Not an error to read: show the name screen, then send the same create / join again.
-      S.gate = { kind: "name", retry: S.retry, name: S.retry?.name ?? "", err: "", pending: false };
+      S.gate = { kind: "name", retry: S.retry, name: store.get(), err: "", pending: false };
       net.send({ type: "profile", pid }); // which season it is and when it ends
     } else if (m.type === "error" && S.gate?.kind === "invite" && S.lastAct === "refer") {
       Object.assign(S.gate, { err: m.message === "invites are for new players" ? "Codes and invites are for new players only." : m.message === "no player goes by that name" ? "No player goes by that name. Check the spelling." : friendly(m.message), pending: false });
@@ -577,6 +584,7 @@ const net = createNet({
     } else if (m.type === "reported") {
       S.reported.add(`${S.lobby?.code}:${m.seat}`);
     } else if (m.type === "error") {
+      S.quick = null; // the table it got to, if any, shows as it is
       S.error = friendly(m.message);
       S.errAt = S.lastAct === "addFriend" ? "friend" : ["rename", "setCode", "setBio"].includes(S.lastAct) ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
       if (["not your turn", "illegal move", "bad action", "no hand in progress", "tutorial: play the highlighted cards"].includes(m.message)) moveError(S.error);
@@ -616,7 +624,7 @@ const net = createNet({
       // The invite screen once more for a pid that never finished a match and was never asked on this device: an App Store
       // install's first launch runs the store build's built-in copy, which may predate the screen, and that launch makes the pid.
       if (!m.played && !pref.get("invAsked") && !S.gate && !S.joined && !loadSession() && location.hash !== "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
-      if (S.gate?.kind === "name" && m.named) { const { retry } = S.gate; S.gate = null; S.lastAct = null; if (retry) return send(retry); }
+      if (S.gate?.kind === "name" && m.named) { const { retry } = S.gate; S.gate = null; S.lastAct = null; if (!store.get()) store.set(m.name); if (retry) return send({ ...retry, name: store.get() }); }
     } else if (m.type === "games") {
       S.pastList = m.list;
     } else if (m.type === "game") {
@@ -694,7 +702,7 @@ const route = () => {
   if (h === "#locker") return { locker: true };
   if (h.startsWith("#locker=")) return { peek: decodeURIComponent(h.slice(8)) };
   if (h.startsWith("#player=")) return { player: decodeURIComponent(h.slice(8)) };
-  const lobbyCode = h.startsWith("#lobby=") ? h.slice(7).toUpperCase() : null;
+  const lobbyCode = h.startsWith("#lobby=") && !S.quick ? h.slice(7).toUpperCase() : null; // Play: home stays up until its table is dealt
   return { lobbyCode, home: !lobbyCode };
 };
 
@@ -806,16 +814,23 @@ function slideMarker(draw) {
   el.style.setProperty("--a", `${from + ((((to - from) % 360) + 540) % 360) - 180}deg`);
 }
 
-// Values typed into the home form survive re-renders and failed requests. The name is the one saved as it
-// was typed, so both tabs' name boxes (both always in the page) show the latest.
-function formValues() {
-  const v = (id) => $(id)?.value;
-  const n = Number(screen.querySelector("[name=numPlayers]:checked")?.value ?? 4);
-  return { name: store.get(), code: v("code") ?? "", target: v("target") ?? "6", clock: v("clock") ?? S.clock ?? "30", botWait: v("botwait") ?? S.botWait ?? "1", numPlayers: n, numDecks: Number(screen.querySelector("[name=numDecks]:checked")?.value ?? CONFIGS[n].numDecks) };
-}
-
-// The move clock picked on the Play tab survives switching tabs.
-screen.addEventListener("change", (e) => (e.target.id === "clock" && (S.clock = e.target.value), e.target.id === "botwait" && (S.botWait = e.target.value), e.target.id === "fillagent" && (S.fillAgent = e.target.value)));
+// The setup you played last (players, decks, target, clock, bot speed), kept on this device. Every change to the form lands here.
+S.setup = { numPlayers: 4, numDecks: CONFIGS[4].numDecks, target: 6, clock: 30, botWait: "1" };
+try { const was = JSON.parse(pref.get("setup")); if (CONFIGS[was?.numPlayers]) Object.assign(S.setup, was); } catch { /* the usual setup */ }
+const SETUP_FIELD = { numPlayers: "numPlayers", numDecks: "numDecks", target: "target", clock: "clock", botwait: "botWait" };
+const setupChange = (e) => {
+  if (e.target.id === "name") store.set(e.target.value.trim());
+  const k = e.target.closest?.("#fold-setup") && SETUP_FIELD[e.target.name || e.target.id];
+  if (!k) return;
+  S.setup[k] = k === "botWait" ? e.target.value : Math.max(k === "target" ? 1 : 0, Math.floor(Number(e.target.value)) || 0);
+  if (k === "numPlayers") S.setup.numDecks = CONFIGS[S.setup.numPlayers].numDecks; // that size's house rule
+  pref.set("setup", JSON.stringify(S.setup));
+  render();
+};
+screen.addEventListener("change", setupChange);
+screen.addEventListener("change", (e) => e.target.id === "fillagent" && (S.fillAgent = e.target.value));
+// The name is the one saved as it was typed, so every name box shows the latest; a typed code survives a redraw.
+const formValues = () => ({ name: store.get(), code: $("code")?.value ?? "", ...S.setup });
 
 // The move clock counts down between server states (each state carries the time left).
 setInterval(() => {
@@ -852,13 +867,13 @@ const DEPTH = { home: 0, lobby: 2, table: 3, player: 2, games: 2 };
 let lastKind = null;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function render() {
-  const kind = screenKind(), html = document.documentElement, moved = lastKind !== null && kind !== lastKind && !calm.matches;
+  const kind = screenKind(), html = document.documentElement, bars = () => !!screen.querySelector(".tabs.nav"), barred = bars(), moved = lastKind !== null && kind !== lastKind && !calm.matches;
   const way = (DEPTH[kind] ?? 1) >= (DEPTH[lastKind] ?? 1) ? "in" : "back";
   lastKind = kind;
   if (!moved) return draw();
   // Only the old screen is turned into a picture, which fades out over the new one. The new one is live from its first
   // frame: a screen that is itself a picture can't be tapped until the transition ends.
-  const next = () => { html.classList.remove("leaving"); html.dataset.way = way; draw(); arrive(screen, way); };
+  const next = () => { html.classList.remove("leaving"); html.dataset.way = way; draw(); html.dataset.bar = barred && bars() ? "stays" : ""; arrive(screen, way, barred); };
   if (!document.startViewTransition) return next();
   html.classList.add("leaving");
   document.startViewTransition(next).ready.catch(() => {}); // a newer transition can cut this one short; that is fine
@@ -1001,6 +1016,8 @@ const seatAsk = (s) => s.lb ?? (s.kind === "bot" ? s.name.replace(/ #\d+$/, "") 
 const titleFit = new ResizeObserver(() => fitTitle(screen));
 document.fonts.addEventListener("loadingdone", () => fitTitle(screen));
 
+// What the bar counts: crates to open, friend requests, friends online.
+const waiting = () => ({ crates: lockerSummary()?.crates ?? 0, asks: S.friends?.incoming.length ?? 0, on: onlineCount(S.friends) });
 // The screen this is, for paint(): home's tabs are one screen, every other address is its own.
 const show = (html) => paint(screen, html, screenKind() === "home" ? "home" : screenKind() + location.hash);
 function drawScreen() {
@@ -1009,7 +1026,7 @@ function drawScreen() {
   const r = route();
   const { askRank, askStrength, askControl } = net;
   const code = tableCode();
-  const banner = code ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
+  const banner = code && !S.quick ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
   if (r.board) {
     shown = null;
     show(boardHtml(S.board, S.boardAll, S.friends, S.season));
@@ -1017,7 +1034,7 @@ function drawScreen() {
   }
   if (r.locker) {
     shown = null;
-    show(lockerHtml());
+    show(navHtml("locker", waiting()) + lockerHtml());
     return;
   }
   if (r.peek) {
@@ -1042,7 +1059,7 @@ function drawScreen() {
   }
   if (r.howto) {
     shown = null;
-    show(howtoHtml(S.howto, r.howto));
+    show(howtoHtml(S.howto, r.howto, !!code));
     return;
   }
   if (r.scenario !== undefined && code) {
@@ -1132,7 +1149,7 @@ function drawScreen() {
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
   show(r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
-    : homeHtml({ ...form, pass: passStrip(), pending: S.pending, banner, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
+    : homeHtml({ ...form, pass: passStrip(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
   const done = $(Object.keys(actOf).find((id) => actOf[id] === S.justSaved));
@@ -1143,11 +1160,22 @@ function drawScreen() {
   S.clearFname = false;
 }
 
+// Play, one tap: the table it opened fills its chairs with bots, then deals. Each step waits for the lobby that shows the
+// one before it landed. S.quick: "open", "filled", "dealt", or null when no such table is on its way.
+const quickBot = (n) => { const bots = offeredBots(S.agents ?? [], S.models ?? [], n); return bots.includes(S.fillAgent) ? S.fillAgent : bots[0]; };
+function quickStep() {
+  const { lobby, quick } = S;
+  if (!quick || lobby.phase !== "lobby") return void (S.quick = null);
+  const open = lobby.seats.flatMap((s, i) => (s.kind === "open" ? [i] : []));
+  if (quick === "open") { S.quick = "filled"; for (const seat of open) send({ type: "setSeat", seat, agent: quickBot(lobby.numPlayers) }); }
+  else if (quick === "filled" && !open.length) { S.quick = "dealt"; send({ type: "start" }); }
+}
+
 function send(msg) {
   S.error = ""; S.errAt = null;
   S.pending = true; S.lastAct = msg.type;
   if (msg.type === "create" || msg.type === "join") S.retry = msg;
-  if (!net.send(msg)) { S.pending = false; S.error = "Not connected to the server. Wait a moment and try again."; }
+  if (!net.send(msg)) { S.pending = false; S.quick = null; S.error = "Not connected to the server. Wait a moment and try again."; }
   render();
 }
 
@@ -1421,19 +1449,28 @@ screen.addEventListener("click", (e) => {
     return render();
   }
   const val = (id) => $(id)?.value.trim() ?? "";
-  if (act === "create" || act === "join") {
-    const name = val(act === "join" && $("jname") ? "jname" : "name");
-    if (!name) { S.error = "Enter your name first. It's what the table sees."; S.errAt = "name"; return render(); }
-    store.set(name);
+  if (act === "fold") {
+    const to = e.target.closest("[data-fold]").dataset.fold;
+    S.fold = S.fold === to ? null : to; S.error = ""; S.errAt = null;
+    render();
+    if (S.fold === "join") $("code").focus({ preventScroll: true });
+    return;
+  }
+  if (act === "create" || act === "join" || act === "quick") {
+    // No name needed yet: a player without one is asked once, by the server's season-name rule, and that name does for both.
+    const typed = val(act === "join" && $("jname") ? "jname" : "name");
+    if (typed) store.set(typed);
+    const name = typed || S.profile?.name || "Player";
     const code = act === "join" ? val("code").toUpperCase() : null;
     S.joinCode = code;
     if (act === "join" && !code) { S.error = "Enter the table code from your invite link."; S.errAt = "code"; return render(); }
     const mine = tableCode();
     if (mine && code === mine) return rejoin();
-    const at = S.joined ? S.lobby : S.seated;
-    if (mine && (aloneAt(at) || matchDone(at))) dropSeat();
+    if (mine && freeToGo()) dropSeat();
     else if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
-    if (act === "create") send({ type: "create", name, pid, numPlayers: formValues().numPlayers, numDecks: formValues().numDecks, target: Math.max(1, Number($("target").value) || 6), moveSecs: Number($("clock").value), botWait: $("botwait").value });
+    const { numPlayers, numDecks, target, clock, botWait } = S.setup;
+    if (act === "quick" && quickBot(numPlayers)) S.quick = "open";
+    if (act !== "join") send({ type: "create", name, pid, numPlayers, numDecks, target, moveSecs: clock, botWait });
     else send({ type: "join", code, name, pid });
   } else if (act === "rejoin") rejoin();
   else if (act === "forfeit") {
@@ -1570,7 +1607,7 @@ function updateCoach() {
   const c = coachNow();
   // A waiting gift popup (locker.js) shows only once the tutorial and the tour are over, so neither covers it (a
   // just-joined seat waits for its lobby, which says whether it is the tutorial).
-  if (!c && S.tour === null && (!S.joined || S.lobby) && !S.lobby?.tutorial && !S.pending && location.hash !== "#tutorial") showGift();
+  if (!c && S.tour === null && !S.quick && !S.gate && (!S.joined || S.lobby) && !S.lobby?.tutorial && !S.pending && location.hash !== "#tutorial") showGift(!!S.profile?.played);
   if (!c) return showTip(null);
   if (c.key !== S.tipKey) (S.tipKey = c.key), (S.tipI = 0);
   const i = Math.min(S.tipI, c.tips.length - 1), last = i === c.tips.length - 1;
@@ -1613,31 +1650,11 @@ function notice(text, fades = false) {
 document.addEventListener("change", (e) => e.target.closest?.(PICKERS) && glide(e.target.closest(PICKERS).parentNode)); // a radio changes without a redraw
 document.addEventListener("touchstart", () => {}, { passive: true }); // iOS shows :active (the pressed look) only on a page that listens for touches
 
-// Moving the create form off the ranked setup (4 players, first to 6, 30s) pops a short notice, once per move off.
-let wasRanked = true;
-const rankNotice = (e) => {
-  if (!["target", "clock"].includes(e.target.id) && e.target.name !== "numPlayers") return;
-  const f = formValues();
-  const ranked = isRankedSetup({ numPlayers: f.numPlayers, target: f.target, moveSecs: f.clock });
-  if (wasRanked && !ranked) {
-    notice("This setup won't count toward ranked. Ranked is 4 players, first to 6, 30 seconds a move.");
-  }
-  wasRanked = ranked;
-};
-screen.addEventListener("input", rankNotice);
 screen.addEventListener("change", (e) => {
   if (e.target.name !== "boardall") return;
   S.boardAll = e.target.value === "all";
   pref.set("boardAll", S.boardAll ? "1" : "0");
   net.send({ type: "leaderboard", pid, all: S.boardAll });
-});
-screen.addEventListener("change", rankNotice); // the clock dropdown only sends change
-// Picking a table size resets Decks to that size's house rule; only 5 to 8 players see the choice.
-screen.addEventListener("change", (e) => {
-  if (e.target.name !== "numPlayers") return;
-  const n = Number(e.target.value), d = screen.querySelector(`[name=numDecks][value="${CONFIGS[n].numDecks}"]`);
-  if (d) d.checked = true;
-  if ($("decks")) $("decks").hidden = n < 5;
 });
 screen.addEventListener("change", (e) => {
   if (e.target.id === "pastpick" && e.target.value) return void net.send({ type: "game", id: e.target.value, pid });
@@ -1665,7 +1682,7 @@ addEventListener("keydown", (e) => e.key === "Escape" && !S.sheet && S.reviewing
 screen.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "fname") return void screen.querySelector("[data-act=addFriend]:not([data-name])")?.click();
   if (e.key === "Enter" && e.target.id === "pastcode") return void screen.querySelector("[data-act=pastCode]")?.click();
-  if (e.key === "Enter" && e.target.matches("input#name, input#code")) (e.target.closest(".row") ?? screen).querySelector("[data-act=create],[data-act=join]")?.click();
+  if (e.key === "Enter" && e.target.matches("input#code, input#name")) e.target.id === "name" ? e.target.blur() : screen.querySelector('[data-act="join"]')?.click();
 });
 // Leave your table for `to` (home by default). Mid-match your seat is kept (rejoin from home); before the deal or
 // after the match you just leave it.

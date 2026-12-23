@@ -236,19 +236,35 @@ function demoHtml() {
 const ferr = (err, at) => `<span class="ferr" role="alert">${err.at === at ? esc(err.msg) : ""}</span>`;
 
 // "You have a seat at table X": shown on home, join and the editor while a match is unfinished.
+const tableNow = (lobby) => !lobby ? "" : lobby.phase === "lobby" ? " · waiting to deal" : lobby.phase === "matchOver" ? " · game over" : ` · hand ${lobby.handNumber}, in progress`;
 export function seatBanner({ code, here, name, lobby, pending }) {
-  const what = !lobby ? "" : lobby.phase === "lobby" ? " · waiting to deal" : lobby.phase === "matchOver" ? " · game over" : ` · hand ${lobby.handNumber}, in progress`;
+  const what = tableNow(lobby);
   return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? (lobby?.phase === "matchOver" ? "Joining another table leaves this one." : "Your game is still going.") : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. While you're away your turns pass.`}</span></span>` +
     (here ? `<a class="btn" href="#lobby=${esc(code)}">Back to your table</a>` : `<span class="actions">${btn("forfeit", "Forfeit", { cls: "ghost" })}${btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })}</span>`) + `</div>`;
 }
 
 // Home: hero on the left, one tabbed panel on the right. Every pane sits in the same grid cell, so the panel
 // is as tall as its tallest pane and switching tabs never moves the page.
-export const TABS = ["play", "friends", "ranks", "profile", "learn"]; // Join lives on Play, in a box under Start a table
-// 24x24 line icons, shown on the phone's bottom tab bar (hidden in the web switch).
-const TAB_ICON = { play: '<path d="M8 5.5v13l10-6.5z"/>', join: '<path d="M10 4h8v16h-8M4 12h10M11 8.5 14.5 12 11 15.5"/>', friends: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c2.6-.3 4.8 1.2 5.5 4.3"/>',
-  ranks: '<path d="M5 20V12M12 20V5M19 20v-6"/>', profile: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/>', learn: '<path d="M4 5.5c3-1 5.5-1 8 1 2.5-2 5-2 8-1v13c-3-1-5.5-1-8 1-2.5-2-5-2-8-1zM12 6.5v13"/>' };
-const TAB_LABEL = { play: "Play", join: "Join", friends: "Friends", ranks: "Ranks", profile: "Profile", learn: "Learn" };
+export const TABS = ["friends", "play", "ranks", "profile"]; // home's own pages; the bar also holds the Locker, a screen of its own
+export const NAV = ["locker", ...TABS];
+const LOCKER_ICON = '<path d="M12 8.2V7a2.2 2.2 0 1 0-2.2-2.2"/><path d="M12 8.2 3.6 14.4a1.6 1.6 0 0 0 .9 2.9h15a1.6 1.6 0 0 0 .9-2.9z"/>';
+// 24x24 line icons
+const TAB_ICON = { locker: LOCKER_ICON, play: '<path d="M8 5.5v13l10-6.5z"/>', friends: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c2.6-.3 4.8 1.2 5.5 4.3"/>',
+  ranks: '<path d="M5 20V12M12 20V5M19 20v-6"/>', profile: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/>' };
+const TAB_LABEL = { locker: "Locker", friends: "Friends", play: "Play", ranks: "Ranks", profile: "Profile" };
+const icon = (paths, cls = "ti") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+// The bar, on home and on your own Locker: along the bottom of a phone, a row of tabs elsewhere. A red count is something
+// waiting for you (crates to open, friend requests); a quiet one is friends online.
+export function navHtml(tab, { crates = 0, asks = 0, on = 0 } = {}) {
+  const home = tab !== "locker";
+  const count = { locker: crates && [crates, "to open", " hot"], friends: asks ? [asks, "asking to be friends", " hot"] : on && [on, "online", ""] };
+  const item = (t) => {
+    const at = !home ? (t === tab ? ' aria-current="page"' : "") : ` role="tab" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}"${t === "locker" ? "" : ` aria-controls="pane-${t}"`}`;
+    const n = count[t];
+    return `<button type="button" id="tab-${t}"${at} data-act="tab" data-tab="${t}">${icon(TAB_ICON[t])}<span>${TAB_LABEL[t]}</span>${n ? `<i class="badge${n[2]}" aria-label="${n[0]} ${n[1]}">${n[0]}</i>` : ""}</button>`;
+  };
+  return `<div class="tabs nav" ${home ? 'role="tablist"' : 'role="navigation"'} aria-label="Home" style="--n:${NAV.length}">${NAV.map(item).join("")}</div>`;
+}
 
 // ---------- friends ----------
 // A friend's status line, and the button it offers: Join a table still filling, Watch one under way.
@@ -358,30 +374,49 @@ function valueHtml(v) {
   const note = left > 0 ? `<p class="aside">Value score shows after ${left} more choice${left === 1 ? "" : "s"}.</p>` : "";
   return `<div class="pstats vstats"><div><b>${score}</b><span>Value score ${help}</span></div>${stat(lost, "Given up a choice")}${stat(moves, "Choices")}</div>${note}${pop}`;
 }
-function panes({ name, code, target, numPlayers, numDecks, clock = "30", botWait = "1", pending, banner, err, board, profile, look, friends, openRow, myTable, pid, codeErr, saved, locker, site }) {
+// The Play page: Play deals a game against bots with the setup you used last, which shows on the line under it and opens there.
+const TILE_ICON = { create: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5M18 7v6M15 10h6"/>', join: '<rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><path d="M7.5 10.5v3M11 10.5v3M14.5 12h3"/>', learn: '<path d="M4 5.5c3-1 5.5-1 8 1 2.5-2 5-2 8-1v13c-3-1-5.5-1-8 1-2.5-2-5-2-8-1zM12 6.5v13"/>' };
+const GEAR = '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>';
+// seat: a table you still have to finish or give up (app.js). One table at a time, so going back to it is all Play can do.
+function playPane({ name, code, target, numPlayers, numDecks, clock, botWait, pending, dealing, bots, fold, err, seat }) {
+  const learn = `<a class="ptile" href="#howto">${icon(TILE_ICON.learn, "pti")}<b>How to play</b><small>Rules and practice</small></a>`;
+  if (seat) return `${seat.here ? `<a class="btn bigplay" href="#lobby=${esc(seat.code)}">` : `<button type="button" data-act="rejoin" class="btn bigplay"${pending ? " disabled" : ""}>`}<b>Continue</b><small>Table ${esc(seat.code)}${esc(tableNow(seat.lobby))}</small>${seat.here ? "</a>" : "</button>"}
+${seat.here ? "" : `<p class="seatnote"><span>Your turns pass while you're away.</span>${btn("forfeit", "Forfeit", { cls: "ghost" })}</p>`}
+${ferr(err, "create")}<div class="ptiles">${learn}</div>`;
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
   const decks = [1, 2].map((d) => `<label><input type="radio" name="numDecks" value="${d}"${d === numDecks ? " checked" : ""}><span>${d} deck${d > 1 ? "s" : ""}</span></label>`).join("");
+  const opt = (v, t, now) => `<option value="${v}"${String(v) === String(now) ? " selected" : ""}>${t}</option>`;
+  const ranked = isRankedSetup({ numPlayers, target, moveSecs: clock });
+  if (err.at === "name") fold = "setup";
+  if (err.at === "code") fold = "join";
+  const slide = (id, body, open = fold === id) => `<div class="fold${open ? " open" : ""}" id="fold-${id}"${open ? "" : " inert"}><div>${body}</div></div>`;
+  const tile = (art, attrs, title, sub) => `<button type="button" class="ptile" ${attrs}${pending ? " disabled" : ""}>${icon(TILE_ICON[art], "pti")}<b>${title}</b><small>${sub}</small></button>`;
+  return `<button type="button" data-act="quick" class="btn bigplay"${pending ? " disabled" : ""}><b>${dealing ? "Dealing…" : "Play"}</b><small>${bots ? "Against bots" : `No bots play ${numPlayers} players yet: opens a table for friends`}</small></button>
+<div class="setup"><button type="button" class="setline" data-act="fold" data-fold="setup" aria-expanded="${fold === "setup"}" aria-controls="fold-setup">${icon(GEAR, "pti")}<span>${numPlayers} players · first to ${esc(target || 6)} · ${Number(clock) ? `${clock}s` : "no clock"}</span><em class="${ranked ? "ranked" : ""}">${ranked ? "Ranked" : "Casual"}</em>${icon('<path d="m7 10 5 5 5-5"/>', "chv")}</button>
+${slide("setup", `<fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
+<fieldset class="field" id="decks"${DECK_CHOICE.includes(numPlayers) ? "" : " hidden"}><legend>Decks</legend><div class="seg seg2">${decks}</div></fieldset>
+<div class="setrow"><label class="field"><span>Play to</span><input id="target" type="number" inputmode="numeric" min="1" value="${esc(target)}"></label>
+<label class="field"><span>Move time</span><select id="clock" class="clock">${[0, 10, 15, 20, 30, 45, 60].map((v) => opt(v, v ? `${v} sec` : "None", clock)).join("")}</select></label>
+<label class="field"><span>Bots think</span><select id="botwait" class="clock">${[["1", "1 sec"], ["3-5", "3-5 sec"], ["6-8", "6-8 sec"]].map(([v, t]) => opt(v, t, botWait)).join("")}</select></label></div>
+${nameField("name", name, err)}
+<p class="aside">${ranked ? "Counts toward your rank." : "Won't count toward your rank. Ranked is 4 players, first to 6, 30 seconds."}</p>`)}</div>
+${ferr(err, "create")}
+${slide("ways", `<div class="ptiles">${tile("create", 'data-act="create"', "Play with friends", "Open a table")}${tile("join", `data-act="fold" data-fold="join" aria-expanded="${fold === "join"}" aria-controls="fold-join"`, "Join a table", "Enter a code")}${learn}</div>`, fold !== "setup")}
+${slide("join", `<div class="joinrow"><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" enterkeyhint="go" placeholder="Table code" aria-label="Table code"${err.at === "code" ? ' aria-invalid="true"' : ""}>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`)}`;
+}
+function panes(form) {
+  const { err, board, profile, look, friends, openRow, myTable, pid, codeErr, saved, locker, site } = form;
   const top = (board ?? []).slice(0, 5);
   const mine = board?.find((r) => r.me);
   const row = (r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ' <span class="tag">bot</span>' : ""}</td><td class="num">${r.rating}</td></tr>`;
   return {
-    play: `${nameField("name", name, err)}
-<fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
-<fieldset class="field" id="decks"${DECK_CHOICE.includes(numPlayers) ? "" : " hidden"}><legend>Decks</legend><div class="seg seg2">${decks}</div></fieldset>
-<div class="row setrow"><label class="field"><span>Play to</span><input id="target" type="number" min="1" value="${esc(target)}"></label>
-<label class="field"><span>Time per move</span><select id="clock" class="clock">${[0, 10, 15, 20, 30, 45, 60].map((v) => `<option value="${v}"${String(v) === String(clock) ? " selected" : ""}>${v ? v + " seconds" : "No limit"}</option>`).join("")}</select></label>
-<label class="field"><span>Bot thinking time</span><select id="botwait" class="clock">${[["1", "1 second"], ["3-5", "3 to 5 seconds"], ["6-8", "6 to 8 seconds"]].map(([v, t]) => `<option value="${v}"${v === botWait ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
-<div class="row">${btn("create", "Start a table", { pending })}</div>${ferr(err, "create")}
-<section class="joinbox" aria-label="Join a table"><label class="field"><span>Got a table code? Join it</span></label><div class="row"><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="Table code" aria-label="Table code"${err.at === "code" ? ' aria-invalid="true"' : ""}>${btn("join", "Join", { pending, cls: "ghost" })}</div>${ferr(err, "code")}</section>`,
+    play: playPane(form),
     friends: friendsPane(friends, err, openRow, myTable),
     ranks: board === undefined ? `<p class="aside">Loading…</p>`
       : `${top.length ? `<table class="standings board mini"><tbody>${top.map(row).join("")}${mine && !top.includes(mine) ? `<tr class="me gap"><td class="num">${board.indexOf(mine) + 1}</td><td>${esc(mine.name)}</td><td class="num">${mine.rating}</td></tr>` : ""}</tbody></table>`
         : `<p class="empty">No ranked matches yet.</p>`}
 <div class="actions start"><a class="btn ghost" href="#leaderboard">Full leaderboard</a></div>`,
     profile: profile === undefined ? `<p class="aside">Loading…</p>` : profileHtml(profile, pid, codeErr, saved, look, locker, site),
-    learn: `<div class="learn"><a href="#howto"><b>How to play</b><span>The rules in seven short steps, with real cards.</span></a>
-${banner ? "" : `<a href="#tutorial"><b>Tutorial</b><span>Play a guided hand against bots, one move at a time.</span></a>
-<a href="#scenario="><b>Practice</b><span>Set up any position and see what the bot would play.</span></a>`}</div>`,
   };
 }
 // Whether a match will count, as a chip. Shown before it is too late to change: the target on the home form,
@@ -400,14 +435,11 @@ function rankChip(lobby, full) {
 // fresh: the tab was just switched, from the tab `from`; its page slides in from the side it was on (--dir).
 export function homeHtml({ tab = "play", from = tab, fresh = false, ...form }) {
   const p = panes(form);
-  const on = onlineCount(form.friends);
-  const badge = (t) => (t === "friends" && on ? ` <span class="badge" aria-label="${on} online">${on}</span>` : "");
-  const tabs = TABS.map((t) => `<button type="button" role="tab" id="tab-${t}" aria-controls="pane-${t}" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}" data-act="tab" data-tab="${t}"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true">${TAB_ICON[t]}</svg>${TAB_LABEL[t]}${badge(t)}</button>`).join("");
   const body = TABS.map((t) => `<div class="pane${t === tab && fresh ? " enter" : ""}" role="tabpanel" id="pane-${t}" aria-labelledby="tab-${t}"${t === tab ? "" : " inert"}>${p[t]}</div>`).join("");
   // pass: the season pass strip (locker.js passStrip), above the logo; its slot is where home's notices dock (app.js).
-  return `<div class="home">
+  return `<div class="home at-${tab}${form.fold && tab === "play" ? ` f-${form.fold}` : ""}">
 <div class="hero"><div class="bpslot" id="bpslot">${form.pass ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml()}</div>
-<section class="panel tabbed">${form.banner}<div class="tabs" role="tablist" aria-label="Home" style="--n:${TABS.length}">${tabs}</div><div class="panes" style="--dir:${Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))}">${body}</div></section></div>`;
+<section class="panel tabbed">${tab === "play" && form.seat ? "" : form.banner}${navHtml(tab, form.waiting)}<div class="panes" style="--dir:${Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))}">${body}</div></section></div>`;
 }
 
 // A page one step in from a tab (the Locker and past games from Profile, a player from the leaderboard): a way back.
@@ -421,7 +453,7 @@ export const backLink = (href, label) => `<a class="backlink" href="${href}"><sp
 // An avatar as a round badge, linking to that Locker: yours to change it, someone else's (name) to look through it.
 const badge = (look, cls = "", name = null) => `<a class="pbadge${cls ? ` ${cls}` : ""}" href="${name === null ? "#locker" : `#locker=${encodeURIComponent(name)}`}" aria-label="${name === null ? "Your look: change it in the Locker" : `${esc(name)}'s look: see their Locker`}">${avatarSvg(look)}</a>`;
 const recentHtml = (p) => p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`;
-const DOOR_ICON = { locker: '<path d="M12 8.2V7a2.2 2.2 0 1 0-2.2-2.2"/><path d="M12 8.2 3.6 14.4a1.6 1.6 0 0 0 .9 2.9h15a1.6 1.6 0 0 0 .9-2.9z"/>',
+const DOOR_ICON = { locker: LOCKER_ICON,
   games: '<path d="M4.6 12a7.6 7.6 0 1 0 2.2-5.4"/><path d="M4.5 3.8v3.6h3.6M12 8v4.4l3 1.9"/>' };
 const door = (href, icon, title, sub, count = 0) => `<a class="pdoor" href="${href}"><svg viewBox="0 0 24 24" aria-hidden="true">${DOOR_ICON[icon]}</svg><span><b>${title}</b><small>${sub}</small></span>${count ? `<i class="badge" aria-label="${count} to open">${count}</i>` : ""}</a>`;
 // site: where invite links point (app.js serverOrigin()).
@@ -495,13 +527,14 @@ export const GUIDES = {
   howto: { kick: "How to play", steps: HOWTO, back: ["#", "Home"], done: ["#tutorial", "Try it: play the tutorial"] },
   ratings: { kick: "How ratings work", steps: RATINGS, back: ["#leaderboard", "Leaderboard"], done: ["#leaderboard", "Back to leaderboard"] },
 };
-export function howtoHtml(step, guide = "howto") {
+// seated: you still have a table, so no tutorial or practice (one table at a time).
+export function howtoHtml(step, guide = "howto", seated = false) {
   const { kick, steps, back, done } = GUIDES[guide];
   const [title, body] = steps[step];
   const dots = steps.map((_, k) => `<span class="${k === step ? "on" : ""}"></span>`).join("");
   return `<div class="narrow howtopage"><section class="panel"><span class="kick">${kick} · ${step + 1} of ${steps.length}</span>
 <div class="howstep" key="${step}"><h2>${esc(title)}</h2>${body}</div><div class="hdots" aria-hidden="true">${dots}</div>
-<div class="actions start">${step > 0 ? btn("howBack", "Back", { cls: "ghost" }) : `<a class="btn ghost" href="${back[0]}">${back[1]}</a>`}${step < steps.length - 1 ? btn("howNext", "Next") : `<a class="btn" href="${done[0]}">${done[1]}</a>`}</div></section></div>`;
+<div class="actions start">${step > 0 ? btn("howBack", "Back", { cls: "ghost" }) : `<a class="btn ghost" href="${back[0]}">${back[1]}</a>`}${step < steps.length - 1 ? btn("howNext", "Next") : `<a class="btn" href="${done[0]}">${done[1]}</a>`}</div></section>${guide === "howto" && !seated ? `<div class="learn"><a href="#tutorial"><b>Tutorial</b><span>A guided hand against bots, one move at a time.</span></a><a href="#scenario="><b>Practice</b><span>Set up any position and see what the bot would play.</span></a></div>` : ""}</div>`;
 }
 
 // Join form for /#lobby=CODE when this tab has no seat in it. peek: that table's public lobby
@@ -537,7 +570,7 @@ function settingsHtml(lobby, bots) {
 <fieldset class="field"><legend>Players</legend><div class="seg">${[3, 4, 5, 6, 7, 8].map((k) => `<label><input type="radio" name="tableSize" value="${k}"${k === n ? " checked" : ""}${k < people ? " disabled" : ""}><span>${k}</span></label>`).join("")}</div></fieldset>
 ${DECK_CHOICE.includes(n) ? `<fieldset class="field"><legend>Decks</legend><div class="seg seg2">${[1, 2].map((d) => `<label><input type="radio" name="tableDecks" value="${d}"${d === lobby.numDecks ? " checked" : ""}><span>${d} deck${d > 1 ? "s" : ""}</span></label>`).join("")}</div></fieldset>` : ""}
 <label class="field"><span>Play to</span><input id="sttarget" type="number" min="1" max="1000" value="${lobby.target}"></label>
-<label class="field"><span>Time per move</span><select id="stclock" class="stclock">${opts([0, 10, 15, 20, 30, 45, 60].map((v) => [v, v ? `${v} seconds` : "No limit"]), lobby.moveSecs)}</select></label>
+<label class="field"><span>Move time</span><select id="stclock" class="stclock">${opts([0, 10, 15, 20, 30, 45, 60].map((v) => [v, v ? `${v} seconds` : "No limit"]), lobby.moveSecs)}</select></label>
 ${bots ? `<label class="field"><span>Bot thinking time</span><select id="stbot" class="stbot">${opts([["1", "1 second"], ["3-5", "3 to 5 seconds"], ["6-8", "6 to 8 seconds"]], lobby.botWait)}</select></label>` : ""}`;
 }
 export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set(), emotes = {}, menu = null, sheet = null, sheetEl = 0, prefs = {}, autoPass = true, fsheet = false, openRow = null, err = {}, typing = new Set() }) {

@@ -93,7 +93,7 @@ export function lockerHtml(popup = false) {
   const have = L.data.owned.filter((id) => ITEMS.has(id) && !ITEMS.get(id).personal).length, all = LOOT.length;
   const links = L.peek ? "" : popup ? `<button type="button" class="btn" data-act="lkPopClose">Done</button>`
     : `<button type="button" class="btn ghost lkpill" data-act="passPop">Season pass</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="lkTab" data-tab="crates">Open ${n === 1 ? "a crate" : `${n} crates`}</button>` : ""}`;
-  return `${popup ? "" : `<div class="lkback">${L.peek ? peekBack(L.peek) : backLink}</div>`}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
+  return `${L.peek ? `<div class="lkback">${peekBack(L.peek)}</div>` : ""}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
 <div class="lkmeta"><h2>${L.peek ? `${esc(L.peek)}'s Locker` : popup ? "Your look" : "Locker"}</h2><p class="aside">${have} of ${all} unlocked${L.peek ? " · what they wear is highlighted" : ` · ${L.data.frags} fragment${L.data.frags === 1 ? "" : "s"}${L.data.picked ? "" : " · pick anything to start wearing it"}`}</p>
 <div class="actions start">${links}</div></div></div>
 ${bar}${L.peek ? "" : askBar(popup)}<div class="lkpane" data-key="${L.tab}">${body}</div></section></div>`;
@@ -110,8 +110,6 @@ function askBar(popup) {
     (popup || it.exclusive ? "" : `<button type="button" class="btn ghost chipbtn" data-act="lkTab" data-tab="crates">Crates</button>`) +
     `<button type="button" class="lkaskx" data-act="lkAskClose" aria-label="Close">✕</button></div>`;
 }
-// The page's way back to the Profile tab (render.js backLink's markup; locker.js imports nothing from render.js).
-const backLink = `<a class="backlink" href="#profile"><span aria-hidden="true">‹</span>Profile</a>`;
 // Someone else's Locker (peekHtml) goes back to their player page.
 const peekBack = (name) => `<a class="backlink" href="#player=${encodeURIComponent(name)}"><span aria-hidden="true">‹</span>${esc(name)}</a>`;
 function buildPane() {
@@ -343,10 +341,11 @@ function openLook() {
 function drawLook() { paint(lookView.firstChild, lockerHtml(true), "look"); glide(lookView); }
 
 // The one-time gift (PROTOCOL.md, "Locker"): its message and crates, with a way to open them. app.js calls this
-// whenever the coach is idle; it shows a gift that is waiting, once.
-export function showGift() {
+// whenever the coach is idle; it shows a gift that is waiting, once. played: they have finished a match (the follow
+// popup waits for that, so a first visit is not a row of popups).
+export function showGift(played) {
   const g = L.gift;
-  if (!g) return showChest() ?? showFollow();
+  if (!g) return showChest() ?? (played && showFollow());
   L.gift = null;
   giftView ??= layer("giftview", (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
