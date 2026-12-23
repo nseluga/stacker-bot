@@ -9,6 +9,7 @@ rebuild_position replays a saved game up to the choice. redeal_position then dra
 card-swap chains of oracle_arms/weighted_guess.py (mcmc_guessed_deals).
 """
 
+import math
 import random
 
 from mistake_replay.read_mistake_replay import MIN_CHAIN_SHARE, MIN_DEALS_PER_CHAIN
@@ -32,11 +33,11 @@ from stacker.game import HandState, apply_action, legal_actions, observe
 # The slip the chains move with: the chance a rival makes a move other than its bot's choice (tuned on
 # the styles table, lab notebook 2026-12-20 to 2026-12-21).
 CHAIN_SLIP = 0.01
-# To test a deal for an exact match it is scored again with a slip this small. Every matched move then
-# adds almost 0 to the log score and a single mismatch takes off more than 27, so any cut between the
-# two tells them apart.
-MATCH_TEST_SLIP = 1e-12
-MATCH_LOG_CUT = -1.0
+# To test a deal for a match it is scored again with a slip this small, so that one move no bot would have
+# made takes off about 230. match_log_cut gives the lowest score of a deal without such a move.
+MATCH_TEST_SLIP = 1e-100
+# Room for rounding between that lowest score and the cut.
+MATCH_LOG_MARGIN = 1.0
 
 
 def rebuild_position(deck_order, deal_index, num_players, seat_agents, seed, rotation, turn_index):
@@ -65,8 +66,26 @@ def rebuild_position(deck_order, deal_index, num_players, seat_agents, seed, rot
     return state, trace
 
 
+def match_log_cut(trace, deciding_seat, bots_per_rival):
+    """
+    The log score that tells matching deals from the rest, when scored with MATCH_TEST_SLIP.
+    trace, deciding_seat: as in redeal_position. bots_per_rival: how many bots model each rival.
+    Returns a float: a deal scoring above it has every rival move made by at least one of the bots.
+
+    A move that only one of n bots would make has chance 1/n. So a matching deal can score as low as
+    log(1/n) for each rival move: 0 with one bot, about -1.8 a move with six. A move that no bot would
+    make takes off about 230, more than six bots can lose over 128 rival moves; the longest trace of
+    the main run has 64 moves in all.
+    """
+    rival_moves = 0
+    for seat, unused_action in trace:
+        if seat != deciding_seat:
+            rival_moves += 1
+    return rival_moves * math.log(1.0 / bots_per_rival) - MATCH_LOG_MARGIN
+
+
 def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_chain, warm_up_swaps,
-                    spacing_swaps, rng, slip=CHAIN_SLIP, warm_up=PLAIN, stop_early=False):
+                    spacing_swaps, rng, slip=CHAIN_SLIP, warm_up=PLAIN, stop_early=False, rival_bots=None):
     """
     Draws deals of the unseen cards that could have led to this position.
     state, trace: the position, from rebuild_position; not changed. Only what the deciding seat can see
@@ -77,6 +96,8 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
     warm_up_swaps: swaps before a chain's first deal. spacing_swaps: swaps between its later deals.
     rng: random.Random the caller owns. slip: see CHAIN_SLIP.
     warm_up: how a chain spends its warm-up swaps, one of warm_up.WARM_UPS. PLAIN makes them all at slip.
+    rival_bots: None when the chains may know who sits where, as seat_agents says. Or a list of bots, any
+      of which might be any rival; seat_agents is then not used. Wrap these too with remember_answers.
     stop_early: give up on the position, and return an empty list, once so many chains have failed that
       is_readable must call it unreadable. False runs every chain.
     Returns a list of (chain, deal) in draw order: chain is 0 to C - 1, deal a HandState at the choice.
@@ -92,6 +113,11 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
     position. Those deals are used to move around and then dropped (Solinas et al. 2023, Def. 1: such
     histories are invalid, not just unlikely).
 
+    With rival_bots the rivals are strangers. A deal matches if, for every rival move, at least one of the
+    bots would have made it; different bots may explain different moves of one rival. A move that k of n
+    bots would make has chance k/n, and the chances multiply over the moves, so a deal that more bots
+    agree with is drawn more often.
+
     Stopping early changes no result. A chain fails when it gives fewer than MIN_DEALS_PER_CHAIN matching
     deals, and a position needs MIN_CHAIN_SHARE of its chains to be readable. With 16 chains it needs 12, so
     the 5th failure settles it. An unreadable position adds nothing to the gain, however many deals it has.
@@ -101,11 +127,16 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
     about 1% less often at slip 0.01; a larger slip widens that. The heuristic estimates some odds with
     random draws and is asked here with a fixed seed, so a valid deal can sometimes be dropped.
     """
+    # The bots that model each seat: its own, or all of rival_bots at every seat.
     seat_bots = []
     for agent in seat_agents:
-        seat_bots.append([agent])
+        if rival_bots is None:
+            seat_bots.append([agent])
+        else:
+            seat_bots.append(rival_bots)
     chain_model = BotStyles(seat_bots, slip)
     match_model = BotStyles(seat_bots, MATCH_TEST_SLIP)
+    lowest_match_score = match_log_cut(trace, deciding_seat, len(seat_bots[deciding_seat]))
 
     matching_deals = []
     failed_chains = 0
@@ -147,7 +178,7 @@ def redeal_position(state, trace, deciding_seat, seat_agents, chains, deals_per_
             chain_deal = endpoints[0]
 
             match_score = guess_log_likelihood(None, None, chain_deal, trace, deciding_seat, match_model)
-            if match_score > MATCH_LOG_CUT:
+            if match_score > lowest_match_score:
                 matching_deals.append((chain, chain_deal))
 
         # The same test as is_readable, asked as if every chain still to come will succeed.

@@ -44,6 +44,12 @@ HELD_OUT_NOISY = "held-out-noisy"
 HOME_TABLES = (HOME_SELF, HOME_STYLES)
 HELD_OUT_TABLES = (HELD_OUT_NETS, HELD_OUT_NOISY)
 
+# What a run's re-dealing knew about the rivals: which bot sits where, or only that each is one of the six
+# bots of the two home tables.
+KNOWN_RIVALS = "known"
+SIX_RIVALS = "six"
+RIVAL_CHOICES = (KNOWN_RIVALS, SIX_RIVALS)
+
 # is_readable: a chain counts with at least this many matching deals (2 for each of its halves), and at
 # least this share of the chains must count.
 MIN_DEALS_PER_CHAIN = 4
@@ -343,6 +349,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     records, run_configs = load_runs(args.run, args.raw_dir)
+    # Misses alone are picked for bad luck on the real deal, so the real-deal check would always fail.
+    for run_config in run_configs:
+        if run_config.get("flagged_only", False):
+            parser.error("a --flagged-only run is read by compare_rivals.py")
     # --deals counts from deal 0, so the last run's count covers them all.
     num_deals = run_configs[-1]["deals"]
     output_name = args.run[-1]

@@ -53,6 +53,8 @@ ENDGAME_MATCHING_DEALS = 10
 CHAINS = 40
 DEALS_PER_CHAIN = 50
 WARM_UP_SWAPS = 100
+# With several possible bots per rival the shares are uneven, so more chains are drawn.
+SEVERAL_BOTS_CHAINS = 120
 SPACING_SWAPS = 15
 SAMPLE_SEED = 0
 # How far a deal's share of the draws may sit from an equal share, as a fraction of that share.
@@ -72,6 +74,27 @@ def most_cards_agent(observation, actions, rng):
             if best_action == PASS or len(action.cards) > len(best_action.cards):
                 best_action = action
     return best_action
+
+
+def cautious_agent(observation, actions, rng):
+    """Plays the last action listed while it holds a pair, else the first: its moves depend on hidden cards."""
+    ranks = set()
+    for card in observation.hand:
+        ranks.add(card.rank)
+    if len(ranks) < len(observation.hand):
+        return actions[-1]
+    else:
+        return actions[0]
+
+
+def second_move_agent(observation, actions, rng):
+    """Plays the second action listed when there is one."""
+    return actions[min(1, len(actions) - 1)]
+
+
+def never_matching_agent(observation, actions, rng):
+    """Stands for a bot that would have made none of the rivals' moves."""
+    return None
 
 
 def listed_order(observation, actions):
@@ -111,34 +134,52 @@ def small_endgame():
 
 
 def bots_replay_the_moves(start_hands, trace, seat_agents):
+    """True if the agents, dealt start_hands, make exactly the moves in trace, the tested seat's included."""
+    seat_bots = []
+    for agent in seat_agents:
+        seat_bots.append([agent])
+    return chance_of_the_moves(start_hands, trace, seat_bots) == 1.0
+
+
+def chance_of_the_moves(start_hands, trace, seat_bots):
     """
-    True if the agents, dealt start_hands, make exactly the moves in trace.
+    The share of a seat's bots that would make each move in trace, multiplied over the moves.
+    start_hands: list of 4 dealt hands. seat_bots: one list of bots per seat, or None for a seat whose
+      moves are not scored. Returns a float, 0 when some move cannot be explained.
     A plain replay that shares no code with the sampler, so the two can disagree.
     """
     leader_seat, opening_card = find_opening(start_hands)
     state = HandState(start_hands, CONFIGS[FOUR_PLAYERS].num_decks, leader_seat, opening_card, [])
     history = []
+    chance = 1.0
     for seat, action in trace:
-        if state.turn != seat:
-            return False
-        if seat_agents[seat](observe(state, history), legal_actions(state), None) != action:
-            return False
+        actions = legal_actions(state)
+        if state.turn != seat or action not in actions:
+            return 0.0
+        if seat_bots[seat] is not None:
+            agreeing = 0
+            for bot in seat_bots[seat]:
+                if bot(observe(state, history), actions, None) == action:
+                    agreeing += 1
+            if agreeing == 0:
+                return 0.0
+            # A forced move says nothing about the hand, so the sampler does not score it.
+            if len(actions) > 1:
+                chance = chance * agreeing / len(seat_bots[seat])
         history.append((seat, action))
         apply_action(state, action)
-    return True
+    return chance
 
 
-def list_matching_deals(state, trace, seat_agents):
+def every_deal(state, trace):
     """
-    Every way to deal the unseen cards of the endgame to seats 1 and 3, tried one by one.
-    Returns (number of ways, list of the seat 1 hands, as tuples, that explain the trace). Seat 3
-    holds the rest, so seat 1's hand names the deal.
+    Every way to deal the unseen cards of the endgame to seats 1 and 3.
+    Returns a dict: seat 1's hand, as a tuple, -> the 4 hands as first dealt. Seat 3 holds the rest, so
+    seat 1's hand names the deal.
     """
     unseen_cards = sorted(state.hands[1] + state.hands[3])
-    ways = 0
-    matching_hands = []
+    deals = {}
     for seat_1_hand in itertools.combinations(unseen_cards, len(state.hands[1])):
-        ways = ways + 1
         start_hands = [list(state.hands[0]), list(seat_1_hand), [], []]
         for card in unseen_cards:
             if card not in seat_1_hand:
@@ -149,9 +190,18 @@ def list_matching_deals(state, trace, seat_agents):
                 start_hands[seat].extend(action.cards)
         for hand in start_hands:
             hand.sort()
-        if bots_replay_the_moves(start_hands, trace, seat_agents):
+        deals[seat_1_hand] = start_hands
+    return deals
+
+
+def list_matching_deals(state, trace, seat_agents):
+    """(number of ways to deal the unseen cards, list of the seat 1 hands that explain the trace)."""
+    deals = every_deal(state, trace)
+    matching_hands = []
+    for seat_1_hand in deals:
+        if bots_replay_the_moves(deals[seat_1_hand], trace, seat_agents):
             matching_hands.append(seat_1_hand)
-    return ways, matching_hands
+    return len(deals), matching_hands
 
 
 # catches: wrong odds. Every deal that explains the moves must come up equally often, and no other
@@ -188,6 +238,53 @@ def test_redeals_match_the_full_list_of_possible_deals(warm_up):
     print(f"kept {len(deals)} of {CHAINS * DEALS_PER_CHAIN}, per chain {deals_from_chain}")
     for count in deals_from_chain:
         assert 0 < count <= DEALS_PER_CHAIN
+
+
+# catches: wrong odds when any of several bots may be the rival: every matching deal equally likely, one bot
+# used for all of a rival's moves, or the seats' own bots still used. Here 7 deals should come up about 5% of
+# the time each and 3 deals 22%; with known rivals all 10 would come up equally often.
+def test_redeals_with_unknown_rivals_follow_the_weighted_list():
+    state, trace, unused_agents = small_endgame()
+    rival_bots = [remember_answers(greedy_agent), remember_answers(most_cards_agent),
+                  remember_answers(cautious_agent)]
+    weights = {}
+    deals = every_deal(state, trace)
+    for seat_1_hand in deals:
+        # The tested seat's hand is the same in every deal, so its moves are not scored.
+        weight = chance_of_the_moves(deals[seat_1_hand], trace, [None, rival_bots, rival_bots, rival_bots])
+        if weight > 0.0:
+            weights[seat_1_hand] = weight
+    assert max(weights.values()) > 4 * min(weights.values())
+
+    # The seats' own bots would explain nothing, so using them would give no deals.
+    redeals = redeal_position(
+        state, trace, TESTED_SEAT, [never_matching_agent] * FOUR_PLAYERS, SEVERAL_BOTS_CHAINS, DEALS_PER_CHAIN,
+        WARM_UP_SWAPS, SPACING_SWAPS, random.Random(SAMPLE_SEED), warm_up=BEST_START_AIMED, rival_bots=rival_bots)
+    times_drawn = {}
+    for hand in weights:
+        times_drawn[hand] = 0
+    for unused_chain, deal in redeals:
+        # A deal no mix of the bots explains raises KeyError here.
+        times_drawn[tuple(deal.hands[1])] += 1
+    for hand in weights:
+        expected_share = weights[hand] / sum(weights.values())
+        share = times_drawn[hand] / len(redeals)
+        print(f"share {share:.3f}, expected {expected_share:.3f}")
+        assert abs(share - expected_share) < SHARE_TOLERANCE * expected_share
+
+
+# catches: the true deal thrown away because one bot in six explains each move, which costs it about 1.8 a
+# move, or a wrong deal let through. The sampler is replaced by one that returns the deal being tested.
+def test_a_long_game_with_one_right_bot_in_six_still_matches(monkeypatch):
+    state, trace, unused_agents = small_endgame()
+    wrong_deal, unused_trace, unused_model = deal_with_one_unexplained_move()
+    rival_bots = [greedy_agent, most_cards_agent] + [never_matching_agent] * 4
+    for deal, expected_matches in ((state, 1), (wrong_deal, 0)):
+        monkeypatch.setattr(redeal_module, "mcmc_guessed_deals", lambda *unused, **options: ([], [deal]))
+        redeals = redeal_position(
+            state, trace, TESTED_SEAT, [None] * FOUR_PLAYERS, chains=1, deals_per_chain=1, warm_up_swaps=0,
+            spacing_swaps=0, rng=random.Random(SAMPLE_SEED), rival_bots=rival_bots)
+        assert len(redeals) == expected_matches
 
 
 # catches: a chain started from the real deal, which would leak the hidden cards into the re-deals.
@@ -348,6 +445,23 @@ def test_aimed_swap_moves_the_card_to_blame():
             if card not in deal.hands[3]:
                 cards_given_back.add(card)
     assert cards_given_back == set(deal.hands[1])
+
+
+# catches: with several bots, blaming a move that one of them explains, or taking the cards of only one bot.
+def test_blame_with_several_bots():
+    deal, trace, unused_model = deal_with_one_unexplained_move()
+    # The greedy bot leaves seat 3's 10♦ unexplained, but the second bot would have played it.
+    explained = BotStyles([[greedy_agent, second_move_agent]] * FOUR_PLAYERS, CHAIN_SLIP)
+    assert cards_to_blame(deal, trace, TESTED_SEAT, explained) == []
+
+    # Twice seat 3 played a single where these bots play a two-card and a five-card straight. The rival
+    # still holds 6♦ and 7♠ of the first, and 6♦, 7♠ and 8♥ of the second.
+    unexplained = BotStyles([[last_move_agent, most_cards_agent]] * FOUR_PLAYERS, CHAIN_SLIP)
+    seat_3_cards = []
+    for seat, cards in cards_to_blame(deal, trace, TESTED_SEAT, unexplained):
+        if seat == 3:
+            seat_3_cards.append(cards)
+    assert parse_cards("6d 7s 8h") in seat_3_cards
 
 
 # catches: no card to move when the bot would have passed, and aiming at a rival with no cards left. Both

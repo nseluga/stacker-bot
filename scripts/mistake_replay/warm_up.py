@@ -114,49 +114,56 @@ def cards_to_blame(deal, trace, deciding_seat, play_model):
     """
     For each past move a deal does not explain: who made it, and which cards to try moving away.
     deal: HandState, a guessed deal; not changed. trace, deciding_seat: as in redeal_position.
-    play_model: BotStyles with one bot per seat.
+    play_model: BotStyles. A move is explained when any of its seat's bots would have made it.
     Returns a list of (seat, cards), one entry per unexplained move. Empty when every move is explained,
       or when a move is illegal or out of turn, since the replay then stops before it is done.
 
     A rival that really passed, but whose bot would have played 9s from the hand guessed here, probably
     does not hold those 9s. So the cards to blame are the ones in the bot's own choice that the rival
-    still holds. If there are none, because the bot would have passed or the rival has played those cards
-    since, any card it holds may be the cause. A rival with no cards left has nothing to move and is
-    left out.
+    still holds; with several bots, the ones in any of their choices. If there are none, because the bots
+    would have passed or the rival has played those cards since, any card it holds may be the
+    cause. A rival with no cards left has nothing to move and is left out.
     """
-    choices = []
+    # Each bot's choice at each rival turn, in turn order. The moves made before a turn number it.
+    choices_at_turn = {}
 
     def noting(bot):
         """The same bot, writing down each question it gets and its answer."""
 
         def noting_bot(observation, actions, rng):
             choice = bot(observation, actions, rng)
-            choices.append((observation, choice))
+            turn = len(observation.history)
+            if turn not in choices_at_turn:
+                choices_at_turn[turn] = []
+            choices_at_turn[turn].append(choice)
             return choice
 
         return noting_bot
 
-    # The normal scoring replays the deal and asks each rival's bot at every turn with a choice.
+    # The normal scoring replays the deal and asks each rival's bots at every turn with a choice.
     noting_bots = []
     for bots in play_model.seat_bots:
-        noting_bots.append([noting(bots[0])])
+        noting_seat_bots = []
+        for bot in bots:
+            noting_seat_bots.append(noting(bot))
+        noting_bots.append(noting_seat_bots)
     totals = rival_log_likelihoods(
         None, None, deal, trace, deciding_seat, BotStyles(noting_bots, play_model.slip))
     if totals[0] == IMPOSSIBLE:
         return []
 
     blamed = []
-    for observation, choice in choices:
-        # The moves made before this turn number it, so they find the real move in the trace.
-        seat, real_move = trace[len(observation.history)]
+    for turn in choices_at_turn:
+        seat, real_move = trace[turn]
         hand = deal.hands[seat]
-        if choice == real_move or len(hand) == 0:
+        if real_move in choices_at_turn[turn] or len(hand) == 0:
             continue
         cards = []
-        if choice != PASS:
-            for card in choice.cards:
-                if card in hand:
-                    cards.append(card)
+        for choice in choices_at_turn[turn]:
+            if choice != PASS:
+                for card in choice.cards:
+                    if card in hand and card not in cards:
+                        cards.append(card)
         if len(cards) == 0:
             cards = list(hand)
         blamed.append((seat, cards))

@@ -19,6 +19,9 @@ Dev deals only: diagnostic, no claims. Run from the repo root:
 --first-deal K skips deals 0 to K-1, so a finished run of K deals can be carried on instead of repeated.
 --stop-early gives up on a position once too many of its chains have failed for it to be read. Such a
 position is saved with no re-deals. The gains read from the run do not change (redeal_position).
+--rivals six re-deals without knowing who sits where: each rival might be any of the six home-table bots
+(stage plan, "Check A"). The real rivals still made the past moves and still finish the hands.
+--flagged-only keeps the misses alone, the same ones a full run keeps. compare_rivals.py reads such runs.
 Output: runs/mistake_replay/<run name>.jsonl (one line per position) and .json (arguments, commit, time).
 """
 
@@ -47,7 +50,10 @@ from mistake_replay.read_mistake_replay import (
     HOME_SELF,
     HOME_STYLES,
     HOME_TABLES,
+    KNOWN_RIVALS,
     RAW_DIR,
+    RIVAL_CHOICES,
+    SIX_RIVALS,
 )
 from mistake_replay.redeal_position import rebuild_position, redeal_position
 from mistake_replay.warm_up import PLAIN, WARM_UPS
@@ -121,13 +127,13 @@ def replay_game(job, tested_agent, q_scorer, rivals):
     """
     One deal at one home table: its kept positions, each with the raw scores of its re-deals.
     job: dict with deck_order, deal, seed, home_table, keep_rate, chains, deals_per_chain,
-      warm_up_swaps, spacing_swaps, warm_up and stop_early.
+      warm_up_swaps, spacing_swaps, warm_up, stop_early, rivals and flagged_only.
     tested_agent: v0.1 as an agent. q_scorer: q_scorer(observation, actions) -> its Q per action.
     rivals: dict, table name -> its three rival agents.
     Returns a list of dicts, one per position: home_table, deal, seat, turn_index, unseen_cards, flagged,
       weight; moves (M texts, the moves played out); top_index (the net's move among them);
-      real_values (M scores on the real deal); chains (N ints, the chain of each re-deal); values
-      (table name -> [N][M] scores).
+      real_values (M scores on the real deal); chains (N ints, the chain of each re-deal);
+      different_deals (how many of the N re-deals are not repeats); values (table name -> [N][M] scores).
     """
     deal_index = job["deal"]
     seed = job["seed"]
@@ -139,7 +145,12 @@ def replay_game(job, tested_agent, q_scorer, rivals):
         job["deck_order"], deal_index, FOUR_PLAYERS, home_agents, [tested_seat], q_scorer, seed,
         rotation=home_table, top_moves=TOP_MOVES)
     label = f"{seed}:{deal_index}:{home_table}"
-    positions = find_positions(rows, random.Random(f"{label}:find"), job["keep_rate"])
+    kept_positions = find_positions(rows, random.Random(f"{label}:find"), job["keep_rate"])
+    # Dropped after the draw, so the misses kept are the ones a full run keeps.
+    positions = []
+    for position in kept_positions:
+        if position["flagged"] or not job["flagged_only"]:
+            positions.append(position)
 
     # Who finishes the hands: the home rivals, then each held-out table. v0.1 keeps its seat.
     finishing_agents = {home_table: home_agents}
@@ -151,6 +162,14 @@ def replay_game(job, tested_agent, q_scorer, rivals):
     remembering_agents = []
     for agent in home_agents:
         remembering_agents.append(remember_answers(agent))
+    # Each of the six bots is wrapped once, so all three rival seats share its answers.
+    if job["rivals"] == SIX_RIVALS:
+        rival_bots = []
+        for table in HOME_TABLES:
+            for agent in rivals[table]:
+                rival_bots.append(remember_answers(agent))
+    else:
+        rival_bots = None
 
     records = []
     for position in positions:
@@ -180,15 +199,21 @@ def replay_game(job, tested_agent, q_scorer, rivals):
         deals = redeal_position(
             state, trace, tested_seat, remembering_agents, job["chains"], job["deals_per_chain"],
             job["warm_up_swaps"], job["spacing_swaps"], random.Random(f"{label}:{turn_index}:redeal"),
-            warm_up=job["warm_up"], stop_early=job["stop_early"])
+            warm_up=job["warm_up"], stop_early=job["stop_early"], rival_bots=rival_bots)
 
         chains = []
+        different_deals = set()
         values = {}
         for table in finishing_agents:
             values[table] = []
         for draw in range(len(deals)):
             chain, deal = deals[draw]
             chains.append(chain)
+            # v0.1's hand never changes and the set-aside cards are what is left, so the hands name the deal.
+            hands = []
+            for hand in deal.hands:
+                hands.append(tuple(sorted(hand)))
+            different_deals.add(tuple(hands))
             # One rng per re-deal, shared by every move and table; replay_moves copies it.
             replay_rng = random.Random(f"{label}:{turn_index}:{draw}:replay")
             for table in finishing_agents:
@@ -206,6 +231,7 @@ def replay_game(job, tested_agent, q_scorer, rivals):
             "top_index": top_index,
             "real_values": real_values,
             "chains": chains,
+            "different_deals": len(different_deals),
             "values": values,
         })
     return records
@@ -240,6 +266,8 @@ def list_jobs(deck_orders, args):
                 "spacing_swaps": args.spacing_swaps,
                 "warm_up": args.warm_up,
                 "stop_early": args.stop_early,
+                "rivals": args.rivals,
+                "flagged_only": args.flagged_only,
             })
     return jobs
 
@@ -258,6 +286,8 @@ def main(argv=None):
     parser.add_argument("--spacing-swaps", type=int, default=DEFAULT_SPACING_SWAPS)
     parser.add_argument("--stop-early", action="store_true", help="skip the rest of a position once it cannot be readable")
     parser.add_argument("--keep-rate", type=float, default=PILOT_KEEP_RATE, help="share of unflagged choices kept")
+    parser.add_argument("--rivals", choices=RIVAL_CHOICES, default=KNOWN_RIVALS, help="what the re-dealing knows about the rivals")
+    parser.add_argument("--flagged-only", action="store_true", help="keep only the choices the 2nd or 3rd move beat")
     parser.add_argument("--output-dir", type=Path, default=RAW_DIR, help="where the files go (smoke runs: scratch/)")
     args = parser.parse_args(argv)
     if not 0 <= args.first_deal < args.deals:
@@ -274,6 +304,10 @@ def main(argv=None):
         run_name = run_name + "_" + args.warm_up
     if args.stop_early:
         run_name = run_name + "_stop"
+    if args.rivals == SIX_RIVALS:
+        run_name = run_name + "_six-rivals"
+    if args.flagged_only:
+        run_name = run_name + "_flagged"
     if args.first_deal > 0:
         run_name = run_name + f"_from{args.first_deal}"
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -307,6 +341,8 @@ def main(argv=None):
         "spacing_swaps": args.spacing_swaps,
         "warm_up": args.warm_up,
         "stop_early": args.stop_early,
+        "rivals": args.rivals,
+        "flagged_only": args.flagged_only,
         "keep_rate": args.keep_rate,
         "workers": args.workers,
         "positions": num_positions,
