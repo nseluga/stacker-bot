@@ -12,6 +12,9 @@
 }
 * { box-sizing: border-box; }
 html { touch-action: manipulation; } /* no double-tap zoom (the iOS app could not zoom back out) */
+html:has(#screen) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; } /* a game, not a page: a held finger highlights nothing (codes and links have Copy buttons; the privacy and support pages stay plain text) */
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+img, a { -webkit-user-drag: none; }
 html, body { margin: 0; overflow-x: clip; } /* clip, not hidden: hidden makes body a scroll box and breaks position: sticky */
 body { min-height: 100vh; padding-bottom: 16px; color: var(--ink); font: 15px/1.45 "Archivo", system-ui, sans-serif; -webkit-font-smoothing: antialiased; background-color: var(--bg); }
 button, input, select { font: inherit; color: inherit; }
@@ -437,7 +440,7 @@ body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), tr
 .floor .face { width: 64px; } .floor .face .card { width: 100%; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
 .floor .cap { width: 34px; height: 34px; }
 .floor .lighter { width: 70px; height: 26px; border-radius: 5px; background: linear-gradient(90deg, #b9bcc1 0 22%, #3a6fa6 22%); box-shadow: 0 4px 8px rgba(0,0,0,.5); }
-@media (max-width: 860px) { .floor i { scale: .6; } }
+@media (max-width: 860px) { .floor i { scale: .6; } body:has(.tablecol) .floor { display: none; } } /* narrow: the seats fill the floor, and the props lay under names and chips */
 /* Leaderboard names open that player's stats: same ink, a quiet underline that firms up on hover. */
 .plink { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
 .plink:hover, .plink:focus-visible { text-decoration-color: currentColor; }
@@ -449,7 +452,7 @@ body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), tr
 /* Spectate: a pill per seat above the open hand; the tag next to the status line. */
 /* Watching (or out): a tap on an avatar opens that hand and the table turns to it (app.js setView). */
 html:root .ring .pod .av.peek { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-html:root .ring .pod .av.peek:hover .face { filter: brightness(1.12); }
+html:root .ring .pod:not(.talking) .av.peek:hover .face svg { filter: brightness(1.12); } /* on the svg: one filter per avatar (camera.css) */
 html:root .ring .pod .av.peek:focus-visible { outline: 2px solid var(--door-hi, #fff); outline-offset: 4px; border-radius: 50%; }
 .watchbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; }
 .watchbar > button:not(.btn) { min-height: 40px; padding: .3rem .8rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.25); color: inherit; font: inherit; cursor: pointer; }
@@ -547,5 +550,6 @@ html[data-skin] .home .tabs button { min-width: 0; font-size: clamp(.68rem, 1.15
 .ring .icerim { position: absolute; inset: 15%; pointer-events: none; }
 .ring .icerim svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .pod .icebits { position: absolute; z-index: -1; left: 50%; bottom: -14%; width: 150%; translate: -50% 0; pointer-events: none; overflow: visible; }
-/* The label sits on the ice and, on your turn, on the arc in the same colour as the label: a white halo, ice-blue edge. */
-html:root .ring .pod.aura-frost :is(.nm, .st) { text-shadow: 1px 0 0 #fff, -1px 0 0 #fff, 0 1px 0 #fff, 0 -1px 0 #fff, 1px 1px 0 #fff, -1px -1px 0 #fff, 0 0 3px #3f78a8; }
+/* The label sits on the ice and, on your turn, on the arc in the same colour as the label: an outline in the page's own
+   colour, so it reads in the dark themes and the light ones. */
+html:root .ring .pod.aura-frost :is(.nm, .st), html:root .ring .pod.turn .nm { text-shadow: 1px 0 0 var(--bg), -1px 0 0 var(--bg), 0 1px 0 var(--bg), 0 -1px 0 var(--bg), 1px 1px 0 var(--bg), -1px -1px 0 var(--bg), 0 0 4px var(--bg); }

@@ -115,7 +115,8 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   // Just gone out: the step back starts from the old spot (camera.css "stepaway").
   const [x0, y0] = away ? pos(d, n) : [x, y];
   const back = fx?.kind === "out" && away ? `;--bx:${(x0 - x).toFixed(2)}cqw;--by:${((y0 - y) / camOf().ar).toFixed(2)}cqw` : "";
-  const nm = tap ? `<button type="button" class="nm" data-act="seatMenu" data-seat="${i}" aria-haspopup="menu">${esc(name)}</button>` : `<span class="nm">${esc(name)}</span>`;
+  const label = esc(name.replace(/ v[\d.]+(?= #\d+$)/, "")); // "stackerbot v0.1 #3": one short line, so the number that tells the bots apart is what stays
+  const nm = tap ? `<button type="button" class="nm" data-act="seatMenu" data-seat="${i}" aria-haspopup="menu">${label}</button>` : `<span class="nm">${label}</span>`;
   const now = Math.round(globalThis.performance?.now() ?? 0);
   // left / right: a side seat; up: one of the upper side seats, whose foot is close to the rim; tight: a neighbour
   // stands close where this seat's chip would go (just below a middle side seat at 7 and 8 seats, beside the top seat

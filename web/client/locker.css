@@ -295,6 +295,7 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
   padding: 8px 16px 8px 8px; border-radius: 10px; background: linear-gradient(var(--panel), var(--panel)), var(--bg); box-shadow: 0 0 0 2px var(--amber), 0 12px 30px rgba(0, 0, 0, .5); color: var(--ink); text-decoration: none;
   animation: cvpop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
 .cratenote[hidden] { display: none; }
+body:has(.tablecol) .cratenote { bottom: auto; top: calc(62px + env(safe-area-inset-top)); } /* mid-hand: the bottom is Play and Pass */
 .cratenote .lkbox { width: 48px; }
 
 @media (prefers-reduced-motion: reduce) {

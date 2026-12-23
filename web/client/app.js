@@ -634,6 +634,7 @@ const net = createNet({
       S.gate = { kind: "update" };
     } else if (m.type === "rejoinFailed") {
       Object.assign(S, { rejoining: false, joined: null, lobby: null, st: null, seated: null, error: friendly("unknown lobby or token"), errAt: null });
+      peekAll(); // the page behind may be this table's join screen: ask again, or it says "Checking the table…" for good
     }
     render();
   },

@@ -9,14 +9,18 @@
 /* ---------- seats: name above, avatar holding its cards, cards left below ---------- */
 /* every view, top-down included (html + .ring outranks the skins' plaque rules, which this replaces) */
 /* --av: the avatar's size; the pod, its turn light and its held cards follow it */
-.ring { --av: 120px; } .ring:is([data-n="7"], [data-n="8"]) { --av: 100px; }
+.ring { --av: 120px; } .ring:is([data-n="7"], [data-n="8"]) { --av: 90px; }
 html:root .ring .pod { width: max(92px, var(--av)); display: flex; flex-direction: column; align-items: center; scale: var(--s, 1); }
-html:root .ring .pod .nm { order: -1; margin-bottom: 1px; font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+/* one line, cut with "…": a name that wrapped ran under its own cards-left chip, a neighbour's, or the last-move chip.
+   Over the avatar (z-index), so a tall hat goes behind the name, not over it. */
+html:root .ring .pod .nm { order: -1; position: relative; z-index: 1; max-width: 100%; margin-bottom: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; text-shadow: 0 0 2px var(--bg), 0 1px 3px var(--bg); }
 /* (html + .ring outranks the skins' plaque rules, which this replaces) */
 html:root .ring .pod .av { all: unset; position: relative; display: block; width: var(--av); height: var(--av); margin: 0 auto 8px; color: var(--mute); }
 html:root .ring .pod .av::before, html:root .ring .pod .num { display: none; }
 /* cards left: a little card-back chip to the avatar's left (keeps the seat short, so the far seat clears the table) */
 html:root .ring .pod .ct { display: none; }
+html:root .ring .pod.passed .st { position: relative; z-index: 2; text-shadow: 0 0 2px var(--bg), 0 1px 3px var(--bg); } /* over the card fan */
+html:root .ring[data-n="8"] .pod.passed .st { opacity: 0; } /* 8 seats: no room between neighbours; the grey slump says it, and a screen reader still reads it */
 .pod .cnt { position: absolute; right: calc(100% + 6px); top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px 0 7px;
   box-sizing: border-box; border-radius: 999px; background: rgb(18, 18, 24); box-shadow: inset 0 0 0 1.5px var(--field-line), 0 2px 6px rgba(0, 0, 0, .45);
   color: var(--amber); font: 800 1rem/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -25,12 +29,18 @@ html:root .ring .pod .ct { display: none; }
 .pod :is(.fan i, .cnt .cb) > .card { width: 100%; height: 100%; }
 .pod .cnt.low { color: var(--error); box-shadow: inset 0 0 0 1.5px var(--error), 0 2px 6px rgba(0, 0, 0, .45); } /* one or two cards left */
 .pod.right .cnt { right: auto; left: calc(100% + 5px); } /* seats on the right side: the chip goes on the outside */
+.pod.up.tight:not(.left, .right) .cnt { top: calc(100% - 21px); right: auto; left: 50%; translate: -50% 0; } /* the top seat at 6 and 8: a neighbour's name is where the chip would go, so it sits on the foot */
 html:root .ring .pod:is(.passed:not(.turn), .out) { opacity: .85; } /* the avatar shows it now */
 
 .pod .face { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: default;
   transform-origin: 50% 100%; animation: breathe 3.2s ease-in-out var(--ph, 0ms) infinite; }
 .pod button.face { cursor: pointer; }
 .pod .face svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .35)); }
+/* One filter per avatar, never a filtered .face round this filtered svg: on an iPhone a filter inside a filter can paint
+   nothing, and the passed (greyed) avatars vanished. Grey goes in the svg's own filter; an emote that colours .face
+   (rage, zen, jelly) takes the svg's off while it runs. */
+.pod.passed:not(.turn) .face svg { filter: grayscale(.75) brightness(.8); }
+.pod.talking:is(.emo-rage, .emo-zen, .emo-jelly) .face svg { filter: none; }
 /* whose turn: a pool of light at their feet */
 html:root .ring .pod.turn .av::after { content: ""; position: absolute; z-index: -1; left: 50%; bottom: -6px; width: calc(var(--av) * 1.4); height: calc(var(--av) / 3); translate: -50% 0;
   border-radius: 50%; background: radial-gradient(closest-side, var(--amber), transparent); animation: pool 1.6s ease-in-out var(--ph, 0ms) infinite; }
@@ -59,7 +69,7 @@ html:root .ring .pod.turn .av::after { content: ""; position: absolute; z-index:
 .pod.fx-hop .face { animation: hop .9s ease-in-out var(--fel) both; }
 
 /* out of the round (passed): shakes its head, then slumps, grey, cards lowered, until the trick is won */
-.pod.passed:not(.turn) .face { transform: translateY(4px) rotate(-7deg); filter: grayscale(.75) brightness(.8); animation: none; }
+.pod.passed:not(.turn) .face { transform: translateY(4px) rotate(-7deg); animation: none; }
 .pod.passed:not(.turn) .fan { translate: 0 7px; opacity: .5; }
 .pod.fx-pass.passed:not(.turn) .face { animation: nope .9s ease-out var(--fel) both; }
 .pod.fx-pass:not(.passed) .face, .pod.fx-pass.turn .face { animation: shake .6s ease-out var(--fel) both; } /* the pass ended the trick: no slump */
@@ -112,8 +122,8 @@ html:root .ring .pod.fx-out { animation: stepaway 1.5s ease-in-out var(--fel) bo
 @keyframes lunge { 0% { transform: none; } 30% { transform: translateY(-8px) scale(1.14); } 60% { transform: translateY(2px) scale(.97); } 100% { transform: none; } }
 @keyframes hop { 0% { transform: none; } 15%, 46% { transform: translateY(-15px) scale(.95, 1.06); } 30%, 62% { transform: scale(1.08, .9); } 80% { transform: translateY(-9px) scale(.97, 1.03); } 100% { transform: none; } }
 @keyframes toss { 0% { translate: 0 0; scale: 1; } 25% { translate: 0 -10px; scale: 1.2; } 100% { translate: 0 0; scale: 1; } }
-@keyframes nope { 0% { transform: none; filter: none; } 12% { transform: rotate(-11deg); } 26% { transform: rotate(10deg); } 40% { transform: rotate(-7deg); }
-  55% { transform: rotate(3deg); filter: none; } 100% { transform: translateY(4px) rotate(-7deg); filter: grayscale(.75) brightness(.8); } }
+@keyframes nope { 0% { transform: none; } 12% { transform: rotate(-11deg); } 26% { transform: rotate(10deg); } 40% { transform: rotate(-7deg); }
+  55% { transform: rotate(3deg); } 100% { transform: translateY(4px) rotate(-7deg); } }
 @keyframes shake { 0%, 100% { transform: none; } 20% { transform: rotate(-11deg); } 45% { transform: rotate(10deg); } 70% { transform: rotate(-6deg); } }
 @keyframes fold { from { translate: 0 0; opacity: 1; } to { translate: 0 7px; opacity: .5; } }
 @keyframes stepaway { 0%, 40% { translate: var(--bx, 0) var(--by, 0); } 100% { translate: 0 0; } }
@@ -164,6 +174,11 @@ html.fx-table-back .ring > .disc, html.fx-table-back .ring .pile { animation: ta
   .ring[data-n="6"] { --av: 66px; } .ring:is([data-n="7"], [data-n="8"]) { --av: 56px; } /* crowded tables: 2x would clip at the screen edge */
   .pod .typing { right: -14px; padding: 4px 6px; }
 }
+/* a phone on its side is wide, so the rule above misses it: its table is smaller still */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ring { --av: 66px; } .ring[data-n="6"] { --av: 54px; } .ring:is([data-n="7"], [data-n="8"]) { --av: 40px; }
+  html:root .ring:is([data-n="3"], [data-n="4"], [data-n="5"]) .pod:is(.left, .right) .nm { max-width: 100%; }
+}
 @media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
   /* phones, upright or on their side: the top and bottom seats keep the chip beside the avatar (to its right). A side seat stands at the
      table's rim, where a chip on its inner side sits on the table (and one on its outer side would need the table
@@ -188,8 +203,21 @@ html.fx-table-back .ring > .disc, html.fx-table-back .ring .pile { animation: ta
      footprint. */
   .pod.tight .cnt { top: calc(100% - 15px); left: 50%; right: auto; translate: -50% 0; height: 22px; font-size: .9rem; }
   html:root .ring .pod.tight:has(.cnt) .av { margin-bottom: 11px; }
+  /* 6 players: an upper side seat has no room between it and the screen's edge, so its chip sits on its foot too */
+  .ring[data-n="6"] .pod.up:is(.left, .right) .cnt { top: calc(100% - 15px); left: 50%; right: auto; translate: -50% 0; height: 22px; font-size: .9rem; }
+  html:root .ring[data-n="6"] .pod.up:is(.left, .right):has(.cnt) .av { margin-bottom: 11px; }
+  /* a side seat stands near the screen's edge: its name is no wider than the room there */
+  html:root .ring .pod:is(.left, .right) .nm { max-width: 76px; letter-spacing: -.025em; }
   /* the top seat's foot reaches the rim: its chip sits a little higher, clear of the table */
   .pod.up.tight:not(.left, .right) .cnt { top: calc(100% - 21px); }
+}
+/* upright: the bottom seat's name goes under the avatar; above it, it lay on the table's rim and turn light (a shorter phone has
+   the clock there) */
+@media (max-width: 600px) and (orientation: portrait) and (min-height: 720px) {
+  html:root .ring .pod.down:not(.left, .right) { translate: 0 14px; }
+  html:root .ring .pod.down:not(.left, .right) .av { margin-bottom: 3px; }
+  html:root .ring .pod.down:not(.left, .right) .nm { order: 0; }
+  html:root .ring .pod.down.tight:not(.left, .right):has(.cnt) .av { margin-bottom: 8px; } /* its chip is on its foot */
 }
 /* on its side the ring is short and its seats stand closer, with bigger avatars: a tight chip sits higher on the foot */
 @media (orientation: landscape) and (max-height: 500px) {
