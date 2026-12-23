@@ -119,7 +119,8 @@ A plain "No gain" needs 80%. Most chains gave 8 matching deals of 8, or none: a 
 - **Step 1 cannot say "no gain".** The flagged choices are only part of the hand.
 - **If the real-deal check fails at either step,** nothing else is read.
 - **Sizes.** Step 1: (3.08 × 0.104 / 0.015)² = 456, with the pilot's spread on flagged choices; about 80% power for a true gain of 0.015. Step 2 keeps the pilot's 1,539; at 97.5% that is 80% power for 0.0165. Both spreads come from `aimed`, so they are estimates. Neither size changes after the run starts.
-- **Time, before the probe:** about 5 to 6 hours for step 1, 16 to 19 in total.
+- **Time on teapot, 36 workers:** about 5 to 6.5 hours for step 1, 15 to 22 in total. Scaled from the pilot (63 deals in 62 minutes), plus about 5% for `best-start-aimed`, minus about 19% for the early stop. This replaces an earlier estimate of 5 to 6 and 16 to 19 hours, which was too low without the early stop.
+- **Early stop (`--stop-early`).** At a choice's 5th failed chain it can no longer be readable, so its other chains and its replays are skipped. Checked 2026-12-22 on 6 dev deals (seed 43): the 10 choices with enough good chains came out identical, and the 7 stopped ones were unreadable before too.
 
 **Build.** `--first-deal` in the runner carries a run on. The reader gets `--step` and takes several run names.
 
