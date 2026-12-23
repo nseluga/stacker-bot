@@ -1147,3 +1147,29 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - A two-step main run (flagged choices first, on fewer deals) could give a clear gain sooner. It cannot show "no gain". It needs its own rule, logged before seed 44 is run.
   - The real-deal check stays loose even in the main run.
 - **Next:** settle the main run with Nate (one step or two), then a speed test with the joint arm.
+
+## 2026-12-22 — `mistake_replay` step 1 reads "gain", but most of it comes from knowing the rivals exactly
+- **Did:** ran step 1 of the main run on teapot (456 dev deals, seed 44, 912 games, 1,714 positions, 1,123 flagged, warm-up `best-start-aimed`, early stop on; commit 818b8e1, 5.0 hours on 36 workers). Read it once by the two-step rule (decision log 2026-12-22).
+- **Why:** it decides whether v0.1 has mistakes worth trying to fix with ExIt.
+- **Result** (`results/mistake_replay/replay_dev_n456_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_step1.json`):
+  - **Real-deal check passes:** real minus re-dealt −0.001 [−0.225, +0.232]. Still loose.
+  - **Reading: gain.** Recoverable points per hand +0.097, 95% CI [+0.072, +0.125], 97.5% CI [+0.068, +0.130]. Flagged choices only.
+  - **By table:** self +0.086, styles +0.108, held-out nets +0.035 [+0.017, +0.055], held-out noisy +0.020 [+0.010, +0.030].
+  - **Readable by weight:** 57% (early 69%, middle 21%, late 78%).
+- **What drives it** (looked up after the reading, exploratory, no committed script):
+
+  | Readable flagged choices | Count | Home tables | Held-out nets | Held-out noisy |
+  |---|---|---|---|---|
+  | Every re-deal scores the same (50 of 53 are late) | 53 | +0.063 [+0.042, +0.087] | +0.029 [+0.014, +0.045] | +0.017 [+0.009, +0.025] |
+  | All others | 505 | +0.034 [+0.025, +0.045] | +0.007 [−0.003, +0.016] | +0.003 [−0.003, +0.010] |
+
+  - In all 53, every re-deal also scores the same as the real deal. Re-drawing 12 of them gave 1 to 16 different deals each, the real one always among them; in 5 the real deal was the only one.
+  - So late in the hand the re-dealing works out nearly all the hidden cards, because it knows exactly how each rival picks its moves. v0.1 has no such knowledge. This is the known limit in the stage plan, and here it covers about two thirds of the gain.
+  - It is not a few lucky hands: without the 20 largest gains the total is still +0.070 [+0.051, +0.092].
+- **Learned:**
+  - The mistakes repeat, so the reading stands. The size does not carry over to ExIt: +0.097 is what a player who knows these exact bots could win back.
+  - The held-out tables are weaker support than they look. Their gain comes mostly from the same 53 choices, where the home rivals' moves had already given the cards away.
+- **Open:**
+  - How much of the gain is left when the rivals are not known exactly.
+  - Unflagged choices were not read, so nothing here is a whole-hand figure.
+- **Next:** Nate decides whether to plan the ExIt arm now or first test the late choices with rivals that are not known exactly.

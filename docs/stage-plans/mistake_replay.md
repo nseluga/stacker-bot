@@ -171,4 +171,5 @@ Pilot and main run each get: a 2-minute probe on teapot â†’ ETA in PST and EST â
 None: no sealed deals and no test seeds. The reading rule above is fixed before the pilot.
 
 ## Outcome
-Pilot run 2026-12-22: unclear, 51% of choices readable (lab notebook 2026-12-22). Main run not started.
+Pilot run 2026-12-22: unclear, 51% of choices readable (lab notebook 2026-12-22). 
+Main run step 1, 2026-12-22 (5.0 hours): **gain**, +0.097 [+0.072, +0.125] points per hand on the flagged choices, so step 2 is not run. About two thirds of it comes from 53 choices where every re-deal scores exactly like the real deal, because the re-dealing knows exactly how the rivals play. The other choices give +0.034 [+0.025, +0.045] at the home tables and nothing clear against the held-out rivals (lab notebook 2026-12-22). `results/mistake_replay/replay_dev_n456_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_step1.json`
