@@ -65,10 +65,14 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 @keyframes bardrop { to { translate: 0 100%; } }
 
 /* ---- Popups, sheets and toasts leave as well as arrive ---- */
-/* These go by the hidden attribute; display waits for the fade (iOS 18 and up; older ones just go, as before). */
-.crateview, .cardinspect, .gate, .cratenote, .emotepop, #notice, #error, .tipfinger { transition: opacity var(--fast) ease-in, display var(--fast) allow-discrete; }
+/* These go by the hidden attribute; display waits for the fade (iOS 17.4 and up; older ones just go, as before). */
+/* The @supports is needed: a browser that lacks allow-discrete drops the whole transition, and the tutorial's bubble would jump. */
+@supports (transition-behavior: allow-discrete) {
+.crateview, .cardinspect, .gate, .cratenote, .emotepop, #notice, #error { transition: opacity var(--fast) ease-in, display var(--fast) allow-discrete; }
 .tip { transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity var(--fast) ease-in, display var(--fast) allow-discrete; }
+.tipfinger { transition: transform .45s, opacity var(--fast) ease-in, display var(--fast) allow-discrete; }
 .tipdim { transition: left .45s, top .45s, width .45s, height .45s, opacity var(--fast) ease-in, display var(--fast) allow-discrete; }
+}
 :is(.crateview, .cardinspect, .gate, .cratenote, .emotepop, #notice, #error, .tip, .tipdim, .tipfinger)[hidden] { opacity: 0; pointer-events: none; }
 .crateview, .gate { animation: fadein var(--fast) ease-out; }
 .cardinspect { animation-fill-mode: none; }

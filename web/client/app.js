@@ -583,6 +583,8 @@ const net = createNet({
       if (m.message === "your name is locked until next season") net.send({ type: "profile", pid });
     } else if (m.type === "reported") {
       S.reported.add(`${S.lobby?.code}:${m.seat}`);
+    } else if (m.type === "error" && m.message === "already claimed") {
+      fetchLocker(); // yours already (another tab, or an answer that got lost): show it as claimed
     } else if (m.type === "error") {
       S.quick = null; // the table it got to, if any, shows as it is
       S.error = friendly(m.message);

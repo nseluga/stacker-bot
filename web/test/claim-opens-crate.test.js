@@ -37,7 +37,7 @@ globalThis.dispatchEvent = (e) => { events.push(e.type); };
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
-const { lockerOpen, onLocker, onLockerClick } = await import("../client/locker.js");
+const { earned, earnedHtml, lockerOpen, onLocker, onLockerClick } = await import("../client/locker.js");
 const sent = [], opened = () => sent.filter((m) => m.type === "openCrate").map((m) => m.tier);
 lockerOpen((m) => sent.push(m), "pid-test");
 mock.timers.enable({ apis: ["setTimeout"] });
@@ -45,7 +45,7 @@ mock.timers.enable({ apis: ["setTimeout"] });
 const NONE = { common: 0, rare: 0, epic: 0, legendary: 0 };
 const lk = (extra) => ({ look: {}, owned: [], bg: "patio", pass: { season: "2026-12", xp: 500, claimed: [] }, cards: null, bomb: null,
   crates: { ...NONE, common: 1 }, frags: 0, ...extra });
-const tap = (id, act) => byId.get(id).click({ target: { closest: () => ({ dataset: { act } }) } });
+const tap = (id, act, data) => byId.get(id).click({ target: { closest: () => ({ dataset: { act, ...data } }) } });
 const box = (id) => byId.get(id).firstChild.innerHTML;
 const up = (id) => byId.has(id) && !byId.get(id).hidden;
 beforeEach(() => { for (const v of byId.values()) v.hidden = true; sent.length = events.length = 0; });
@@ -54,6 +54,7 @@ test("claiming one crate tier opens the crate straight away, above the pass, wit
   onLocker(lk());
   onLockerClick("passPop", {});
   assert.ok(up("passview"));
+  tap("passview", "pvClaim", { tier: "1" });
   onLocker(lk({ claimed: { tier: 1, crate: "common" } }));
   assert.ok(up("crateview"), "the crate popup is up");
   assert.equal(byId.get("crateview").dataset.state, "rolling", "and already opening");
@@ -89,9 +90,23 @@ test("Claim all asks for every tier that is ready, waits for the answers, and li
   assert.equal(new Set(tiers).size, tiers.length, "each tier once");
   onLocker(lk({ claimed: { tier: 1, crate: "common" } }));
   assert.ok(!up("haulview") && !up("crateview"), "still waiting for the rest");
-  mock.timers.tick(4000);
-  assert.match(box("haulview"), /Reward claimed/, "what did come is shown after 4 s");
+  mock.timers.tick(10_000);
+  assert.match(box("haulview"), /Reward claimed/, "what did come is shown after 10 s");
+  // catches: an answer later than that being taken for a tier tapped by itself, and spending a crate nobody asked to open
+  onLocker(lk({ claimed: { tier: 2, crate: "common" } }));
+  onLocker(lk({ claimed: { tier: 3, crate: "common" } }));
   assert.deepEqual(opened(), [], "nothing opens by itself");
+  assert.ok(up("haulview") && !up("crateview"));
+});
+
+// catches: "Open" still offered on the results for a crate already opened, because an older one like it is waiting
+test("the results' crate reads as opened once it is, even with another of its kind left", () => {
+  onLocker(lk());
+  earned({ matchXp: 50 }, { tier: "epic" });
+  onLocker(lk({ crates: { ...NONE, epic: 2 } }));
+  assert.match(earnedHtml(), /Epic crate: open it/);
+  onLocker(lk({ crates: { ...NONE, epic: 1 }, opened: { tier: "epic", items: ["hat:party"] } }));
+  assert.match(earnedHtml(), /Epic crate: opened/);
 });
 
 test("the Crates tile shows the best crate you have; with none it says how to get one", () => {

@@ -226,6 +226,7 @@ export function onLocker(m) {
   setCardThemes(L.cards);
   pref.set("cardThemes", JSON.stringify(L.cards));
   if (m.opened) reveal(m.opened);
+  if (m.opened && m.opened.tier === L.gain?.crate) L.gain.opened = true; // an older crate like it may still be waiting
   if (m.crafted) crafted(m.crafted);
   if (L.gain) L.gain.fresh = true;
   if (m.claimed) claimed(m.claimed);
@@ -459,7 +460,7 @@ function openPass() {
   passView ??= layer("passview", (e) => {
     const b = e.target.closest("[data-act]");
     if (b?.dataset.act === "pvClose") passView.hidden = true;
-    if (b?.dataset.act === "pvClaim") { b.disabled = true; L.send({ type: "claimTier", tier: Number(b.dataset.tier) }); }
+    if (b?.dataset.act === "pvClaim") { b.disabled = true; L.one = Number(b.dataset.tier); L.send({ type: "claimTier", tier: L.one }); }
     if (b?.dataset.act === "pvAll") claimAll();
   });
   passView.firstChild.className = "cvbox pvbox";
@@ -470,7 +471,8 @@ function openPass() {
 function claimAll() {
   const ready = passModel().tiers.filter((t) => t.state === "claim");
   if (L.haul || !ready.length) return;
-  L.haul = { left: ready.length, got: [], late: setTimeout(haulDone, 4000) }; // an answer that never comes holds nothing up
+  L.haul = { left: ready.length, got: [], late: setTimeout(haulDone, 10_000) }; // an answer that never comes holds nothing up
+  L.one = null;
   for (const t of ready) L.send({ type: "claimTier", tier: t.n });
   drawPass();
 }
@@ -527,7 +529,7 @@ export function earnedHtml() {
   if (!g || !L.data) return "";
   const m = passModel(), into = m.xp - m.prev, from = Math.max(0, ((into - g.xp) / (m.next - m.prev)) * 100); // a new tier's bar starts empty
   const up = g.fresh && g.xp > into, say = up ? `Tier ${m.reached} reached!` : g.firstWin ? "First win today!" : `${m.next - m.xp} XP to tier ${m.reached + 1}`;
-  const can = g.fresh && L.data.crates[g.crate] > 0, done = g.fresh && !can;
+  const can = g.fresh && !g.opened && L.data.crates[g.crate] > 0, done = g.fresh && !can;
   return `<div class="gains"><button type="button" class="gainxp" data-act="passPop" aria-label="${g.xp} XP earned. ${say}${m.ready ? ` ${m.ready} to claim.` : ""} Open the season pass"><span class="ppgem got"><b>${m.reached}</b></span>` +
     `<span class="pctext"><span class="pchead"><b>+${g.xp} XP</b>${m.ready ? `<em>${up ? say : `${m.ready} to claim`}</em>` : `<small>${say}</small>`}</span><span class="bpbar"><i data-key="${g.fresh ? "new" : "old"}"${g.fresh ? ' class="fill"' : ""} style="width:${m.pct.toFixed(1)}%;--from:${from.toFixed(1)}%"></i></span></span></button>` +
     (g.crate ? `<button type="button" class="gaincrate r-${g.crate}" data-act="cratePop" data-tier="${g.crate}"${can ? "" : " disabled"} aria-label="${CRATES[g.crate].name}: ${done ? "opened" : "open it"}">${done ? crateOpenArt(g.crate) : crateArt(g.crate)}<b>${done ? "Opened" : "Open"}</b></button>` : "") + `</div>`;
@@ -570,8 +572,9 @@ function passRow(t, k, m) {
 // A tier just claimed: a crate opens at once on top of the pass (the same open as home's Crates tile), an item shows
 // on its reward card. Claim all: each answer joins the pile, shown when the last one is in.
 function claimed(got) {
-  if (L.haul) { L.haul.got.push(got); if (!--L.haul.left) haulDone(); return; }
-  if (L.data.crates[got.crate] > 0) openNow(got.crate);
+  const alone = got.tier === L.one; // only a tier tapped by itself opens its crate: a late answer to Claim all must not
+  if (L.haul && !alone) { L.haul.got.push(got); if (!--L.haul.left) haulDone(); return; }
+  if (alone && L.data.crates[got.crate] > 0) openNow(got.crate);
   else showHaul([got]);
 }
 // The rewards you just claimed fly in one by one; crates among them are opened from here, a lone item can be put on.
