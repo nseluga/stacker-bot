@@ -355,7 +355,7 @@ gateEl.addEventListener("click", (e) => {
 gateEl.addEventListener("keydown", (e) => e.key === "Enter" && (e.target.id === "sname" ? saveSeasonName() : e.target.id === "rname" && sendInvite()));
 const once = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* ignore */ } } };
 addEventListener("pointerdown", (e) => !emotePop.hidden && !emotePop.contains(e.target) && !e.target.closest('[data-act="emote"]') && emotePicker(false));
-const CONTENT = ".brand, #status, #error, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
+const CONTENT = ".brand, #status, #error, #screen .tabs.nav, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
 // Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
 // The home panel is measured with every tab open at once, so switching tabs hides nothing new.
 let clearing = 0, floorKey = "";
@@ -419,15 +419,17 @@ const FRIENDLY = {
   "wait a few seconds before you report again": "You just sent a report. Wait a few seconds before the next one.",
   "tutorial: play the highlighted cards": "Follow the tutorial: play the glowing cards.",
 };
+// Any other message that already reads as a sentence is shown as one. The rest are for whoever reads the logs.
+const TECHNICAL = /^(bad|unknown|code|already|no such|no next|no hand)\b|[a-z][A-Z]/;
 const friendly = (msg) =>
-  FRIENDLY[msg] ?? (msg.startsWith("bad scenario") ? `This position can't be played: ${msg.replace(/^bad scenario:?\s*/, "") || "it isn't valid"}.` : `Something went wrong (${msg}). Try again.`);
+  FRIENDLY[msg] ?? (msg.startsWith("bad scenario") ? `This position can't be played: ${msg.replace(/^bad scenario:?\s*/, "") || "it isn't valid"}.` : TECHNICAL.test(msg) ? (console.warn("server:", msg), "That didn't work. Try it once more.") : `${msg[0].toUpperCase()}${msg.slice(1)}${/[.!?]$/.test(msg) ? "" : "."}`);
 
 const oneTable = (code) => `You still have a seat at table ${code}. One table at a time: rejoin it above, or finish that game first.`;
 const tableCode = () => S.joined?.code ?? S.seated?.code;
 // Your table hasn't dealt and no one else is sitting at it, or its match is over (matchDone): joining or starting another one leaves it for you.
 const aloneAt = (lobby) => lobby?.phase === "lobby" && lobby.seats.filter((s) => s.kind === "human").length <= 1;
 const matchDone = (lobby) => lobby?.phase === "matchOver";
-const freeToGo = (at = S.joined ? S.lobby : S.seated) => aloneAt(at) || matchDone(at); // whether starting another game may simply leave this table
+const freeToGo = (at = S.joined ? S.lobby : S.seated) => aloneAt(at) || matchDone(at) || !!at?.tutorial; // whether starting another game may simply leave this table
 // Give up your seat without leaving the page you're on, so the next message can sit you somewhere else.
 function dropSeat() {
   // This tab sits there: leave it. Saved in another tab or an earlier visit: give the seat up with its token.
@@ -612,6 +614,7 @@ const net = createNet({
     } else if (m.type === "player") {
       S.player = m;
     } else if (m.type === "locker") {
+      if (location.hash === "#tutorial" || S.lobby?.tutorial) delete m.daily; // a first lesson, nothing over it: the Crates tile counts it
       onLocker(m);
       if (m.referred && S.gate?.kind === "invite") inviteDone(); // its popup waits for the tutorial
     } else if (m.type === "profile") {
@@ -865,6 +868,9 @@ const DEPTH = { home: 0, lobby: 2, table: 3, player: 2, games: 2 };
 let lastKind = null;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function render() {
+  // Play again: the results stay up until the next deal, so home does not flash past in between.
+  if (S.again && S.quick) return drawGate();
+  S.again = false;
   const kind = screenKind(), html = document.documentElement, bars = () => !!screen.querySelector(".tabs.nav"), barred = bars(), moved = lastKind !== null && kind !== lastKind && !calm.matches;
   const way = (DEPTH[kind] ?? 1) >= (DEPTH[lastKind] ?? 1) ? "in" : "back";
   lastKind = kind;
@@ -1435,7 +1441,7 @@ screen.addEventListener("click", (e) => {
     render();
     return;
   }
-  const act = e.target.closest("[data-act]")?.dataset.act;
+  let act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
   if (onLockerClick(act, e.target.closest("[data-act]"))) return render();
   if (act === "emote") return emotePicker(emotePop.hidden);
@@ -1454,6 +1460,14 @@ screen.addEventListener("click", (e) => {
     if (S.fold === "join") $("code").focus({ preventScroll: true });
     return;
   }
+  if (act === "again") {
+    // The table that just finished, dealt afresh: same players, target and clocks.
+    const { numPlayers, numDecks, target, moveSecs: clock, botWait } = S.lobby, b = e.target.closest("[data-act]");
+    Object.assign(S.setup, { numPlayers, numDecks, target, clock, botWait });
+    b.disabled = true; b.textContent = "Dealing…";
+    S.again = true; S.quick = "open"; act = "quick";
+    leaveTable();
+  }
   if (act === "create" || act === "join" || act === "quick") {
     // No name needed yet: a player without one is asked once, by the server's season-name rule, and that name does for both.
     const typed = val(act === "join" && $("jname") ? "jname" : "name");
@@ -1467,7 +1481,7 @@ screen.addEventListener("click", (e) => {
     if (mine && freeToGo()) dropSeat();
     else if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
     const { numPlayers, numDecks, target, clock, botWait } = S.setup;
-    if (act === "quick" && quickBot(numPlayers)) S.quick = "open";
+    S.quick = act === "quick" && quickBot(numPlayers) ? "open" : null;
     if (act !== "join") send({ type: "create", name, pid, numPlayers, numDecks, target, moveSecs: clock, botWait });
     else send({ type: "join", code, name, pid });
   } else if (act === "rejoin") rejoin();
@@ -1554,7 +1568,8 @@ screen.addEventListener("click", (e) => {
 function startTutorial() {
   if (location.hash !== "#tutorial" || !S.build || S.joined || S.pending || S.gate?.kind === "invite") return;
   const s = loadSession();
-  if (s) { location.hash = ""; S.error = oneTable(s.code); return render(); }
+  if (s && freeToGo()) dropSeat();
+  else if (s) { location.hash = ""; S.error = oneTable(s.code); return render(); }
   send({ type: "create", tutorial: true, name: store.get() || "You" });
 }
 // Leave the tutorial (skip or finish): give the seat up for good and go home, then the site tour if tour is set.
@@ -1587,7 +1602,7 @@ function coachNow() {
     return tour ? { key: `tour${S.tour}`, tips: [tour], tour } : ((S.tour = null), null);
   }
   const { lobby, st, over, joined } = S;
-  if (!lobby?.tutorial || !joined) return null;
+  if (!lobby?.tutorial || !joined || route().home) return null; // its tips point at the table
   const h = lobby.handNumber, me = joined.seat;
   if (lobby.phase === "matchOver") return { key: "end", tips: over?.matchWinner === me ? TIPS.won : TIPS.lost, end: true };
   if (lobby.phase === "handOver") return h === 1 ? { key: "h1over", tips: TIPS.hand1Over, press: true } : null;
@@ -1685,6 +1700,7 @@ screen.addEventListener("keydown", (e) => {
 // Leave your table for `to` (home by default). Mid-match your seat is kept (rejoin from home); before the deal or
 // after the match you just leave it.
 function leaveTable(to = "") {
+  if (S.lobby?.tutorial) return endTutorial(false); // a lesson is no game to come back to or forfeit
   S.sheet = null;
   const keep = S.lobby && S.lobby.phase !== "matchOver" && S.lobby.phase !== "lobby";
   net.send({ type: "leave" });

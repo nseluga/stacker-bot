@@ -223,7 +223,7 @@ test("hand over edge: watcher, already ready and pending keep one heading, one s
     for (const c of ['class="overhead"', 'class="overbody"', 'class="actions start"']) assert.equal(h.split(c).length, 2, c);
     const [, tail] = h.split('<div class="actions start">');
     assert.match(tail, /data-act="review"[^]*<\/section>/);
-    assert.doesNotMatch(h.split('<div class="actions start">')[0], /data-act="(nextHand|review|leave)"/);
+    assert.doesNotMatch(h.slice(h.indexOf('<div class="overgrid')).split('<div class="actions start">')[0], /data-act="(nextHand|review|leave)"/); // Exit sits above, in the top row
   }
 });
 

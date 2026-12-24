@@ -9,7 +9,7 @@ import { greedyAgent } from "../engine/agents.js";
 import { startServer } from "../server/index.js";
 
 register("./qa-ui-hooks.mjs", import.meta.url);
-const { homeHtml } = await import("../client/render.js");
+const { homeHtml, handOverHtml } = await import("../client/render.js");
 const { offeredBots } = await import("../client/bots.js");
 
 const src = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
@@ -64,4 +64,41 @@ test("home: Play is the button, and Continue takes its place while a game is goi
   assert.match(away, /data-act="rejoin"[^>]*><b>Continue/);
   assert.match(away, /data-act="forfeit"/);
   assert.match(homeHtml({ ...form, tab: "ranks", banner, seat: { code: "ABCD", here: false, lobby } }), /seatbanner/); // the other tabs keep the note
+});
+
+test("results against bots: Next hand and Exit between hands, Play again after the match", () => {
+  const seat = (kind, name) => ({ kind, name }), bots = [seat("human", "me"), seat("bot", "b"), seat("bot", "b")];
+  const screen = (seats, matchWinner, at = 0) => handOverHtml({ lobby: { code: "ABCD", target: 6, readyNeeded: 1, seats }, over: { points: [1, 0, 0], scores: [1, 0, 0], matchWinner }, seat: at });
+  const acts = (h) => [...h.matchAll(/data-act="(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(acts(screen(bots, null)), ["leave", "nextHand", "review"]);
+  assert.match(screen(bots, null), />Next hand</);
+  assert.deepEqual(acts(screen(bots, 0)), ["again", "leave", "review"]);
+  const people = [seat("human", "me"), seat("human", "you"), seat("bot", "b")];
+  assert.match(screen(people, null), /Ready for next hand \(0\/1 ready\)/); // with people the count means something
+  assert.deepEqual(acts(screen(people, 0)), ["leave", "review"]);
+  assert.deepEqual(acts(screen(bots, null, null)), ["leave", "review"]); // watching: Stop watching is the way out
+});
+
+test("every message the server sends back reads as a sentence, and none shows its workings", () => {
+  const from = src.indexOf("const FRIENDLY = {"), to = src.indexOf("const oneTable", from);
+  const friendly = new Function("console", `${src.slice(from, to)}; return friendly;`)({ warn() {} });
+  const server = readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  const all = [...server.matchAll(/fail\(ws, "([^"]+)"\)/g)].map((m) => m[1]);
+  assert.ok(all.length > 40);
+  for (const m of all) {
+    assert.match(friendly(m), /^[A-Z].*[.!?]$/, m);
+    assert.doesNotMatch(friendly(m), /[a-z][A-Z]|JSON|pid|token|Something went wrong \(/, m);
+  }
+});
+
+test("a lesson never holds you: Play, Exit and a daily crate all treat it as no game", () => {
+  const app = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
+  const line = (start) => app.split("\n").find((l) => l.startsWith(start));
+  const free = new Function("S", `${line("const aloneAt")}\n${line("const matchDone")}\n${line("const freeToGo")}\nreturn freeToGo();`);
+  const seats = [{ kind: "human" }, { kind: "bot" }];
+  const at = (lobby) => [free({ joined: { code: "A" }, lobby }), free({ joined: null, seated: lobby })];
+  assert.deepEqual(at({ phase: "hand", seats, tutorial: true }), [true, true], "seated, and after the app was closed");
+  assert.deepEqual(at({ phase: "hand", seats, tutorial: false }), [false, false], "a real hand still holds you");
+  assert.match(app, /function leaveTable\(to = ""\) \{\n  if \(S\.lobby\?\.tutorial\) return endTutorial\(false\)/);
+  assert.match(app, /tutorial"? \|\| S\.lobby\?\.tutorial\) delete m\.daily/);
 });

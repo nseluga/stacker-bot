@@ -240,7 +240,7 @@ const tableNow = (lobby) => !lobby ? "" : lobby.phase === "lobby" ? " · waiting
 export function seatBanner({ code, here, name, lobby, pending }) {
   const what = tableNow(lobby);
   return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? (lobby?.phase === "matchOver" ? "Joining another table leaves this one." : "Your game is still going.") : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. While you're away your turns pass.`}</span></span>` +
-    (here ? `<a class="btn" href="#lobby=${esc(code)}">Back to your table</a>` : `<span class="actions">${btn("forfeit", "Forfeit", { cls: "ghost" })}${btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })}</span>`) + `</div>`;
+    (here ? `<a class="btn" href="#lobby=${esc(code)}">${lobby?.phase === "matchOver" ? "Back to your table" : "Continue"}</a>` : `<span class="actions">${btn("forfeit", "Forfeit", { cls: "ghost" })}${btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })}</span>`) + `</div>`;
 }
 
 // Home: hero on the left, one tabbed panel on the right. Every pane sits in the same grid cell, so the panel
@@ -379,7 +379,7 @@ const TILE_ICON = { create: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.6-
 const GEAR = '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>';
 // seat: a table you still have to finish or give up (app.js). One table at a time, so going back to it is all Play can do.
 function playPane({ name, code, target, numPlayers, numDecks, clock, botWait, pending, dealing, bots, fold, err, seat }) {
-  const learn = `<a class="ptile" href="#howto">${icon(TILE_ICON.learn, "pti")}<b>How to play</b><small>Rules and practice</small></a>`;
+  const learn = `<a class="ptile" href="#howto">${icon(TILE_ICON.learn, "pti")}<b>How to play</b><small>${seat ? "The rules" : "Rules and practice"}</small></a>`;
   if (seat) return `${seat.here ? `<a class="btn bigplay" href="#lobby=${esc(seat.code)}">` : `<button type="button" data-act="rejoin" class="btn bigplay"${pending ? " disabled" : ""}>`}<b>Continue</b><small>Table ${esc(seat.code)}${esc(tableNow(seat.lobby))}</small>${seat.here ? "</a>" : "</button>"}
 ${seat.here ? "" : `<p class="seatnote"><span>Your turns pass while you're away.</span>${btn("forfeit", "Forfeit", { cls: "ghost" })}</p>`}
 ${ferr(err, "create")}<div class="ptiles">${learn}</div>`;
@@ -551,13 +551,13 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
     status = `<p class="aside">${peek.numPlayers} players · first to ${peek.target}</p><p>${names ? `At the table: ${names}.` : "Nobody is seated yet."} ` +
       (peek.phase !== "lobby" ? "The game has already started, so new players can't join. You can still watch." : free ? `${free} chair${free === 1 ? "" : "s"} open.` : "Every chair is taken.") + `</p>`;
   }
-  const action = mine ? btn("rejoin", "Rejoin your seat", { pending }) : open
-    ? `<label class="field"><span>Your name</span><input id="name" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>
-<input id="code" type="hidden" value="${esc(code)}">${btn("join", "Sit down", { pending })}${ferr(err, "code")}`
-    : "";
   // Watching comes first once the chairs are gone (the prototype's layout); "Start your own" is the fallback.
   const watch = peek && !mine ? btn("spectate", "Watch the game", { cls: open ? "ghost" : "" }) : "";
-  const tail = mine || open || peek === undefined ? watch : `<div class="actions start">${watch}${home}</div>`;
+  const action = mine ? btn("rejoin", "Rejoin your seat", { pending }) : open
+    ? `<label class="field"><span>Your name</span><input id="name" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>
+<input id="code" type="hidden" value="${esc(code)}"><div class="actions start">${btn("join", "Sit down", { pending })}${watch}</div>${ferr(err, "code")}`
+    : "";
+  const tail = mine || open || peek === undefined ? "" : `<div class="actions start">${watch}${home}</div>`;
   return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
 }
 
@@ -811,20 +811,21 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const sub = won ? "" : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`;
   // The next hand deals once lobby.readyNeeded of the people here are ready (server rule: 3/4, rounded up).
   const readyTally = `${(lobby.ready ?? []).length}/${lobby.readyNeeded ?? 1} ready`;
+  const alone = seat !== null && lobby.seats.every((s, i) => i === seat || s.kind === "bot"); // nobody to wait for, so nothing to count
   const next = !won
     ? seat === null ? `<span class="aside">Waiting for players: ${readyTally}.</span>${btn("leave", "Stop watching", { cls: "ghost" })}`
       : (lobby.ready ?? []).includes(seat) ? `<span class="aside">You're ready. Waiting for others: ${readyTally}.</span>`
-      : btn("nextHand", `Ready for next hand (${readyTally})`, { pending })
-    : btn("leave", "Back to home");
+      : btn("nextHand", alone ? "Next hand" : `Ready for next hand (${readyTally})`, { pending })
+    : alone ? `${btn("again", "Play again")}${btn("leave", "Home", { cls: "ghost" })}` : btn("leave", "Back to home");
   // the review screen's bar: Back (left), the title, and the same next step as the summary, compact (right)
   const barNext = won ? btn("leave", "Home", { cls: "rvnext" })
     : seat === null ? `<span class="rvnext aside">${readyTally}</span>`
     : (lobby.ready ?? []).includes(seat) ? `<span class="rvnext aside">Ready · ${readyTally}</span>`
-    : btn("nextHand", `Ready (${readyTally})`, { pending, cls: "rvnext" });
+    : btn("nextHand", alone ? "Next hand" : `Ready (${readyTally})`, { pending, cls: "rvnext" });
   const sw = swing && swing.el < 600 ? ` swing${swing.back ? " back" : ""}" style="--el:${Math.round(el)}ms;--swel:${Math.round(swing.el)}ms` : `" style="--el:${Math.round(el)}ms`;
   const review = reviewing ? `<section class="rvscreen" aria-label="Hand review"><div class="rvbar"><button type="button" class="btn ghost rvback" data-act="review"><span aria-hidden="true">‹</span> Back</button><b>Hand review</b>${barNext}</div>
 <div class="rvbody"><div id="review"></div></div></section>` : "";
-  return `${chips([`Table ${esc(lobby.code)}`])}<div class="overgrid reveal${reviewing ? " reviewing" : ""}${sw}"><section class="panel"${reviewing ? " inert" : ""}>
+  return `${chips([`Table ${esc(lobby.code)}`], won || seat === null ? "" : `<button type="button" class="mexit" data-act="leave" aria-label="Leave to the main menu"><span aria-hidden="true">‹</span> Exit</button>`)}<div class="overgrid reveal${reviewing ? " reviewing" : ""}${sw}"><section class="panel"${reviewing ? " inert" : ""}>
 <div class="overhead">${seal}${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span>${titleHtml}${sub ? `<p>${sub}</p>` : ""}${avg}</div>
 <div class="overbody"><table class="standings"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Hand</th><th>To ${lobby.target}</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
 <div id="hostr" class="hostr"></div></div>
