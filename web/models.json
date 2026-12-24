@@ -1,5 +1,11 @@
 [
   {
+    "agent": "specialist-v1.0",
+    "label": "Specialist v1.0",
+    "numPlayers": [4],
+    "model": "runs/web/4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4_checkpoint_093750.onnx"
+  },
+  {
     "agent": "specialist-v0.1",
     "label": "Specialist v0.1",
     "numPlayers": [4],

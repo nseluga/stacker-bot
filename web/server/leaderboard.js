@@ -63,7 +63,7 @@ export function rateMatch(ratings, players, scores, lost = []) {
 // botNames: bot id → the name it shows now, also over matches recorded under an older name.
 // season: the lowest season this server runs; a file on an older one gets a season line (a reset) once, at open.
 // now: the clock (tests inject one to roll seasons).
-// graders: the agents served now. The value score counts only their grades, so it always reads as the current net's
+// graders: the agents that grade now. The value score counts only their grades, so it always reads as the newest net's
 // opinion; older nets' lines stay in the file. null counts every line.
 export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, now = Date.now, graders = null) {
   const owner = new Map(reserved.map((n) => [key(n), "bot:" + n])); // name → id
