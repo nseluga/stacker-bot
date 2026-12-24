@@ -221,7 +221,7 @@ const withTimeout = (promise) => {
 export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, PROMO, ...Object.values(rankedBots)],
-    Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
+    Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now, models.map((m) => m.agent));
   // Crates, unlocks and looks (server/locker.js). By default next to the results file; none in memory-only runs.
   // An account named by the end of KEEP_SEASON keeps what was free before the Locker (cosmetics.js KEPT).
   const locker = openLocker(lockerFile !== undefined ? lockerFile : resultsFile ? path.join(path.dirname(resultsFile), "lockers.jsonl") : null,

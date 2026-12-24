@@ -53,6 +53,24 @@ test("value score: old lines, backfill lines, clamps", () => {
   assert.equal(b.profile("flat").value.score, 100, "no gap anywhere: nothing given up");
 });
 
+// catches: a replaced net's grades still counting once a new net is served, value lines with no agent not reading as
+// v0.1's, the new net's regrade not counting, and a rollback to v0.1 not getting its own grades back.
+test("value score: only the served net's grades count", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "value-net-")), "r.jsonl");
+  const old = "specialist-v0.1", now = "specialist-v1.0";
+  writeFileSync(file, [
+    { type: "value", id: "p", moves: 20, lost: 20, range: 20 }, // no agent: v0.1's
+    { type: "pick", id: "p", agent: old, best: false, lost: 1, range: 1 },
+    { type: "value", id: "p", agent: now, moves: 21, lost: 0, range: 21 },
+  ].map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const open = (graders) => openLeaderboard(file, [], {}, 1, Date.now, graders);
+  const b = open([now]);
+  assert.deepEqual(b.profile("p").value, { moves: 21, lost: 0, score: 100, min: 20 });
+  b.pick("p", now, false, 1, 1);
+  assert.equal(b.profile("p").value.moves, 22, "live grades add to the regrade");
+  assert.deepEqual(open([old]).profile("p").value, { moves: 21, lost: 1, score: 0, min: 20 }, "rolled back: v0.1's grades");
+});
+
 // catches: the old percentile copy or details disclosure coming back, the help popover missing, and the countdown.
 test("value score: profile row, popover help, unlock countdown", () => {
   const base = { name: "Me", named: true, recent: [], rated: { matches: 0, wins: 0 }, picks: { moves: 5, best: 2 } };

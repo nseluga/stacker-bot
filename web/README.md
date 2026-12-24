@@ -63,6 +63,11 @@ node web/scripts/calibrate-strength.js      # from the repo root; ~3 min per age
 ```
 No ruler for an agent or table size means no score is shown.
 
+## Value score
+A profile's value score counts only the served net's grades (`server/leaderboard.js`). After a new net goes live,
+regrade past hands with `web/scripts/backfill-value.js` (usage in its header) and append the output to the droplet's
+`results.jsonl`; until then everyone's score starts from zero.
+
 ## Hand control
 A known 4-player deal also gets a 0-100 **control** score per seat (game review, and the position editor in
 "Deal them" mode once all four hands are placed): how much your play is expected to matter on this deal. A

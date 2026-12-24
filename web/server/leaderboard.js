@@ -5,8 +5,8 @@
 //   { type: "code",  code, id }                     a browser id takes a personal table code (and frees its old one)
 //   { type: "pick",  id, agent, best, lost, range } one of a person's moves, scored by agent: was it the top move?
 //                                                   lost: Q given up against the top move; range: top Q − worst Q
-//   { type: "value", id, moves, lost, range }       value-score backfill (scripts/backfill-value.js): sums over
-//                                                   moves choices from games before picks carried range
+//   { type: "value", id, agent, moves, lost, range } value-score backfill (scripts/backfill-value.js): sums over
+//                                                   moves past choices, regraded by agent (none: FIRST_GRADER)
 //   { type: "friend", id, other, on }               id adds (on) or drops (!on) other; friends = both directions on
 //   { type: "bio",   id, bio }                       a person's short bio (masked, ≤ BIO_MAX); "" clears it. Kept across seasons
 //   { type: "season", n, t }                        season n starts: every rating back to START, the board empties,
@@ -23,6 +23,7 @@ import { seasonEndAfter } from "../client/cosmetics.js";
 const START = 1000;
 const K = 16;
 const RECENT = 10;
+const FIRST_GRADER = "specialist-v0.1"; // the net behind value lines written before they named one
 const key = (name) => name.trim().toLowerCase();
 
 // Fixed points (season 2 on): every match scores as if all seats were rated the same, so change =
@@ -62,7 +63,9 @@ export function rateMatch(ratings, players, scores, lost = []) {
 // botNames: bot id → the name it shows now, also over matches recorded under an older name.
 // season: the lowest season this server runs; a file on an older one gets a season line (a reset) once, at open.
 // now: the clock (tests inject one to roll seasons).
-export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, now = Date.now) {
+// graders: the agents served now. The value score counts only their grades, so it always reads as the current net's
+// opinion; older nets' lines stay in the file. null counts every line.
+export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, now = Date.now, graders = null) {
   const owner = new Map(reserved.map((n) => [key(n), "bot:" + n])); // name → id
   const nameOf = new Map(); // id → the name it picked this season
   const was = new Map(); // id → its last name in any season: what friends see until it picks again
@@ -73,8 +76,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const best = new Map();
   const rows = new Map(); // id → { name, bot, matches, wins }  (rated only)
   const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
-  // ponytail: every model's picks pool together; key by line.agent once a second net is served.
-  const picks = new Map(); // id → { moves, best }
+  const counts = (agent) => !graders || graders.includes(agent);
+  const picks = new Map(); // id → { moves, best }, every net's grades pooled (no page shows it)
   const evs = new Map(); // id → { moves, lost, range }: Q given up vs the top move, and top − worst Q, summed
   const bios = new Map(); // id → bio
   const finish = new Map(); // id → { place, of, season }: best final place on a finished season's board (5+ rated matches)
@@ -155,7 +158,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       if (line.best) p.best++;
       picks.set(line.id, p);
       // Lines from before range was logged count for picks only (the backfill covers their hands).
-      if (Number.isFinite(line.lost) && Number.isFinite(line.range) && line.range >= 0) {
+      if (counts(line.agent) && Number.isFinite(line.lost) && Number.isFinite(line.range) && line.range >= 0) {
         const e = evs.get(line.id) ?? { moves: 0, lost: 0, range: 0 };
         e.moves++;
         e.lost += Math.min(line.range, Math.max(0, line.lost));
@@ -166,6 +169,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     }
     if (line.type === "value") {
       if (![line.moves, line.lost, line.range].every(Number.isFinite)) return; // a hand-edited bad line adds nothing
+      if (!counts(line.agent ?? FIRST_GRADER)) return;
       const e = evs.get(line.id) ?? { moves: 0, lost: 0, range: 0 };
       e.moves += line.moves;
       e.lost += line.lost;
