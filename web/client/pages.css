@@ -64,6 +64,10 @@ html:root:not([data-skin="rooftop"], [data-skin="notebook"]) .btn:not(.bigplay):
 .rankcard .actions { grid-column: 1 / -1; margin: 12px 0 0; }
 .rankcard .actions .btn { flex: 1; }
 
+/* A page still waiting on a slow server is as tall as it will be, or it would jump when the answer comes. */
+.panel:has(> .loading, > .pgrid > .loading) { min-height: calc(100dvh - 120px); }
+.pcol { animation: fadein var(--mid) var(--ease); }
+
 /* ---- Profile: a head, then a card for each part ---- */
 .pyou, .pmain { --gap: 12px; }
 html:root .pyou > .phead { margin-bottom: 16px; }

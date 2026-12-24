@@ -871,6 +871,13 @@ function screenKind() {
 // How far in from home each screen is: a deeper one opens towards you, going back sinks away (motion.css "Screens").
 const DEPTH = { home: 0, lobby: 2, table: 3, player: 2, games: 2 };
 let lastKind = null, turning = false;
+// A page about something the server knows (a player, the leaderboard, your past games, a table) that hasn't been told yet.
+const WAIT_MS = 300;
+let wentAt = -Infinity, waiter = null; // when the address last changed; the timer that stops waiting
+function waits() {
+  const r = route(), who = r.player ?? r.peek;
+  return who !== undefined ? S.player?.ask !== who : r.board ? !S.board : r.games ? !S.pastList : screenKind() === "join" && S.peek === undefined;
+}
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function render() {
   // Play again: the results stay up until the next deal, so home does not flash past in between.
@@ -879,9 +886,12 @@ function render() {
   // The browser takes its picture of the old screen a moment after it is asked. A redraw in that gap would put the new
   // screen in the picture, and it would flash up whole before fading in. So nothing draws until next() does.
   if (turning) return;
-  const kind = screenKind(), html = document.documentElement, moved = lastKind !== null && kind !== lastKind && !calm.matches;
+  const kind = screenKind(), html = document.documentElement, moved = lastKind !== null && kind !== lastKind;
   const way = (DEPTH[kind] ?? 1) >= (DEPTH[lastKind] ?? 1) ? "in" : "back";
-  if (!moved) return lastKind = kind, draw();
+  // Drawn before its answer is here, a page opens as one line of text and then jumps to full size. The old page stays up
+  // until the answer comes, or for WAIT_MS: a slower server gets the page with its loading panel.
+  if (moved && waits() && performance.now() - wentAt < WAIT_MS) return void (waiter ??= setTimeout(() => { waiter = null; render(); }, WAIT_MS));
+  if (!moved || calm.matches) return lastKind = kind, draw();
   // Only the old screen is turned into a picture, which fades out over the new one. The new one is live from its first
   // frame: a screen that is itself a picture can't be tapped until the transition ends.
   const next = () => {
@@ -1063,7 +1073,7 @@ function drawScreen() {
   }
   if (r.player) {
     shown = null;
-    show(profileHtml(S.player?.ask === r.player ? S.player : undefined, null, undefined, undefined, undefined, undefined, undefined, S.friends));
+    show(profileHtml(S.player?.ask === r.player ? S.player : { ask: r.player, wait: true }, null, undefined, undefined, undefined, undefined, undefined, S.friends));
     return;
   }
   if (r.games) {
@@ -1733,6 +1743,7 @@ function leaveTable(to = "") {
   render();
 }
 window.addEventListener("hashchange", () => {
+  wentAt = performance.now();
   takeCodeLink();
   // Navigating off a watched table stops watching it.
   if (S.watch && route().lobbyCode !== S.watch) { net.send({ type: "leave" }); Object.assign(S, { watch: null, view: null, trayUp: null, lobby: null, st: null, over: null, final: null }); }

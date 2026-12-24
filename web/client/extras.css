@@ -539,7 +539,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 
 /* ---------- a player's page (someone else's): whole screen on laptops, stats | matches; phones keep the narrow stack ---------- */
 @media (min-width: 861px) {
-  .narrow.profilepage { max-width: none; margin: 8px 0 0; }
+  .narrow.profilepage { max-width: none; }
   .profilepage > .pmain { margin: 0; }
   .profilepage .pgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
   .profilepage .pgrid > .pcol:last-child:has(> .aside:only-child) { display: grid; place-items: center; min-height: 160px; border: 1px dashed var(--line); border-radius: 12px; }
@@ -576,6 +576,9 @@ html:root .phead .pbadge { width: 60px; height: 60px; margin: 0; }
 .backlink span { font-size: 1.3rem; line-height: 0; margin-top: -2px; }
 @media (hover: hover) { .backlink:hover { box-shadow: inset 0 0 0 1.5px var(--amber); } }
 .lkback .backlink { margin: 0; }
+/* The same height on every page, and at its panel's left edge: going back and forth, it stays put. */
+.narrow:has(> .backlink) { margin-top: 0; } .overgrid:has(> .backlink) { padding-top: 0; }
+.overgrid > .backlink { justify-self: start; margin: 0 0 -4px max(0px, (100% - 46rem) / 2); }
 
 /* Your avatar as a round badge, beside your name on the Profile tab; opens the Locker. */
 .pbadge { display: inline-block; flex: none; width: 52px; height: 52px; padding: 4px; margin-right: 10px; vertical-align: middle; border-radius: 50%;

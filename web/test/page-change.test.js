@@ -10,16 +10,18 @@ const a = src.indexOf("const DEPTH ="), b = src.indexOf("function draw() {", a);
 assert.ok(a >= 0 && b > a, "app.js no longer has DEPTH ... draw");
 
 function app({ transitions = true, calm = false } = {}) {
-  const log = [], at = { kind: "home" }, classes = new Set();
+  const log = [], at = { kind: "home", route: {}, now: 0 }, classes = new Set(), S = {}, timers = [];
   let take; // asking again while one is pending makes the browser give up the first and run its change at once
   const document = {
     hidden: false,
     documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) }, dataset: {} },
     ...(transitions && { startViewTransition: (f) => { log.push("picture asked for"); take?.(); take = f; return { ready: Promise.resolve() }; } }),
   };
-  const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", `${src.slice(a, b)}; return render;`)(
-    {}, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way) => log.push(`arrive ${way}`));
-  return { log, at, classes, render, picture: () => { const f = take; take = null; f(); } };
+  const [render, went] = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "performance", "setTimeout", `${src.slice(a, b)}; return [render, () => { wentAt = performance.now(); }];`)(
+    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way) => log.push(`arrive ${way}`), () => at.route, { now: () => at.now }, (f, ms) => timers.push([at.now + ms, f]));
+  return { log, at, S, classes, render, picture: () => { const f = take; take = null; f(); },
+    go: (kind, route = {}) => { Object.assign(at, { kind, route }); went(); render(); }, // the address changed
+    later: (ms) => { at.now += ms; for (const t of timers.splice(0)) t[0] <= at.now ? t[1]() : timers.push(t); } };
 }
 
 test("nothing redraws until the old screen's picture is taken", () => {
@@ -52,4 +54,33 @@ test("reduced motion and browsers without screen pictures change at once", () =>
     p.render(); p.at.kind = "locker"; p.render();
     assert.ok(p.log.includes("draw locker"), JSON.stringify(o));
   }
+});
+
+// A page opened before the server has answered was one line of text, which then jumped to full size.
+test("the old page stays up until the new one's data is here", () => {
+  for (const calm of [false, true]) {
+    const p = app({ transitions: false, calm });
+    p.render();
+    p.go("player", { player: "Marlowe" });
+    p.S.player = { ask: "Tabb" }; p.render(); // someone else's answer, and any other message
+    assert.deepEqual(p.log, ["draw home"]);
+    p.S.player = { ask: "Marlowe" }; p.render();
+    assert.equal(p.log[1], "draw player");
+  }
+});
+
+test("a server that doesn't answer gets the page anyway, after a moment", () => {
+  const p = app({ transitions: false });
+  p.render(); p.go("board", { board: true });
+  p.later(299); assert.equal(p.log.length, 1);
+  p.later(1); assert.equal(p.log[1], "draw board");
+});
+
+test("leaving while a page waits goes straight to where you tapped", () => {
+  const p = app({ transitions: false });
+  p.render(); p.go("games", { games: true });
+  p.later(100); p.go("locker");
+  assert.deepEqual(p.log, ["draw home", "draw locker", "arrive in"]);
+  p.later(300);
+  assert.ok(!p.log.includes("draw games"));
 });

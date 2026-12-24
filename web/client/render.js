@@ -469,11 +469,11 @@ const door = (href, icon, title, sub, count = 0) => `<a class="pdoor" href="${hr
 // site: where invite links point (app.js serverOrigin()).
 export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null, site = "https://stackerbot.org", friends = null) {
   if (pid === null) {
-    const body = p === undefined ? `<p class="aside">Loading…</p>`
+    const body = !p || p.wait ? `<p class="aside loading">Loading…</p>`
       : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
       : `<div class="pcol">${statsHtml(p, false)}</div>
 <div class="pcol">${recentHtml(p)}</div>`;
-    return `<div class="narrow profilepage">${backLink("#leaderboard", "Leaderboard")}<section class="panel pmain"><div class="phead">${p?.locker ? badge(p.locker.look, "", p.name ?? p.ask) : p?.bot ? face("robot") : ""}<div class="phname"><h2 class="pname">${esc(p?.name ?? p?.ask ?? "") || "Player"}${p?.bot ? ` <span class="tag">bot</span>` : ""}</h2>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div>${p?.locker ? `<a class="btn plocker" href="#locker=${encodeURIComponent(p.name ?? p.ask)}">Locker</a>` : ""}</div>${p && !p.missing && !p.bot ? `<div class="pfr">${friendBtn(p.name, friends)}</div>` : ""}<div class="pgrid">${body}</div></section></div>`;
+    return `<div class="narrow profilepage">${backLink("#leaderboard", "Leaderboard")}<section class="panel pmain"><div class="phead">${p?.locker ? badge(p.locker.look, "", p.name ?? p.ask) : p?.bot ? face("robot") : p?.wait ? `<span class="pbadge"></span>` : ""}<div class="phname"><h2 class="pname">${esc(p?.name ?? p?.ask ?? "") || "Player"}${p?.bot ? ` <span class="tag">bot</span>` : ""}</h2>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div>${p?.locker ? `<a class="btn plocker" href="#locker=${encodeURIComponent(p.name ?? p.ask)}">Locker</a>` : ""}</div>${p && !p.missing && !p.bot && !p.wait ? `<div class="pfr">${friendBtn(p.name, friends)}</div>` : ""}<div class="pgrid">${body}</div></section></div>`;
   }
   const head = `<div class="phead">${badge(look)}<div class="phname"><p class="pname">${esc(p?.name ?? "") || "You"}${p?.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div></div>`;
   if (!p) return `<div class="pyou">${head}<p class="aside">Loading…</p></div>`;
@@ -501,14 +501,14 @@ ${p.name ? `<div class="linkrow"><input id="reflink" readonly value="${esc(`${si
 const when = (t) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const matchLabel = (m) => `${when(m.t)} · ${m.code} · ${m.names.map((n, i) => `${i === m.me ? "You" : n} ${m.scores[i]}`).join(", ")}`;
 export function gamesHtml({ list, match, hand = 0, code = "", err = "" }) {
-  const pick = list === undefined ? `<p class="aside">Loading your games…</p>`
+  const pick = list === undefined ? `<label class="field" for="pastpick"><span>Your recent games</span></label><select id="pastpick" class="pastpick" disabled><option>Loading your games…</option></select>`
     : list.length === 0 ? blank(TILE_ICON.cards, "No games yet", "Every hand you finish shows up here, so you can step through it and see what the bot would have played.")
     : `<label class="field" for="pastpick"><span>Your recent games</span></label><select id="pastpick" class="pastpick"><option value="">Pick a game…</option>${list.map((m) => `<option value="${esc(m.id)}"${match?.id === m.id ? " selected" : ""}>${esc(matchLabel(m))}</option>`).join("")}</select>`;
   const hands = match
     ? `<section class="panel"><h2>Table ${esc(match.code)}</h2><p class="aside">${match.numPlayers} players · first to ${match.target} · ${match.names.map((n, i) => `${esc(n)}${i === match.me ? " (you)" : ""} ${match.scores[i]}`).join(", ")}</p>
 <label class="field" for="pasthand"><span>Hand</span></label><select id="pasthand" class="pasthand">${match.hands.map((h, i) => `<option value="${i}"${i === hand ? " selected" : ""}>Hand ${i + 1}${match.me >= 0 ? ` · you ${h.points[match.me] > 0 ? "+" : ""}${h.points[match.me]}` : ""}</option>`).join("")}</select>
 <div id="review"></div></section>` : "";
-  return `${backLink("#profile", "Profile")}<div class="overgrid"><section class="panel"><h2>Review past games</h2>${pick}
+  return `<div class="overgrid">${backLink("#profile", "Profile")}<section class="panel"><h2>Review past games</h2>${pick}
 <label class="field" for="pastcode"><span>${list?.length ? "Or a table code" : "Table code"}</span></label><div class="linkrow"><input id="pastcode" class="link" autocomplete="off" autocapitalize="characters" maxlength="8" placeholder="From a table you played at" value="${esc(code)}"${err ? ' aria-invalid="true"' : ""}><button type="button" data-act="pastCode" class="btn ghost">Open</button></div>
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}</section>${hands}</div>`;
 }
@@ -898,7 +898,7 @@ export function keepReview(old, fresh, key, mount) {
 
 // Leaderboard: rows from the server, already sorted by rating. undefined = still loading.
 export function boardHtml(rows, all = false, friends, season = null) {
-  const body = rows === undefined ? `<p class="aside">Loading…</p>`
+  const body = rows === undefined ? `<p class="aside loading">Loading…</p>`
     : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tick Show everyone to see all players."}</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th>Rank</th><th class="num">Rating</th><th class="num hm">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
         .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><div class="who">${face(r.bot ? "robot" : r.look)}<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</div></td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)

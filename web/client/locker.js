@@ -295,7 +295,7 @@ function handle(act, el) {
 const peeking = () => location.hash.startsWith("#locker=");
 export function peekHtml(name, p) {
   const lk = p?.locker;
-  if (!lk) return `<div class="narrow"><section class="panel"><h2>${esc(name)}'s Locker</h2><p class="aside">${p === undefined ? "Loading…" : "Nothing to show for this player."}</p><div class="actions start"><a class="btn ghost" href="#">Home</a></div></section></div>`;
+  if (!lk) return `<div class="narrow"><section class="panel"><h2>${esc(name)}'s Locker</h2><p class="aside${p === undefined ? " loading" : ""}">${p === undefined ? "Loading…" : "Nothing to show for this player."}</p><div class="actions start"><a class="btn ghost" href="#">Home</a></div></section></div>`;
   L.peekData = lk;
   const mine = { data: L.data, draft: L.draft, cards: L.cards, bg: L.bg, bomb: L.bomb };
   Object.assign(L, { data: { ...lk, crates: {}, frags: 0 }, draft: lk.look, cards: lk.cards, bg: null, bomb: lk.bomb, peek: p.name ?? name });
