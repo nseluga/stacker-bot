@@ -230,7 +230,7 @@ html:root .seatbanner { border-radius: 18px; }
 @media (max-width: 760px) and (max-height: 760px) and (orientation: portrait) { html:root .home.at-play:has(.seatbanner) .hero > h1 { opacity: 0; } } /* no room for the logo: gone, not cut in half */
 
 /* You went out: your place takes the empty hand's room, and the buttons fade without giving theirs up. */
-.tablecol .actions { transition: opacity var(--mid) var(--ease), visibility var(--mid); }
+.tablecol .actions { transition: opacity var(--mid), visibility var(--mid); }
 .tablecol .actions.gone { opacity: 0; visibility: hidden; }
 .youout { align-self: center; margin: -3.5px 0; display: grid; justify-items: center; gap: 2px; text-align: center; transition: opacity var(--slow) var(--ease) .15s, scale var(--slow) var(--pop) .15s; } /* a transition: patch.js rewinds an animation when the hand ends */
 @starting-style { .youout { opacity: 0; scale: .8; } }

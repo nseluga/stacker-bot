@@ -27,12 +27,12 @@ export function glide(root = document) {
 // a few frames there would be text on top of text. The tab bar is one bar to the player: when the
 // screen before had it too (was: where), it slides from there to its new place and size; on phones it never moved.
 export function arrive(screen, way, was) {
-  // A big page takes a phone 0.1 s to paint, and a fade runs on while it does: the first frame seen was the end of it.
-  // So both halves stand still until the new page has been painted once (the second frame from here). It waits at .01:
-  // Safari paints nothing at 0, and a table then came in whole.
+  // A big page takes a phone 0.1 s or more to paint, and a fade runs on while it does: the first frame seen was the end
+  // of it. So both halves stand still until the new page has been painted and frames come on time again. It waits at
+  // .01: Safari paints nothing at 0, and a table then came in whole.
   const html = document.documentElement, held = [];
   html.classList.add("held");
-  requestAnimationFrame(() => requestAnimationFrame(() => { html.classList.remove("held"); for (const a of held) a.play(); }));
+  whenCalm(() => { html.classList.remove("held"); for (const a of held) a.play(); }, 2, 300);
   const go = (el, from, to = {}, more) => { const a = el.animate([from, to], { duration: 240, easing: EASE, ...more }); a.pause(); held.push(a); }, wait = { delay: 60, fill: "backwards", easing: "ease" }; // EASE is half done in 40 ms: a page would pop in, not fade
   const none = { opacity: .01 }, grow = { ...none, scale: way === "in" ? .96 : 1.03 };
   const bar = screen.querySelector(".tabs.nav"), fixed = bar && getComputedStyle(bar).position === "fixed";
@@ -49,9 +49,9 @@ export function arrive(screen, way, was) {
   go(bar, { translate: `${was.left - at.left}px ${was.top - at.top}px`, width: `${was.width}px` }, { width: `${wide}px` });
 }
 
-// Runs fn once the phone has caught up: three frames in a row came on time, or half a second has gone.
-export function whenCalm(fn, on = 0, was = 0, end = performance.now() + 500) {
-  requestAnimationFrame((t) => { on = t - was < 25 ? on + 1 : 0; if (on > 2 || t > end) fn(); else whenCalm(fn, on, t, end); });
+// Runs fn once the phone has caught up: this many frames in a row came on time, or `most` ms have gone.
+export function whenCalm(fn, need = 3, most = 500, on = 0, was = 0, end = performance.now() + most) {
+  requestAnimationFrame((t) => { on = t - was < 25 ? on + 1 : 0; if (on >= need || t > end) fn(); else whenCalm(fn, need, most, on, t, end); });
 }
 
 // Play an element's CSS animation again from the start.

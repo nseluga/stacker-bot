@@ -434,7 +434,7 @@ html:not([data-skin]) body::after { content: ""; position: fixed; inset: 0; z-in
 .floor .face { width: 64px; } .floor .face .card { width: 100%; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
 .floor .cap { width: 34px; height: 34px; }
 .floor .lighter { width: 70px; height: 26px; border-radius: 5px; background: linear-gradient(90deg, #b9bcc1 0 22%, #3a6fa6 22%); box-shadow: 0 4px 8px rgba(0,0,0,.5); }
-@media (max-width: 860px) { .floor i { scale: .6; } body:has(.tablecol) .floor { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; } } /* narrow: the seats fill the floor, and the props lay under names and chips */
+@media (max-width: 860px) { .floor i { scale: .6; } html:not(.held) body:has(.tablecol) .floor { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; } } /* narrow: the seats fill the floor, and the props lay under names and chips */
 /* Leaderboard names open that player's stats: same ink, a quiet underline that firms up on hover. */
 .plink { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
 .plink:hover, .plink:focus-visible { text-decoration-color: currentColor; }

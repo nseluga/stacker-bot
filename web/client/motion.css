@@ -59,7 +59,7 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 .leaving .tabs.nav { view-transition-name: tabbar; }
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-::view-transition-old(page), ::view-transition-old(pagetop), ::view-transition-old(tabbar) { animation: screenout .16s var(--ease) both; }
+::view-transition-old(page), ::view-transition-old(pagetop), ::view-transition-old(tabbar) { animation: screenout .18s linear both; } /* --ease is half done in two frames: the page would drop out, not fade */
 .held::view-transition-old(*) { animation-play-state: paused; } /* arrive() in motion.js: until the new screen is painted */
 .held #screen > :not(.home), .held .home > .hero, .held .home > .panel > .panes { will-change: opacity; } /* painted while it waits, not once its fade is running */
 [data-way="back"] { --far: .94; } /* going back, it sinks away */
