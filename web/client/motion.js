@@ -27,7 +27,12 @@ export function glide(root = document) {
 // a few frames there would be text on top of text. The tab bar is one bar to the player: when the
 // screen before had it too (was: where), it slides from there to its new place and size; on phones it never moved.
 export function arrive(screen, way, was) {
-  const go = (el, from, to = {}, more) => el.animate([from, to], { duration: 240, easing: EASE, ...more }), wait = { delay: 60, fill: "backwards" };
+  // A big page takes a phone 0.1 s to paint, and a fade runs on while it does: the first frame seen was the end of it.
+  // So both halves stand still until the new page has been painted once (the second frame from here).
+  const html = document.documentElement, held = [];
+  html.classList.add("held");
+  requestAnimationFrame(() => requestAnimationFrame(() => { html.classList.remove("held"); for (const a of held) a.play(); }));
+  const go = (el, from, to = {}, more) => { const a = el.animate([from, to], { duration: 240, easing: EASE, ...more }); a.pause(); held.push(a); }, wait = { delay: 60, fill: "backwards", easing: "ease" }; // EASE is half done in 40 ms: a page would pop in, not fade
   const grow = { opacity: 0, scale: way === "in" ? .96 : 1.03 };
   const bar = screen.querySelector(".tabs.nav"), fixed = bar && getComputedStyle(bar).position === "fixed";
   for (const el of screen.children) if (!el.matches(".home") && !(el === bar && (fixed || was))) go(el, el.matches(".sheetwrap, .rvscreen") ? { opacity: 0 } : grow, {}, wait);

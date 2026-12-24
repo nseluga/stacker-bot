@@ -61,6 +61,8 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 ::view-transition-old(page), ::view-transition-old(pagetop), ::view-transition-old(tabbar) { animation: screenout .16s var(--ease) both; }
+.held::view-transition-old(*) { animation-play-state: paused; } /* arrive() in motion.js: until the new screen is painted */
+.held #screen > :not(.home), .held .home > .hero, .held .home > .panel > .panes { will-change: opacity; } /* painted while it waits, not once its fade is running */
 [data-way="back"] { --far: .94; } /* going back, it sinks away */
 @keyframes screenout { to { opacity: 0; scale: var(--far, 1.05); } }
 @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { ::view-transition-old(tabbar) { animation: bardrop var(--mid) var(--ease) both; } } /* along the bottom of the screen */

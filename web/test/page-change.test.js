@@ -17,10 +17,10 @@ function app({ transitions = true, calm = false } = {}) {
     documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) }, dataset: {} },
     ...(transitions && { startViewTransition: (f) => { log.push("picture asked for"); take?.(); take = f; return { ready: Promise.resolve() }; } }),
   };
-  const [render, went] = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "performance", "setTimeout", `${src.slice(a, b)}; return [render, () => { wentAt = performance.now(); }];`)(
-    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way) => log.push(`arrive ${way}`), () => at.route, { now: () => at.now }, (f, ms) => timers.push([at.now + ms, f]));
+  const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "setTimeout", "clearTimeout", `${src.slice(a, b)}; return render;`)(
+    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way) => log.push(`arrive ${way}`), () => at.route, (f, ms) => timers.push([at.now + ms, f]), () => { timers.length = 0; });
   return { log, at, S, classes, render, picture: () => { const f = take; take = null; f(); },
-    go: (kind, route = {}) => { Object.assign(at, { kind, route }); went(); render(); }, // the address changed
+    go: (kind, route = {}) => { Object.assign(at, { kind, route }); render(); }, // the address changed
     later: (ms) => { at.now += ms; for (const t of timers.splice(0)) t[0] <= at.now ? t[1]() : timers.push(t); } };
 }
 
@@ -83,4 +83,17 @@ test("leaving while a page waits goes straight to where you tapped", () => {
   assert.deepEqual(p.log, ["draw home", "draw locker", "arrive in"]);
   p.later(300);
   assert.ok(!p.log.includes("draw games"));
+});
+
+// Continue on home: home, one line of text, "Loading the table…", then the table, each for a few frames.
+test("home stays up until your seat and its cards are back", () => {
+  const p = app({ transitions: false });
+  p.render();
+  p.later(5000); // the wait counts from the tap, however long you were on home
+  p.S.rejoining = true; p.go("wait");
+  Object.assign(p.S, { rejoining: false, joined: { code: "VECA" } }); p.go("join", { lobbyCode: "VECA" });
+  p.S.lobby = { phase: "hand" }; p.go("table", { lobbyCode: "VECA" });
+  assert.deepEqual(p.log, ["draw home"]);
+  p.S.st = {}; p.render();
+  assert.equal(p.log[1], "draw table");
 });
