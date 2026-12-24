@@ -208,7 +208,7 @@ function showTableStrength(el, { askStrength, askControl, agents = [], numPlayer
   const order = hands.map((_, s) => s).sort((x, y) => (y === me) - (x === me));
   const [btn, pop] = helpTip("help-strengths", "Starting hands", withControl ? STRENGTH_HELP.concat(`Control: ${CONTROL_HELP[0][0].toLowerCase()}${CONTROL_HELP[0].slice(1)}`) : STRENGTH_HELP);
   const head = `<tr><th scope="col">Player</th><th scope="col">Strength</th><th scope="col">Expects</th>${withControl ? `<th scope="col">Control</th>` : ""}</tr>`;
-  el.innerHTML = `<table class="rv-strengths"><caption>Starting hands ${btn}</caption><thead>${head}</thead><tbody>${order
+  el.innerHTML = `<table class="rv-strengths"><caption>How good each deal was ${btn}</caption><thead>${head}</thead><tbody>${order
     .map((s) => `<tr${s === me ? ' class="me"' : ""}><th scope="row">${esc(label(s))}${s === me ? " (you)" : ""}</th><td data-s="${s}" class="rv-none">…</td><td data-e="${s}" class="rv-none">…</td>${withControl ? `<td data-c="${s}" class="rv-none">…</td>` : ""}</tr>`)
     .join("")}</tbody></table>${pop}`;
   if (withControl)

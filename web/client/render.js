@@ -727,6 +727,9 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const hand = watch && !myHand.length ? `<p class="aside">${esc(name(me))} ${me === you ? "are" : "is"} out this hand.</p>` : rows.map((r) => `<div class="handrow" style="--rk:${r.length};--rg:${r.filter((id) => gs.has(id)).length}">${r.map(button).join("")}</div>`).join("");
 
   const out = st.finishOrder.includes(you);
+  // You're out: your place fills the empty hand until the hand ends. A wide screen's note says the second line already.
+  const place = st.finishOrder.indexOf(you), pts = placePoints(st)[place] ?? 0;
+  const youOut = !out || watch ? "" : `<div class="youout"><b>You're out ${ordinal(place)}!</b>${pts ? `<em>+${pts} point${pts === 1 ? "" : "s"}</em>` : ""}<span>${ending !== null ? "That's the hand." : peeking ? "Tap a player to see their cards." : "Sit back and watch it finish."}</span></div>`;
   const note = ending !== null ? `${name(st.tableSeat)} ${st.tableSeat === you ? "go" : "goes"} out. That's the hand.`
     : watch ? `${st.turn === null ? "Watching" : `Watching · ${name(st.turn)} to play`}${peeking ? ". Tap a player to see their cards." : ""}`
     : out ? `You're out this hand.${peeking ? " Tap a player to see their cards." : " Sit back and watch it finish."}`
@@ -743,8 +746,9 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     : btn("pass", "Pass", { disabled: !canPass, pending, cls: "ghost" });
   // Sort says the order the hand is in now; a tap moves to the next (rank → runs → sets).
   const sortBtn = `<button type="button" data-act="sortHand" class="btn ghost sortbtn" aria-label="Card order: ${combos === "sets" ? "sets first" : combos ? "runs first" : "by rank"}. Change it"><span aria-hidden="true">⇅</span>${combos === "sets" ? "Sets first" : combos ? "Runs first" : "By rank"}</button>`;
-  const actions = watch || (out && peeking) ? ""
-    : `<div class="actions">${offTurn ? btn("premove", premoves.length ? "Premove next" : "Premove", { disabled: !canPremove }) : btn("play", "Play", { disabled: !canPlay, pending })}${passBtn}${sortBtn}${auto}</div>`;
+  // Once you are out the buttons fade but keep their room, so the chat button and your seat never move.
+  const actions = watch ? ""
+    : `<div class="actions${out ? " gone" : ""}"${out ? " inert" : ""}>${offTurn ? btn("premove", premoves.length ? "Premove next" : "Premove", { disabled: !canPremove }) : btn("play", "Play", { disabled: !canPlay, pending })}${passBtn}${sortBtn}${auto}</div>`;
   // Premoves: a row above the hand, oldest on the left, each new one added on the right; ✕ cancels them all.
   // Only the newest chip pops in, and only once: pmEl is ms since it was queued (null: no recent one), so a re-render
   // resumes the pop instead of replaying it.
@@ -779,7 +783,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
 <div class="tablecol${tray.el === null ? (tray.up ? "" : " trayaway") : tray.up ? " trayin" : " trayout"}"${tray.el === null ? "" : ` style="--tel:${Math.round(tray.el)}ms"`}>${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, me, n))}
 <p class="note" role="status">${esc(note)}</p>
-<div class="handtop">${turnbar}${pmRow}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div><div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${hand}</div>
+<div class="handtop">${turnbar}${pmRow}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div><div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${youOut || hand}</div>
 ${actions}</div>
 <aside class="panel"><h3>Table ${esc(lobby.code)}</h3><ul class="rules">${rules.slice(1).map((r) => `<li>${r}</li>`).join("")}</ul><h3>Scores</h3>${scoresHtml(lobby, you)}
 <h3>Recent plays</h3>${log ? `<ol class="log">${log}</ol>` : `<p class="aside">No plays yet.</p>`}</aside></div>${sheetHtml}`;
@@ -819,7 +823,10 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const won = over.matchWinner !== null && over.matchWinner !== undefined;
   const tied = !won && over.scores.some((s) => s >= lobby.target);
   const champ = won && out(over.matchWinner) ? order[0] : over.matchWinner;
-  const title = won ? `${name(champ)} ${champ === seat ? "win" : "wins"} the match` : `${name(best)} ${best === seat ? "take" : "takes"} the hand`;
+  const winner = won ? champ : best, took = `${name(winner)} ${won ? (winner === seat ? "win" : "wins") + " the match" : (winner === seat ? "take" : "takes") + " the hand"}`;
+  // The headline is about you: your place when somebody else won (in a hand, only if you went out); the winner goes under it.
+  const place = seat === null || seat === winner ? -1 : won ? order.indexOf(seat) : over.points[seat] > 0 ? over.points.filter((p) => p > over.points[seat]).length : -1;
+  const title = place > 0 ? `You came ${ordinal(place)}` : took;
   // a 13+ letter word may break (zero-width spaces), shorter ones never do; on a phone fitTitle sizes it
   const titleHtml = `<p class="winner">${esc(title.replace(/\S{13,}/gu, (w) => w.replace(/.{6}(?=.)/gu, "$&\u200b")))}</p>`;
   const avgScore = handScores.length ? Math.round(handScores.reduce((a, b) => a + b, 0) / handScores.length) : 0;
@@ -829,7 +836,7 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const stamp = mine ? `<div class="elostamp ${mine.change > 0 ? "up" : mine.change < 0 ? "down" : ""}" role="status"><b>${signed(mine.change)}</b><span>rating ${mine.rating}</span></div>`
     : won && seat !== null && lobby.rated === false ? `<div class="elostamp casual" role="status"><b>Casual</b><span>not rated</span></div>` : "";
   const seal = perfect.length ? perfectSeal(perfect.map((p) => name(p.seat)), perfect[0].moves) : "";
-  const sub = won ? "" : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`;
+  const sub = (place > 0 ? `${esc(took)}. ` : "") + (won ? "" : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`);
   // The next hand deals once lobby.readyNeeded of the people here are ready (server rule: 3/4, rounded up).
   const readyTally = `${(lobby.ready ?? []).length}/${lobby.readyNeeded ?? 1} ready`;
   const alone = seat !== null && lobby.seats.every((s, i) => i === seat || s.kind === "bot"); // nobody to wait for, so nothing to count
@@ -847,7 +854,7 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const review = reviewing ? `<section class="rvscreen" aria-label="Hand review"><div class="rvbar"><button type="button" class="btn ghost rvback" data-act="review"><span aria-hidden="true">‹</span> Back</button><b>Hand review</b>${barNext}</div>
 <div class="rvbody"><div id="review"></div></div></section>` : "";
   return `${chips([`Table ${esc(lobby.code)}`], won || seat === null ? "" : `<button type="button" class="mexit" data-act="leave" aria-label="Leave to the main menu"><span aria-hidden="true">‹</span> Exit</button>`)}<div class="overgrid reveal${reviewing ? " reviewing" : ""}${sw}"><section class="panel"${reviewing ? " inert" : ""}>
-<div class="overhead">${seal}${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span>${titleHtml}${sub ? `<p>${sub}</p>` : ""}${avg}</div>
+<div class="overhead">${seal}${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span>${titleHtml}${sub ? `<p>${sub.trim()}</p>` : ""}${avg}</div>
 <div class="overbody"><table class="standings"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Hand</th><th>To ${lobby.target}</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
 <div id="hostr" class="hostr"></div></div>
 ${gains}<div class="actions start">${next}${btn("review", "Review hand", { cls: "ghost" })}</div></section>
