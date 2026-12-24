@@ -37,6 +37,8 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 
 - **Rule:** at least a third of the +0.074 remains (≥ 0.025) → ExIt first. Less → match-aware first. No arm is cancelled.
 - If the net picks a move outside the saved top 3, count it separately; it has no price.
+  The total is also shown with each of these choices still costing v0.1's full gain.
+- **Context, not judged:** v0.1's two 120M siblings (seeds 20, 21) are read too. The choices were kept because v0.1 did badly there, so any other net looks better on them; the siblings show how much of the drop that alone gives.
 - It also sets ExIt's "close" cutoff: the smallest top-two gap that covers two thirds of the remaining gain at ≤ 25 unseen cards.
 - **Limit:** these positions came from v0.1's play, so mistakes only the 300M net makes are not seen.
 - **Pieces:** (a) the net's pick per saved choice, (b) the price and reading.
