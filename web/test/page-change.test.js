@@ -108,3 +108,13 @@ test("the results are their own screen: they fade in after the last play's momen
   S.lobby.phase = "matchOver"; assert.equal(kind(), "results");
   S.lobby.phase = "hand"; S.over = null; assert.equal(kind(), "table");
 });
+
+test("a loading panel fades into its page instead of being swapped for it", () => {
+  const p = app({ transitions: false });
+  p.render(); p.go("player", { player: "Marlowe" }); p.later(300);
+  assert.deepEqual(p.log, ["draw home", "draw player", "arrive in"], "the loading panel");
+  p.render(); assert.equal(p.log.at(-1), "draw player", "still waiting: another message fades nothing");
+  p.S.player = { ask: "Marlowe" }; p.render();
+  assert.deepEqual(p.log.slice(-2), ["draw player", "arrive in"], "the page");
+  p.render(); assert.equal(p.log.at(-1), "draw player");
+});

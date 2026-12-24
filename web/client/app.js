@@ -890,6 +890,8 @@ function waits() {
   if (r.lobbyCode && r.lobbyCode === (S.joined?.code ?? S.watch)) return !lobby || (lobby.phase === "hand" && !S.st); // seated, cards not here yet
   return kind === "wait" || (kind === "join" && S.peek === undefined);
 }
+// A page that is still waiting for its data is another screen than the page itself: its loading panel fades into it.
+const pageKind = () => screenKind() + (waits() ? "…" : "");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function render() {
   // Play again: the results stay up until the next deal, so home does not flash past in between.
@@ -898,8 +900,8 @@ function render() {
   // The browser takes its picture of the old screen a moment after it is asked. A redraw in that gap would put the new
   // screen in the picture, and it would flash up whole before fading in. So nothing draws until next() does.
   if (turning) return;
-  const kind = screenKind(), html = document.documentElement, moved = lastKind !== null && kind !== lastKind;
-  const way = (DEPTH[kind] ?? 1) >= (DEPTH[lastKind] ?? 1) ? "in" : "back";
+  const kind = pageKind(), html = document.documentElement, moved = lastKind !== null && kind !== lastKind;
+  const deep = (k) => DEPTH[k?.replace("…", "")] ?? 1, way = deep(kind) >= deep(lastKind) ? "in" : "back";
   // Drawn before its answer is here, a page opens as one line of text and then jumps to full size. The old page stays up
   // until the answer comes, or for WAIT_MS: a slower server gets the page with its loading panel.
   if (moved && waiter !== "up" && waits()) return void (waiter ??= setTimeout(() => { waiter = "up"; render(); }, WAIT_MS));
@@ -908,7 +910,7 @@ function render() {
   // Only the old screen is turned into a picture, which fades out over the new one. The new one is live from its first
   // frame: a screen that is itself a picture can't be tapped until the transition ends.
   const next = () => {
-    turning = false; lastKind = screenKind(); // what was asked for in the meantime counts
+    turning = false; lastKind = pageKind(); // what was asked for in the meantime counts
     const bar = () => screen.querySelector(".tabs.nav"), was = bar()?.getBoundingClientRect();
     html.classList.remove("leaving"); html.dataset.way = way;
     draw();
