@@ -355,7 +355,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   // Friends are shown by name only: a pid is a login and never leaves the server.
   const friendsMsg = (pid) => {
     const f = board.friendsOf(pid);
-    return { type: "friends", name: board.nameOf(pid), friends: f.friends.map(({ id, name }) => ({ name, ...statusOf(id) })), incoming: f.incoming, sent: f.sent };
+    return { type: "friends", name: board.nameOf(pid), friends: f.friends.map(({ id, name }) => { const look = locker.lookOf(id); return { name, ...(look && { look }), ...statusOf(id) }; }), incoming: f.incoming, sent: f.sent };
   };
   const sendFriends = (ws) => {
     const msg = JSON.stringify(friendsMsg(ws.pid));
@@ -1310,7 +1310,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           // pid: the browser's random leaderboard id. Optional; without one a player is never rated.
           if (m.pid !== undefined && (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64)) return fail(ws, "bad pid");
         }
-        if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", ...seasonMsg(), rows: board.top(typeof m.pid === "string" ? m.pid : null, 100, m.all === true ? 0 : BOARD_MIN_MATCHES) });
+        if (m.type === "leaderboard") return sendTo(ws, { type: "leaderboard", ...seasonMsg(), rows: board.top(typeof m.pid === "string" ? m.pid : null, 100, m.all === true ? 0 : BOARD_MIN_MATCHES, locker.lookOf) });
         if (m.type === "player") {
           const id = typeof m.name === "string" && board.idOf(m.name), p = id && board.profile(id);
           // Their Locker, read-only (Player page): what they own and wear; never crates, fragments, pass or scene.

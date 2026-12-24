@@ -46,7 +46,7 @@ test("board: friend beats incoming/sent (Friends label wins); incoming+sent show
 
 test("board: no name nag when you have a name; nag links to #profile when you don't", () => {
   assert.doesNotMatch(boardHtml([row("Ann")], false, fr()), /Pick a name to add friends/);
-  assert.match(boardHtml([row("Ann")], false, fr({ name: null })), /<a class="btn" href="#profile">Pick a name to add friends<\/a>/);
+  assert.match(boardHtml([row("Ann")], false, fr({ name: null })), /<button[^>]*data-act="pickName"[^>]*>Pick a name to add friends<\/button>/);
   assert.match(boardHtml([row("Ann")], false, fr({ name: "" })), /Pick a name to add friends/);
 });
 

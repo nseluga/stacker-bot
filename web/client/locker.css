@@ -19,7 +19,7 @@
 .lktabs { display: grid; grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr)); margin: 0 -18px 14px; padding: 0 6px; border-bottom: 1px solid var(--line); }
 .lktabs button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; min-height: 56px; padding: 6px 2px 4px; background: none; border: 0; color: var(--mute); cursor: pointer; font: 800 .78rem var(--display); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 .lktabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.lktabs button:hover { color: var(--ink); }
+@media (hover: hover) { .lktabs button:hover { color: var(--ink); } }
 .lktabs button[aria-selected="true"] { color: var(--amber); }
 .lktabs button[aria-selected="true"] svg { stroke-width: 2.2; }
 .lktabs .lkbadge { position: absolute; top: 3px; left: calc(50% + 6px); }
@@ -44,7 +44,7 @@
 .lkasktxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .lkasktxt .aside { margin: 0; font-size: .8rem; }
 .lkask .btn.chipbtn { flex: none; min-height: 34px; }
 .lkaskx { flex: none; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--mute); font: inherit; cursor: pointer; }
-.lkaskx:hover { color: var(--ink); background: var(--field-line); }
+@media (hover: hover) { .lkaskx:hover { color: var(--ink); background: var(--field-line); } }
 @keyframes lkask { from { opacity: 0; transform: translateY(-4px); } }
 @media (max-width: 480px) { .lkask { flex-wrap: wrap; } .lkasktxt { flex-basis: calc(100% - 100px); } }
 .lkic { display: grid; place-items: center; width: 100%; height: 64px; }
@@ -66,12 +66,12 @@
 .lktheme.worn { box-shadow: inset 0 0 0 2px var(--amber); }
 .lktheme.viewing:not(.worn) { box-shadow: inset 0 0 0 2px var(--field-line), 0 0 0 2px rgba(220, 164, 87, .35); }
 .lkthview { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 50%; }
-.lkthview:hover .lkring { transform: scale(1.05); }
+@media (hover: hover) { .lkthview:hover .lkring { transform: scale(1.05); } }
 .lkring { transition: transform .12s; }
 .lkring { position: relative; display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 3px; }
 .lkring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .lkring circle { fill: none; stroke-width: 3.4; }
-.lkrt { stroke: rgba(255, 255, 255, .1); }
+.lkrt { stroke: color-mix(in srgb, var(--ink) 12%, transparent); }
 .lkrv { stroke: var(--amber); stroke-linecap: round; filter: drop-shadow(0 0 2px rgba(220, 164, 87, .55)); }
 .lktheme.classic .lkrv { stroke: var(--mute); filter: none; }
 .lkring b { font: 800 1.1rem/1 var(--display); letter-spacing: .02em; }
@@ -374,7 +374,7 @@ body:has(.tablecol) .cratenote { bottom: auto; top: calc(62px + env(safe-area-in
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tint) 60%, var(--line)), inset 0 3px 0 rgba(255, 255, 255, .1), 0 3px 0 color-mix(in srgb, var(--tint) 45%, #000), 0 8px 18px rgba(0, 0, 0, .28); transition: scale var(--mid) var(--ease), filter .15s; }
 .passcard, .gainxp { --tint: var(--amber); display: flex; align-items: center; gap: 10px; padding: 0 12px 0 10px; }
 .cratetile, .gaincrate { --tint: var(--rc); display: grid; justify-items: center; align-content: center; font: 800 .82rem/1 var(--display); text-transform: uppercase; letter-spacing: .04em; }
-:is(.passcard, .cratetile, .gainxp, .gaincrate):hover { filter: brightness(1.08); }
+@media (hover: hover) { :is(.passcard, .cratetile, .gainxp, .gaincrate):hover { filter: brightness(1.08); } }
 :is(.passcard, .cratetile, .gainxp, .gaincrate):focus-visible { outline: 3px solid var(--focus, var(--amber)); outline-offset: 2px; }
 :is(.passcard, .gainxp) .ppgem { width: 42px; height: 42px; } :is(.passcard, .gainxp) .ppgem b { font-size: 1.15rem; }
 .pctext { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }

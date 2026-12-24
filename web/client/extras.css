@@ -2,7 +2,7 @@
 .rv-root, .se-root { max-width: 100%; overflow-wrap: anywhere; margin-top: 1rem; }
 .rv-root h3, .se-root h3 { font: 700 1.15rem/1.2 var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 1.1rem 0 .5rem; }
 .rv-controls button, .se-root button:not(.btn):not(.pk) { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .8rem; border: 1px solid var(--ghost-line); border-radius: 4px; background: transparent; color: var(--ink); }
-.rv-controls button:hover, .se-root button:not(.btn):not(.pk):hover { border-color: var(--ink); }
+@media (hover: hover) { .rv-controls button:hover, .se-root button:not(.btn):not(.pk):hover { border-color: var(--ink); } }
 .rv-seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .5rem; }
 .rv-seat { border: 1px solid var(--line); border-radius: 6px; padding: .5rem; min-width: 0; background: var(--panel); }
 .rv-active { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset; }
@@ -27,7 +27,7 @@
 .rv-steps { display: flex; align-items: center; gap: .4rem; }
 .rv-steps button { display: inline-flex; align-items: center; gap: .4rem; font: 800 .85rem var(--display); letter-spacing: .08em; text-transform: uppercase; transition: border-color .15s, color .15s, background .15s; }
 .rv-steps button svg { width: 14px; height: 14px; flex: none; }
-.rv-steps button:hover:not(:disabled) { color: var(--amber); border-color: var(--amber); }
+@media (hover: hover) { .rv-steps button:hover:not(:disabled) { color: var(--amber); border-color: var(--amber); } }
 .rv-steps button:disabled { opacity: .35; cursor: not-allowed; }
 .rv-steps button:focus-visible, .rv-scrub:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .rv-where { flex: 1; min-width: 0; text-align: center; display: flex; flex-direction: column; line-height: 1.25; }
@@ -86,7 +86,7 @@
 .picker .pk.used .card { opacity: .32; }
 .picker .pk.here .card { opacity: 1; }
 .picker .pk.here .tag { background: var(--amber); color: #1a1206; }
-.picker .pk:hover .card { transform: translateY(-2px); }
+@media (hover: hover) { .picker .pk:hover .card { transform: translateY(-2px); } }
 .picker .pk .card { transition: transform .12s, opacity .12s; }
 @media (max-width: 600px) { .picker { grid-template-columns: repeat(7, 1fr); } }
 .se-seatrows { display: grid; gap: 2px; }
@@ -376,7 +376,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 /* Rank: a tier gem and the name in the display face, the same everywhere it shows. */
 .rank { display: inline-flex; align-items: center; gap: 7px; font: 700 .95rem/1 var(--display); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 .rank i { width: 9px; height: 9px; transform: rotate(45deg); background: currentColor; box-shadow: 0 0 8px currentColor; flex: none; }
-.rank.bronze { color: #c98a5e; } .rank.silver { color: #c6ccd4; } .rank.gold { color: #e6b84a; } .rank.platinum { color: #7fd6c8; } .rank.diamond { color: #8fb8ff; } .rank.master { color: #e58bd8; }
+:is(.rank, .rankcard).bronze { color: #c98a5e; } :is(.rank, .rankcard).silver { color: #c6ccd4; } :is(.rank, .rankcard).gold { color: #e6b84a; } :is(.rank, .rankcard).platinum { color: #7fd6c8; } :is(.rank, .rankcard).diamond { color: #8fb8ff; } :is(.rank, .rankcard).master { color: #e58bd8; }
 .rank.unranked { color: var(--mute); } .rank.unranked i { background: none; border: 1.5px solid currentColor; box-shadow: none; }
 .pstats .rank { font-size: 1.25rem; }
 .pstats b small { font-size: .55em; color: var(--mute); letter-spacing: .06em; }
@@ -444,7 +444,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 .pstats .trophies ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: .8rem; font-weight: 600; line-height: 1.5; color: var(--ink); letter-spacing: 0; }
 .vstats { margin-top: 12px; }
 .vq { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 4px; padding: 0; vertical-align: middle; border: 1px solid currentColor; border-radius: 50%; background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 400; line-height: 1; letter-spacing: 0; text-transform: none; cursor: pointer; }
-.vq:hover { color: var(--amber); }
+@media (hover: hover) { .vq:hover { color: var(--amber); } }
 .vpop { width: min(92vw, 24rem); box-sizing: border-box; margin: auto; color: var(--ink); background: linear-gradient(var(--panel), var(--panel)), var(--bg); border-left: 0; border-right: 0; border-bottom: 0; }
 .vpop::backdrop { background: #0b0b0fb3; }
 .vpop h3 { margin: 0 0 8px; }
@@ -470,11 +470,11 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 .tiptap { font: 800 .72rem var(--display); letter-spacing: .18em; text-transform: uppercase; opacity: .7; animation: tipblink 1.2s ease-in-out infinite alternate; }
 @keyframes tipblink { to { opacity: .35; } }
 .tipskip { margin-left: auto; background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; text-decoration: underline; opacity: .65; cursor: pointer; }
-.tipskip:hover { opacity: 1; }
+@media (hover: hover) { .tipskip:hover { opacity: 1; } }
 .tipbtns { display: flex; gap: 8px; margin-top: 10px; }
 .tipbtns button { flex: 1; min-height: 40px; padding: 8px 12px; border-radius: 4px; border: 0; cursor: pointer;
   font: 800 .95rem var(--display); text-transform: uppercase; letter-spacing: .08em; background: var(--bg); color: var(--amber); }
-.tipbtns button:hover { filter: brightness(1.25); }
+@media (hover: hover) { .tipbtns button:hover { filter: brightness(1.25); } }
 .tipbtns button.ghost { background: transparent; color: var(--bg); box-shadow: inset 0 0 0 2px var(--bg); }
 .tipdim { position: fixed; z-index: 2000; border-radius: 6px; pointer-events: none; box-shadow: 0 0 0 200vmax rgba(10,10,14,.62);
   transition: left .45s, top .45s, width .45s, height .45s; }
@@ -556,7 +556,7 @@ html:root .phead .pbadge { width: 60px; height: 60px; margin: 0; }
 .pdoors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .pdoor { position: relative; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px; border-radius: 14px; background: var(--field);
   box-shadow: inset 0 0 0 1.5px var(--field-line); color: var(--ink); text-decoration: none; transition: box-shadow .15s; }
-.pdoor:hover { box-shadow: inset 0 0 0 1.5px var(--amber); }
+@media (hover: hover) { .pdoor:hover { box-shadow: inset 0 0 0 1.5px var(--amber); } }
 .pdoor:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .pdoor svg { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--amber); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pdoor > span { display: grid; gap: 2px; min-width: 0; }
@@ -566,23 +566,20 @@ html:root .phead .pbadge { width: 60px; height: 60px; margin: 0; }
 /* A narrow phone: the icon goes above the words, so the title and its line keep the tile's full width. */
 @media (max-width: 360px) { .pdoor { flex-direction: column; align-items: flex-start; gap: 6px; } .pdoor > span { width: 100%; } }
 /* Each section starts under a hairline, its heading in full ink, so it reads apart from the field labels under it. */
-html:root .pyou > h3.kick { margin: 20px 0 10px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink); }
 .pyou :is(.linkrow, .aside) + label.field { margin-top: 14px; }
-.pyou > .recent { margin-top: 0; }
-.pyou > .pstats + .aside { margin-top: 8px; }
 .pyou > .plinks { margin-top: 22px; font-size: .8rem; }
 
 /* A page one step in from a tab (the Locker, past games, a player): a pill back to it, above the page's panel. */
 .backlink { display: inline-flex; align-items: center; gap: .35rem; min-height: 36px; margin: 0 0 8px; padding: 0 .9rem 0 .6rem; border-radius: 999px; background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--ghost-line);
   color: var(--ink); font: 800 .85rem var(--display); letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
 .backlink span { font-size: 1.3rem; line-height: 0; margin-top: -2px; }
-.backlink:hover { box-shadow: inset 0 0 0 1.5px var(--amber); }
+@media (hover: hover) { .backlink:hover { box-shadow: inset 0 0 0 1.5px var(--amber); } }
 .lkback .backlink { margin: 0; }
 
 /* Your avatar as a round badge, beside your name on the Profile tab; opens the Locker. */
 .pbadge { display: inline-block; flex: none; width: 52px; height: 52px; padding: 4px; margin-right: 10px; vertical-align: middle; border-radius: 50%;
   background: var(--field); box-shadow: inset 0 0 0 2px var(--amber); transition: transform .12s; }
-.pbadge:hover { transform: scale(1.06); }
+@media (hover: hover) { .pbadge:hover { transform: scale(1.06); } }
 .pbadge svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .35)); }
 /* The Locker link on another player's page, top right across from the title. */
 .phead .plocker { margin-left: auto; min-height: 0; padding: .55rem 1.1rem; font-size: .95rem; letter-spacing: .1em; box-shadow: 0 0 0 2px rgba(255, 190, 90, .25), 0 4px 14px rgba(255, 170, 60, .35); }

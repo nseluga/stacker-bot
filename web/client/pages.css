@@ -1,0 +1,203 @@
+/* The finish every page shares, in every skin: buttons you can feel, raised rows and cards, faces, empty pages.
+   Colours come from the skin; only shape and depth live here. After home.css, before motion.css. */
+:root {
+  --tile: linear-gradient(var(--field), var(--field)), var(--panel); /* a raised tile carries its panel's colour, so it holds up on a bare scene too */
+  --raise: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 0 0 1px var(--field-line), inset 0 -3px 0 rgba(0, 0, 0, .16);
+}
+
+/* ---- Buttons: Play's slab, smaller. Rooftop (neon tube) and Notebook (ink shadow) have their own ---- */
+.btn { min-width: 4.4rem; text-align: center; justify-content: center; }
+html:root:not([data-skin="rooftop"], [data-skin="notebook"]) .btn:not(.ghost, .bigplay) { box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .26), inset 0 -3px 0 rgba(0, 0, 0, .22), 0 4px 12px rgba(0, 0, 0, .2); }
+html:root:not([data-skin="rooftop"], [data-skin="notebook"]) .btn.ghost { background: var(--tile); border-color: transparent; box-shadow: var(--raise); }
+html:root:not([data-skin="rooftop"], [data-skin="notebook"]) .btn:not(.bigplay):active:not(:disabled) { translate: 0 2px; }
+.morelink { flex: none; padding: 8px 0 8px 12px; color: var(--amber); font: 600 .9rem var(--ui); text-decoration: none; white-space: nowrap; }
+@media (max-width: 700px) { .boardhead .morelink { padding-left: 0; } }
+.morelink::after { content: " ›"; }
+
+/* ---- A player's face in a list; the green dot is "on now" ---- */
+.pface { position: relative; flex: none; display: inline-block; box-sizing: border-box; width: 42px; height: 42px; padding: 4px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 9%, transparent); box-shadow: inset 0 0 0 1px var(--field-line); }
+.pface svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pface.on::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #62c97d; border: 2.5px solid var(--bg); }
+
+/* ---- Nothing here yet ---- */
+.blank { display: grid; justify-items: center; gap: 6px; padding: 26px 12px 18px; text-align: center; }
+.bki { flex: none; box-sizing: border-box; width: 60px; height: 60px; padding: 14px; margin-bottom: 6px; border-radius: 18px; background: var(--tile); box-shadow: var(--raise); fill: none; stroke: var(--amber); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.blank b { font: 700 1.2rem/1.2 var(--ui); }
+.blank p { margin: 0; max-width: 34ch; color: var(--mute); font-size: .95rem; line-height: 1.45; text-wrap: balance; }
+.blank .actions { display: grid; width: min(100%, 17rem); gap: 10px; margin: 14px 0 0; }
+
+/* ---- Rows: a friend, a player on Ranks ---- */
+.fl2, .prows { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.frow, .prow { border: 0; border-radius: 16px; background: var(--tile); box-shadow: var(--raise); }
+.frow-hd { min-height: 60px; padding: 6px 6px 8px 12px; }
+.frow.req .frow-hd { padding-right: 12px; }
+.frow-tog, .frow-hd { gap: 12px; }
+.frow .fn b { font: 700 1rem/1.25 var(--ui); }
+.frow .fn .aside { font-size: .82rem; }
+.fl2 .btn, .frow-acts .btn { min-height: 38px; }
+.frow-acts { padding: 2px 12px 12px 66px; }
+.kickbar { min-height: 44px; } .panel .kickbar h3.kick { margin: 0; }
+.frow .xbtn { flex: none; width: 38px; height: 38px; }
+.prow { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 16px 8px 10px; box-sizing: border-box; color: var(--ink); text-decoration: none; }
+@media (hover: hover) { .prow:hover { filter: brightness(1.08); } }
+.prow:active { scale: .98; }
+.prow:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.prow b { flex: 1; min-width: 0; font: 700 1rem/1.2 var(--ui); overflow-wrap: anywhere; }
+.prow .pl { flex: none; width: 26px; text-align: center; font: 800 1.05rem var(--ui); font-variant-numeric: tabular-nums; color: var(--mute); }
+.prow .rt { font: 700 1.05rem var(--ui); font-variant-numeric: tabular-nums; }
+.prow.me { box-shadow: inset 0 0 0 2px var(--amber), inset 0 -3px 0 rgba(0, 0, 0, .16); }
+:is(.p1, .p2, .p3) .pl { height: 26px; border-radius: 50%; font-size: .95rem; line-height: 26px; color: #2a2113; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -2px 0 rgba(0, 0, 0, .2); }
+.p1 .pl { background: #f0c04c; } .p2 .pl { background: #c9d0d8; } .p3 .pl { background: #d1935f; }
+
+/* ---- Your rank: the tier's own colour is the card's (extras.css sets it as the text colour) ---- */
+.rankcard { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 16px; margin: 0 0 14px; padding: 16px; border-radius: 20px; color: var(--mute);
+  background: linear-gradient(120deg, color-mix(in srgb, currentColor 20%, transparent), transparent 65%), var(--tile); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 45%, transparent), inset 0 -4px 0 rgba(0, 0, 0, .16); }
+.gem { display: grid; place-items: center; width: 74px; height: 74px; }
+.gem i { display: grid; place-items: center; width: 50px; height: 50px; rotate: 45deg; border-radius: 12px; background: linear-gradient(135deg, color-mix(in srgb, currentColor 78%, #fff), currentColor 45%, color-mix(in srgb, currentColor 65%, #000)); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .3), 0 6px 16px color-mix(in srgb, currentColor 35%, transparent); }
+.gem > * { grid-area: 1 / 1; }
+.gem em { z-index: 1; font: 800 1.15rem var(--ui); font-style: normal; color: rgba(20, 16, 10, .72); }
+.rankcard b { display: block; font: 700 1.5rem/1.15 var(--ui); color: var(--ink); }
+.rksub { display: block; margin-top: 2px; font-size: .9rem; color: var(--ink); opacity: .8; font-variant-numeric: tabular-nums; }
+.rkbar { display: block; height: 9px; margin: 10px 0 6px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: inset 0 0 0 1px var(--field-line); overflow: hidden; }
+.rkbar i { display: block; height: 100%; min-width: 9px; border-radius: 9px; background: currentColor; box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .35); transition: width var(--slow) var(--ease); }
+.rankcard small { font-size: .85rem; color: var(--mute); }
+.rankcard .actions { grid-column: 1 / -1; margin: 12px 0 0; }
+.rankcard .actions .btn { flex: 1; }
+
+/* ---- Profile: a head, then a card for each part ---- */
+.pyou, .pmain { --gap: 12px; }
+html:root .pyou > .phead { margin-bottom: 16px; }
+html:root .phead .pbadge, .phead .pface { width: 76px; height: 76px; }
+.phead .pface { padding: 7px; margin-right: 4px; }
+.phead .pname { font: 700 1.6rem/1.15 var(--ui); letter-spacing: 0; text-transform: none; margin: 0; }
+.phead .rank { margin-top: 6px; }
+.phead .bio { margin: 4px 0 0; }
+.pfr:not(:empty) { margin: -2px 0 14px; } .pfr .aside { display: inline-block; margin: 0; padding: 4px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--field-line); } .pfr .aside::before { content: "✓ "; }
+.pdoor { min-height: 70px; padding: 10px; border-radius: 18px; background: var(--tile); box-shadow: var(--raise); }
+@media (hover: hover) { .pdoor:hover { box-shadow: var(--raise); filter: brightness(1.1); } }
+.pdoor b { font: 700 1rem/1.15 var(--ui); letter-spacing: 0; text-transform: none; }
+.pdoor small { font-size: .78rem; white-space: normal; }
+.pbox { margin-top: var(--gap, 12px); padding: 14px; border-radius: 20px; background: var(--tile); box-shadow: var(--raise); }
+.pbox > :last-child { margin-bottom: 0; }
+html:root .pbox > h3.kick { margin: 0 0 10px; color: var(--ink); font: 700 1.05rem/1.25 var(--ui); letter-spacing: 0; text-transform: none; }
+.pbox .aside { margin: 0 0 10px; }
+.pbox .blank { padding: 10px 0 6px; }
+.pstats { gap: 8px; background: none; border: 0; }
+.recent .won b { color: var(--amber); }
+.pstats div { position: relative; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--field-line); }
+.pstats .vq { position: absolute; bottom: 8px; right: 8px; margin: 0; } .vstats { grid-template-columns: repeat(3, minmax(0, 1fr)); } /* the "?" in the corner, so a label never wraps around it */
+.pstats .rank { font-size: 1.15rem; min-height: 1.5rem; }
+:is([data-skin="light"], [data-skin="notebook"]) .rank:not(.unranked) { filter: brightness(.62) saturate(1.3); } /* silver and gold are too pale on paper */
+
+/* ---- Leaderboard ---- */
+.board .who { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(auto, 1fr); align-items: center; gap: 0 10px; }
+.board .who .pface { width: 36px; height: 36px; padding: 3px; }
+.board .who .plink { font-weight: 600; overflow-wrap: anywhere; }
+.board .who .tag { justify-self: start; }
+.board .who .btn { justify-self: end; min-width: 0; white-space: nowrap; min-height: 34px; padding: .3rem .8rem; font-size: .82rem; }
+.board .who .aside { justify-self: end; margin: 0; font-size: .8rem; }
+/* a phone has no room for six columns: each player is a row like those on Ranks, the rank under the name */
+@media (max-width: 700px) {
+  .board:not(.mini) { display: block; } .board thead { display: none; }
+  .board tbody { display: grid; gap: 8px; margin-top: 12px; }
+  .board tr { display: grid; grid-template-columns: 24px 36px auto minmax(0, 1fr) auto; align-items: center; gap: 3px 10px; min-height: 62px; padding: 7px 14px 9px 10px; border-radius: 16px; background: var(--tile); box-shadow: var(--raise); }
+  .board tr.me { box-shadow: inset 0 0 0 2px var(--amber), inset 0 -3px 0 rgba(0, 0, 0, .16); }
+  .board tr td, .board.standings tbody tr.me td { padding: 0; border: 0; background: none; box-shadow: none; }
+  .board tr td:nth-child(1) { grid-row: span 2; text-align: center; font-weight: 800; color: var(--mute); }
+  .board tr td:nth-child(2), .board .who { display: contents; } /* the name gets the whole first line; its tag or button sits under it, across from the rank */
+  .board .who .pface { grid-area: 1 / 2 / span 2; } .board .who .plink { grid-area: 1 / 3 / auto / span 2; }
+  .board .who :is(.tag, .btn, .aside) { grid-area: 2 / 4; justify-self: end; } .board .who .btn { min-height: 30px; padding: .2rem .65rem; font-size: .76rem; letter-spacing: 0; text-transform: none; }
+  .board tr td:nth-child(3) { grid-area: 2 / 3; }
+  .board tr td:nth-child(4) { grid-area: 1 / 5 / span 2; font: 700 1.05rem var(--ui); }
+  .board tr td:nth-child(n + 5) { display: none; }
+  .board .rank { font-size: .78rem; }
+}
+
+/* ---- How to play: the two ways to try it ---- */
+.learn a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 14px; border-radius: 18px; background: var(--tile); box-shadow: var(--raise); border: 0; }
+.howtopage .learn { margin-top: 12px; }
+.learn .bki { grid-row: span 2; width: 52px; height: 52px; padding: 12px; margin: 0; border-radius: 16px; }
+.learn a b { align-self: end; font: 700 1.05rem/1.2 var(--ui); letter-spacing: 0; text-transform: none; }
+.learn a span { align-self: start; }
+
+/* ---- The lobby. Deal only lights up once it can deal: until then filling the chairs is the bright one ---- */
+.lobbygrid .actions .btn:not(.ghost):disabled { background: var(--tile); color: var(--mute); opacity: 1; box-shadow: var(--raise); }
+.lobbygrid .lbopts { border-radius: 20px; }
+.lobbygrid .lbopts .btn, .lfr .fbtn { white-space: nowrap; }
+.lobbygrid .lbopts .fillrow .btn { flex: 1.4 1 0; }
+.lobbygrid .pod.open .nm { display: none; }
+.lobbygrid .pod { pointer-events: none; } .lobbygrid .pod :is(button, a, select, [data-act], .dd, .dd *) { pointer-events: auto; } /* with 6 to 8 chairs on a small phone, one chair's label may sit on the next one's button */
+.lobbygrid .pod .dd-btn { min-height: 34px; padding-inline: 12px; border-radius: 999px; background: var(--tile); box-shadow: var(--raise); border-color: transparent; font: 600 .8rem var(--ui); }
+.fbtn { background: var(--tile); border-color: transparent; box-shadow: var(--raise); }
+@media (hover: hover) { .fbtn:hover { border-color: transparent; filter: brightness(1.12); } }
+@media (max-width: 700px) { .lobbygrid .lbopts .linkrow > .btn { min-width: 0; padding-inline: .5rem; font-size: .92rem; }
+  :is([data-skin="notebook"], [data-skin="rooftop"]) :is(.lobbygrid .lbopts .linkrow > .btn, .lobbygrid .pod .dd-btn) { padding-inline: .4rem; font-size: .74rem; letter-spacing: 0; text-transform: none; } } /* typewriter fonts run wide */
+.fsheet { padding: 16px 16px 6px; border-radius: 22px; background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
+.fsheet .addrow, .fsheet .linkrow { margin-bottom: 12px; }
+
+/* ---- Settings: each group on its own card ---- */
+.sheet { border-radius: 0 0 24px 24px; border-bottom: 0; }
+.sheet h3 { font: 700 1.3rem/1.2 var(--ui); letter-spacing: 0; text-transform: none; margin-bottom: 14px; }
+.sheet h4 { margin: 18px 4px 8px; font: 600 .88rem var(--ui); letter-spacing: 0; text-transform: none; }
+.sheet .tog { min-height: 54px; padding: 0 14px 0 16px; border-radius: 16px; background: var(--tile); box-shadow: var(--raise); font-size: .98rem; }
+.sheet .tog + .tog, .sheet .segrow + .tog { margin-top: 8px; }
+.tog i { width: 50px; height: 30px; box-shadow: inset 0 0 0 1px var(--field-line), inset 0 2px 4px rgba(0, 0, 0, .25); }
+.tog i::after { width: 24px; height: 24px; box-shadow: 0 2px 5px rgba(0, 0, 0, .35); }
+.tog input:checked + i::after { translate: 20px 0; }
+.segrow { gap: 8px; }
+.segrow button { min-height: 42px; padding: .3rem 1rem; border-radius: 14px; background: var(--tile); box-shadow: var(--raise); font-size: .92rem; }
+.segrow button[aria-pressed="true"] { box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .2), inset 0 -3px 0 rgba(0, 0, 0, .22); }
+@media (min-width: 701px) { .sheet { border-radius: 22px; border-top: 0; } }
+
+/* ---- After a hand ---- */
+.standings tbody tr.me td { background: color-mix(in srgb, var(--amber) 13%, transparent); }
+.standings tbody tr.me td:first-child { border-radius: 10px 0 0 10px; } .standings tbody tr.me td:last-child { border-radius: 0 10px 10px 0; }
+.overbody .rv-strengths { background: none; backdrop-filter: none; } /* it already sits on the results panel */
+.standings .bar { height: 9px; border-radius: 9px; overflow: hidden; } .standings .bar i { border-radius: 9px; }
+
+/* ---- Hand review ---- */
+.rv-controls { border: 0; border-radius: 20px; box-shadow: var(--raise), 0 10px 26px rgba(0, 0, 0, .25); }
+.rv-steps button { border: 0; border-radius: 14px; background: var(--tile); box-shadow: var(--raise); }
+.rv-steps button[data-go="next"] { background: var(--amber); color: var(--bg); }
+@media (hover: hover) { .rv-steps button:hover:not(:disabled) { color: inherit; filter: brightness(1.1); } }
+.rv-where b { font: 700 1.1rem/1.2 var(--ui); letter-spacing: 0; text-transform: none; }
+.rv-body, .rv-net:not(:empty) { border-radius: 20px; box-shadow: var(--raise); }
+.rv-seat { border: 0; border-radius: 14px; padding: 10px 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--field-line); }
+.rv-active { box-shadow: inset 0 0 0 2px var(--amber); }
+.rv-taken { border-radius: 10px; }
+.rv-mine { min-height: 44px; gap: 10px; font-size: .95rem; }
+.rv-mine input { appearance: none; flex: none; position: relative; width: 44px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); cursor: pointer; transition: background var(--fast); }
+.rv-mine input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--mute); transition: translate var(--fast), background var(--fast); }
+.rv-mine input:checked { background: var(--amber); } .rv-mine input:checked::after { translate: 18px 0; background: #fff; }
+@media (max-width: 600px) { .rv-steps :is([data-go="first"], [data-go="last"]) { display: none; } .rv-steps button { width: 56px; justify-content: center; } } /* the slider jumps to either end */
+:is(.rv-root, .se-root) h3 { font: 700 1.15rem/1.25 var(--ui); letter-spacing: 0; text-transform: none; }
+
+/* ---- Locker: rounded raised tiles, the rarity as the tile's lip ---- */
+:is(.lktile, .lkrank) { border-radius: 14px; background: var(--tile); }
+.lktile:not(.on, .asked) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07); }
+.lktile { padding: 10px 4px 8px; }
+.lkname { font-weight: 600; }
+.lkask { border-radius: 16px; background: var(--tile); }
+.lktheme { border-radius: 16px; padding: 14px 8px 10px; background: var(--tile); }
+.lktheme:not(.worn, .viewing) { box-shadow: var(--raise); }
+.lktheme .btn.chipbtn { min-width: 0; letter-spacing: 0; text-transform: none; }
+.lkempty, .lknudge { border-radius: 16px; }
+.lkcrate { gap: 14px; padding: 14px; border-radius: 20px; background: var(--tile); }
+.lkcrate.t-common { box-shadow: var(--raise); }
+.lkslots button { box-shadow: var(--raise); background: var(--tile); }
+.lkscene { border-radius: 10px; }
+.lktabs button[aria-selected="true"] svg { translate: 0 -1px; scale: 1.1; }
+.lktabs svg { transition: scale var(--mid) var(--pop), translate var(--mid) var(--ease); }
+
+/* The card for a table you left: one of the panels, and short enough on a phone that home keeps its shape. */
+html:root .seatbanner { border-radius: 18px; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .home .seatbanner { gap: 8px 12px; padding: 10px 14px; margin-bottom: 12px; }
+  .home .seatbanner .actions { display: flex; flex-wrap: nowrap; width: 100%; gap: 8px; margin: 0; }
+  .home .seatbanner .btn { min-height: 44px; padding: 8px 16px; font-size: .95rem; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .home .seatbanner .btn.ghost { flex: 0 0 auto; }
+  html:root .home.at-play:has(.seatbanner) .hero > .kick { display: none; }
+  html:root .home.at-play:has(.seatbanner) .hero > h1 { margin-top: 14px; }
+  html:root .home.at-play:has(.seatbanner) .demobox { visibility: hidden; } /* what is left would be a crumb of a table */
+}
+@media (max-width: 760px) and (max-height: 760px) and (orientation: portrait) { html:root .home.at-play:has(.seatbanner) .hero > h1 { opacity: 0; } } /* no room for the logo: gone, not cut in half */

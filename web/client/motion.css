@@ -26,6 +26,7 @@ html:root :is(.tabs, .lktabs, .lkslots, .segrow) button:is([aria-selected="true"
 .seg span { border-radius: 9px; }
 .seg input:checked + span, .lkslots button[aria-pressed="true"], .segrow button[aria-pressed="true"] { color: var(--pick-ink); }
 .segrow { --pick: var(--amber); --pick-line: transparent; --pick-ink: #2e2c33; --pick-glow: 0 0 transparent; }
+:is([data-skin="light"], [data-skin="notebook"]) .segrow { --pick-ink: #fff; } /* their accent is dark */
 .lktabs button[aria-selected="true"]::before { inset: auto 0 -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--amber); box-shadow: none; }
 
 /* the bar: a lit plate behind the page you are on, whose icon pops as it is chosen on a phone */
@@ -42,10 +43,10 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 @keyframes panein { from { opacity: 0; translate: calc(var(--dir, 0) * 32px) 0; } }
 
 /* ---- Lists and tiles arrive one after another, quickly. Only new ones do: a redraw leaves the rest alone ---- */
-:is(.lkgrid, .lkranks, .lkthemes, .lkpane, .learn, .board tbody, .fl2) > * { animation: rise var(--mid) var(--ease) backwards; animation-delay: calc(var(--k, 0) * 20ms); }
+:is(.lkgrid, .lkranks, .lkthemes, .lkpane, .learn, .board tbody, .fl2, .prows) > * { animation: rise var(--mid) var(--ease) backwards; animation-delay: calc(var(--k, 0) * 20ms); }
 .lkpane > :is(.lkgrid, .lkranks, .lkthemes) { animation: none; } /* its tiles do */
 .lkpane > .lkask { animation: lkask .18s ease-out; }
-:is(.lkgrid, .lkranks, .lkthemes, .lkpane, .learn, .board tbody, .fl2) > * {
+:is(.lkgrid, .lkranks, .lkthemes, .lkpane, .learn, .board tbody, .fl2, .prows) > * {
   &:nth-child(2) { --k: 1; } &:nth-child(3) { --k: 2; } &:nth-child(4) { --k: 3; } &:nth-child(5) { --k: 4; } &:nth-child(6) { --k: 5; } &:nth-child(7) { --k: 6; }
   &:nth-child(8) { --k: 7; } &:nth-child(9) { --k: 8; } &:nth-child(10) { --k: 9; } &:nth-child(11) { --k: 10; } &:nth-child(n + 12) { --k: 11; }
 }

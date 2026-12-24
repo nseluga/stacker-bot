@@ -140,7 +140,7 @@ test("board: Unranked row gets the unranked class (hollow gem), not a tier", () 
 });
 
 test("board: name button only for a nameless viewer; no season chip when season unknown; Season 0 never shown as '-1'", () => {
-  assert.match(boardHtml([row("Ann")], false, fr({ name: null })), /<a class="btn" href="#profile">Pick a name to add friends<\/a>/);
+  assert.match(boardHtml([row("Ann")], false, fr({ name: null })), /<button[^>]*data-act="pickName"[^>]*>Pick a name to add friends<\/button>/);
   assert.doesNotMatch(boardHtml([row("Ann")], false, fr()), /Pick a name/);
   assert.doesNotMatch(boardHtml([row("Ann")], false, fr(), null), /seasonline/);
   assert.match(boardHtml([row("Ann")], false, fr(), { season: 1, seasonEnds: null }), /Season 0/); // first server season = Season 0, no end date

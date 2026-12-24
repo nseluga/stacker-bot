@@ -237,11 +237,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   // Sorted by rating. `mine` marks the asking browser's row; ids never leave the server (an id is the login).
   // minMatches: the board's default hides players with fewer rated matches (filtered before the limit, so a
   // qualifying player past the first `limit` rows by rating is never crowded out by newcomers).
-  const top = (mine, limit = 100, minMatches = 0) =>
+  // lookOf: id → the avatar to show on its row (server/locker.js); the id itself never leaves the server.
+  const top = (mine, limit = 100, minMatches = 0, lookOf = null) =>
     [...rows].filter(([, r]) => r.matches >= minMatches)
-      .map(([id, r]) => ({ ...r, name: shown(id, r.name), rating: Math.round(ratings.get(id)), me: !!mine && id === mine }))
-      .sort((a, b) => b.rating - a.rating)
-      .slice(0, limit);
+      .map(([id, r]) => [id, { ...r, name: shown(id, r.name), rating: Math.round(ratings.get(id)), me: !!mine && id === mine }])
+      .sort(([, a], [, b]) => b.rating - a.rating)
+      .slice(0, limit)
+      .map(([id, r]) => (lookOf ? { ...r, look: lookOf(id) } : r));
 
   return {
     get season() { return seasonNow; },

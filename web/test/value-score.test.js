@@ -65,5 +65,6 @@ test("value score: profile row, popover help, unlock countdown", () => {
   const locked = profileHtml({ ...base, value: { moves: 19, lost: 0.1, score: null, min: 20 } }, "pid-x");
   assert.match(locked, /<b>—<\/b><span>Value score/);
   assert.match(locked, /Value score shows after 1 more choice\./);
-  assert.match(profileHtml({ ...base, value: null }, "pid-x"), /shows after 20 more choices\./);
+  assert.match(profileHtml({ ...base, played: 1, matches: 1, value: null }, "pid-x"), /shows after 20 more choices\./);
+  assert.match(profileHtml({ ...base, value: null }, "pid-x"), /No matches yet/); // nothing played at all: no row of dashes
 });

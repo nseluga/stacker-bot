@@ -5,7 +5,7 @@ import { placePoints } from "/engine/game.js";
 import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
 import { ANIMS, CUSTOM, emoteMs, isCustom, isPhrase, isSaid } from "./emote.js";
-import { rankOf } from "./ranks.js";
+import { RANK_MIN_MATCHES, rankOf, rankStep } from "./ranks.js";
 import { FROST, avatarSvg, tableAvatars } from "./avatars.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 import { helpTip } from "./help.js";
@@ -279,34 +279,38 @@ function friendStatus(f, mine) {
   return [`playing at ${f.code}`, `<a class="btn ghost" href="#lobby=${esc(f.code)}">Watch</a>`];
 }
 const nameBtn = (act, name, label, cls = "ghost") => `<button type="button" data-act="${act}" data-name="${esc(name)}" class="btn ${cls}">${esc(label)}</button>`;
+// A player in a list: their own avatar, with a green dot while they're on.
+const face = (look, on = false) => `<span class="pface${on ? " on" : ""}" aria-hidden="true">${avatarSvg(look ?? "plain")}</span>`;
+// A page with nothing on it yet: a picture, what goes here, and the way to fill it.
+const blank = (pic, title, line, acts = "") => `<div class="blank">${icon(pic, "bki")}<b>${title}</b><p>${line}</p>${acts ? `<div class="actions start">${acts}</div>` : ""}</div>`;
 // One friend: a compact row whose actions slide open under it when its chevron (or the name) is tapped. `primary` is
 // the one action shown on the row itself. app.js toggles `.open` in place so the slide animates; `open` keeps it across renders.
 function friendRow(f, primary, acts, open, mine) {
-  return `<li class="frow${open ? " open" : ""}"><div class="frow-hd"><div class="frow-tog" data-act="frow" data-name="${esc(f.name)}"><span class="dot${isOn(f) ? " on" : ""}" aria-hidden="true"></span><span class="fn"><b>${esc(f.name)}</b><span class="aside">${esc(f.status === "offline" && f.push ? "app closed · gets a notification" : friendStatus(f, mine)[0])}</span></span></div>${primary ? `<span class="fprim">${primary}</span>` : ""}<button type="button" class="chevbtn" data-act="frow" data-name="${esc(f.name)}" aria-label="Actions for ${esc(f.name)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span></button></div>
+  return `<li class="frow${open ? " open" : ""}"><div class="frow-hd"><div class="frow-tog" data-act="frow" data-name="${esc(f.name)}">${face(f.look, isOn(f))}<span class="fn"><b>${esc(f.name)}</b><span class="aside">${esc(f.status === "offline" && f.push ? "app closed · gets a notification" : friendStatus(f, mine)[0])}</span></span></div>${primary ? `<span class="fprim">${primary}</span>` : ""}<button type="button" class="chevbtn" data-act="frow" data-name="${esc(f.name)}" aria-label="Actions for ${esc(f.name)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span></button></div>
 <div class="frow-dd"${open ? "" : " inert"}><div><div class="frow-acts">${acts}</div></div></div></li>`;
 }
 // The friends list, on the Friends tab and (with `invite`: { lobby, invited }) in the lobby's Friends sheet, where each
 // friend who can be reached and is not at this table gets Invite.
 function friendList(fr, err, openRow, invite = null, mine = invite?.lobby.code) {
-  const li = (name, status, buttons) => `<li class="frow req"><div class="frow-hd"><span class="dot" aria-hidden="true"></span><span class="fn"><b>${esc(name)}</b><span class="aside">${esc(status)}</span></span><span class="fprim">${buttons}</span></div></li>`;
+  const li = (name, status, buttons) => `<li class="frow req"><div class="frow-hd">${face()}<span class="fn"><b>${esc(name)}</b><span class="aside">${esc(status)}</span></span><span class="fprim">${buttons}</span></div></li>`;
   const here = new Set(invite?.lobby.seats.map((s) => s.name));
   const canInvite = (f) => invite && (isOn(f) || f.push) && f.code !== invite.lobby.code && !here.has(f.name);
   const friends = [...fr.friends].sort((a, b) => isOn(b) - isOn(a)).map((f) => {
     const go = friendStatus(f, mine)[1];
     const primary = !invite ? go : !canInvite(f) ? "" : invite.invited.has(f.name) ? `<span class="aside">Invited</span>` : nameBtn("invite", f.name, "Invite", "");
-    const acts = (invite ? "" : go + `<a class="btn ghost" href="#player=${encodeURIComponent(f.name)}">Profile</a>`) + nameBtn("dropFriend", f.name, "Remove friend", "ghost danger");
+    const acts = (invite ? "" : `<a class="btn ghost" href="#player=${encodeURIComponent(f.name)}">Profile</a>`) + nameBtn("dropFriend", f.name, "Remove friend", "ghost danger");
     return friendRow(f, primary, acts, openRow === f.name, mine);
   }).join("");
   const all = invite && fr.friends.filter((f) => canInvite(f) && !invite.invited.has(f.name)).length > 1 ? `<button type="button" class="btn ghost" data-act="inviteAll">Invite all</button>` : "";
   return `<div class="linkrow"><input id="fname" class="link" maxlength="24" autocomplete="off" placeholder="Their leaderboard name" aria-label="Add a friend by leaderboard name"${err.at === "friend" ? ' aria-invalid="true"' : ""}>${btn("addFriend", "Add")}</div>${ferr(err, "friend")}
-${fr.incoming.length ? `<h3 class="kick">Wants to be friends</h3><ul class="fl2">${fr.incoming.map((n) => li(n, "added you", nameBtn("addFriend", n, "Accept", "") + nameBtn("dropFriend", n, "Ignore"))).join("")}</ul>` : ""}
-${fr.friends.length ? `<div class="kickbar"><h3 class="kick">Friends · ${onlineCount(fr)} on</h3>${all}</div><ul class="fl2">${friends}</ul>` : `<p class="empty">No friends yet. Add someone by their leaderboard name.</p>`}
+${fr.incoming.length ? `<h3 class="kick">Wants to be friends</h3><ul class="fl2">${fr.incoming.map((n) => li(n, "added you", nameBtn("addFriend", n, "Accept", "") + `<button type="button" class="xbtn" data-act="dropFriend" data-name="${esc(n)}" aria-label="Ignore ${esc(n)}">✕</button>`)).join("")}</ul>` : ""}
+${fr.friends.length ? `<div class="kickbar"><h3 class="kick">Friends · ${onlineCount(fr)} on</h3>${all}</div><ul class="fl2">${friends}</ul>` : blank(TAB_ICON.friends, "No friends yet", "Type a friend's leaderboard name above to add them. When they're on, you can join their table in one tap.")}
 ${fr.sent.length ? `<h3 class="kick">Waiting on them</h3><ul class="fl2">${fr.sent.map((n) => li(n, "request sent", nameBtn("dropFriend", n, "Cancel"))).join("")}</ul>` : ""}`;
 }
 function friendsPane(fr, err, openRow, mine) {
   if (fr === undefined) return `<p class="aside">Loading…</p>`;
   const textInvite = `<button type="button" data-act="shareApp" class="btn ghost">Text someone an invite</button>`;
-  if (!fr.name) return `<p>Friends find you by your leaderboard name, so pick one first.</p><div class="actions start"><a class="btn" href="#profile">Pick a name</a>${textInvite}</div>`;
+  if (!fr.name) return blank(TAB_ICON.friends, "Play with friends", "See who's on and join their table in one tap. Friends find you by your leaderboard name, so pick one first.", btn("pickName", "Pick a name") + textInvite);
   return `${friendList(fr, err, openRow, null, mine)}
 ${(([b, pop]) => `<p class="aside">You show up to them as <b>${esc(fr.name)}</b> ${b}</p>${pop}`)(helpTip("help-friends", "Friends", ["Friends see when you're on and which table you're at."]))}
 <div class="actions start">${textInvite}</div>`;
@@ -335,7 +339,7 @@ export const invitesHtml = (invites) => invites.map((v) => `<div class="invite" 
 const nameField = (id, name, err) =>
   `<label class="field"><span>Your name</span><input id="${id}" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>`;
 const signed = (n) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "±0");
-const recentLi = (m) => `<li><b>${ordinal(m.place - 1)}</b><span class="of">of ${m.opponents.length + 1} · to ${m.target}</span><span class="vs">vs ${esc(m.opponents.join(", "))}</span><em class="${m.change > 0 ? "up" : m.change < 0 ? "down" : ""}">${m.rated ? signed(m.change) : "casual"}</em></li>`;
+const recentLi = (m) => `<li${m.place === 1 ? ' class="won"' : ""}><b>${ordinal(m.place - 1)}</b><span class="of">of ${m.opponents.length + 1} · to ${m.target}</span><span class="vs">vs ${esc(m.opponents.join(", "))}</span><em class="${m.change > 0 ? "up" : m.change < 0 ? "down" : ""}">${m.rated ? signed(m.change) : "casual"}</em></li>`;
 // Trophy case: one medal per season finished top 3. The cell shows the medals (best first, up to 3, then a count);
 // tapping it opens the full list with each season.
 const MEDAL = ["🥇", "🥈", "🥉"];
@@ -375,12 +379,12 @@ function valueHtml(v) {
   return `<div class="pstats vstats"><div><b>${score}</b><span>Value score ${help}</span></div>${stat(lost, "Given up a choice")}${stat(moves, "Choices")}</div>${note}${pop}`;
 }
 // The Play page: Play deals a game against bots with the setup you used last, which shows on the line under it and opens there.
-const TILE_ICON = { create: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5M18 7v6M15 10h6"/>', join: '<rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><path d="M7.5 10.5v3M11 10.5v3M14.5 12h3"/>', learn: '<path d="M4 5.5c3-1 5.5-1 8 1 2.5-2 5-2 8-1v13c-3-1-5.5-1-8 1-2.5-2-5-2-8-1zM12 6.5v13"/>' };
+const TILE_ICON = { cards: '<rect x="4" y="6" width="9.5" height="13" rx="2" transform="rotate(-8 8.7 12.5)"/><path d="M14 5.6l4.4 1.1a1.6 1.6 0 0 1 1.2 2l-2.5 9"/>', create: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5M18 7v6M15 10h6"/>', join: '<rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><path d="M7.5 10.5v3M11 10.5v3M14.5 12h3"/>', learn: '<path d="M4 5.5c3-1 5.5-1 8 1 2.5-2 5-2 8-1v13c-3-1-5.5-1-8 1-2.5-2-5-2-8-1zM12 6.5v13"/>' };
 const GEAR = '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>';
 // seat: a table you still have to finish or give up (app.js). One table at a time, so going back to it is all Play can do.
 function playPane({ name, code, target, numPlayers, numDecks, clock, botWait, pending, dealing, bots, fold, err, seat }) {
   const learn = `<a class="ptile" href="#howto">${icon(TILE_ICON.learn, "pti")}<b>How to play</b><small>${seat ? "The rules" : "Rules and practice"}</small></a>`;
-  if (seat) return `${seat.here ? `<a class="btn bigplay" href="#lobby=${esc(seat.code)}">` : `<button type="button" data-act="rejoin" class="btn bigplay"${pending ? " disabled" : ""}>`}<b>Continue</b><small>Table ${esc(seat.code)}${esc(tableNow(seat.lobby))}</small>${seat.here ? "</a>" : "</button>"}
+  if (seat) return `${seat.here ? `<a class="btn bigplay" href="#lobby=${esc(seat.code)}">` : `<button type="button" data-act="rejoin" class="btn bigplay"${pending ? " disabled" : ""}>`}<b>Continue</b><small>${seat.lobby?.tutorial ? "Your tutorial" : `Table ${esc(seat.code)}${esc(tableNow(seat.lobby))}`}</small>${seat.here ? "</a>" : "</button>"}
 ${seat.here ? "" : `<p class="seatnote"><span>Your turns pass while you're away.</span>${btn("forfeit", "Forfeit", { cls: "ghost" })}</p>`}
 ${ferr(err, "create")}<div class="ptiles">${learn}</div>`;
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
@@ -404,18 +408,24 @@ ${ferr(err, "create")}
 ${slide("ways", `<div class="ptiles">${tile("create", 'data-act="create"', "Play with friends", "Open a table")}${tile("join", `data-act="fold" data-fold="join" aria-expanded="${fold === "join"}" aria-controls="fold-join"`, "Join a table", "Enter a code")}${learn}</div>`, fold !== "setup")}
 ${slide("join", `<div class="joinrow"><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" enterkeyhint="go" placeholder="Table code" aria-label="Table code"${err.at === "code" ? ' aria-invalid="true"' : ""}>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`)}`;
 }
+// Your rank on the Ranks tab: the tier, how far it is to the next one, and the button that plays for it.
+function rankCard(p, play) {
+  if (!p) return "";
+  const n = p.rated?.matches ?? 0, r = rankOf(p.rating, n), step = r.tier ? rankStep(p.rating) : null, left = RANK_MIN_MATCHES - n;
+  const [part, line] = !r.tier ? [n / RANK_MIN_MATCHES, `${left} ranked match${left === 1 ? "" : "es"} to go until you get a rank`] : step ? [step.part, `${step.left} point${step.left === 1 ? "" : "s"} to ${step.to}`] : [1, "The top rank"];
+  return `<section class="rankcard ${(r.tier ?? r).toLowerCase()}"><span class="gem" aria-hidden="true"><i></i><em>${r.div ?? ""}</em></span><div><b>${r.name ?? r}</b><span class="rksub">${r.tier ? `${p.rating} rating${p.rank ? ` · #${p.rank} of ${p.ranked}` : ""}` : `${n} of ${RANK_MIN_MATCHES} matches played`}</span><span class="rkbar"><i style="width:${Math.round(100 * part)}%"></i></span><small>${line}</small></div>${play ? `<div class="actions start">${btn("ranked", "Play ranked")}<a class="btn ghost" href="#ratings">How it works</a></div>` : ""}</section>`;
+}
 function panes(form) {
   const { err, board, profile, look, friends, openRow, myTable, pid, codeErr, saved, locker, site } = form;
   const top = (board ?? []).slice(0, 5);
   const mine = board?.find((r) => r.me);
-  const row = (r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ' <span class="tag">bot</span>' : ""}</td><td class="num">${r.rating}</td></tr>`;
+  const row = (r, i) => `<li><a class="prow p${i + 1}${r.me ? " me" : ""}" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}"><span class="pl">${i + 1}</span>${face(r.bot ? "robot" : r.look)}<b>${esc(r.name)}${r.bot ? ' <span class="tag">bot</span>' : ""}</b><span class="rt">${r.rating}</span></a></li>`;
   return {
     play: playPane(form),
     friends: friendsPane(friends, err, openRow, myTable),
     ranks: board === undefined ? `<p class="aside">Loading…</p>`
-      : `${top.length ? `<table class="standings board mini"><tbody>${top.map(row).join("")}${mine && !top.includes(mine) ? `<tr class="me gap"><td class="num">${board.indexOf(mine) + 1}</td><td>${esc(mine.name)}</td><td class="num">${mine.rating}</td></tr>` : ""}</tbody></table>`
-        : `<p class="empty">No ranked matches yet.</p>`}
-<div class="actions start"><a class="btn ghost" href="#leaderboard">Full leaderboard</a></div>`,
+      : `${rankCard(profile, !form.seat)}${top.length ? `<div class="kickbar"><h3 class="kick">Top players</h3><a class="morelink" href="#leaderboard">See all</a></div><ol class="prows">${top.map(row).join("")}${mine && !top.includes(mine) ? row(mine, board.indexOf(mine)) : ""}</ol>`
+        : blank(TAB_ICON.ranks, "The table is empty", "Nobody has a rank yet this season. Finish 5 ranked matches to be the first.")}`,
     profile: profile === undefined ? `<p class="aside">Loading…</p>` : profileHtml(profile, pid, codeErr, saved, look, locker, site),
   };
 }
@@ -457,18 +467,19 @@ const DOOR_ICON = { locker: LOCKER_ICON,
   games: '<path d="M4.6 12a7.6 7.6 0 1 0 2.2-5.4"/><path d="M4.5 3.8v3.6h3.6M12 8v4.4l3 1.9"/>' };
 const door = (href, icon, title, sub, count = 0) => `<a class="pdoor" href="${href}"><svg viewBox="0 0 24 24" aria-hidden="true">${DOOR_ICON[icon]}</svg><span><b>${title}</b><small>${sub}</small></span>${count ? `<i class="badge" aria-label="${count} to open">${count}</i>` : ""}</a>`;
 // site: where invite links point (app.js serverOrigin()).
-export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null, site = "https://stackerbot.org") {
+export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null, site = "https://stackerbot.org", friends = null) {
   if (pid === null) {
     const body = p === undefined ? `<p class="aside">Loading…</p>`
       : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
-      : `<div class="pcol"><p class="pname">${esc(p.name ?? "") || "You"}${p.bot ? ` <span class="tag">bot</span>` : ""}</p>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}${statsHtml(p, false)}</div>
+      : `<div class="pcol">${statsHtml(p, false)}</div>
 <div class="pcol">${recentHtml(p)}</div>`;
-    return `<div class="narrow profilepage">${backLink("#leaderboard", "Leaderboard")}<section class="panel pmain"><h2 class="phead">${p?.locker ? `${badge(p.locker.look, "", p.name ?? p.ask)}Player<a class="btn plocker" href="#locker=${encodeURIComponent(p.name ?? p.ask)}">Locker</a>` : "Player"}</h2><div class="pgrid">${body}</div></section></div>`;
+    return `<div class="narrow profilepage">${backLink("#leaderboard", "Leaderboard")}<section class="panel pmain"><div class="phead">${p?.locker ? badge(p.locker.look, "", p.name ?? p.ask) : p?.bot ? face("robot") : ""}<div class="phname"><h2 class="pname">${esc(p?.name ?? p?.ask ?? "") || "Player"}${p?.bot ? ` <span class="tag">bot</span>` : ""}</h2>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div>${p?.locker ? `<a class="btn plocker" href="#locker=${encodeURIComponent(p.name ?? p.ask)}">Locker</a>` : ""}</div>${p && !p.missing && !p.bot ? `<div class="pfr">${friendBtn(p.name, friends)}</div>` : ""}<div class="pgrid">${body}</div></section></div>`;
   }
   const head = `<div class="phead">${badge(look)}<div class="phname"><p class="pname">${esc(p?.name ?? "") || "You"}${p?.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div></div>`;
   if (!p) return `<div class="pyou">${head}<p class="aside">Loading…</p></div>`;
-  const doors = `<div class="pdoors">${door("#locker", "locker", "Locker", !locker ? "Your look, decks and crates" : locker.crates ? `${locker.crates} crate${locker.crates === 1 ? "" : "s"} to open` : `${locker.have} of ${locker.all} unlocked`, locker?.crates)}${door("#games", "games", "Past games", "Replay any hand")}</div>`;
+  const doors = `<div class="pdoors">${door("#locker", "locker", "Locker", !locker ? "Your look, decks and crates" : locker.crates ? `${locker.crates} crate${locker.crates === 1 ? "" : "s"} to open` : `${locker.have} of ${locker.all} unlocked`, locker?.crates)}${door("#games", "games", "Past games", "Replay a hand")}</div>`;
   const ok = (what) => (saved === what ? ` <span class="aside">Saved</span>` : "");
+  const box = (html) => `<section class="pbox">${html}</section>`;
   const edit = `<h3 class="kick">Name, bio and table</h3>
 ${(([b, pop]) => `<label class="field" for="pname"><span>Leaderboard name ${b}</span></label>${pop}`)(helpTip("help-pname", "Leaderboard name", [`Your name for ${p.season ? `Season ${sn(p.season)}` : "this season"}. Once you save it, it is locked until the season ends.`, "The name you use at a table is set on the Play page."]))}<div class="linkrow"><input id="pname" class="link" maxlength="24" autocomplete="nickname" value="${esc(p.name ?? "")}"${p.named ? " disabled" : ""}>${p.named ? "" : btn("rename", "Save", { cls: "ghost" })}</div>${ok("rename")}
 ${p.named ? `<p class="aside">Locked until Season ${p.season ?? 1}${p.seasonEnds ? ` (${day(p.seasonEnds)})` : ""}.</p>` : ""}
@@ -480,8 +491,8 @@ ${(([b, pop]) => `<label class="field" for="pcode"><span>Your table code ${b}</s
 <label class="field" for="usecode"><span>Use a saved code</span></label><div class="linkrow"><input id="usecode" class="link" autocomplete="off"${codeErr ? ' aria-invalid="true"' : ""}><button type="button" data-act="useCode" class="btn ghost">Use</button></div>
 ${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}`;
   const invite = `<h3 class="kick">Invite a friend</h3><p class="aside">Someone new who opens your link, or types your name when Stacker asks who invited them, gets a Legendary crate, and so do you.</p>
-${p.name ? `<div class="linkrow"><input id="reflink" readonly value="${esc(`${site}/#ref=${encodeURIComponent(p.name)}`)}" class="link" aria-label="Your invite link" onfocus="this.select()"><button type="button" data-act="copy" data-src="reflink" class="btn ghost">Copy</button></div>` : `<p class="aside">Pick your leaderboard name below to get your link.</p>`}`;
-  return `<div class="pyou">${head}${doors}${invite}<h3 class="kick">Stats</h3>${statsHtml(p)}${recentHtml(p)}${edit}${code}
+${p.name ? `<div class="linkrow"><input id="reflink" readonly value="${esc(`${site}/#ref=${encodeURIComponent(p.name)}`)}" class="link" aria-label="Your invite link" onfocus="this.select()"><button type="button" data-act="copy" data-src="reflink" class="btn ghost">Copy</button></div>` : `<div class="actions start">${btn("pickName", "Pick a name to get your link")}</div>`}`;
+  return `<div class="pyou">${head}${doors}${p.played || p.value?.moves ? box(`<h3 class="kick">Stats</h3>${statsHtml(p)}`) + box(recentHtml(p)) : box(blank(TAB_ICON.ranks, "No matches yet", "Finish a match and your wins, rank and best streak show up here."))}${box(invite)}${box(edit)}${box(code)}
 <p class="aside plinks"><a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
 }
 
@@ -491,14 +502,14 @@ const when = (t) => new Date(t).toLocaleString(undefined, { month: "short", day:
 const matchLabel = (m) => `${when(m.t)} · ${m.code} · ${m.names.map((n, i) => `${i === m.me ? "You" : n} ${m.scores[i]}`).join(", ")}`;
 export function gamesHtml({ list, match, hand = 0, code = "", err = "" }) {
   const pick = list === undefined ? `<p class="aside">Loading your games…</p>`
-    : list.length === 0 ? `<p class="aside">No games yet. Every hand you finish shows up here.</p>`
+    : list.length === 0 ? blank(TILE_ICON.cards, "No games yet", "Every hand you finish shows up here, so you can step through it and see what the bot would have played.")
     : `<label class="field" for="pastpick"><span>Your recent games</span></label><select id="pastpick" class="pastpick"><option value="">Pick a game…</option>${list.map((m) => `<option value="${esc(m.id)}"${match?.id === m.id ? " selected" : ""}>${esc(matchLabel(m))}</option>`).join("")}</select>`;
   const hands = match
     ? `<section class="panel"><h2>Table ${esc(match.code)}</h2><p class="aside">${match.numPlayers} players · first to ${match.target} · ${match.names.map((n, i) => `${esc(n)}${i === match.me ? " (you)" : ""} ${match.scores[i]}`).join(", ")}</p>
 <label class="field" for="pasthand"><span>Hand</span></label><select id="pasthand" class="pasthand">${match.hands.map((h, i) => `<option value="${i}"${i === hand ? " selected" : ""}>Hand ${i + 1}${match.me >= 0 ? ` · you ${h.points[match.me] > 0 ? "+" : ""}${h.points[match.me]}` : ""}</option>`).join("")}</select>
 <div id="review"></div></section>` : "";
   return `${backLink("#profile", "Profile")}<div class="overgrid"><section class="panel"><h2>Review past games</h2>${pick}
-<label class="field" for="pastcode"><span>${list?.length ? "Or a table code" : "Table code"}</span></label><div class="linkrow"><input id="pastcode" class="link" autocomplete="off" maxlength="8" value="${esc(code)}"${err ? ' aria-invalid="true"' : ""}><button type="button" data-act="pastCode" class="btn ghost">Open</button></div>
+<label class="field" for="pastcode"><span>${list?.length ? "Or a table code" : "Table code"}</span></label><div class="linkrow"><input id="pastcode" class="link" autocomplete="off" autocapitalize="characters" maxlength="8" placeholder="From a table you played at" value="${esc(code)}"${err ? ' aria-invalid="true"' : ""}><button type="button" data-act="pastCode" class="btn ghost">Open</button></div>
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}</section>${hands}</div>`;
 }
 
@@ -534,7 +545,7 @@ export function howtoHtml(step, guide = "howto", seated = false) {
   const dots = steps.map((_, k) => `<span class="${k === step ? "on" : ""}"></span>`).join("");
   return `<div class="narrow howtopage"><section class="panel"><span class="kick">${kick} · ${step + 1} of ${steps.length}</span>
 <div class="howstep" key="${step}"><h2>${esc(title)}</h2>${body}</div><div class="hdots" aria-hidden="true">${dots}</div>
-<div class="actions start">${step > 0 ? btn("howBack", "Back", { cls: "ghost" }) : `<a class="btn ghost" href="${back[0]}">${back[1]}</a>`}${step < steps.length - 1 ? btn("howNext", "Next") : `<a class="btn" href="${done[0]}">${done[1]}</a>`}</div></section>${guide === "howto" && !seated ? `<div class="learn"><a href="#tutorial"><b>Tutorial</b><span>A guided hand against bots, one move at a time.</span></a><a href="#scenario="><b>Practice</b><span>Set up any position and see what the bot would play.</span></a></div>` : ""}</div>`;
+<div class="actions start">${step > 0 ? btn("howBack", "Back", { cls: "ghost" }) : `<a class="btn ghost" href="${back[0]}">${back[1]}</a>`}${step < steps.length - 1 ? btn("howNext", "Next") : `<a class="btn" href="${done[0]}">${done[1]}</a>`}</div></section>${guide === "howto" && !seated ? `<div class="learn"><a href="#tutorial">${icon(TILE_ICON.learn, "bki")}<b>Tutorial</b><span>A guided hand against bots, one move at a time.</span></a><a href="#scenario=">${icon(TILE_ICON.cards, "bki")}<b>Practice</b><span>Set up any position and see what the bot would play.</span></a></div>` : ""}</div>`;
 }
 
 // Join form for /#lobby=CODE when this tab has no seat in it. peek: that table's public lobby
@@ -588,7 +599,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
     const ghost = s.kind === "human" && !s.connected && i !== lobby.host;
     if (picks || (isHost && ghost)) { // a ghost can always be opened, bots or not
       const opts = (ghost ? [`<option selected disabled>${esc(s.name)} · away</option>`] : [])
-        .concat(`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`)
+        .concat(`<option value=""${s.kind === "open" ? " selected" : ""}>${s.kind === "open" ? "Add bot" : "Open seat"}</option>`)
         .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.agent === a ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`));
       control = `<select data-seat="${i}" aria-label="Seat ${i + 1}">${opts.join("")}</select>`;
     }
@@ -610,7 +621,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${seat === null ? "Stop watching" : "Leave the table"}"><span aria-hidden="true">‹</span> Exit</button><span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>
 <div class="mright"><button type="button" class="mgear" data-act="sheet" data-sheet="settings" aria-label="Settings">${TGEAR}</button><span class="mlast" aria-hidden="true" style="visibility: hidden"><span class="who">No plays yet</span></span></div></div>`; // the game's last-move chip's room, so the table sits where it will in the game
   const opts = `<div class="panel lbopts"><div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy link</button><button type="button" data-act="share" class="btn ghost">Text link</button>${friendsBtn}</div>
-${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs", { cls: "ghost" })}</div>` : ""}
+${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs")}</div>` : ""}
 <p class="aside">${!isHost ? "Waiting for the host to deal." : offered.length > 0 ? (full ? "Every chair is filled." : "Fill every chair to deal: pick a bot for any open chair, or wait for someone to join.") : `Bots for ${n}-player tables are coming soon. For now, fill every chair with people.`}</p>
 ${rank}</div>
 <div class="actions">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${seat !== null ? `<button type="button" class="btn ghost" data-act="lookPop">Your look</button>` : ""}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div>`;
@@ -884,11 +895,11 @@ export function boardHtml(rows, all = false, friends, season = null) {
   const body = rows === undefined ? `<p class="aside">Loading…</p>`
     : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tick Show everyone to see all players."}</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th>Rank</th><th class="num">Rating</th><th class="num hm">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
-        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><div class="who">${face(r.bot ? "robot" : r.look)}<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</div></td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   const pick = (v, label, on) => `<label><input type="radio" name="boardall" value="${v}"${on ? " checked" : ""}><span>${label}</span></label>`;
-  return `<div class="narrow wideboard">${backLink("#ranks", "Ranks")}<section class="panel"><div class="boardhead"><div>${seasonLine(season) ? `<span class="seasonline">${seasonLine(season)}</span>` : ""}${(([b, pop]) => `<h2>Leaderboard ${b}</h2>${pop}`)(helpTip("help-board", "Leaderboard", [all ? "Everyone with a ranked match." : "Players with 5 or more ranked matches.", "Tap a name to see their stats."]))}</div><a class="btn ghost" href="#ratings">How ratings work</a></div>
-<div class="boardbar"><div class="seg seg2" role="radiogroup" aria-label="Who to show">${pick("ranked", "Ranked", !all)}${pick("all", "Everyone", all)}</div>${friends && !friends.name ? `<a class="btn" href="#profile">Pick a name to add friends</a>` : ""}</div>
+  return `<div class="narrow wideboard">${backLink("#ranks", "Ranks")}<section class="panel"><div class="boardhead"><div>${seasonLine(season) ? `<span class="seasonline">${seasonLine(season)}</span>` : ""}${(([b, pop]) => `<h2>Leaderboard ${b}</h2>${pop}`)(helpTip("help-board", "Leaderboard", [all ? "Everyone with a ranked match." : "Players with 5 or more ranked matches.", "Tap a name to see their stats."]))}</div><a class="morelink" href="#ratings">How ratings work</a></div>
+<div class="boardbar"><div class="seg seg2" role="radiogroup" aria-label="Who to show">${pick("ranked", "Ranked", !all)}${pick("all", "Everyone", all)}</div>${friends && !friends.name ? `${btn("pickName", "Pick a name to add friends")}` : ""}</div>
 ${body}</section></div>`;
 }
 
@@ -910,8 +921,8 @@ export const updateHtml = (app) => `<section class="panel" role="alertdialog" ar
 export const storeUpdateHtml = (version) => `<section class="panel" role="dialog" aria-label="Update available"><h2>Stacker ${esc(version)} is out</h2>
 <p>A new version of the app is on the App Store.</p>
 <div class="actions start"><a class="btn" href="${APP_STORE}" data-act="gateBack">Update</a>${btn("gateBack", "Later", { cls: "ghost" })}</div></section>`;
-export const seasonNameHtml = ({ season, seasonEnds, name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Pick your name"><h2>Pick your name for ${season ? `Season ${sn(season)}` : "this season"}</h2>
+export const seasonNameHtml = ({ season, seasonEnds, name = "", err = "", pending = false, play = true }) => `<section class="panel" role="dialog" aria-label="Pick your name"><h2>Pick your name for ${season ? `Season ${sn(season)}` : "this season"}</h2>
 <p>This is your name on the leaderboard. It is <b>locked until the season ends</b>${seasonEnds ? ` (${day(seasonEnds)})` : ""}, so pick one you like.</p>
 <label class="field" for="sname"><span>Leaderboard name</span></label><input id="sname" maxlength="24" autocomplete="nickname" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}
-<div class="actions start">${btn("seasonName", "Save and play", { pending })}${btn("gateBack", "Not now", { cls: "ghost" })}</div></section>`;
+<div class="actions start">${btn("seasonName", play ? "Save and play" : "Save", { pending })}${btn("gateBack", "Not now", { cls: "ghost" })}</div></section>`;

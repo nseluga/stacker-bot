@@ -5,6 +5,15 @@
 export const RANKS = [["Bronze", 850], ["Silver", 950], ["Gold", 1050], ["Platinum", 1150], ["Diamond", 1300], ["Master", 1500]]; // [tier, lowest rating]
 export const RANK_MIN_MATCHES = 5; // the same 5 as the leaderboard's default filter (server BOARD_MIN_MATCHES)
 
+// How far through its division a rating is: { to: the next rank's name, left: points to it, part: 0 to 1 }; null at Master.
+export function rankStep(rating) {
+  const div = (r) => rankOf(r, RANK_MIN_MATCHES).name;
+  let lo = rating, hi = rating;
+  while (div(hi) === div(rating)) if (++hi > RANKS.at(-1)[1]) return null;
+  while (div(lo - 1) === div(rating) && lo > RANKS[0][1]) lo--;
+  return { to: div(hi), left: hi - rating, part: (rating - lo) / (hi - lo) };
+}
+
 // "Unranked" below RANK_MIN_MATCHES rated matches, else { tier, div, name }; div is null for Master.
 export function rankOf(rating, matches) {
   if (!(matches >= RANK_MIN_MATCHES) || typeof rating !== "number") return "Unranked";

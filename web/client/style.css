@@ -43,7 +43,7 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .panel { background: var(--panel); border-top: 3px solid var(--door); border-radius: 4px 4px 10px 10px; padding: 18px; box-shadow: 0 18px 40px rgba(0,0,0,.35); }
 .btn { border: 0; border-radius: 4px; min-height: 44px; padding: .7rem 1.5rem; font: 800 1.05rem var(--display); text-transform: uppercase; letter-spacing: .08em;
   background: var(--amber); color: #24160a; }
-.btn:hover:not(:disabled) { filter: brightness(1.08); }
+@media (hover: hover) { .btn:hover:not(:disabled) { filter: brightness(1.08); } }
 .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ghost-line); }
 .btn:disabled { opacity: .4; cursor: not-allowed; }
 .actions { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 6px 0 4px; }
@@ -215,7 +215,7 @@ body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right ther
 .dd { position: relative; display: inline-flex; vertical-align: middle; min-width: 0; }
 .dd-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; min-height: 44px; min-width: 0; padding: .5rem .6rem .5rem .75rem; text-align: left; font: inherit; font-size: .95rem; color: var(--ink);
   background: var(--field); border: 2px solid var(--field-line); border-radius: 4px; transition: border-color .15s; }
-.dd-btn:hover:not(:disabled) { border-color: var(--ghost-line); }
+@media (hover: hover) { .dd-btn:hover:not(:disabled) { border-color: var(--ghost-line); } }
 .dd[data-open] .dd-btn { border-color: var(--amber); }
 .dd-btn:disabled { opacity: .45; cursor: not-allowed; }
 .dd-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -311,7 +311,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
   background: var(--field); border: 2px solid var(--field-line); transition: background-color .15s, border-color .15s; }
 .autopass input:checked { background: var(--door) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; border-color: var(--door-hi); }
 .autopass:has(input:checked) { color: var(--ink); }
-.autopass:hover input:not(:checked) { border-color: var(--ghost-line); }
+@media (hover: hover) { .autopass:hover input:not(:checked) { border-color: var(--ghost-line); } }
 .autopass input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* drag across cards to select */
@@ -340,7 +340,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .hcards { display: flex; gap: 6px; --cw: 52px; }
 .hshow figcaption { margin-top: 6px; font-size: .8rem; color: var(--mute); }
 .hdots { display: flex; gap: 6px; margin: 18px 0 4px; }
-.hdots span { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.18); }
+.hdots span { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 20%, transparent); }
 .hdots span.on { background: var(--amber); }
 
 /* screen changes and review steps cross-fade / slide instead of cutting */
@@ -355,7 +355,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .tabs { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -18px 20px; padding: 0 6px; border-bottom: 1px solid var(--line); }
 .tabs button { background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; min-height: 52px; padding: .4rem .1rem 0; cursor: pointer;
   color: var(--mute); font: 800 1rem var(--display); text-transform: uppercase; letter-spacing: .08em; transition: color .15s, border-color .15s; }
-.tabs button:hover { color: var(--ink); }
+@media (hover: hover) { .tabs button:hover { color: var(--ink); } }
 .tabs button { white-space: nowrap; }
 .tabs button[aria-selected="true"] { color: var(--amber); border-bottom-color: var(--amber); }
 .tabs button:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
@@ -387,7 +387,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .panel h3.kick { margin: 18px 0 6px; }
 .learn { display: grid; gap: 10px; }
 .learn a { display: grid; gap: 3px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); text-decoration: none; transition: border-color .15s, background-color .15s; }
-.learn a:hover { border-color: var(--ghost-line); background: rgba(0,0,0,.4); }
+@media (hover: hover) { .learn a:hover { border-color: var(--ghost-line); background: rgba(0,0,0,.4); } }
 .learn a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .learn b { font: 800 1.25rem var(--display); text-transform: uppercase; letter-spacing: .06em; color: var(--amber); }
 .learn span { color: var(--mute); font-size: .9rem; }
@@ -448,7 +448,7 @@ body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), tr
 /* Spectate: a pill per seat above the open hand; the tag next to the status line. */
 /* Watching (or out): a tap on an avatar opens that hand and the table turns to it (app.js setView). */
 html:root .ring .pod .av.peek { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-html:root .ring .pod:not(.talking) .av.peek:hover .face svg { filter: brightness(1.12); } /* on the svg: one filter per avatar (camera.css) */
+@media (hover: hover) { html:root .ring .pod:not(.talking) .av.peek:hover .face svg { filter: brightness(1.12); } } /* on the svg: one filter per avatar (camera.css) */
 html:root .ring .pod .av.peek:focus-visible { outline: 2px solid var(--door-hi, #fff); outline-offset: 4px; border-radius: 50%; }
 .watchbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; }
 .watchbar > button:not(.btn) { min-height: 40px; padding: .3rem .8rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.25); color: inherit; font: inherit; cursor: pointer; }
@@ -462,8 +462,6 @@ html:root .ring .pod .av.peek:focus-visible { outline: 2px solid var(--door-hi, 
 
 /* friends */
 .badge { display: inline-block; min-width: 1.3em; padding: 0 .35em; margin-left: .2em; border-radius: 999px; background: #8fc28a; color: #24160a; font: 800 .75rem/1.3 "Archivo", sans-serif; vertical-align: .2em; letter-spacing: 0; }
-.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--mute); opacity: .5; }
-.dot.on { background: #8fc28a; opacity: 1; box-shadow: 0 0 6px #8fc28a; }
 #invites { position: fixed; z-index: 60; top: 10px; left: 50%; translate: -50% 0; width: min(32rem, calc(100% - 32px)); display: grid; gap: 8px; }
 #invites:not(:has(.invite)) { display: none; }
 #invites > div { display: contents; }
@@ -501,7 +499,7 @@ html:not([data-skin]) :is(.btn, .seg.seg2 span) { font-family: var(--ui); font-w
 html:not([data-skin]) .seg.seg2 span { font-size: 1rem; }
 html:not([data-skin]) .btn.ghost { box-shadow: inset 0 0 0 1px var(--ghost-line); }
 html:not([data-skin]) :is(input, select, .dd-btn) { border-width: 1px; }
-html:not([data-skin]) :is(.field > span:not(.ferr), .field > legend, .kick, .pstats span, .recent .of) { font-family: var(--ui); text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .85rem; color: var(--mute); }
+html:not([data-skin]) :is(.field > span:not(.ferr), .field > legend, .kick, .pstats span:not(.rank), .recent .of) { font-family: var(--ui); text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .85rem; color: var(--mute); }
 html:not([data-skin]) :is(.chip, .rankchip, .tag, .badge) { font-family: var(--ui); } html:not([data-skin]) :is(.chip, .rankchip, .tag) { border-color: var(--line); }
 html:not([data-skin]) .pod .av { border-radius: 9px; }
 html:not([data-skin]) .plink { text-decoration: none; }

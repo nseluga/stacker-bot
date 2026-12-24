@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { seasonEndAfter } from "../client/cosmetics.js";
-import { rankOf } from "../client/ranks.js";
+import { rankOf, rankStep } from "../client/ranks.js";
 import { openLeaderboard, rateMatch } from "../server/leaderboard.js";
 
 const SEASON_DAYS = 32; // seasons are calendar months: a 32-day step always crosses one month end
@@ -83,6 +83,11 @@ test("ranks: tier boundaries, divisions in thirds, Unranked under 5 rated matche
   assert.deepEqual(rankOf(1700, 40), { tier: "Master", div: null, name: "Master" });
   assert.deepEqual(rankOf(1100, 5), { tier: "Gold", div: "II", name: "Gold II" });
   for (const [r, m] of [[1500, 4], [1000, 0], [1000, undefined], [null, 9], [undefined, 9]]) assert.equal(rankOf(r, m), "Unranked", `${r}, ${m}`);
+  // the bar on Ranks: points to the next division, and how much of this one is behind you
+  assert.deepEqual(rankStep(1050), { to: "Gold II", left: 34, part: 0 });
+  assert.deepEqual(rankStep(1149), { to: "Platinum III", left: 1, part: 32 / 33 });
+  assert.deepEqual(rankStep(700), { to: "Bronze II", left: 184, part: 0 }); // under the lowest band
+  assert.equal(rankStep(1500), null);
 });
 
 // catches: a season that never ends, one that ends early, a roll that keeps ratings or names, bot names freed,

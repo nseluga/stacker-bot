@@ -297,8 +297,8 @@ export async function mountReview(container, { record, names = [], agents = [], 
   });
 
   function render() {
-    countEl.textContent = !positions.length ? "No moves" : view === all ? `Move ${at + 1} of ${positions.length}` : `Your move ${k + 1} of ${view.length} (move ${at + 1})`;
-    saidEl.textContent = positions.length ? `${seatName(positions[at].seat)} ${say(positions[at].action)}` : "";
+    countEl.textContent = !positions.length ? "No moves" : view === all ? `Move ${at + 1} of ${positions.length}` : `Your move ${k + 1} of ${view.length}`;
+    saidEl.textContent = positions.length ? `Move ${at + 1}: ${seatName(positions[at].seat)} ${say(positions[at].action)}` : "";
     scrub.max = Math.max(1, view.length);
     scrub.value = k + 1;
     container.querySelectorAll("[data-go]").forEach((b) => (b.disabled = !positions.length || (["first", "back"].includes(b.dataset.go) ? k === 0 : k === view.length - 1)));

@@ -16,7 +16,7 @@ import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, save
 import { offeredBots } from "./bots.js";
 import { PICKERS, arrive, glide, replay } from "./motion.js";
 import { paint } from "./patch.js";
-import { APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
+import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -318,7 +318,7 @@ const gateEl = $("gate");
 let gateShown = "";
 function drawGate() {
   const g = S.gate;
-  const html = !g ? "" : g.kind === "update" ? updateHtml(inApp()) : g.kind === "store" ? storeUpdateHtml(g.version) : g.kind === "invite" ? inviteAskHtml(g) : seasonNameHtml({ season: S.profile?.season, seasonEnds: S.profile?.seasonEnds, name: g.name, err: g.err, pending: g.pending });
+  const html = !g ? "" : g.kind === "update" ? updateHtml(inApp()) : g.kind === "store" ? storeUpdateHtml(g.version) : g.kind === "invite" ? inviteAskHtml(g) : seasonNameHtml({ season: S.profile?.season, seasonEnds: S.profile?.seasonEnds, name: g.name, err: g.err, pending: g.pending, play: !!g.retry });
   if (html === gateShown) return;
   const field = $("sname") ? "sname" : "rname", typed = gateEl.hidden ? undefined : $(field)?.value;
   gateShown = html; gateEl.hidden = !g;
@@ -490,7 +490,8 @@ const net = createNet({
       const stay = auto && route().lobbyCode && route().lobbyCode !== m.code;
       S.joined = { code: m.code, seat: m.seat }; S.rejoining = false; S.seated = null; S.error = "";
       saveSession({ code: m.code, token: m.token, name: loadSession()?.code === m.code ? loadSession().name : store.get() });
-      if (!stay && location.hash !== `#lobby=${m.code}`) location.hash = `lobby=${m.code}`;
+      // #tutorial is a doorway, not a page: the lesson takes its place in the history, or Back would land on it
+      if (!stay && location.hash !== `#lobby=${m.code}`) { if (location.hash === "#tutorial") location.replace(`#lobby=${m.code}`); else location.hash = `lobby=${m.code}`; }
     } else if (m.type === "watching") {
       S.watch = m.code; S.error = "";
     } else if (m.type === "lobby") {
@@ -517,7 +518,7 @@ const net = createNet({
         if (acts.some((a) => a !== "pass")) m.table?.pattern.kind === BOMB ? boom() : slap();
         else passed();
       }
-      S.st = m; S.error = "";
+      S.st = m; if (route().lobbyCode) S.error = ""; // away from the table, a bot's move must not wipe what that page just said
       S.turnEnds = m.clockMs == null ? null : performance.now() + m.clockMs;
       // The pile is this trick's plays, oldest first; the server only sends the top one.
       const key = (c) => [...c].sort((a, b) => a - b).join(",");
@@ -1050,7 +1051,7 @@ function drawScreen() {
   }
   if (r.player) {
     shown = null;
-    show(profileHtml(S.player?.ask === r.player ? S.player : undefined, null));
+    show(profileHtml(S.player?.ask === r.player ? S.player : undefined, null, undefined, undefined, undefined, undefined, undefined, S.friends));
     return;
   }
   if (r.games) {
@@ -1470,6 +1471,8 @@ screen.addEventListener("click", (e) => {
     S.again = true; S.quick = "open"; act = "quick";
     leaveTable();
   }
+  if (act === "pickName") { S.gate = { kind: "name", retry: null, name: store.get() ?? "", err: "", pending: false }; return render(); }
+  if (act === "ranked") { Object.assign(S.setup, { numPlayers: RANKED.numPlayers, target: RANKED.target, clock: RANKED.moveSecs }); act = "quick"; } // Play, with the one setup that ranks
   if (act === "create" || act === "join" || act === "quick") {
     // No name needed yet: a player without one is asked once, by the server's season-name rule, and that name does for both.
     const typed = val(act === "join" && $("jname") ? "jname" : "name");
@@ -1502,7 +1505,8 @@ screen.addEventListener("click", (e) => {
   else if (act === "copy") {
     const link = $(e.target.dataset.src || "sharelink");
     const b = e.target, says = b.dataset.says ??= b.textContent; // kept, so a second tap can't take "Copied" for its name
-    navigator.clipboard?.writeText(link.value).then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = says), 1500); }, () => link.select());
+    const say = (t) => { b.textContent = t; setTimeout(() => (b.textContent = says), 1500); };
+    (navigator.clipboard?.writeText(link.value) ?? Promise.reject()).then(() => say("Copied"), () => { link.select(); say("Can't copy"); }); // a phone hides the link itself
   } else if (act === "useCode") {
     // Moving to a new browser (or after clearing site data): adopt the saved code, and with it the name and rating.
     const v = val("usecode");
@@ -1569,10 +1573,12 @@ screen.addEventListener("click", (e) => {
 
 // #tutorial: sit down at a tutorial table (engine/tutorial.js) once connected, unless this browser holds a seat.
 function startTutorial() {
-  if (location.hash !== "#tutorial" || !S.build || S.joined || S.pending || S.gate?.kind === "invite") return;
+  if (location.hash !== "#tutorial" || !S.build || S.pending || S.gate?.kind === "invite") return;
+  if (S.joined && (!S.lobby || S.lobby.tutorial)) return location.replace(`#lobby=${S.joined.code}`); // the lesson is still on: back to it
   const s = loadSession();
   if (s && freeToGo()) dropSeat();
-  else if (s) { location.hash = ""; S.error = oneTable(s.code); return render(); }
+  // going home clears errors on hashchange, so say why after it
+  else if (s) { addEventListener("hashchange", () => { S.error = oneTable(s.code); render(); }, { once: true }); return location.replace("#"); }
   send({ type: "create", tutorial: true, name: store.get() || "You" });
 }
 // Leave the tutorial (skip or finish): give the seat up for good and go home, then the site tour if tour is set.
@@ -1605,7 +1611,7 @@ function coachNow() {
     return tour ? { key: `tour${S.tour}`, tips: [tour], tour } : ((S.tour = null), null);
   }
   const { lobby, st, over, joined } = S;
-  if (!lobby?.tutorial || !joined || route().home) return null; // its tips point at the table
+  if (!lobby?.tutorial || !joined || !route().lobbyCode) return null; // its tips point at the table
   const h = lobby.handNumber, me = joined.seat;
   if (lobby.phase === "matchOver") return { key: "end", tips: over?.matchWinner === me ? TIPS.won : TIPS.lost, end: true };
   if (lobby.phase === "handOver") return h === 1 ? { key: "h1over", tips: TIPS.hand1Over, press: true } : null;

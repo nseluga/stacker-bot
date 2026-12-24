@@ -67,7 +67,7 @@ test("value edges: backfill line alone and a flat range", () => {
 
 // catches: popover wiring (button targets the popover id; Got it hides it), the locked row, and 0-choice profiles / bots.
 test("value edges: profile html wiring", () => {
-  const base = { name: "Me", named: true, recent: [], rated: { matches: 0, wins: 0 }, picks: { moves: 0, best: 0 } };
+  const base = { name: "Me", named: true, played: 1, matches: 1, recent: [], rated: { matches: 0, wins: 0 }, picks: { moves: 0, best: 0 } };
   const h = profileHtml({ ...base, value: { moves: 0, lost: null, score: null, min: 20 } }, "p");
   assert.match(h, /popovertarget="vhelp"/);
   assert.match(h, /popovertarget="vhelp" popovertargetaction="hide">Got it</);
