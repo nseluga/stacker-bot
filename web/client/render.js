@@ -228,8 +228,8 @@ function demoHtml() {
   }).join("");
   // A pass shows as a word under that seat's plaque, never on the pile.
   const seats = DEMO.map(([d, cards], k) => { const [x, y] = flat(d, n); return `<span class="dseat" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%">${k + 1}</span>` +
-    (cards ? "" : `<span class="dpass" style="left:${x.toFixed(1)}%;top:${(y + 7).toFixed(1)}%;animation-name:demo${k}">pass</span>`); }).join("");
-  return `<div class="demo" aria-hidden="true"><style>${css}.demo .dplay,.demo .dpass{animation-duration:${DEMO_S}s}</style><div class="disc"></div>${messHtml(5, 5, 24, 33)}${seats}<div class="dpile">${plays}</div></div>`;
+    (cards ? "" : `<span class="dpass" style="left:${x.toFixed(1)}%;top:calc(${y.toFixed(1)}% + 1.45rem);animation-name:demo${k}">pass</span>`); }).join("");
+  return `<div class="demobox" aria-hidden="true"><div class="demo"><style>${css}.demo .dplay,.demo .dpass{animation-duration:${DEMO_S}s}</style><div class="disc"></div>${messHtml(5, 5, 24, 33)}${seats}<div class="dpile">${plays}</div></div></div>`;
 }
 
 // A field's error line: always takes its space, so showing an error never moves the page.

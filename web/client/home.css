@@ -55,15 +55,19 @@ a.bigplay { text-decoration: none; }
 .joinrow input::placeholder { text-transform: none; }
 .joinrow .btn { flex: none; padding-inline: 1.6rem; }
 
-/* ---- The bar: Play in the middle is the biggest thing on it ---- */
+/* ---- The bar: Play in the middle is the one with a lit tile, and nothing on it sticks out ---- */
+:root { --bar: 62px; } /* a button on the phone's bar; everything that stays clear of the bar counts from this */
+@media (orientation: landscape) and (max-height: 500px) { :root { --bar: 48px; } }
 html:root .tabs .badge.hot { background: #d6453d; color: #fff; }
 .tabs.nav { max-width: 860px; }
 html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var(--bg); } /* over the scene, not a panel */
 @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
-  html:root .tabs.nav { max-width: none; grid-template-columns: 1fr 1fr 1.25fr 1fr 1fr; align-items: end; }
+  html:root .tabs.nav { max-width: none; grid-template-columns: 1fr 1fr 1.15fr 1fr 1fr; }
+  html:root .tabs.nav button { min-height: var(--bar); gap: 3px; font-size: .78rem; font-weight: 600; }
+  html:root .tabs.nav .ti { width: 26px; height: 26px; }
   html:root body:not(:has(.home)) .tabs.nav { margin: 0; }
-  body:has(.lkmain) #screen { padding-bottom: calc(84px + env(safe-area-inset-bottom)); } /* the Locker's own page scrolls clear of the bar */
-  html:root .tabs.nav [data-tab="play"] .ti { width: 52px; height: 52px; margin-top: -22px; padding: 11px; box-sizing: border-box; border-radius: 18px; fill: currentColor; color: #fff; background: var(--door); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .25), inset 0 -4px 0 rgba(0, 0, 0, .22), 0 4px 14px rgba(0, 0, 0, .4); }
+  body:has(.lkmain) #screen { padding-bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); } /* the Locker's own page scrolls clear of the bar */
+  html:root .tabs.nav [data-tab="play"] .ti { width: 56px; height: 32px; margin: -3px 0; padding: 4px; box-sizing: border-box; border-radius: 11px; fill: currentColor; color: #fff; background: var(--door); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .25), inset 0 -3px 0 rgba(0, 0, 0, .22); }
 }
 
 /* ---- Wide: Play and the tiles take the panel's height, and give it back as the setup opens ---- */
@@ -72,7 +76,14 @@ html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var
   .bigplay b { font-size: clamp(3rem, 5vw, 4.4rem); } .bigplay small { font-size: 1.1rem; }
   .ptile { min-height: 138px; align-content: center; } .ptile .pti { width: 36px; height: 36px; margin-bottom: 6px; } .ptile b { font-size: 1.08rem; } .ptile small { font-size: .9rem; }
 }
-@media (orientation: landscape) and (max-height: 500px) { html:root .home .panel .bigplay { min-height: 76px; } .setup { margin: 8px 0 10px; } .ptile { min-height: 84px; padding: 10px 6px; } }
+@media (orientation: landscape) and (max-height: 500px) { html:root .home .panel .bigplay { min-height: 76px; } html:root .tabs.nav [data-tab="play"] .ti { height: 28px; padding: 3px; margin: -1px 0; } .setup { margin: 8px 0 10px; } .ptile { min-height: 84px; padding: 10px 6px; } }
+
+/* ---- Phone, either way up: the demo table is as big as the room left under the logo, whatever the phone; with too little it fades away ---- */
+@media (max-width: 860px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
+  html:root .home .demobox { display: grid; place-items: center; flex: 1 1 0; min-height: 0; width: 100%; box-sizing: border-box; padding: 12px 0 14px; container: demo / size; }
+  html:root .home .demobox .demo { grid-area: 1 / 1; place-self: center; width: min(66vw, 100cqh); margin: 0; transition: opacity var(--mid), scale var(--mid) var(--ease); }
+  @container demo (max-height: 100px) { html:root .home .demobox .demo { opacity: 0; } }
+}
 
 /* ---- Phone, upright: on Play the demo table is the stage and the buttons stand under it, with no panel round them;
    the other pages take the whole height ---- */
@@ -82,11 +93,8 @@ html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var
   html:root .home.at-play .hero .bpslot { flex: none; width: 100%; }
   html:root .home.at-play .hero .kick { align-self: center; margin: 12px 0 0; }
   html:root .home.at-play .hero h1 { flex: none; align-self: center; margin: 0; font-size: clamp(3rem, 15vw, 4.6rem); }
-  html:root .home.at-play .demo { flex: none; width: min(64vw, calc(100svh - 594px)); margin: auto; transition: opacity var(--mid), scale var(--mid) var(--ease); }
   html:root .home.at-play .hero > :is(h1, .kick) { transition: opacity var(--mid); }
   .home.f-setup .demo { opacity: 0; scale: .9; }
-  .home.f-join .demo { scale: .72; transform-origin: 50% 0; }
-  html:root .home.at-play:has(.seatbanner) .demo { display: none; } /* a table is waiting: its note takes the room */
   html:root .home.at-play .panel.tabbed { flex: 0 1 auto; padding: 0 0 8px; border: 0; background: none; box-shadow: none; }
   html:root .home.at-play .panel.tabbed::before { display: none; }
   html[data-skin="rooftop"] .at-play .btn { background-color: var(--panel); } /* a neon outline is see-through */
@@ -96,10 +104,10 @@ html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var
   html:root .home.f-setup:has(#decks:not([hidden])) .hero > :is(h1, .kick) { opacity: 0; } /* the setup with its decks row needs the logo's place */
 }
 @media (max-width: 860px) and (orientation: portrait) and (max-height: 720px) {
-  html:root .home.at-play .demo { display: none; } /* a short phone: the logo stands alone, and leaves for the setup */
   html:root .home.f-setup .hero > :is(h1, .kick) { opacity: 0; }
   html:root .home .panel .bigplay { min-height: 88px; }
 }
+@media (max-width: 860px) and (orientation: portrait) and (max-height: 600px) { .ptile small { display: none; } .ptile { min-height: 80px; } } /* the smallest phones: the room goes to the logo */
 @media (min-width: 861px) { /* these logos are wide: at full size they crush the panel beside them */
   html:is([data-skin="casino"], [data-skin="moon"]) .hero h1 { font-size: clamp(3rem, 8vw, 6.8rem); }
   html:is([data-skin="pool"], [data-skin="beach"]) .hero h1 { font-size: clamp(3.4rem, 10vw, 8rem); }

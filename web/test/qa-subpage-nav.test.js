@@ -58,8 +58,8 @@ test("app.js: #play/#ranks/#friends/#profile open home at that tab; every menu r
 
 test("css: phone toast offsets apply to home only, so a menu page's toasts sit at the screen bottom", () => {
   const m = read("mobile.css"), s = read("style.css");
-  assert.match(m, /body:has\(\.home\) #notice \{[^}]*bottom: calc\(84px/);
-  assert.match(m, /body:has\(\.home\) \.cratenote \{[^}]*bottom: calc\(84px/);
-  assert.match(s, /body:has\(\.home\) #error \{[^}]*bottom: calc\(84px/);
+  assert.match(m, /body:has\(\.home\) #notice \{[^}]*bottom: calc\(var\(--bar\) \+ 24px/);
+  assert.match(m, /body:has\(\.home\) \.cratenote \{[^}]*bottom: calc\(var\(--bar\) \+ 24px/);
+  assert.match(s, /body:has\(\.home\) #error \{[^}]*bottom: calc\(var\(--bar\) \+ 24px/);
   assert.doesNotMatch(s + m, /#screen:has\(> \.appnav\)/);
 });
