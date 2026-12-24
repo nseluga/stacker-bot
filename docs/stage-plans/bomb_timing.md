@@ -12,7 +12,7 @@ deals, no claims, no training. Decision log 2026-12-22 ("Check B: does v0.1 wast
 |---|---|
 | Check B: build | done 2026-12-22 |
 | Check B: run and reading | done 2026-12-23: real but small, Nate decides |
-| Practice check: does a longer-trained net waste less? | build in progress |
+| Practice check: does a longer-trained net waste less? | done 2026-12-23: outcome 1, no bomb training; Nate overrode it the same day |
 
 ## Check B: build (agreed with Nate 2026-12-22, before any code)
 **Idea.** Play the same deal twice, once normally and once with v0.1 forced to hold its bomb. If holding scores more, v0.1 bombs too early. Many different deals average out the luck, so nothing is re-dealt.
@@ -103,4 +103,18 @@ A gain of 0.10 per bomb hand is about 0.0035 per normal hand, so this fixes a vi
 
 **Limits.** The 300M net had 2.5 times the practice at everything, not only at bombs, so this is a clue and not proof. One training run at 300M. All rivals are bots. The hold rule was picked for v0.1, so another net's waste could be understated. In home-self, seeds 21 and 23 each meet an exact copy of themselves; the seed 20 net there comes from a separate 120M run.
 
-**Outcome.** Open.
+**Outcome (2026-12-23).** Outcome 1, narrowly: longer training mostly fixes it, so no bomb training. The 300M net's waste is +0.020 [+0.008, +0.032], under the 0.035 bar.
+
+| Net | Waste per bomb hand | home-self | home-styles |
+|---|---|---|---|
+| seed 20, 120M | +0.044 [+0.030, +0.059] | +0.020 | +0.068 |
+| seed 21, 120M | +0.071 [+0.057, +0.085] | +0.044 | +0.098 |
+| seed 23, 120M (v0.1) | +0.053 [+0.039, +0.067] | +0.017 | +0.089 |
+| seed 20, 300M | +0.020 [+0.008, +0.032] | −0.027 | +0.067 [+0.051, +0.083] |
+
+- **Drop, 120M to 300M:** +0.024 [+0.007, +0.040].
+- **The drop is all at home-self.** Against mixed styles the waste did not move (0.068 to 0.067). This split did not decide the reading.
+- **Bombs on a single below a 2 (descriptive):** 0.28 per game at 120M, 0.24 at 300M. Each still costs about 0.07.
+- **Normal score per bomb hand** rose by about 0.15 at both tables.
+- 56 minutes on teapot, commit `18b554c`. Result: `results/bomb_timing/practice_dev_n8000-seed49.json`.
+- **Next (Nate, 2026-12-23):** bomb training is built anyway, as one of three arms. This overrides the reading above; the reasons are in the decision log ("Next step: update the specialist with three training arms").

@@ -210,4 +210,16 @@ None: no sealed deals and no test seeds. The reading rule above is fixed before 
 ## Outcome
 Pilot run 2026-12-22: unclear, 51% of choices readable (lab notebook 2026-12-22). 
 Main run step 1, 2026-12-22 (5.0 hours): **gain**, +0.097 [+0.072, +0.125] points per hand on the flagged choices, so step 2 is not run. About two thirds of it comes from 53 choices where every re-deal scores exactly like the real deal, because the re-dealing knows exactly how the rivals play. The other choices give +0.034 [+0.025, +0.045] at the home tables and nothing clear against the held-out rivals (lab notebook 2026-12-22). `results/mistake_replay/replay_dev_n456_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_step1.json`
-Check A: open.
+Check A, 2026-12-23 (14.5 hours, commit `58535f5`): **gain**, so the rule says to plan the ExIt arm with these re-deals. Six modelled rivals give +0.074 [+0.047, +0.105] points per hand on the flagged choices of 228 deals, with 64% of choices readable.
+
+| Table | Gain |
+|---|---|
+| home-self | +0.085 [+0.048, +0.126] |
+| home-styles | +0.062 [+0.024, +0.111] |
+| held-out-nets | +0.035 [+0.013, +0.059] |
+| held-out-noisy | +0.017 [+0.006, +0.031] |
+
+- **Against knowing the rivals, same 612 choices:** +0.113 falls to +0.074, a loss of 0.039 [0.012, 0.070]. Unreadable choices count as 0 in both.
+- **By part of the hand:** early +0.013, middle +0.014, late +0.047. The 59 late choices carry about two thirds of the gain, and half of them had 6 or fewer different re-deals.
+- **Limits:** the same deals as step 1, the real bots are among the six, and the net is v0.1, not the 300M net.
+- Result: `results/mistake_replay/replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged_vs_known.json`.

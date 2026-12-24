@@ -1,0 +1,170 @@
+{
+  "run": "practice_dev_n8000-seed49",
+  "run_config": {
+    "tested_nets": {
+      "seed 20, 120M": {
+        "file": "runs/specialist/4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4/checkpoint_037500.pt",
+        "sha256": "90b598142e0d540f179d49a2be7f5f25479722f8a5b36800e77b5bf68c3fb47b"
+      },
+      "seed 20, 300M": {
+        "file": "runs/specialist/4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4/checkpoint_093750.pt",
+        "sha256": "7294f0e1b99c05061cc278361be557ccc6a7fdf79772e4c549fbc0206d4a2597"
+      },
+      "seed 21, 120M": {
+        "file": "runs/specialist_explore/4p1d_dmc_teapot_a24_u37500_seed21_width1024-adam-lr3e-4/checkpoint_037500.pt",
+        "sha256": "1ebdc0b8edb5834d7d02e231562c958f773e67ad5cc5aa10cc3e547bc700ef01"
+      },
+      "seed 23, 120M": {
+        "file": "runs/specialist_explore/4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4/checkpoint_037500.pt",
+        "sha256": "96c698cc5f4a78f6e6766780ea5e8c35304d9bb81d14271f3819dbd64c32a55c"
+      }
+    },
+    "hands": 8000,
+    "seed": 49,
+    "rule": "hold until 2, keep the four",
+    "replayed_hands": 100,
+    "workers": 44,
+    "seconds": 3360.9548814855516,
+    "git_commit": "18b554cf8618f58cf512bea41c530ffd7e3bbd07",
+    "uncommitted_code": false
+  },
+  "waste": {
+    "seed 20, 120M": [
+      0.0440625,
+      0.029875000000000002,
+      0.05850000000000001
+    ],
+    "seed 21, 120M": [
+      0.0710625,
+      0.0573125,
+      0.0846875
+    ],
+    "seed 23, 120M": [
+      0.053,
+      0.03925,
+      0.0666875
+    ],
+    "seed 20, 300M": [
+      0.020375,
+      0.00825,
+      0.032064062500000004
+    ]
+  },
+  "drop_120m_to_300m": [
+    0.0236875,
+    0.0075,
+    0.039751562500000004
+  ],
+  "300m_waste_minus_half_of_120m_waste": [
+    -0.00165625,
+    -0.013593749999999998,
+    0.01059375
+  ],
+  "next_step": "longer training mostly fixes it: no bomb training, use the 300M net",
+  "descriptive": {
+    "seed 20, 120M": {
+      "normal_score": {
+        "home-self": 0.92175,
+        "home-styles": 1.234875
+      },
+      "waste_by_table": {
+        "home-self": [
+          0.01975,
+          0.0,
+          0.03975312500000001
+        ],
+        "home-styles": [
+          0.068375,
+          0.049,
+          0.0875
+        ]
+      },
+      "bombs_on_a_single_below_2": {
+        "per_game": 0.279625,
+        "cost": [
+          0.07107733571747876,
+          0.04532261665550346,
+          0.09643477382678878
+        ]
+      }
+    },
+    "seed 21, 120M": {
+      "normal_score": {
+        "home-self": 0.924875,
+        "home-styles": 1.2515
+      },
+      "waste_by_table": {
+        "home-self": [
+          0.044375,
+          0.025375,
+          0.06325
+        ],
+        "home-styles": [
+          0.09775,
+          0.08,
+          0.11587499999999999
+        ]
+      },
+      "bombs_on_a_single_below_2": {
+        "per_game": 0.2771875,
+        "cost": [
+          0.07733934611048478,
+          0.05192119691560141,
+          0.10302872880864264
+        ]
+      }
+    },
+    "seed 23, 120M": {
+      "normal_score": {
+        "home-self": 0.96725,
+        "home-styles": 1.27425
+      },
+      "waste_by_table": {
+        "home-self": [
+          0.016625,
+          -0.001875,
+          0.0355
+        ],
+        "home-styles": [
+          0.089375,
+          0.071125,
+          0.1075
+        ]
+      },
+      "bombs_on_a_single_below_2": {
+        "per_game": 0.27425,
+        "cost": [
+          0.08363719234275296,
+          0.05872941485191619,
+          0.10894274970171951
+        ]
+      }
+    },
+    "seed 20, 300M": {
+      "normal_score": {
+        "home-self": 1.0735,
+        "home-styles": 1.378375
+      },
+      "waste_by_table": {
+        "home-self": [
+          -0.0265,
+          -0.043375,
+          -0.009749999999999998
+        ],
+        "home-styles": [
+          0.06725,
+          0.05125,
+          0.08287812500000001
+        ]
+      },
+      "bombs_on_a_single_below_2": {
+        "per_game": 0.2371875,
+        "cost": [
+          0.06930171277997364,
+          0.0446721865952323,
+          0.09361878325557832
+        ]
+      }
+    }
+  }
+}

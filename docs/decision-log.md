@@ -1754,3 +1754,23 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Li et al. 2021 (same deal played both ways; library `li-2021-openholdem-duplicate-poker.md`). Agarwal et al. 2021 §3: "Statistical concerns cannot be satisfactorily addressed with few runs" (library `agarwal-2021-rl-statistical-precipice.md`), hence the two extra nets. The 0.035 bar (half of v0.1's waste) is this project's choice.
 - **Limits:** the 300M net had 2.5 times the practice at everything, so this is a clue and not proof. One run at 300M. All rivals are bots. The rule was picked for v0.1. Dev deals.
 - **Revisit if:** v0.1 on Check B's hands does not reproduce Check B's scores.
+
+## 2026-12-23 — Next step: update the specialist with three training arms (ExIt, match-aware, bomb training)
+- **Decision (Nate):** all three arms get built and tested. How to build each one is planned in the next window.
+
+  | Arm | What it trains | Why it is on the list |
+  |---|---|---|
+  | ExIt | the net's choices, on scores from played-out moves | Check A reads gain: +0.074 [+0.047, +0.105] points per hand on flagged choices, without knowing the rivals exactly |
+  | Match-aware | playing for the match, with the score as an input | already planned as its own arm (2026-12-21); its check was inconclusive, 1.39 pp [0.53, 2.38] match-win chance per match held out (2026-12-09) |
+  | Bomb training | when to use a bomb | the 300M net still wastes bombs: +0.020 [+0.008, +0.032] per bomb hand, and +0.067 [+0.051, +0.083] against mixed styles, no better than the same run at 120M (+0.068) |
+
+  - **Every arm starts from the 300M net:** W1024, seed 20, 300M decisions (checkpoint 93750). This replaces v0.1 as the starting net in both 2026-12-21 entries. The 300M net is the current standard, and the log was never updated. Test seeds 0–2 stay for confirm runs only.
+  - **This overrides the practice check's rule.** That rule, set before the run, read "no bomb training, use the 300M net". The reading stays on record as it came out.
+- **Why override it:** the rule used the average of the two tables, and all of the improvement was at the self-play table. A breakdown made after the run points the same way. Of the 300M net's bombs that beat a play, 50% came when a normal play would also have beaten it (v0.1: 65%). Each of those cost 0.067 [+0.046, +0.087] points against its best other move. [^bomb-feel]
+- **Alternatives:** follow the rule and skip bomb training; train ExIt first and see whether it fixes bombs too; first replay Check A's choices with the 300M net to see which mistakes remain.
+- **Reference:** Tesauro & Galperin 1996 (played-out moves to improve a policy; library `tesauro-1996-online-policy-improvement-rollouts.md`). Trudeau & Bowling 2023 (restarting self-play from chosen states, one way to give more bomb practice; `trudeau-2023-go-exploit-search-control.md`). No training method is chosen here, so each arm's plan owes its own search.
+- **Limits:** the bomb breakdown was chosen after seeing the results, so it is a reason to try the arm, not proof that it will work. Check A tested v0.1, not the 300M net. Everything here is dev deals against bots.
+- **Open, for the next window:** the order of the arms, whether and how they combine, each arm's control, pass rule and budget. The frozen rules of evidence still apply.
+- **Revisit if:** an arm's probe shows it does not fit the budget, or the 300M net turns out not to make Check A's mistakes.
+
+[^bomb-feel]: Nate's impression from playing v0.1: it bombs far too early, and on things that do not need a bomb. It also makes little sense to him to bomb about half the time when another play would win the table. This is background; the numbers above are the reason.

@@ -1,0 +1,160 @@
+{
+  "run": "replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged",
+  "known_run": "replay_dev_n456_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop",
+  "reading": "gain",
+  "next_step": "plan the ExIt arm with these re-deals",
+  "recoverable_points_per_hand": {
+    "mean": 0.073511900658039,
+    "low": 0.046585404200013766,
+    "high": 0.10476516596423584,
+    "sd": 0.2247550635404529
+  },
+  "tables": {
+    "home-self": {
+      "mean": 0.08505710803437831,
+      "low": 0.04797515153517627,
+      "high": 0.12628676194704072,
+      "sd": 0.30254671614993983
+    },
+    "home-styles": {
+      "mean": 0.0619666932816997,
+      "low": 0.024106171490182498,
+      "high": 0.110924274175187,
+      "sd": 0.3415822109605382
+    },
+    "held-out-nets": {
+      "mean": 0.03527418725525563,
+      "low": 0.012757239319302996,
+      "high": 0.05949458223645103,
+      "sd": 0.17864046371024603
+    },
+    "held-out-noisy": {
+      "mean": 0.017470588856753302,
+      "low": 0.005880688592344366,
+      "high": 0.03062966673346191,
+      "sd": 0.09540680599485682
+    }
+  },
+  "choices": 612,
+  "readable_share": 0.6437908496732027,
+  "comparisons": {
+    "all_choices": {
+      "choices": 612,
+      "six_gain": {
+        "mean": 0.073511900658039,
+        "low": 0.04674892602638771,
+        "high": 0.10456107025383825,
+        "sd": 0.2247550635404529
+      },
+      "known_gain": {
+        "mean": 0.11267251617161478,
+        "low": 0.07238247721958618,
+        "high": 0.16104343301835128,
+        "sd": 0.3415116305668305
+      },
+      "difference": {
+        "mean": -0.03916061551357577,
+        "low": -0.07040944732728932,
+        "high": -0.012111855022283922,
+        "sd": 0.223403775094686
+      }
+    },
+    "readable_in_both": {
+      "choices": 262,
+      "six_gain": {
+        "mean": 0.05737778964923717,
+        "low": 0.03213121837552048,
+        "high": 0.08724753095653298,
+        "sd": 0.21247177085532556
+      },
+      "known_gain": {
+        "mean": 0.0778757689658108,
+        "low": 0.0489128239500607,
+        "high": 0.11147271264227739,
+        "sd": 0.24418760478836463
+      },
+      "difference": {
+        "mean": -0.020497979316573624,
+        "low": -0.031677337619521934,
+        "high": -0.010433931382709307,
+        "sd": 0.08204522690547905
+      }
+    }
+  },
+  "parts": {
+    "early": {
+      "choices": 325,
+      "readable_share": 0.8369230769230769,
+      "gain": {
+        "mean": 0.012663192455250903,
+        "low": 0.004846803963109773,
+        "high": 0.02141819475228164,
+        "sd": 0.06361596753641248
+      },
+      "median_different_deals": 126.0
+    },
+    "middle": {
+      "choices": 228,
+      "readable_share": 0.39473684210526316,
+      "gain": {
+        "mean": 0.013562670832233259,
+        "low": 0.006447333263860863,
+        "high": 0.02167094181468169,
+        "sd": 0.05753729818719326
+      },
+      "median_different_deals": 123.0
+    },
+    "late": {
+      "choices": 59,
+      "readable_share": 0.5423728813559322,
+      "gain": {
+        "mean": 0.04728603737055484,
+        "low": 0.023738419825904918,
+        "high": 0.07653950408018656,
+        "sd": 0.2033135288398451
+      },
+      "median_different_deals": 6.0
+    }
+  },
+  "deals": 228,
+  "run_configs": [
+    {
+      "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+      "deals": 228,
+      "first_deal": 0,
+      "seed": 44,
+      "chains": 16,
+      "deals_per_chain": 8,
+      "warm_up_swaps": 200,
+      "spacing_swaps": 50,
+      "warm_up": "best-start-aimed",
+      "stop_early": true,
+      "rivals": "six",
+      "flagged_only": true,
+      "keep_rate": 0.1,
+      "workers": 36,
+      "positions": 612,
+      "seconds": 52337.026668787,
+      "git_commit": "58535f54d94a15dfda45a7a275cebfa499036cd4",
+      "uncommitted_code": false
+    },
+    {
+      "tested_net": "4p1d_dmc_teapot_a24_u37500_seed23_width1024-adam-lr3e-4",
+      "deals": 456,
+      "first_deal": 0,
+      "seed": 44,
+      "chains": 16,
+      "deals_per_chain": 8,
+      "warm_up_swaps": 200,
+      "spacing_swaps": 50,
+      "warm_up": "best-start-aimed",
+      "stop_early": true,
+      "keep_rate": 0.1,
+      "workers": 36,
+      "positions": 1714,
+      "seconds": 18162.54585780017,
+      "git_commit": "818b8e154c740bd11c3c0c5ff201c3cf45062d03",
+      "uncommitted_code": false
+    }
+  ]
+}

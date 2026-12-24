@@ -1173,3 +1173,36 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - How much of the gain is left when the rivals are not known exactly.
   - Unflagged choices were not read, so nothing here is a whole-hand figure.
 - **Next:** Nate decides whether to plan the ExIt arm now or first test the late choices with rivals that are not known exactly.
+
+## 2026-12-23 — Check A, Check B and the practice check are read; three training arms are next
+- **Did:** ran and read three diagnostics on teapot (dev deals, no claims), then replayed 19 bomb hands on the laptop with v0.1 and the 300M net.
+
+  | Check | Question | Reading |
+  |---|---|---|
+  | A (`mistake_replay`, 14.5 h, `58535f5`) | Do v0.1's mistakes hold up without knowing the rivals exactly? | Gain: +0.074 [+0.047, +0.105] per hand on flagged choices |
+  | B (`bomb_timing`, 38 min, `58535f5`) | Does v0.1 waste its bombs? | Real but small: +0.069 [+0.055, +0.083] per bomb hand |
+  | Practice (`bomb_timing`, 56 min, `18b554c`) | Does the 300M net waste less? | Yes: +0.020 [+0.008, +0.032]; the rule says no bomb training |
+
+- **Why:** each check was the gate for a training arm. Full tables are in the two stage plans.
+- **Check A:** the same choices give +0.113 when the rivals are known exactly, so not knowing them costs 0.039 [0.012, 0.070]. About two thirds of the gain is late in the hand, from 59 choices. 64% of choices were readable.
+- **Bombs, 120M against 300M** (looked up after the reading, exploratory, no committed script; both home tables together, 8,000 deals each; from the raw rows of `practice_dev_n8000-seed49`):
+
+  | | seed 20, 120M | v0.1 (seed 23, 120M) | seed 20, 300M |
+  |---|---|---|---|
+  | Bombs while every rival has 8+ cards | 88% | 82% | 61% |
+  | Bombs once a rival has 4 or fewer | 4% | 7% | 21% |
+  | Of bombs that beat a play: a normal play would have beaten it too | 71% | 65% | 50% |
+  | Cost of each of those | +0.052 [+0.032, +0.072] | +0.048 [+0.027, +0.068] | +0.067 [+0.046, +0.087] |
+  | Bombs on a single below a 2, all rivals at 8+, normal play available, per 100 bomb hands | 25 | 22 | 14 |
+
+  Cost is the score of the net's best non-bomb move minus the score of the bomb, on the same deal. That other move can be a pass.
+- **Learned:**
+  - More training makes the net wait longer and make fewer unneeded bombs. The ones it still makes cost at least as much each.
+  - All of the drop in waste is at the self-play table. Against mixed styles it stayed at 0.067.
+  - **Correction:** the first version of the "normal play" row, given to Nate in chat, was 69% and 56%. It wrongly counted bombs that opened a round, where there was nothing to beat. The right numbers are 65% and 50%.
+  - Check A ran far longer than its estimate (14.5 h against 6 to 9 h), because a few slow games ran alone at the end. A probe needs all workers busy on spread-out deals.
+- **Open:**
+  - Which of Check A's mistakes the 300M net still makes.
+  - Re-dealing costs over half a core-hour per choice, too slow to label training data as it is.
+  - Nobody has measured how people punish an early bomb; every rival here is a bot.
+- **Next:** Nate chose to build all three arms: ExIt, match-aware and bomb training (decision log 2026-12-23). All start from the 300M net (seed 20). The next window plans how.
