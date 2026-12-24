@@ -421,6 +421,9 @@ input[aria-invalid="true"] { border-color: var(--error); }
    row of them runs along the screen's edge and leaves a sliver there. */
 body { background: var(--bg) url(/skins/pavers.svg) 50% 0 / 360px; position: relative; } /* relative: anchors .floor, so the props scroll with the pavers */
 @media (max-width: 860px) { body { background-image: url(/skins/pavers-phone.svg); background-size: 720px; } }
+/* The same pavers again on a layer of their own: an iPhone stops painting the body's background for as long as a screen
+   change takes (seen leaving home), and the floor blinked black. The body keeps its copy for the pull past the page's end. */
+:is(html:not([data-skin]), [data-skin="notebook"]) body::before { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; background: inherit; }
 /* the porch light and the dark round it: one still layer over the floor and its props, so nothing repaints as the page scrolls */
 html:not([data-skin]) body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(90% 60% at 50% 0%, rgba(255, 196, 120, .2), rgba(255, 180, 100, .06) 55%, transparent 80%), radial-gradient(120% 90% at 50% 38%, transparent 40%, rgba(8, 6, 5, .62)); }

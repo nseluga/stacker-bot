@@ -61,3 +61,11 @@ test("hand over: no matchMedia dependency left (works where matchMedia is absent
     assert.match(handHtml({ reviewing: true }), /inert/);
   } finally { globalThis.matchMedia = saved; }
 });
+
+// An iPhone doesn't paint the body's own background while a screen change runs, so a floor drawn only there blinks out.
+test("page change: every theme that paints a picture on the body has it on a layer of its own too", () => {
+  const all = [style, css("skins.css")].join("\n").replace(/\/\*[^]*?\*\//g, "");
+  const themes = [...all.matchAll(/([^{};]*\bbody)\s*\{([^}]*)\}/g)].filter((m) => /background[^;]*(gradient|url)\(/.test(m[2])).map((m) => m[1].match(/data-skin="(\w+)"/)?.[1] ?? "patio");
+  assert.deepEqual([...new Set(themes)].sort(), ["notebook", "patio"]);
+  assert.match(style, /:is\(html:not\(\[data-skin\]\), \[data-skin="notebook"\]\) body::before \{[^}]*position: absolute; inset: 0; z-index: -2;[^}]*background: inherit;/);
+});
