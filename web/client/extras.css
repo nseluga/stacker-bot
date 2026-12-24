@@ -343,10 +343,11 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 @keyframes pkwig { from { rotate: -2deg; } to { rotate: 2deg; } }
 @media (prefers-reduced-motion: reduce) { .emotepop.editing #emoterecent button { animation: none; } }
 /* Typed messages: the phrase bubble, wrapping to a second line, for 4 s. Seats near a side edge (.l, .r) keep
-   the bubble on screen by growing inward from the seat instead of centred on it. */
+   any bubble on screen by growing inward from the seat instead of centred on it. */
 .pod .emote.say.typed { white-space: normal; width: max-content; max-width: min(220px, 56vw); line-height: 1.25; text-align: left; overflow-wrap: anywhere; animation-duration: 4s; }
 .pod .emote.say.l { left: 0; --tx: 0%; } .pod .emote.say.l::after { left: 22px; }
 .pod .emote.say.r { left: auto; right: 0; --tx: 0%; } .pod .emote.say.r::after { left: auto; right: 10px; }
+@media (max-width: 760px) { .pod .emote.say.l { left: 18px; } .pod .emote.say.r { right: 18px; } } /* a phone's side seats hang over the screen's edge */
 /* Seat menu (tap another person's name): mute their messages, report them. */
 .pod:has(.seatmenu) { z-index: 6; opacity: 1 !important; } /* each pod is its own layer: lift the one with the open menu over its neighbours; undim a passed/out/away pod while open, since its opacity would fade the menu too */
 .pod button.nm { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .86rem; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }

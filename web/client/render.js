@@ -57,13 +57,13 @@ function pos(d, n, extra = 0) {
 const camOn = () => !!globalThis.document?.documentElement.dataset.cam;
 
 // emote: { emoji, el } (el = ms since it was sent; a negative delay keeps the float steady across re-renders).
-// An emoji floats big, a picture token (CUSTOM) as its image, anything else as a speech bubble (typed text wraps, and
-// leans inward at a side seat so it stays on screen).
+// An emoji floats big, a picture token (CUSTOM) as its image, anything else as a speech bubble (typed text wraps;
+// at a side seat it leans inward so it stays on screen).
 function emoteHtml(e, x) {
   const at = `style="animation-delay:-${Math.round(e.el)}ms"`;
   if (isCustom(e.emoji)) return `<img class="emote" src="${CUSTOM[e.emoji]}" alt="${esc(e.emoji.replace("-", " "))}" ${at}>`;
   if (!isSaid(e.emoji)) return `<span class="emote" ${at}>${esc(e.emoji)}</span>`;
-  return `<span class="emote say${isPhrase(e.emoji) ? "" : ` typed${x < 35 ? " l" : x > 65 ? " r" : ""}`}" ${at}>${esc(e.emoji)}</span>`;
+  return `<span class="emote say${isPhrase(e.emoji) ? "" : " typed"}${x < 35 ? " l" : x > 65 ? " r" : ""}" ${at}>${esc(e.emoji)}</span>`;
 }
 // menu: null, or the open seat's card (app.js seatMenu): { muted, report, reported, kind, name, lb, ask, player, friends, newTab }.
 // tap: the name opens that card (another person's seat). The card is a small profile: avatar, leaderboard name, rank and

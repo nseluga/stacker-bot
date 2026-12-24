@@ -82,11 +82,12 @@ html:root .phead .pbadge, .phead .pface { width: 76px; height: 76px; }
 html:root .pbox > h3.kick { margin: 0 0 10px; color: var(--ink); font: 700 1.05rem/1.25 var(--ui); letter-spacing: 0; text-transform: none; }
 .pbox .aside { margin: 0 0 10px; }
 .pbox .blank { padding: 10px 0 6px; }
-.pstats { gap: 8px; background: none; border: 0; }
+.pstats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; background: none; border: 0; }
 .recent .won b { color: var(--amber); }
 .pstats div { position: relative; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--field-line); }
-.pstats .vq { position: absolute; bottom: 8px; right: 8px; margin: 0; } .vstats { grid-template-columns: repeat(3, minmax(0, 1fr)); } /* the "?" in the corner, so a label never wraps around it */
-.pstats .rank { font-size: 1.15rem; min-height: 1.5rem; }
+.pstats .vq { position: absolute; bottom: 8px; right: 8px; margin: 0; } /* the "?" in the corner; its label leaves room */
+.pstats span:has(.vq) { padding-right: 26px; }
+.pstats .rank { font-size: 1.15rem; min-height: 1.5rem; } @media (max-width: 350px) { .pstats .rank { font-size: .95rem; letter-spacing: .04em; } }
 :is([data-skin="light"], [data-skin="notebook"]) .rank:not(.unranked) { filter: brightness(.62) saturate(1.3); } /* silver and gold are too pale on paper */
 
 /* ---- Leaderboard ---- */

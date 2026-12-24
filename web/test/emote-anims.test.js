@@ -34,4 +34,6 @@ test("emote anims: the sender's seat gets its class and glyph, others don't", as
   assert.match(podOf(1), /--tel:-300ms/);
   assert.doesNotMatch(podOf(2), /emo-/); // a typed message only chatters
   assert.equal(html.match(/class="emofx"[^>]*>💢/g).length, 1);
+  // catches: a ready-made phrase staying centred on a side seat, so its bubble runs off a phone's edge
+  assert.match(html, /class="emote say [lr]"[^>]*>beech/);
 });
