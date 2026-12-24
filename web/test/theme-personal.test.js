@@ -21,7 +21,8 @@ test("theme: the lobby carries no background, and the page shows your own", () =
   assert.equal(server.match(/bgOf\(/g)?.length, 1); // hostBg only, never a seat's
   const app = read("client/app.js");
   assert.doesNotMatch(app, /lobby\.bg/);
-  assert.match(app, /function applySkin\(\) \{\s*const bg = myBg\(\)/);
+  assert.match(app, /const ownSkin = \(\) => \{ const bg = myBg\(\)/);
+  assert.match(app, /const host = hostSkin\(\), k = host \?\? ownSkin\(\);/);
 });
 
 // catches: the settings Theme row calling a function that is gone, or offering backgrounds you don't own.

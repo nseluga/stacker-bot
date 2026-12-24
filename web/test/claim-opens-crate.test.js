@@ -1,4 +1,4 @@
-// Rewards on the season pass (client/locker.js): one claimed crate opens at once, on top of the pass; an item, or Claim
+// Rewards on the Stacker Pass (client/locker.js): one claimed crate opens at once, on top of the pass; an item, or Claim
 // all, lists what came. And the crate popup: which crate it shows, and what a crate closed while opening leaves behind. Same fake page as qa-toast-5s.test.js.
 import assert from "node:assert/strict";
 import { register } from "node:module";

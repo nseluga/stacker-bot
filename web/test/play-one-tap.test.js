@@ -75,7 +75,13 @@ test("results against bots: Next hand and Exit between hands, Play again after t
   assert.deepEqual(acts(screen(bots, 0)), ["again", "leave", "review"]);
   const people = [seat("human", "me"), seat("human", "you"), seat("bot", "b")];
   assert.match(screen(people, null), /Ready for next hand \(0\/1 ready\)/); // with people the count means something
-  assert.deepEqual(acts(screen(people, 0)), ["leave", "review"]);
+  assert.deepEqual(acts(screen(people, 0)), ["nextHand", "leave", "review"]); // the same table again, once everyone says so
+  const said = (seats, ready, readyNeeded, at = 0) => handOverHtml({ lobby: { code: "ABCD", target: 6, ready, readyNeeded, seats }, over: { points: [1, 0, 0], scores: [6, 0, 0], matchWinner: 0 }, seat: at, reviewing: true });
+  assert.match(said(people, [1], 2), />Play again \(1\/2\)</);
+  assert.match(said(people, [0], 2), /You're in\. Waiting for others: 1\/2 ready\./);
+  assert.equal(said(people, [1], 2).match(/data-act="nextHand"/g).length, 2, "the review bar offers it too");
+  assert.equal(said(bots, [], 1).match(/data-act="again"/g).length, 2);
+  assert.doesNotMatch(said(people, [1], 2, null), /Play again|nextHand/, "someone watching has no say");
   assert.deepEqual(acts(screen(bots, null, null)), ["leave", "review"]); // watching: Stop watching is the way out
 });
 

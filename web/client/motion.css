@@ -64,6 +64,8 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 ::view-transition-old(page), ::view-transition-old(pagetop), ::view-transition-old(tabbar) { animation: screenout .18s linear both; } /* --ease is half done in two frames: the page would drop out, not fade */
+.rescene { view-transition-name: scene; } /* rescene() in app.js: another scene, same page */
+::view-transition-old(scene) { animation: fadeout var(--slow) ease both; }
 .held::view-transition-old(*) { animation-play-state: paused; } /* arrive() in motion.js: until the new screen is painted */
 .held #screen > :not(.home), .held .home > .hero, .held .home > .panel > .panes, .held .home .pane { will-change: opacity; } /* painted while it waits, not once its fade is running */
 /* The header's logo is hidden at a table and on home, which have their own. Shown again it fades in with the new screen, or the name stands there twice while the old one goes. */

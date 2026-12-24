@@ -2,7 +2,7 @@
 
 Everything to paste into App Store Connect. Screenshots are in `screenshots/6.3/` (1206 x 2622, the 6.3 inch size, which is what was uploaded). On the listing, in order: `2-table`, `4-review`, `6-ranks` (demo leaderboard data from a local server). The rest are spares, kept in the Asset Library.
 
-All of `6.3/` was retaken on 2026-12-23 for the new look (made-up players, local server). **Not uploaded yet:** upload `2-table`, `4-review` and `6-ranks` once the new look is live, so the photos match what people download. `8-pass` (season pass) is a new spare. The five files directly in `screenshots/` (1320 x 2868) still show the old look and are not on the listing.
+All of `6.3/` was retaken on 2026-12-23 for the new look (made-up players, local server). **Not uploaded yet:** upload `2-table`, `4-review` and `6-ranks` once the new look is live, so the photos match what people download. `8-pass` (Stacker Pass) is a new spare. The five files directly in `screenshots/` (1320 x 2868) still show the old look and are not on the listing.
 
 ## App information
 

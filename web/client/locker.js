@@ -1,9 +1,9 @@
 // Locker (#locker): build your avatar from parts, pick a premade skin, collect decks a suit at a time and pick the one
-// you play with, a background, picture emotes and a bomb animation, open crates, unlock missing items with fragments, and the season pass.
+// you play with, a background, picture emotes and a bomb animation, open crates, unlock missing items with fragments, and the Stacker Pass.
 // The server holds what you own and what you wear (server/locker.js); this module keeps the screen's own state and
 // draws it. app.js routes #locker here: lockerHtml() for the screen, onLockerClick() for its buttons, onLocker() for
 // each "locker" message. Three overlays live outside the screen so its re-renders leave them be: the crate opening
-// (#crateview), the look popup opened from a lobby (#lookview) and the season pass (#passview).
+// (#crateview), the look popup opened from a lobby (#lookview) and the Stacker Pass (#passview).
 import { avatarSvg } from "./avatars.js";
 import { cardBackSvg, cardSvg, setCardThemes } from "./cards-svg.js";
 import { BACKGROUNDS, BOMBS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_START, DECK_LOOT, DEFAULT_LOOK, EMOTES, ITEMS, LOOT, RANK_WORD, RARITIES, RARITY_NAME, SLOTS, SLOT_NAME, SUIT_NAMES, SUIT_RARITY,
@@ -11,6 +11,7 @@ import { BACKGROUNDS, BOMBS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_S
   themeOf, themeSuitName, tierOf } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
 import { CUSTOM } from "./emote.js";
+import { helpTip } from "./help.js";
 import { glide, replay } from "./motion.js";
 import { serverOrigin } from "./net.js";
 import { paint } from "./patch.js";
@@ -67,7 +68,7 @@ export function itemIcon(id) {
 }
 const tile = (id, { on = false, act = "lkPick", label = true } = {}) => {
   const it = ITEMS.get(id), have = owns(owned(), id);
-  return `<button type="button" class="lktile r-${it.rarity}${on ? " on" : ""}${have ? "" : ` locked${L.ask === id ? " asked" : ""}`}" data-act="${act}" data-item="${esc(id)}" aria-pressed="${on}" title="${esc(it.name)}${have ? "" : ` (${RARITY_NAME[it.rarity]}, ${it.exclusive ? "season pass" : `from crates or ${CRAFT_COST[it.rarity]} fragments`})`}">` +
+  return `<button type="button" class="lktile r-${it.rarity}${on ? " on" : ""}${have ? "" : ` locked${L.ask === id ? " asked" : ""}`}" data-act="${act}" data-item="${esc(id)}" aria-pressed="${on}" title="${esc(it.name)}${have ? "" : ` (${RARITY_NAME[it.rarity]}, ${it.exclusive ? "Stacker Pass" : `from crates or ${CRAFT_COST[it.rarity]} fragments`})`}">` +
     `<span class="lkic">${itemIcon(id)}</span>${label ? `<span class="lkname">${esc(it.name)}</span>` : ""}${have ? "" : `<span class="lklock" aria-hidden="true">🔒</span>`}</button>`;
 };
 // ---------- the screen ----------
@@ -83,7 +84,7 @@ const unopened = () => Object.values(L.data?.crates ?? {}).reduce((a, b) => a + 
 const bestCrate = () => Object.keys(CRATES).reverse().find((t) => L.data?.crates[t] > 0); // CRATES runs common to legendary
 const crateCount = (n) => (n === 1 ? "a crate" : `${n} crates`);
 // popup: the lobby's look popup (no page links, no crates: those wait for the Locker).
-// The page: a way back to Profile, then your look beside what you own, the season pass and (when you have some) the
+// The page: a way back to Profile, then your look beside what you own, the Stacker Pass and (when you have some) the
 // crates waiting to be opened; the tabs; the open tab.
 export function lockerHtml(popup = false) {
   if (L.data === undefined) return `<div class="narrow"><section class="panel"><h2>Locker</h2><p class="aside">Loading…</p></section></div>`;
@@ -94,7 +95,7 @@ export function lockerHtml(popup = false) {
   const body = { build: buildPane, skins: skinsPane, decks: decksPane, scenes: scenesPane, emotes: emotesPane, bombs: bombsPane, crates: cratesPane }[L.tab]?.() ?? "";
   const have = L.data.owned.filter((id) => ITEMS.has(id) && !ITEMS.get(id).personal).length, all = LOOT.length;
   const links = L.peek ? "" : popup ? `<button type="button" class="btn" data-act="lkPopClose">Done</button>`
-    : `<button type="button" class="btn ghost lkpill" data-act="passPop">Season pass</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="cratePop">Open ${crateCount(n)}</button>` : ""}`;
+    : `<button type="button" class="btn ghost lkpill" data-act="passPop">Stacker Pass</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="cratePop">Open ${crateCount(n)}</button>` : ""}`;
   return `${L.peek ? `<div class="lkback">${peekBack(L.peek)}</div>` : ""}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
 <div class="lkmeta"><h2>${L.peek ? `${esc(L.peek)}'s Locker` : popup ? "Your look" : "Locker"}</h2><p class="aside">${have} of ${all} unlocked${L.peek ? " · what they wear is highlighted" : ` · ${L.data.frags} fragment${L.data.frags === 1 ? "" : "s"}${L.data.picked ? "" : " · pick anything to start wearing it"}`}</p>
 <div class="actions start">${links}</div></div></div>
@@ -106,7 +107,7 @@ function askBar(popup) {
   const id = L.ask, it = ITEMS.get(id);
   if (!it || owns(owned(), id)) return "";
   const cost = CRAFT_COST[it.rarity], can = craftable(id) && L.data.frags >= cost;
-  const say = it.exclusive ? "Only from the season pass." : can ? `${cost} fragments (you have ${L.data.frags}).` : `${cost} fragments; you have ${L.data.frags}. Or pull it from a crate.`;
+  const say = it.exclusive ? "Only from the Stacker Pass." : can ? `${cost} fragments (you have ${L.data.frags}).` : `${cost} fragments; you have ${L.data.frags}. Or pull it from a crate.`;
   return `<div class="lkask r-${it.rarity}" data-out="fade" role="region" aria-label="Unlock ${esc(it.name)}"><span class="lkic">${itemIcon(id)}</span><span class="lkasktxt"><b>${esc(it.name)}</b><span class="aside">${RARITY_NAME[it.rarity]} · ${say}</span></span>` +
     (craftable(id) ? `<button type="button" class="btn chipbtn${can ? "" : " ghost"}" data-act="lkCraft" data-item="${esc(id)}"${can ? "" : " disabled"}>Unlock · ${cost}</button>` : "") +
     (popup || it.exclusive ? "" : `<button type="button" class="btn ghost chipbtn" data-act="lkTab" data-tab="crates">Crates</button>`) +
@@ -188,7 +189,7 @@ function bombsPane() {
 function cratesPane() {
   const c = L.data.crates, have = owned(), flash = L.flash;
   L.flash = null;
-  const how = { common: "Win a match or come back tomorrow for one.", rare: "From wins and daily crates (15%) and the season pass.", epic: "From wins and daily crates (4%) and the season pass.", legendary: "From wins and daily crates (1%) and the season pass." };
+  const how = { common: "Win a match or come back tomorrow for one.", rare: "From wins and daily crates (15%) and the Stacker Pass.", epic: "From wins and daily crates (4%) and the Stacker Pass.", legendary: "From wins and daily crates (1%) and the Stacker Pass." };
   const odds = (tier) => `<p class="lkodds">${RARITIES.map((r) => `<span class="r-${r}">${RARITY_NAME[r]} ${CRATES[tier].odds[r]}%</span>`).join("")}</p>`;
   const box = (tier) => {
     const n = c[tier] ?? 0, full = !canGive(tier, have), can = n > 0 && !full;
@@ -320,19 +321,23 @@ export const lockerLook = () => L.data?.look ?? DEFAULT_LOOK;
 // ---------- overlays ----------
 // One fixed layer per popup, made on first use; a tap on the dimmed backdrop, or Escape while it is on top, closes it.
 // back: what that does instead (a crate that is opening shows its prize first).
+const tipOpen = () => { try { return !!document.querySelector(":popover-open"); } catch { return false; } }; // a browser without popovers can't read the selector
 function layer(id, onClick, back = (v) => (v.hidden = true)) {
   const v = Object.assign(document.createElement("div"), { id, className: "crateview", hidden: true });
   v.innerHTML = `<div class="cvbox"></div>`;
   document.body.append(v);
-  v.addEventListener("click", (e) => { if (e.target === v) back(v); else onClick?.(e); });
+  // A "?" popover open on top (help.js): the tap or Escape that closes it does nothing else, though the browser lets a tap through to what is under it.
+  let tip = false;
+  v.addEventListener("pointerdown", () => (tip = tipOpen()), true);
+  v.addEventListener("click", (e) => { if (tip && !e.target.closest("[popover], .vq")) tip = false; else if (e.target === v) back(v); else onClick?.(e); });
   addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || v.hidden || [...document.querySelectorAll(".crateview:not([hidden])")].at(-1) !== v) return;
+    if (e.key !== "Escape" || v.hidden || tipOpen() || [...document.querySelectorAll(".crateview:not([hidden])")].at(-1) !== v) return;
     e.stopImmediatePropagation(); // one press, one popup
     back(v);
   });
   return v;
 }
-// A big popup (the season pass) takes a phone 0.1 s to paint, and a fade runs on while it does: the first frame seen was
+// A big popup (the Stacker Pass) takes a phone 0.1 s to paint, and a fade runs on while it does: the first frame seen was
 // nearly the end of it. So the fade waits until the popup has been painted once, as a page's does (motion.js arrive).
 function bring(v) {
   if (!v.hidden) return;
@@ -468,7 +473,7 @@ function tilt(c) {
   c.addEventListener("lostpointercapture", up);
 }
 
-// ---------- season pass ----------
+// ---------- Stacker Pass ----------
 function openPass() {
   if (!L.data) return;
   passView ??= layer("passview", (e) => {
@@ -520,14 +525,14 @@ function passModel() {
   const pct = Math.max(0, Math.min(100, ((xp - prev) / (next - prev)) * 100));
   return { name: esc(pass.name), len, reached, xp, prev, next, days, pct, ready: tiers.filter((t) => t.state === "claim").length, tiers };
 }
-// Home's rewards row, above the logo. The season pass: your tier, the bar to the next one, what it gives and the days
+// Home's rewards row, above the logo. The Stacker Pass: your tier, the bar to the next one, what it gives and the days
 // left (or how many tiers wait to be claimed). Beside it your crates: a tap brings up the best one, ready to open.
 // Empty until the Locker loads (home keeps its slot either way).
 export function rewardsRow() {
   if (!L.data) return "";
   const m = passModel(), t = m.tiers.find((x) => x.state === "claim") ?? m.tiers[m.reached], left = m.next - m.xp, n = unopened();
-  return `<button type="button" class="passcard r-${t.rarity}${m.ready ? " ready" : ""}" data-act="passPop" aria-label="Season pass, tier ${m.reached}, ${m.days} days left. ${m.ready ? `${m.ready} ready to claim` : `${left} XP to ${t.name}`}. Open the pass">` +
-    `<span class="ppgem got"><b>${m.reached}</b></span><span class="pctext"><span class="pchead"><b>Season pass</b></span><span class="bpbar"><i style="width:${m.pct.toFixed(1)}%"></i></span>` +
+  return `<button type="button" class="passcard r-${t.rarity}${m.ready ? " ready" : ""}" data-act="passPop" aria-label="Stacker Pass, tier ${m.reached}, ${m.days} days left. ${m.ready ? `${m.ready} ready to claim` : `${left} XP to ${t.name}`}. Open the pass">` +
+    `<span class="ppgem got"><b>${m.reached}</b></span><span class="pctext"><span class="pchead"><b>Stacker Pass</b></span><span class="bpbar"><i style="width:${m.pct.toFixed(1)}%"></i></span>` +
     `<span class="pcnext">${m.ready ? `<em>${m.ready} to claim</em>` : `Next in <b>${left} XP</b>`}</span></span><span class="bpside" aria-hidden="true"><span class="bpart">${t.art}</span><small>${m.days}d left</small></span></button>` +
     `<button type="button" class="cratetile r-${bestCrate() ?? "common"}${n ? " has" : ""}${performance.now() - L.landedAt < 1500 ? " landed" : ""}" data-act="cratePop" aria-label="${n ? `Open ${crateCount(n)}` : "Crates: how to get one"}">` +
     `<span class="ctart" aria-hidden="true">${crateArt(bestCrate() ?? "common")}</span><b>${n ? "Open" : "Crates"}</b>${n ? `<i class="badge" aria-hidden="true">${n}</i>` : ""}</button>`;
@@ -544,7 +549,7 @@ export function earnedHtml() {
   const m = passModel(), into = m.xp - m.prev, from = Math.max(0, ((into - g.xp) / (m.next - m.prev)) * 100); // a new tier's bar starts empty
   const up = g.fresh && g.xp > into, say = up ? `Tier ${m.reached} reached!` : g.firstWin ? "First win today!" : `${m.next - m.xp} XP to tier ${m.reached + 1}`;
   const can = g.fresh && !g.opened && L.data.crates[g.crate] > 0, done = g.fresh && !can;
-  return `<div class="gains"><button type="button" class="gainxp" data-act="passPop" aria-label="${g.xp} XP earned. ${say}${m.ready ? ` ${m.ready} to claim.` : ""} Open the season pass"><span class="ppgem got"><b>${m.reached}</b></span>` +
+  return `<div class="gains"><button type="button" class="gainxp" data-act="passPop" aria-label="${g.xp} XP earned. ${say}${m.ready ? ` ${m.ready} to claim.` : ""} Open the Stacker Pass"><span class="ppgem got"><b>${m.reached}</b></span>` +
     `<span class="pctext"><span class="pchead"><b>+${g.xp} XP</b>${m.ready ? `<em>${up ? say : `${m.ready} to claim`}</em>` : `<small>${say}</small>`}</span><span class="bpbar"><i data-key="${g.fresh ? "new" : "old"}"${g.fresh ? ' class="fill"' : ""} style="width:${m.pct.toFixed(1)}%;--from:${from.toFixed(1)}%"></i></span></span></button>` +
     (g.crate ? `<button type="button" class="gaincrate r-${g.crate}" data-act="cratePop" data-tier="${g.crate}"${can ? "" : " disabled"} aria-label="${CRATES[g.crate].name}: ${done ? "opened" : "open it"}">${done ? crateOpenArt(g.crate) : crateArt(g.crate)}<b>${done ? "Opened" : "Open"}</b></button>` : "") + `</div>`;
 }
@@ -556,10 +561,12 @@ export const lockerSummary = () => (L.data ? { have: L.data.owned.filter((id) =>
 let passKey = 0;
 function drawPass(open = false) {
   const m = passModel(), box = passView.firstChild;
+  const [helpBtn, helpPop] = helpTip("help-pass", "How the pass works", ["Play hands to earn XP. Each tier unlocks a reward.",
+    `${XP.hand} XP a hand, ${XP.place.join(" / ")} for 1st / 2nd / 3rd, and ${XP.firstWin} for your first win of the day.`, "Bot games count."]);
   const goal = m.tiers.find((t) => t.exclusive && t.n > m.reached) ?? m.tiers[m.len - 1];
   paint(box, `<div class="pphead">
-  <div class="pptitle"><span class="ppcrest">${CREST}</span><h2>Season pass<small>${m.name} · ${m.days} day${m.days === 1 ? "" : "s"} left</small></h2><button type="button" class="ppx" data-act="pvClose" aria-label="Close">✕</button></div>
-  <p class="ppsay"><b>Play hands to earn XP. Each tier unlocks a reward.</b> ${XP.hand} XP a hand, ${XP.place.join(" / ")} for 1st / 2nd / 3rd, and ${XP.firstWin} for your first win of the day. Bot games count.</p>
+  <div class="pptitle"><span class="ppcrest">${CREST}</span><h2><span>Stacker Pass ${helpBtn}</span><small>${m.name} · ${m.days} day${m.days === 1 ? "" : "s"} left</small></h2><button type="button" class="ppx" data-act="pvClose" aria-label="Close">✕</button></div>
+  ${helpPop}
   <div class="ppprog"><span class="ppgem got"><b>${m.reached}</b></span><span class="ppbar" role="progressbar" aria-label="XP to the next tier" aria-valuemin="0" aria-valuemax="${m.next - m.prev}" aria-valuenow="${m.xp - m.prev}"><i style="width:${m.pct.toFixed(1)}%"></i><span>${m.xp - m.prev} / ${m.next - m.prev} XP</span></span><span class="ppgem"><b>${m.reached + 1}</b></span></div>
 </div>
 <div class="ppscroll"><ol class="pplist">${m.tiers.map((t, k) => passRow(t, k, m)).join("")}</ol></div>
@@ -653,8 +660,8 @@ function openCrates(tier) {
   v.dataset.state = "none";
   v.firstChild.className = "cvbox opener none r-common";
   v.firstChild.innerHTML = `<h2>No crates right now</h2><span class="cvcrate" aria-hidden="true">${crateArt("common")}</span>
-<ul class="cvhow"><li><b>Win a match</b>Every win gives you a crate. Bot games count.</li><li><b>Come back tomorrow</b>Your first visit each day gives you one.</li><li><b>Climb the season pass</b>Many of its tiers hold a crate.</li></ul>
-<div class="actions"><button type="button" class="btn" data-act="cvPass">See the season pass</button><button type="button" class="btn ghost" data-act="cvClose">Close</button></div>`;
+<ul class="cvhow"><li><b>Win a match</b>Every win gives you a crate. Bot games count.</li><li><b>Come back tomorrow</b>Your first visit each day gives you one.</li><li><b>Climb the Stacker Pass</b>Many of its tiers hold a crate.</li></ul>
+<div class="actions"><button type="button" class="btn" data-act="cvPass">See the Stacker Pass</button><button type="button" class="btn ghost" data-act="cvClose">Close</button></div>`;
 }
 // Straight to the opening: the player has just asked for it (a claim, "Open next").
 // Open next: the last prize fades off the stage before the new crate fades on.

@@ -9,7 +9,7 @@
   background: radial-gradient(circle at 50% 40%, rgba(220, 164, 87, .22), transparent 70%), var(--field); box-shadow: inset 0 0 0 2px var(--field-line); }
 .lkbig { width: 112px; height: 112px; overflow: visible; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .35)); }
 .lkmeta h2 { margin-bottom: .2rem; }
-/* Two equal pill columns, so the season pass keeps its width when the crate pill is gone (on the Crates tab, or no crates). */
+/* Two equal pill columns, so the Stacker Pass keeps its width when the crate pill is gone (on the Crates tab, or no crates). */
 .lkmeta .actions { margin-top: .6rem; gap: 8px; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 22rem; }
 .lkmeta .lkpill { min-height: 38px; padding: .35rem 1rem; font-size: .85rem; }
 /* the way back to Profile (extras.css .backlink), over the panel's top-left corner */
@@ -206,9 +206,9 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .opener .cvreel { width: 100%; animation: cvreelin var(--mid) var(--ease) both; } @keyframes cvreelin { from { opacity: 0; transform: scaleY(.6); } }
 .opener.won .cvreel { animation: cvreelout .2s .25s both; } @keyframes cvreelout { to { opacity: 0; } } /* the prize grows out of it as it goes, then its name and the buttons */
 .opener.won > .cvwon { animation-delay: .5s; } .opener.won > .actions { animation: fadein var(--mid) var(--ease) .6s both; }
-.opener > :is(.cvsub, .cvwon) { grid-row: 3; margin: 0; }
+.opener > :is(.cvsub, .cvwon) { grid-row: 3; align-self: end; min-height: 104px; margin: 0; } /* a long line grows up towards the prize, never down under the buttons */
 .opener .cvsub { font-size: 1rem; color: var(--ink); }
-.opener .cvwon b { font-size: 2.1rem; line-height: 1.05; color: #fff; } html .opener .cvwon .kick { display: inline-block; margin-bottom: 6px; padding: 4px 10px; border-radius: 99px; background: var(--rc); color: #14111b !important; font: 800 .8rem/1 var(--ui) !important; letter-spacing: .02em; text-transform: none; }
+.opener .cvwon b { font-size: 2.1rem; line-height: 1.05; text-wrap: balance; color: #fff; } html .opener .cvwon .kick { display: inline-block; margin-bottom: 6px; padding: 4px 10px; border-radius: 99px; background: var(--rc); color: #14111b !important; font: 800 .8rem/1 var(--ui) !important; letter-spacing: .02em; text-transform: none; }
 .opener.won h2 { color: rgba(255, 255, 255, .7); } .opener.won h2 small { opacity: 0; } .opener .cvwon .aside { display: block; margin-top: 4px; }
 .cvprize { animation: cvprize .5s var(--pop) .25s both; }
 .cvprize .lkic { display: grid; place-items: center; height: auto; filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .55)); }
@@ -218,8 +218,8 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 @keyframes cvprize { from { scale: .4; opacity: 0; } }
 .opener > .actions { grid-row: 4; width: min(400px, 100%); margin: 0; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 8px; }
 .opener > .actions > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
-.opener > .actions .btn { justify-content: center; min-height: 48px; padding-inline: .5rem; white-space: nowrap; }
-.opener > .actions .btn.ghost { color: var(--ink); background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .45); }
+.opener > .actions .btn { justify-content: center; min-height: 48px; padding-block: 4px; padding-inline: .5rem; line-height: 1.15; text-wrap: balance; } /* two short lines before it spills */
+html:root .cvbox.opener > .actions .btn.ghost { color: var(--ink); background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .45); }
 /* none waiting: how to get one */
 .opener.none { grid-template-rows: auto minmax(0, 1fr) auto 64px; } .opener.none .cvcrate { width: min(170px, 26dvh); opacity: .55; filter: grayscale(.8); animation: none; cursor: default; }
 .cvhow { grid-row: 3; width: min(400px, 100%); margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 8px; text-align: left; }
@@ -237,7 +237,7 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
   .cvbox.opener { width: min(720px, 100%); grid-template: auto minmax(0, 1fr) auto / 1fr 1fr; column-gap: 20px; }
   .opener::after { left: 25%; top: 50%; } .opener h2 { grid-area: 1 / 2; align-self: end; }
   .opener > :is(.cvcrate, .cvreel, .cvprize) { grid-area: 1 / 1 / 4 / 2; } .opener > :is(.cvcrate, .cvprize) { max-width: 56dvh; }
-  .opener > :is(.cvsub, .cvwon, .cvhow) { grid-area: 2 / 2; align-self: center; margin: 0; } .opener > .actions { grid-area: 3 / 2; }
+  .opener > :is(.cvsub, .cvwon, .cvhow) { grid-area: 2 / 2; align-self: center; min-height: 0; margin: 0; } .opener > .actions { grid-area: 3 / 2; }
   .cvhow { gap: 4px; } .cvhow li { padding: 5px 12px; font-size: .75rem; } .cvhow b { font-size: .85rem; }
   .passcard .bpside { display: none; } .passcard { gap: 8px; } /* home's narrow left column */
   .cvbox.opener.haul { grid-template: auto minmax(0, 1fr) auto / 1fr; } .opener.haul > :is(h2, .hvlist, .actions) { grid-column: 1; } .opener.haul .hvlist { grid-row: 2; padding: 6px; } .opener.haul::after { left: 50%; }
@@ -264,7 +264,7 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .psub em { color: #7fd18b; font-style: normal; font-weight: 700; }
 .ppcrest svg, .ppart svg, .ppfart svg { display: block; width: 100%; height: 100%; }
 .ppfart .card { --cw: 46px; margin: auto; }
-/* Season pass: the whole screen on a phone, a tall card elsewhere. Header (what it is, how XP comes, the bar), tiers hung
+/* Stacker Pass: the whole screen on a phone, a tall card elsewhere. Header (what it is, how XP comes, the bar), tiers hung
    on a chain, footer (claim everything, or the next exclusive). Its own dark colours on every theme. */
 .crateview:has(.pvbox) { grid-template-rows: minmax(0, 1fr); padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); } /* clear the notch: the app draws edge to edge */
 .cvbox.pvbox { --ink: #f6efe4; --mute: #b3acbd; --amber: #e2a850; color: var(--ink); width: min(600px, 100%); height: min(94dvh, 960px, 100%); display: flex; flex-direction: column; padding: 0; overflow: hidden; text-align: left; border: 0; border-radius: 20px;
@@ -272,10 +272,15 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .pphead { position: relative; flex: none; padding: 16px 16px 14px; background: linear-gradient(180deg, #59391c, #2b1e19); border-bottom: 2px solid color-mix(in srgb, var(--amber) 60%, #000); }
 .pptitle { display: flex; align-items: center; gap: 12px; }
 .pptitle .ppcrest { width: 46px; height: 46px; flex: none; }
-.pptitle h2 { margin: 0; flex: 1; font: 900 2rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: #fff1dc; }
+.pptitle h2 { margin: 0; flex: 1; font: 900 min(2rem, (100vw - 176px) * .143)/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: #fff1dc; } /* sized to the room the crest, the ? and the close button leave (176px), so the name stays on one line */
 .pptitle h2 small { display: block; margin-top: 4px; font: 700 .85rem/1.2 var(--ui); text-transform: none; letter-spacing: 0; color: #f0c98a; }
 .ppx { all: unset; cursor: pointer; flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: rgba(0, 0, 0, .35); color: var(--ink); font-size: 1.05rem; }
-.ppsay { margin: 10px 0 0; font-size: .82rem; line-height: 1.4; color: #dccdb9; } .ppsay b { display: block; font-size: .95rem; color: #fff; }
+/* "?" by the title: what the pass is and how XP comes. A 26px circle with a 44px touch area; its popover wears the pass's own dark colours. */
+.pptitle .vq { position: relative; width: 26px; height: 26px; margin-left: 4px; vertical-align: 3px; border: 0; background: rgba(0, 0, 0, .35); color: #f0c98a; font: 800 .95rem/1 var(--ui); }
+.pptitle .vq::after { content: ""; position: absolute; inset: -9px; }
+.cvbox.pvbox .vpop { background: #2b1e19; border-top-color: var(--amber); }
+.cvbox.pvbox .vpop .btn.ghost { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .25); color: #fff1dc; } /* the light themes' button is white, and so is this popup's text */
+@media (max-width: 600px) { :is([data-skin="casino"], [data-skin="moon"]) .cvbox.pvbox .pptitle h2 { font-size: min(1.35rem, 5.2vw); letter-spacing: .02em; } } /* wide capitals: the name stays on one line */
 .ppprog { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .ppbar { position: relative; flex: 1; height: 26px; border-radius: 13px; overflow: hidden; background: rgba(0, 0, 0, .5); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .35); }
 .ppbar i { display: block; height: 100%; min-width: 12px; border-radius: inherit; background: linear-gradient(180deg, #ffe39b, #e9a93f 55%, #b87a2c); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .45); transition: width .6s var(--ease); }
@@ -287,7 +292,7 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 }
 @media (orientation: landscape) and (max-height: 500px) { /* one line of header, so tiers have room */
   .pphead { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; align-items: center; padding-block: 8px; padding-right: calc(64px + env(safe-area-inset-right)); }
-  .pptitle h2 { font-size: 1.4rem; } .ppprog { margin: 0; } .ppsay { display: none; } .ppx { position: absolute; top: 9px; right: max(12px, env(safe-area-inset-right)); }
+  .pptitle h2 { font-size: 1.4rem; } .ppprog { margin: 0; } .ppx { position: absolute; top: 9px; right: max(12px, env(safe-area-inset-right)); }
 }
 
 /* gem: a diamond with the tier number */
@@ -367,7 +372,7 @@ body:has(.tablecol) .cratenote { bottom: auto; top: calc(62px + env(safe-area-in
   .cvtile.won, .cvwon, .cvprize, .hvlist li, .opener::after, .cratenote, .cvcrate, .lkcrate.flash, .lkask, .bpbar .fill { animation: none !important; }
 }
 
-/* Home's rewards row above the logo (locker.js rewardsRow): the season pass (your tier, the bar, the next reward, days
+/* Home's rewards row above the logo (locker.js rewardsRow): the Stacker Pass (your tier, the bar, the next reward, days
    left, or how many tiers wait) and your crates. The slot keeps its size while the Locker loads, and home's invites
    dock over it at exactly that size (app.js dock). */
 .bpslot { --bph: 76px; position: relative; z-index: 2; width: min(100%, 440px); height: var(--bph); display: grid; grid-template-columns: minmax(0, 1fr) var(--bph); gap: 8px; }
@@ -388,7 +393,7 @@ body:has(.tablecol) .cratenote { bottom: auto; top: calc(62px + env(safe-area-in
 .bpbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(180deg, #ffe39b, #e9a93f 60%, #c98a30); transition: width .6s var(--ease); }
 .pcnext { font-size: .78rem; line-height: 1; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pcnext b { color: var(--ink); }
 .pcnext em, .gainxp em { justify-self: start; padding: 2px 8px; border-radius: 999px; background: #2e8b46; color: #fff; font: 800 .75rem/1.2 var(--ui); font-style: normal; white-space: nowrap; }
-.pcnext:has(em) { margin-block: -3px; }
+.pcnext:has(em) { display: grid; margin-block: -3px; } /* a box as tall as the pill, or its round ends are cut flat */
 .bpart { flex: none; width: 46px; height: 46px; margin-left: 2px; display: grid; place-items: center; } .bpart svg { display: block; width: 100%; height: 100%; } .bpart .card { --cw: 32px; } .bpart .lkscene { width: 46px; } .bpart .lkemote { width: 40px; height: 40px; } .bpart .lkphrase { max-width: 46px; min-height: 30px; padding: 3px 5px; font-size: .5rem; }
 .ctart { width: 50px; } .ctart svg { display: block; width: 100%; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .35)); } .cratetile:not(.has) .ctart { opacity: .55; }
 .cratetile.has .ctart { animation: cthop 4s ease-in-out infinite; } @keyframes cthop { 0%, 86%, 100% { translate: 0; rotate: 0deg; } 90% { translate: 0 -5px; rotate: -5deg; } 95% { translate: 0 -2px; rotate: 5deg; } }
@@ -400,6 +405,9 @@ body:has(.tablecol) .cratenote { bottom: auto; top: calc(62px + env(safe-area-in
 .gains > :only-child { grid-column: 1 / -1; } .gainxp { min-height: 64px; } .gaincrate { width: 84px; padding: 4px 0 7px; } .gaincrate svg { width: 46px; }
 .gaincrate:disabled { cursor: default; opacity: .6; } .gaincrate:not(:disabled) svg { animation: cthop 2s ease-in-out infinite; }
 .gainxp .pchead b { font-size: 1.3rem; }
+/* "Stacker Pass" and "Next in 250 XP" clear the reward's picture on the narrowest phones; Light and Dark have the widest capitals. */
+:is([data-skin="light"], [data-skin="dark"]) .passcard .pchead b { font-size: min(1.05rem, 4.2vw); }
+@media (max-width: 350px) { .passcard { gap: 6px; padding-inline: 8px; } .passcard .ppgem { width: 34px; height: 34px; } .passcard .bpart { width: 40px; margin-left: 0; } }
 .bpbar .fill { animation: bpfill 1.3s cubic-bezier(.3, .1, .2, 1) .5s backwards; } @keyframes bpfill { from { width: var(--from); } }
 @media (orientation: landscape) and (max-height: 500px) { .overgrid.reveal > .panel:has(> .gains) { grid-template-rows: minmax(0, 1fr) auto auto; } .gains { grid-area: 2 / 1; margin-top: 6px; } .gainxp { min-height: 52px; }
   html .overgrid.reveal > .panel:has(> .gains) > .overbody { grid-row: 1 / span 3; } html .overgrid.reveal > .panel:has(> .gains) > .actions { grid-row: 3; } }

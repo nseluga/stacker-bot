@@ -82,3 +82,12 @@ test("seat banner: a finished match doesn't say it is still going", () => {
   assert.doesNotMatch(b("matchOver"), /still going|in progress/);
   assert.match(b("handOver"), /hand 3, in progress.*still going/s);
 });
+
+// catches: the saved seat telling someone whose match is over that they would forfeit it, or that their turns are passing.
+test("a seat saved for the next match is one to leave, not to forfeit", () => {
+  const b = (phase) => seatBanner({ code: "ABCD", here: false, name: "Al", lobby: { phase, handNumber: 3 } });
+  assert.match(b("matchOver"), />Leave<.*>Rejoin as Al</s);
+  assert.match(b("matchOver"), /next match deals once everyone is ready/);
+  assert.match(b("hand"), />Forfeit</);
+  assert.match(b("hand"), /your turns pass/);
+});

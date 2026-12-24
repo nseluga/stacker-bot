@@ -17,8 +17,8 @@ function app({ transitions = true, calm = false, slow = false } = {}) {
     documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle: (c, on) => classes[on ? "add" : "delete"](c) }, dataset: {} },
     ...(transitions && { startViewTransition: (f) => { log.push("picture asked for"); take?.(); take = f; return { ready: Promise.resolve() }; } }),
   };
-  const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "setTimeout", "clearTimeout", "homeParts", "TABS", `${src.slice(a, b)}; return render;`)(
-    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way, _was, seen, tabs) => { log.push(`arrive ${way}${tabs ? ` ${tabs.dir}` : ""}`); if (slow) at.seen = seen; else seen(); }, () => at.route, (f, ms) => timers.push([at.now + ms, f]), () => { timers.length = 0; }, () => new Set(), ["friends", "play", "ranks", "profile"]);
+  const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "setTimeout", "clearTimeout", "homeParts", "TABS", "newSkin", "root", "whenCalm", `${src.slice(a, b)}; return render;`)(
+    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way, _was, seen, tabs) => { log.push(`arrive ${way}${tabs ? ` ${tabs.dir}` : ""}`); if (slow) at.seen = seen; else seen(); }, () => at.route, (f, ms) => timers.push([at.now + ms, f]), () => { timers.length = 0; }, () => new Set(), ["friends", "play", "ranks", "profile"], () => !!at.scene, document.documentElement, (f) => { at.painted = f; });
   return { log, at, S, classes, render, picture: () => { const f = take; take = null; f(); },
     go: (kind, route = {}) => { Object.assign(at, { kind, route }); render(); }, // the address changed
     later: (ms) => { at.now += ms; for (const t of timers.splice(0)) t[0] <= at.now ? t[1]() : timers.push(t); } };
@@ -151,4 +151,29 @@ test("a loading panel fades into its page instead of being swapped for it", () =
   p.S.player = { ask: "Marlowe" }; p.render();
   assert.deepEqual(p.log.slice(-2), ["draw player", "arrive in"], "the page");
   p.render(); assert.equal(p.log.at(-1), "draw player");
+});
+
+// Choosing another scene in the Locker was a cut: every colour on the page changed in one frame.
+test("another scene on the same page fades, and the page can be used while it does", () => {
+  const p = app();
+  p.at.scene = true; p.render(); // the first draw is not a change
+  assert.deepEqual(p.log, ["draw home"]);
+  p.render(); p.render(); // the change, then a message from the server before the picture is taken
+  assert.deepEqual(p.log, ["draw home", "picture asked for"]);
+  assert.ok(p.classes.has("rescene"));
+  p.at.scene = false; p.picture();
+  assert.deepEqual(p.log.slice(2), ["draw home"], "no page change: nothing arrives");
+  assert.ok(!p.classes.has("rescene") && p.classes.has("held"), "only the old colours are a picture, held until the new ones are painted");
+  p.at.painted();
+  assert.equal(p.classes.has("held"), false);
+  p.at.scene = true; p.go("locker"); p.picture();
+  assert.deepEqual(p.log.slice(3), ["picture asked for", "draw locker", "arrive in"], "with a page change it is one fade, the page's");
+});
+
+test("another scene changes at once with reduced motion, or without screen pictures", () => {
+  for (const o of [{ calm: true }, { transitions: false }]) {
+    const p = app(o);
+    p.render(); p.at.scene = true; p.render();
+    assert.deepEqual(p.log, ["draw home", "draw home"]);
+  }
 });

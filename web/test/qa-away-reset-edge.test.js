@@ -1,7 +1,7 @@
 // QA re-verify of 7caead0: lobby-drop away, per-match away reset, match-over ordering/title, iOS lobby emote CSS.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { readFileSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import WebSocket from "ws";
 
@@ -13,17 +13,7 @@ const { handOverHtml } = await import("../client/render.js");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- server: a copy of index.js with a test-only `rematch` message (phase matchOver is terminal in the real protocol) ----
-const COPY = new URL("../server/qa-rematch-copy.js", import.meta.url);
-const src = readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
-const marker = "    start(ws, m, { l, seat }) {";
-assert.ok(src.includes(marker));
-const reset = "if (matchWinner !== null) for (const s of l.seats) (s.dq = false), (s.awayFrom = 0);";
-assert.ok(src.includes(reset));
-writeFileSync(COPY, (process.env.QA_MUTATE ? src.replace(reset, "") : src).replace(marker, `    rematch(ws, m, { l }) { l.phase = "lobby"; l.scores = l.scores.fill(0); l.handNumber = 0; l.lastOver = null; sendLobby(l); },\n${marker}`));
-const { startServer: startPatched } = await import(COPY.href);
 const { startServer } = await import("../server/index.js");
-after(() => rmSync(COPY, { force: true }));
 
 const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
@@ -37,9 +27,9 @@ function client(port) {
   return { ws, msgs, until, send: (m) => ws.send(JSON.stringify(m)), open: new Promise((r) => ws.once("open", r)) };
 }
 // 3 seats: host, guest(s), greedy bot. Host auto-plays while gate.open.
-async function table({ start = startServer, awayLossMs = 300, target = 1, numPlayers = 3, guests = 1 } = {}) {
+async function table({ awayLossMs = 300, target = 1, numPlayers = 3, guests = 1 } = {}) {
   const net = { act: (obs, actions) => actions.find((a) => a !== PASS) ?? PASS };
-  const server = await start({ botDelayMs: 0, agents: { net, greedy: AGENTS.greedy }, models: [], rankedBots: { net: "stackerbot" }, awayLossMs });
+  const server = await startServer({ botDelayMs: 0, agents: { net, greedy: AGENTS.greedy }, models: [], rankedBots: { net: "stackerbot" }, awayLossMs });
   servers.push(server);
   const host = client(server.port), gs = Array.from({ length: guests }, () => client(server.port));
   await Promise.all([host.open, ...gs.map((g) => g.open)]);
@@ -82,59 +72,38 @@ test("criterion 1 variants: two guests dropped in the lobby are both lost; a gue
   void back;
 });
 
-// catches: second match reachable in the real protocol by accident (reset then moot); documents that it is not.
-test("real protocol: after a match ends, start and nextHand are refused (no second match in a lobby)", async () => {
-  const t = await table({ awayLossMs: 1 });
-  t.gs[0].ws.terminate(); await sleep(50);
-  t.gate.open = true;
-  t.host.send({ type: "start" });
-  await t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
-  t.host.send({ type: "start" });
-  assert.equal((await t.host.until((m) => m.type === "error")).message ?? "already started", "already started");
-  t.host.msgs.length = 0;
-  t.host.send({ type: "nextHand" });
-  await t.host.until((m) => m.type === "error");
-});
+// Play again (nextHand at matchOver) from both people, then the second match's result. The host's cards wait until the deal is in.
+async function secondMatch(t, guest) {
+  t.gate.open = false; t.gate.last = null; t.host.msgs.length = 0;
+  t.host.send({ type: "nextHand" }); guest.send({ type: "nextHand" });
+  await t.host.until((m) => m.type === "state");
+  await sleep(50);
+  t.gate.open = true; if (t.gate.last) t.react(t.gate.last);
+  return t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
+}
 
-// catches: away total from match 1 carried into match 2 (criterion 2). Needs the patched copy's `rematch`.
-test("criterion 2 (patched copy with rematch): lost in match 1 via lobby drop, present throughout match 2: no lost", async () => {
-  const t = await table({ start: startPatched, awayLossMs: 1 });
+// catches: away total from match 1 carried into match 2 (criterion 2).
+test("criterion 2: lost in match 1 via lobby drop, present throughout match 2: no lost", async () => {
+  const t = await table({ awayLossMs: 1 });
   t.gs[0].ws.terminate(); await sleep(50);
   t.gate.open = true;
   t.host.send({ type: "start" });
   const over1 = await t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
   assert.deepEqual(over1.lost, [1], "match 1: guest lost");
-  const g2 = await rejoin(t, 0);
-  t.host.msgs.length = 0;
-  t.host.send({ type: "rematch" });
-  await t.host.until((m) => m.type === "lobby" && m.phase === "lobby");
-  t.gate.open = false;
-  t.host.send({ type: "start" });
-  await t.host.until((m) => m.type === "state");
-  await sleep(50);
-  t.gate.open = true; if (t.gate.last) t.react(t.gate.last);
-  const over2 = await t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
+  const over2 = await secondMatch(t, await rejoin(t, 0));
   assert.equal(over2.lost, undefined, JSON.stringify(over2.lost));
 });
 
-// observation: leaving on the match-over screen stamps awayFrom (phase != lobby), so that gap counts in the NEXT match.
-test("edge (patched copy): guest present in match 1 leaves at the match-over screen, returns before match 2 -> is that gap held against them?", { todo: "finding: awayFrom is stamped in phase matchOver, so the gap between matches counts toward match 2; unreachable today (no second match in a lobby)" }, async () => {
-  const t = await table({ start: startPatched, awayLossMs: 300 });
+// catches: the gap between two matches held against someone who came back in time for the second.
+test("edge: guest leaves at the match-over screen and returns before match 2: that gap is not held against them", async () => {
+  const t = await table({ awayLossMs: 300 });
   autoplay(t.gs[0]);
   t.gate.open = true;
   t.host.send({ type: "start" });
   await t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
   t.gs[0].send({ type: "leave" });
   await sleep(500); // gap between matches, > awayLossMs
-  const g2 = await rejoin(t, 0);
-  t.host.msgs.length = 0;
-  t.host.send({ type: "rematch" });
-  await t.host.until((m) => m.type === "lobby" && m.phase === "lobby");
-  t.gate.open = false;
-  t.host.send({ type: "start" });
-  await t.host.until((m) => m.type === "state");
-  t.gate.open = true; if (t.gate.last) t.react(t.gate.last);
-  const over2 = await t.host.until((m) => m.type === "handOver" && m.matchWinner !== null, 60000);
+  const over2 = await secondMatch(t, await rejoin(t, 0));
   assert.equal(over2.lost, undefined, "away time BETWEEN matches was charged to match 2: " + JSON.stringify(over2.lost));
 });
 

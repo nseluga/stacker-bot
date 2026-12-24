@@ -1,4 +1,4 @@
-// Lockers: each person's crates, unlocks, fragments, season-pass XP and chosen look. An append-only
+// Lockers: each person's crates, unlocks, fragments, Stacker Pass XP and chosen look. An append-only
 // JSON-lines file replayed at startup, keyed by the browser id (pid), like the leaderboard. Lines:
 //   { type: "crate", id, tier, daily?, t }         a crate earned (tier: a CRATES quality; old "win"/"second"/"pack"
 //                                                  = common); daily: the day ("YYYY-MM-DD") when it is that day's

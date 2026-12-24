@@ -85,7 +85,7 @@ test("pass claims: duplicate item turns into fragments by rarity; odd tier value
   // track past the end
   assert.equal(tierOf("2026-12", 17).xp, 15 * XP_PER_TIER + 2 * 2 * XP_PER_TIER);
   assert.equal(tierOf("2026-12", 16).xp, 15 * XP_PER_TIER + 2 * XP_PER_TIER);
-  assert.equal(passFor("2027-01").name, "January"); assert.equal(passFor("2027-12").tiers.length, 30);
+  assert.deepEqual(["2026-12", "2027-01", "2028-01"].map((s) => passFor(s).name), ["Season 1", "Season 2", "Season 14"]); assert.equal(passFor("2027-12").tiers.length, 30);
 });
 
 test("seasons: Pacific calendar months incl. Dec 31 -> Jan 1 rollover and DST edges", () => {

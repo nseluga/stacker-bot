@@ -14,7 +14,7 @@
 // Every finished normal match is kept for profiles; only rated ones (rated missing = rated) move ratings.
 // Profiles (played, wins, recent) are all-time; ratings, best, the board and names are this season's.
 // A name is picked once a season and holds until the next one. A season runs to the end of the calendar month it
-// started in (Pacific time), then the next starts by itself; seasons line up with the season pass (cosmetics.js).
+// started in (Pacific time), then the next starts by itself; seasons line up with the Stacker Pass (cosmetics.js).
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 

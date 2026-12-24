@@ -117,7 +117,7 @@ test("peekHtml: title, no Crates tab, no craft/Play/pick actions, no nudge, no o
     assert.match(h, /Ada's Locker/);
     assert.doesNotMatch(h, /data-tab="crates"/, tab);
     assert.doesNotMatch(h, /data-act="lkCraft"|data-act="lkPlay"|data-act="lkOpen"|nudge|save your code|77 fragments/i, tab);
-    assert.doesNotMatch(h, /Season pass|data-act="passPop"/, tab);
+    assert.doesNotMatch(h, />Stacker Pass<|data-act="passPop"/, tab);
     assert.match(h, /href="#player=Ada"/);
   }
   assert.equal(lockerHtml(), ownBefore, "own screen draws from own state afterwards");

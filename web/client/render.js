@@ -240,8 +240,8 @@ const ferr = (err, at) => `<span class="ferr" role="alert">${err.at === at ? esc
 const tableNow = (lobby) => !lobby ? "" : lobby.phase === "lobby" ? " · waiting to deal" : lobby.phase === "matchOver" ? " · game over" : ` · hand ${lobby.handNumber}, in progress`;
 export function seatBanner({ code, here, name, lobby, pending }) {
   const what = tableNow(lobby);
-  return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? (lobby?.phase === "matchOver" ? "Joining another table leaves this one." : "Your game is still going.") : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. While you're away your turns pass.`}</span></span>` +
-    (here ? `<a class="btn" href="#lobby=${esc(code)}">${lobby?.phase === "matchOver" ? "Back to your table" : "Continue"}</a>` : `<span class="actions">${btn("forfeit", "Forfeit", { cls: "ghost" })}${btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })}</span>`) + `</div>`;
+  return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? (lobby?.phase === "matchOver" ? "Joining another table leaves this one." : "Your game is still going.") : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. ${lobby?.phase === "matchOver" ? "The next match deals once everyone is ready." : "While you're away your turns pass."}`}</span></span>` +
+    (here ? `<a class="btn" href="#lobby=${esc(code)}">${lobby?.phase === "matchOver" ? "Back to your table" : "Continue"}</a>` : `<span class="actions">${btn("forfeit", lobby?.phase === "matchOver" ? "Leave" : "Forfeit", { cls: "ghost" })}${btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })}</span>`) + `</div>`;
 }
 
 // Home: hero on the left, one tabbed panel on the right. Every pane sits in the same grid cell, so the panel
@@ -334,7 +334,7 @@ function friendBtn(lb, fr) {
 }
 
 // Invites from friends: one bar each, above the page.
-// (ivmsg, ivx: on home the bar docks over the season pass strip, where the message wraps to two lines and Dismiss is an ✕)
+// (ivmsg, ivx: on home the bar docks over the Stacker Pass strip, where the message wraps to two lines and Dismiss is an ✕)
 export const invitesHtml = (invites) => invites.map((v) => `<div class="invite" role="status"><span class="ivmsg"><b>${esc(v.from)}</b> invited you to table <b>${esc(v.code)}</b></span>` +
   `<span class="actions"><a class="btn" href="#lobby=${esc(v.code)}" data-act="takeInvite" data-code="${esc(v.code)}">Join</a><button type="button" class="btn ghost ivx" data-act="dismissInvite" data-code="${esc(v.code)}" aria-label="Dismiss">Dismiss</button></span></div>`).join("");
 const nameField = (id, name, err) =>
@@ -447,7 +447,7 @@ function rankChip(lobby, full) {
 export function homeHtml({ tab = "play", ...form }) {
   const p = panes(form);
   const body = TABS.map((t) => `<div class="pane" role="tabpanel" id="pane-${t}" aria-labelledby="tab-${t}"${t === tab ? "" : " inert"}>${p[t]}</div>`).join("");
-  // rewards: the season pass and your crates (locker.js rewardsRow), above the logo; invites dock over the row (app.js).
+  // rewards: the Stacker Pass and your crates (locker.js rewardsRow), above the logo; invites dock over the row (app.js).
   return `<div class="home at-${tab}${form.fold && tab === "play" ? ` f-${form.fold}` : ""}">
 <div class="hero"><div class="bpslot" id="bpslot">${form.rewards ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml(form.look)}</div>
 <section class="panel tabbed">${navHtml(tab, form.waiting)}${tab === "play" && form.seat ? "" : form.banner}<div class="panes">${body}</div></section></div>`;
@@ -850,12 +850,16 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
     ? seat === null ? `<span class="aside">Waiting for players: ${readyTally}.</span>${btn("leave", "Stop watching", { cls: "ghost" })}`
       : (lobby.ready ?? []).includes(seat) ? `<span class="aside">You're ready. Waiting for others: ${readyTally}.</span>`
       : btn("nextHand", alone ? "Next hand" : `Ready for next hand (${readyTally})`, { pending })
-    : alone ? `${btn("again", "Play again")}${btn("leave", "Home", { cls: "ghost" })}` : btn("leave", "Back to home");
+    : seat === null ? btn("leave", "Back to home")
+    // with other people it is the same ready count: a new match at this table once everyone still here says so
+    : (alone ? btn("again", "Play again")
+      : (lobby.ready ?? []).includes(seat) ? `<span class="aside">You're in. Waiting for others: ${readyTally}.</span>`
+      : btn("nextHand", lobby.readyNeeded > 1 ? `Play again (${readyTally.split(" ")[0]})` : "Play again", { pending })) + btn("leave", "Home", { cls: "ghost" });
   // the review screen's bar: Back (left), the title, and the same next step as the summary, compact (right)
-  const barNext = won ? btn("leave", "Home", { cls: "rvnext" })
-    : seat === null ? `<span class="rvnext aside">${readyTally}</span>`
+  const barNext = seat === null ? (won ? btn("leave", "Home", { cls: "rvnext" }) : `<span class="rvnext aside">${readyTally}</span>`)
+    : won && alone ? btn("again", "Play again", { cls: "rvnext" })
     : (lobby.ready ?? []).includes(seat) ? `<span class="rvnext aside">Ready · ${readyTally}</span>`
-    : btn("nextHand", alone ? "Next hand" : `Ready (${readyTally})`, { pending, cls: "rvnext" });
+    : btn("nextHand", won ? "Play again" : alone ? "Next hand" : `Ready (${readyTally})`, { pending, cls: "rvnext" });
   const sw = swing && swing.el < 600 ? ` swing${swing.back ? " back" : ""}" style="--el:${Math.round(el)}ms;--swel:${Math.round(swing.el)}ms` : `" style="--el:${Math.round(el)}ms`;
   const review = reviewing ? `<section class="rvscreen" data-out aria-label="Hand review"><div class="rvbar"><button type="button" class="btn ghost rvback" data-act="review"><span aria-hidden="true">‹</span> Back</button><b>Hand review</b>${barNext}</div>
 <div class="rvbody"><div id="review"></div></div></section>` : "";

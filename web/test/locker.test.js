@@ -439,7 +439,7 @@ test("fragments: kept from old lines, old deck pieces paid once, pass repeats", 
 
 // catches: claiming a tier before its XP, twice, or past the track; XP or claims lost on restart; seasons that are
 // not calendar months in Pacific time.
-test("season pass: XP reaches tiers, each tier claims once, past the track a Common crate repeats", () => {
+test("Stacker Pass: XP reaches tiers, each tier claims once, past the track a Common crate repeats", () => {
   assert.equal(seasonOf(Date.parse("2026-12-31T23:30:00-08:00")), "2026-12");
   assert.equal(seasonOf(Date.parse("2027-01-01T00:30:00-08:00")), "2027-01");
   assert.equal(passFor("2026-12").tiers.length, 15);

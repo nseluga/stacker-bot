@@ -293,8 +293,30 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const dq = (s) => s.dq || (s.dq = s.kind === "human" && !s.ws && !!s.awayFrom && Date.now() - s.awayFrom >= awayLossMs);
   // Next hand: deals once 3/4 of the people connected (rounded up) have said ready. Bots and absent seats don't count.
   const readyCount = (l) => [...l.ready].filter((i) => l.seats[i].ws).length;
-  const readyNeeded = (l) => Math.max(1, Math.ceil(0.75 * l.seats.filter((s) => s.kind === "human" && s.ws).length));
-  const dealIfReady = (l) => l.phase === "handOver" && present(l) && readyCount(l) >= readyNeeded(l) && (startHand(l, (l.tutorial && TUTOR_DEALS[l.handNumber]) || null), true);
+  // Play again, once the match is over: everyone still here, since a new match can move a rating.
+  const readyNeeded = (l) => Math.max(1, Math.ceil((l.phase === "matchOver" ? 1 : 0.75) * l.seats.filter((s) => s.kind === "human" && s.ws).length));
+  function dealIfReady(l) {
+    if (!["handOver", "matchOver"].includes(l.phase) || !present(l) || readyCount(l) < readyNeeded(l)) return false;
+    if (l.phase === "matchOver") rematch(l);
+    else startHand(l, (l.tutorial && TUTOR_DEALS[l.handNumber]) || null);
+    return true;
+  }
+  // Play again: a new match at the same table, scores from 0. A chair whose person has gone gets a bot, so nobody is
+  // entered in a match they didn't ask for; someone who said ready and then lost the connection keeps theirs,
+  // however long the others take: their away clock starts at the new deal.
+  function rematch(l) {
+    const agent = standIn(l) ?? onDuty(l.numPlayers)[0] ?? null;
+    l.seats.forEach((s, i) => {
+      if (s.kind === "human" && !s.ws && !l.ready.has(i))
+        Object.assign(s, { kind: agent ? "bot" : "open", agent, name: agent ? `${rankedBots[agent] ?? agent} #${i + 1}` : "", token: null, pid: null });
+      Object.assign(s, { dq: false, awayFrom: 0 }); // time away between matches is not held against the next one
+    });
+    if (l.seats[l.host].kind !== "human") l.host = l.seats.findIndex((s) => s.ws);
+    Object.assign(l, { id: randomUUID(), scores: Array(l.numPlayers).fill(0), handNumber: 0, lastOver: null, xpEarned: null });
+    if (l.seats.some((s) => s.kind === "open")) return (l.phase = "lobby"), l.ready.clear(), sendLobby(l); // no bot plays this size: back to filling chairs
+    dealBots(l);
+    startHand(l, l.scenario);
+  }
   const closeLobby = (l) => ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code), pushFriends());
   // Which run of the server this is: a deploy restarts it, so a browser that sees a new one reloads for the new client.
   const BUILD = randomUUID();
@@ -707,7 +729,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       });
       if (crates.length) l.lastOver.crates = crates;
     }
-    // Season-pass XP (cosmetics.js XP), for people with a pid at a normal table, bots included: every hand played,
+    // Stacker Pass XP (cosmetics.js XP), for people with a pid at a normal table, bots included: every hand played,
     // then at match end a placing bonus and, for first place, the day's first-win bonus. lastOver.xp tells the table;
     // on a match end, matchXp is the whole match's XP (the popup shows it).
     if (!l.scenario && !l.tutorial) {
@@ -721,7 +743,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (place === 0 && !locker.firstWinDone(s.pid, day)) (got += XP.firstWin), (firstWin = day);
         }
         locker.addXp(s.pid, season, got, { firstWin, t });
-        const total = ((l.xpEarned ??= {})[s.pid] = (l.xpEarned[s.pid] ?? 0) + got); // a lobby plays one match
+        const total = ((l.xpEarned ??= {})[s.pid] = (l.xpEarned[s.pid] ?? 0) + got); // this match's (rematch clears it)
         return [{ seat: i, xp: got, ...(matchWinner !== null ? { matchXp: total } : {}), ...(firstWin ? { firstWin: true } : {}) }];
       });
       if (xp.length) l.lastOver.xp = xp;
@@ -859,6 +881,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   function away(l, seat, free = false, dropped = false) {
     if (free) Object.assign(l.seats[seat], { kind: "open", name: "", token: null, agent: null });
     Object.assign(l.seats[seat], { ws: null, droppedAt: dropped ? Date.now() : 0 });
+    if (!dropped) l.ready.delete(seat); // they chose to go: Play again does not hold the chair
     if (l.phase !== "lobby" && !solo(l) && !l.seats[seat].awayFrom) l.seats[seat].awayFrom = Date.now(); // for the away-loss rule
     // Fewer people here: the ones still waiting may now be enough.
     if (!dealIfReady(l)) sendLobby(l);
@@ -1011,6 +1034,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       if (seat < 0) return fail(ws, "unknown lobby or token");
       const frozen = !present(l);
       attach(ws, l, seat);
+      if (dealIfReady(l)) return; // they had said ready, and the one everyone waited for has gone
       sendLobby(l);
       // Back at a frozen match: restart the turn clock and let the bots carry on.
       if (l.phase === "hand" && frozen) (l.clockKey = null), sendStates(l), drive(l).catch(log);
@@ -1124,7 +1148,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       startHand(l, l.scenario);
     },
     nextHand(ws, m, { l, seat }) {
-      if (l.phase !== "handOver") return fail(ws, "no next hand to start");
+      if (l.phase !== "handOver" && (l.phase !== "matchOver" || l.tutorial)) return fail(ws, "no next hand to start");
       l.ready.add(seat);
       if (!dealIfReady(l)) sendLobby(l);
     },
@@ -1471,7 +1495,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (m.type === "peek") {
           const l = typeof m.code === "string" ? lobbies.get(m.code.toUpperCase()) : undefined;
           const live = l && !l.dead;
-          return sendTo(ws, { type: "peek", code: m.code, lobby: live ? lobbyMsg(l) : null, yours: live ? seatOf(l, m.pid) : -1 });
+          // held: whether the seat this browser saved is still kept for them. Once the match is over, that takes having said ready.
+          const saved = live ? l.seats.findIndex((s) => s.kind === "human" && s.token === m.token) : -1;
+          return sendTo(ws, { type: "peek", code: m.code, lobby: live ? lobbyMsg(l) : null, yours: live ? seatOf(l, m.pid) : -1,
+            ...(typeof m.token === "string" ? { held: saved >= 0 && (l.phase !== "matchOver" || l.ready.has(saved)) } : {}) });
         }
         if (!Object.hasOwn(handlers, m.type)) return fail(ws, "unknown message type");
         if (m.type === "forfeit") {

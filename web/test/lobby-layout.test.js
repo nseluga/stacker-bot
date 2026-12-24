@@ -1,5 +1,5 @@
 // The lobby is laid out as the game: the same top bar (Exit, settings), the table in the game's own column (so it sits
-// where it will once dealt), the options under it, no season-pass button. And the UFO landing flies over the seats.
+// where it will once dealt), the options under it, no Stacker Pass button. And the UFO landing flies over the seats.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -28,8 +28,8 @@ test("lobby: the game's top bar, the table in the game's column, options under i
   assert.doesNotMatch(html, /data-act="leave"[^]*data-act="leave"/, "Exit is the only way out");
 });
 
-// catches: the season pass button coming back to the lobby.
-test("lobby: no season pass button", () => {
+// catches: the Stacker Pass button coming back to the lobby.
+test("lobby: no Stacker Pass button", () => {
   for (const s of [0, null]) assert.doesNotMatch(render({ seat: s }), /data-act="passPop"|>Pass</, String(s));
 });
 

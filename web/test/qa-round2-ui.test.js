@@ -213,7 +213,7 @@ test("match over edge: seal and rating stamp sit in the fixed heading, never in 
   const [head, rest] = h.split('<div class="overbody">');
   assert.match(head, /class="overhead"><div class="perfseal".*class="elostamp down".*class="winner">p1 wins the match</s);
   assert.doesNotMatch(rest, /perfseal|elostamp/);
-  assert.match(rest, /<\/div><\/div>\n<div class="actions start"><button[^>]*data-act="leave"/);
+  assert.match(rest, /<\/div><\/div>\n<div class="actions start"><button[^>]*data-act="nextHand"/);
 });
 
 // catches: Ready or Review ending up inside the scrolling tables (or lost) in the states the happy path skips.

@@ -155,10 +155,12 @@ const ownSkin = () => { const bg = myBg() ?? pref.get("skin") ?? ""; return bg =
 // "View as host" (settings sheet, pref hostview): at a table you don't host, show the host's background instead
 // (lobby.hostBg; card backs take its colours too). Never saved as yours.
 const hostSkin = () => (S.hostView && S.lobby && S.joined?.seat !== S.lobby.host ? (S.lobby.hostBg === "patio" ? "" : S.lobby.hostBg ?? "") : null);
+const newSkin = () => (hostSkin() ?? ownSkin()) !== (root.dataset.skin ?? ""); // the next draw changes the scene
 function applySkin() {
-  const bg = myBg() ?? pref.get("skin") ?? "";
-  const host = hostSkin(), k = host ?? (bg === "patio" ? "" : bg);
-  if ((root.dataset.skin ?? "") !== k) { if (k) root.dataset.skin = k; else delete root.dataset.skin; if (host === null) pref.set("skin", k); }
+  if (!newSkin()) return;
+  const host = hostSkin(), k = host ?? ownSkin();
+  if (k) root.dataset.skin = k; else delete root.dataset.skin;
+  if (host === null) pref.set("skin", k);
 }
 
 // Bomb animations (bombfx.js), in every view, top-down too. A bomb plays the bomber's own, picked in their Locker
@@ -391,7 +393,7 @@ const FRIENDLY = {
   "no such lobby": "There's no table with that code. Check it with whoever sent it, or start your own table.",
   "the game has already started": "That table has already dealt, so you can't sit down. You can watch it instead.",
   "lobby is full": "That table is full. Ask the host to free a chair, or start your own table.",
-  "unknown lobby or token": "That table has ended, so your seat is gone. Start or join a new one.",
+  "unknown lobby or token": "Your seat at that table is gone: the game ended, or a new one started without you. Start or join another.",
   "already in a lobby": "This tab is already at a table. Leave it first.",
   "not in a lobby": "You're no longer seated here. Go home and rejoin your table.",
   "not your turn": "It's not your turn yet.",
@@ -498,6 +500,7 @@ const net = createNet({
     } else if (m.type === "watching") {
       S.watch = m.code; S.error = "";
     } else if (m.type === "lobby") {
+      if (m.phase === "hand" && matchDone(S.lobby)) S.handScores.clear(); // Play again: a new match, a new average
       S.lobby = m;
       if (m.phase === "hand" || m.phase === "lobby") { S.over = null; S.final = null; S.reviewing = false; }
       if (m.phase === "lobby") (S.st = null), S.handScores.clear(), (S.passAll = false);
@@ -570,9 +573,9 @@ const net = createNet({
       if (S.final) { S.landAt = S.revealAt; setTimeout(render, HOLD_MS + 20); }
     } else if (m.type === "peek") {
       const s = loadSession();
-      if (s && m.code === s.code && !S.joined) {
-        // A seat counts until its match ends or the table is gone.
-        if (!m.lobby || m.lobby.phase === "matchOver") { clearSession(); S.seated = null; } else S.seated = m.lobby;
+      if (s && m.code === s.code && !S.joined && m.held !== undefined) {
+        // Your seat counts for as long as the table holds it: until the match ends, or past that if you said "play again".
+        if (m.held) S.seated = m.lobby; else { clearSession(); S.seated = null; }
       }
       if (m.code === route().lobbyCode) S.peek = m.lobby && { ...m.lobby, yours: m.yours };
     } else if (m.type === "error" && m.message === "pick your season name first") {
@@ -692,7 +695,7 @@ function peekAll() {
   net.send({ type: "friends", pid }); // who this socket is: friends see you on, and your list keeps itself fresh
   if (S.pushToken) net.send({ type: "pushToken", pid, token: S.pushToken });
   const s = loadSession();
-  if (s && !S.joined && !S.rejoining) net.send({ type: "peek", code: s.code });
+  if (s && !S.joined && !S.rejoining) net.send({ type: "peek", code: s.code, token: s.token });
   const code = route().lobbyCode;
   if (code && code !== S.joined?.code) net.send({ type: "peek", code, pid }); // pid: is a seat here yours (from another device)?
   const r = route();
@@ -910,6 +913,7 @@ function render() {
   // for a moment. It waits until the page can be seen (0.2 s or so), then goes to the last page asked for.
   if (moved && landing && !document.hidden) return;
   clearTimeout(waiter); waiter = null;
+  if (!moved && lastKind !== null && newSkin() && !calm.matches && document.startViewTransition && !document.hidden) return rescene();
   if (!moved || calm.matches) return lastKind = kind, draw();
   // Only the old screen is turned into a picture, which fades out over the new one. The new one is live from its first
   // frame: a screen that is itself a picture can't be tapped until the transition ends.
@@ -932,6 +936,19 @@ function render() {
   html.classList.toggle("turntab", !!(tabOf(lastKind) && tabOf(kind))); // before lastKind moves on
   html.classList.add("leaving");
   document.startViewTransition(next).ready.catch(() => {}); // a newer transition can cut this one short; that is fine
+}
+
+// Another scene on the same page: a picture of the whole window in the old colours fades out over the new ones, once
+// those have been painted. As in render(), only the old one is a picture, so the page can be tapped all the while.
+function rescene() {
+  turning = true;
+  root.classList.add("rescene");
+  document.startViewTransition(() => {
+    turning = false; lastKind = pageKind();
+    root.classList.remove("rescene"); root.classList.add("held");
+    draw();
+    whenCalm(() => root.classList.remove("held"), 2, 300);
+  }).ready.catch(() => {});
 }
 
 function draw() {
@@ -1547,7 +1564,7 @@ screen.addEventListener("click", (e) => {
   else if (act === "forfeit") {
     // Give the saved seat up for good, so this browser is free to sit at another table. First click arms.
     const b = e.target.closest("[data-act]");
-    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Tap again to forfeit"; return; }
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = `Tap again to ${b.textContent.trim().toLowerCase()}`; return; }
     const s = loadSession();
     if (s) net.send({ type: "forfeit", code: s.code, token: s.token });
     clearSession();

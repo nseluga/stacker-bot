@@ -1,5 +1,5 @@
 // Cosmetics catalog: every avatar part, premade skin, deck, background and picture emote, their rarity, what is free,
-// and how crates and the season pass give them. Data only, no drawing (avatars.js and card-art.js draw). Shared: the
+// and how crates and the Stacker Pass give them. Data only, no drawing (avatars.js and card-art.js draw). Shared: the
 // server imports it to check looks and roll crates, so what one gives and what you may wear are decided there.
 //
 // Item ids: "<slot>:<key>" for a part (e.g. "hat:crown"), "base:<key>" for a premade skin, "bg:<key>" for a
@@ -132,11 +132,11 @@ export const KEPT = new Set(["bg:notebook", "bg:beach", "bg:alpine", "bg:rooftop
   "emote:beech", "emote:chajo", "emote:cyp", "emote:water", "emote:nudie watch", "emote:drop-sack",
   "emote:yes king", "eyes:wide", "mouth:grin", "face:blush", "hair:part"]);
 
-// Season-pass items: only from that season's pass, never from a crate. id → season ("YYYY-MM").
+// Stacker Pass items: only from that season's pass, never from a crate. id → season ("YYYY-MM").
 export const EXCLUSIVE = { "hat:frostcrown": "2026-12" };
 
 // Auras: an item that changes the table around whoever wears it, in the lobby and in game, for everyone there
-// (render.js; style.css "Frost aura"). Some legendaries get one; every season pass's last tier item always does
+// (render.js; style.css "Frost aura"). Some legendaries get one; every Stacker Pass's last tier item always does
 // (test/aura.test.js holds that). id → aura key. "frost": the wearer's quarter of the table ices over with icicles; they stand on ice, snow on their shoulders.
 export const AURAS = { "hat:frostcrown": "frost" };
 // The aura a look (render.js avatar: a look object, a premade skin key, or null) wears, or null.
@@ -215,7 +215,7 @@ export const cleanBomb = (bomb, owned = new Set()) => (typeof bomb === "string" 
 export const hatAllowed = (look) => ITEMS.get(`base:${look.base}`)?.hat !== false;
 // ---- crates ----
 // Crates come in four qualities and hold avatar items (parts, skins), scenes, picture emotes and deck suits. Winning
-// a match, and the first Locker visit each day, give a crate of a quality rolled by DROP_ODDS; the season pass gives
+// a match, and the first Locker visit each day, give a crate of a quality rolled by DROP_ODDS; the Stacker Pass gives
 // more. Opening one picks a rarity by the crate's odds (percent, shown to players as is), then any item of it, owned or
 // not: a repeat gives fragments.
 export const CRATES = {
@@ -231,7 +231,7 @@ export const DROP_ODDS = { common: 80, rare: 15, epic: 4, legendary: 1 };
 export const OLD_TIERS = { win: "common", second: "common", pack: "common" };
 // A real tier name (not "constructor" or anything else off Object.prototype).
 export const isTier = (tier) => typeof tier === "string" && Object.hasOwn(CRATES, tier);
-// What a crate can hold: every item that isn't free, a season-pass exclusive or personal.
+// What a crate can hold: every item that isn't free, a Stacker Pass exclusive or personal.
 export const LOOT = [...ITEMS.values()].filter((it) => it.rarity !== "free" && !it.exclusive && !it.personal);
 export const DECK_LOOT = LOOT.filter((it) => it.kind === "deck");
 // Whether fragments can unlock an item: anything a crate can hold.
@@ -239,7 +239,7 @@ export const craftable = (id) => LOOT.includes(ITEMS.get(id));
 
 // Fragments: an item from a crate or the pass that you already hold gives FRAGMENTS[rarity]; unlocking a missing item
 // (anything a crate holds: suits, parts, skins, scenes, emotes, bombs) costs CRAFT_COST[rarity], four repeats' worth.
-// Season-pass exclusives can't be unlocked this way.
+// Stacker Pass exclusives can't be unlocked this way.
 export const FRAGMENTS = { common: 5, rare: 10, epic: 25, legendary: 60 };
 export const CRAFT_COST = { common: 20, rare: 40, epic: 100, legendary: 240 };
 
@@ -294,7 +294,7 @@ export function seeded(seed) {
   };
 }
 
-// ---- season pass ----
+// ---- Stacker Pass ----
 // Seasons are calendar months in Pacific time, "YYYY-MM"; the same month is the leaderboard season. XP comes from
 // play: XP.hand per hand played, XP.place[i] for finishing a match in place i (1st first), XP.firstWin for the first
 // match won each day. Every XP_PER_TIER XP reaches the next tier; each tier holds one reward to claim. Past the last
@@ -315,19 +315,16 @@ export function seasonEndAfter(t) {
 // Each season's track, tier 1 first: { crate: quality } or { item: id }. A month with no entry gets the plain
 // crates-only track.
 export const PASSES = {
-  "2026-12": { name: "December", tiers: [
+  "2026-12": { tiers: [
     { crate: "common" }, { item: "hat:party" }, { item: "mouth:smirk" }, { crate: "rare" }, { item: "base:ghost" },
     { item: "outfit:hawaiian" }, { crate: "common" }, { item: "hat:tophat" }, { crate: "rare" }, { item: "base:alien" },
     { item: "eyes:hearts" }, { crate: "epic" }, { item: "glasses:monocle" }, { crate: "legendary" }, { item: "hat:frostcrown" },
   ] },
 };
 const PLAIN_TRACK = Array.from({ length: 30 }, (_, i) => ({ crate: (i + 1) % 10 === 0 ? "epic" : (i + 1) % 3 === 0 ? "rare" : "common" }));
-export function passFor(season) {
-  const p = PASSES[season];
-  if (p) return p;
-  const month = new Date(`${season}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-  return { name: month, tiers: PLAIN_TRACK };
-}
+// The number players see: December 2026 is Season 1 (the ladder's season line, render.js sn, counts the same way).
+export function seasonNo(season) { const [y, m] = season.split("-").map(Number); return (y - 2026) * 12 + m - 11; }
+export const passFor = (season) => ({ name: `Season ${seasonNo(season)}`, tiers: PASSES[season]?.tiers ?? PLAIN_TRACK });
 // Tier n's reward and the XP it needs; past the track, the repeating Common crate. null for n < 1.
 export function tierOf(season, n) {
   const { tiers } = passFor(season);

@@ -1,9 +1,9 @@
-// Auras: the Frost crown ices its wearer's quarter of the table, their spot and their shoulders; every season pass's last tier item carries one.
+// Auras: the Frost crown ices its wearer's quarter of the table, their spot and their shoulders; every Stacker Pass's last tier item carries one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AURAS, ITEMS, PASSES, auraOf } from "../client/cosmetics.js";
 
-test("every season pass's last tier item has an aura", () => {
+test("every Stacker Pass's last tier item has an aura", () => {
   for (const [season, { tiers }] of Object.entries(PASSES)) {
     const last = tiers.findLast((t) => t.item);
     assert.ok(last && AURAS[last.item], `${season}: top pass item ${last?.item} has no aura`);
