@@ -14,7 +14,7 @@ import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } fr
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
 import { offeredBots } from "./bots.js";
-import { PICKERS, arrive, glide, replay, whenCalm } from "./motion.js";
+import { PICKERS, arrive, glide, homeParts, replay, whenCalm } from "./motion.js";
 import { paint } from "./patch.js";
 import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
@@ -69,10 +69,9 @@ const $ = (id) => document.getElementById(id);
 const cameFrom = (hash, tab) => (hash.startsWith("#lobby=") ? [hash, "Table"] : hash === "" || TAB_HASH[hash] ? [`#${tab}`, TAB_LABEL[tab]] : hash === "#leaderboard" ? [hash, "Leaderboard"] : null);
 const TAB_HASH = { "#play": "play", "#friends": "friends", "#ranks": "ranks", "#profile": "profile" };
 S.tab = TAB_HASH[location.hash] ?? (TABS.includes(pref.get("tab")) ? pref.get("tab") : "play");
-S.tabAt = -1e9;
 function setTab(t, focus = false) {
   if (t === "locker") return void (location.hash = "#locker");
-  S.tabFrom = S.tab; S.tab = t; S.tabAt = performance.now(); S.error = ""; S.errAt = null;
+  S.tab = t; S.error = ""; S.errAt = null;
   pref.set("tab", t);
   if (TAB_HASH[location.hash] && TAB_HASH[location.hash] !== t) history.replaceState(null, "", location.pathname + location.search); // a reload opens the tab you're on
   if (route().home) render(); else location.hash = t; // the Locker's bar: hashchange draws home
@@ -879,7 +878,7 @@ function screenKind() {
 }
 // How far in from home each screen is: a deeper one opens towards you, going back sinks away (motion.css "Screens").
 const DEPTH = { home: 0, lobby: 2, table: 3, results: 3, player: 2, games: 2 };
-let lastKind = null, turning = false;
+let lastKind = null, turning = false, landing = false;
 // A page about something the server knows (a player, the leaderboard, your past games, a table) that hasn't been told yet.
 const WAIT_MS = 300;
 let waiter = null; // the timer that stops waiting; "up" once it has
@@ -891,7 +890,9 @@ function waits() {
   return kind === "wait" || (kind === "join" && S.peek === undefined);
 }
 // A page that is still waiting for its data is another screen than the page itself: its loading panel fades into it.
-const pageKind = () => screenKind() + (waits() ? "…" : "");
+// Home's tabs count as pages too, so one dissolves into the next like any other page.
+const pageKind = () => { const k = screenKind(); return k + (k === "home" ? `/${S.tab}` : "") + (waits() ? "…" : ""); };
+const tabOf = (kind) => (kind?.startsWith("home/") ? kind.slice(5) : null);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function render() {
   // Play again: the results stay up until the next deal, so home does not flash past in between.
@@ -900,22 +901,29 @@ function render() {
   // The browser takes its picture of the old screen a moment after it is asked. A redraw in that gap would put the new
   // screen in the picture, and it would flash up whole before fading in. So nothing draws until next() does.
   if (turning) return;
+  if (["code", "create"].includes(S.errAt) && onForm()) S.tab = "play"; // the message shows there
   const kind = pageKind(), html = document.documentElement, moved = lastKind !== null && kind !== lastKind;
-  const deep = (k) => DEPTH[k?.replace("…", "")] ?? 1, way = deep(kind) >= deep(lastKind) ? "in" : "back";
   // Drawn before its answer is here, a page opens as one line of text and then jumps to full size. The old page stays up
   // until the answer comes, or for WAIT_MS: a slower server gets the page with its loading panel.
   if (moved && waiter !== "up" && waits()) return void (waiter ??= setTimeout(() => { waiter = "up"; render(); }, WAIT_MS));
+  // A second change while the new page is still faint would take a picture of almost nothing, and the floor stood empty
+  // for a moment. It waits until the page can be seen (0.2 s or so), then goes to the last page asked for.
+  if (moved && landing && !document.hidden) return;
   clearTimeout(waiter); waiter = null;
   if (!moved || calm.matches) return lastKind = kind, draw();
   // Only the old screen is turned into a picture, which fades out over the new one. The new one is live from its first
   // frame: a screen that is itself a picture can't be tapped until the transition ends.
   const next = () => {
-    turning = false; lastKind = pageKind(); // what was asked for in the meantime counts
+    const old = lastKind; turning = false; lastKind = pageKind(); // what was asked for in the meantime counts
+    const deep = (k) => DEPTH[/^\w*/.exec(k)[0]] ?? 1, from = tabOf(old), to = tabOf(lastKind);
+    const way = from && to ? "side" : deep(lastKind) >= deep(old) ? "in" : "back";
+    const tabs = way === "side" ? { had: homeParts(screen), dir: Math.sign(TABS.indexOf(to) - TABS.indexOf(from)) } : null;
     const bar = () => screen.querySelector(".tabs.nav"), was = bar()?.getBoundingClientRect();
     html.classList.remove("leaving"); html.dataset.way = way;
     draw();
     html.dataset.bar = was && bar() ? "stays" : "";
-    arrive(screen, way, was);
+    landing = true;
+    arrive(screen, way, was, () => { landing = false; if (pageKind() !== lastKind) render(); }, tabs);
   };
   if (!document.startViewTransition || document.hidden) return next();
   turning = true;
@@ -1193,8 +1201,9 @@ function drawScreen() {
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
   show(r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, first: !!S.profile && !S.profile.named, fresh: !S.profile?.played, pending: S.pending || !!S.gate?.quiet, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
-    : homeHtml({ ...form, sound: S.sound, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
+    : homeHtml({ ...form, sound: S.sound, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: S.tab, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
+  if (!r.lobbyCode && S.tabOn !== S.tab) { S.tabOn = S.tab; screen.querySelector(".panes").scrollTop = 0; } // on a phone the tabs share one scroll box: each opens at its top
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
   const done = $(Object.keys(actOf).find((id) => actOf[id] === S.justSaved));
   if (done) done.value = done.defaultValue; // still focused, so the redraw left its text alone

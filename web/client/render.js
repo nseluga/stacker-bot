@@ -276,8 +276,8 @@ function friendStatus(f, mine) {
   if (mine && f.code === mine) return ["at your table", ""];
   if (f.status === "offline") return ["offline", ""];
   if (f.status === "online") return ["online", ""];
-  if (f.phase === "lobby") return [`table ${f.code} · ${f.open ? `${f.open} open` : "full"}`, f.open ? `<a class="btn" href="#lobby=${esc(f.code)}">Join</a>` : ""];
-  return [`playing at ${f.code}`, `<a class="btn ghost" href="#lobby=${esc(f.code)}">Watch</a>`];
+  if (f.phase === "lobby") return [f.open ? `${f.open} ${f.open === 1 ? "seat" : "seats"} open` : "at a full table", f.open ? `<a class="btn" href="#lobby=${esc(f.code)}">Join</a>` : ""];
+  return ["playing now", `<a class="btn ghost" href="#lobby=${esc(f.code)}">Watch</a>`];
 }
 const nameBtn = (act, name, label, cls = "ghost") => `<button type="button" data-act="${act}" data-name="${esc(name)}" class="btn ${cls}">${esc(label)}</button>`;
 // A player in a list: their own avatar, with a green dot while they're on.
@@ -444,14 +444,13 @@ function rankChip(lobby, full) {
   if (lobby.seats.some((s) => s.kind === "bot")) return casual("only the hardest bot ranks");
   return "";
 }
-// fresh: the tab was just switched, from the tab `from`; its page slides in from the side it was on (--dir).
-export function homeHtml({ tab = "play", from = tab, fresh = false, ...form }) {
+export function homeHtml({ tab = "play", ...form }) {
   const p = panes(form);
-  const body = TABS.map((t) => `<div class="pane${t === tab && fresh ? " enter" : ""}" role="tabpanel" id="pane-${t}" aria-labelledby="tab-${t}"${t === tab ? "" : " inert"}>${p[t]}</div>`).join("");
+  const body = TABS.map((t) => `<div class="pane" role="tabpanel" id="pane-${t}" aria-labelledby="tab-${t}"${t === tab ? "" : " inert"}>${p[t]}</div>`).join("");
   // rewards: the season pass and your crates (locker.js rewardsRow), above the logo; invites dock over the row (app.js).
   return `<div class="home at-${tab}${form.fold && tab === "play" ? ` f-${form.fold}` : ""}">
 <div class="hero"><div class="bpslot" id="bpslot">${form.rewards ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml(form.look)}</div>
-<section class="panel tabbed">${navHtml(tab, form.waiting)}${tab === "play" && form.seat ? "" : form.banner}<div class="panes" style="--dir:${Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))}">${body}</div></section></div>`;
+<section class="panel tabbed">${navHtml(tab, form.waiting)}${tab === "play" && form.seat ? "" : form.banner}<div class="panes">${body}</div></section></div>`;
 }
 
 // A page one step in from a tab (the Locker and past games from Profile, a player from the leaderboard): a way back.

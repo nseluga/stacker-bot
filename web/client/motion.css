@@ -38,10 +38,6 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 }
 @keyframes tipop { from { scale: .75; } }
 
-/* A tab's page comes in from the side it was on (--dir, render.js). */
-.pane.enter { animation: panein var(--mid) var(--ease); }
-@keyframes panein { from { opacity: 0; translate: calc(var(--dir, 0) * 32px) 0; } }
-
 /* ---- Lists and tiles arrive one after another, quickly. Only new ones do: a redraw leaves the rest alone ---- */
 :is(.lkgrid, .lkranks, .lkthemes, .lkpane, .learn, .board tbody, .fl2, .prows) > * { animation: rise var(--mid) var(--ease) backwards; animation-delay: calc(var(--k, 0) * 20ms); }
 .lkpane > :is(.lkgrid, .lkranks, .lkthemes) { animation: none; } /* its tiles do */
@@ -61,8 +57,9 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 ::view-transition-group(*) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 ::view-transition-old(page), ::view-transition-old(pagetop), ::view-transition-old(tabbar) { animation: screenout .18s linear both; } /* --ease is half done in two frames: the page would drop out, not fade */
 .held::view-transition-old(*) { animation-play-state: paused; } /* arrive() in motion.js: until the new screen is painted */
-.held #screen > :not(.home), .held .home > .hero, .held .home > .panel > .panes { will-change: opacity; } /* painted while it waits, not once its fade is running */
+.held #screen > :not(.home), .held .home > .hero, .held .home > .panel > .panes, .held .home .pane { will-change: opacity; } /* painted while it waits, not once its fade is running */
 [data-way="back"] { --far: .94; } /* going back, it sinks away */
+[data-way="side"] { --far: 1; } /* another tab: home stays where it is */
 @keyframes screenout { to { opacity: 0; scale: var(--far, 1.05); } }
 @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { ::view-transition-old(tabbar) { animation: bardrop var(--mid) var(--ease) both; } } /* along the bottom of the screen */
 [data-bar="stays"]::view-transition-old(tabbar) { animation: none; opacity: 0; } /* the next screen has it too: arrive() slides the new one */

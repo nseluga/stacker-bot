@@ -9,7 +9,7 @@ test("friends tab: a friend sitting at your own table reads 'at your table' and 
   const { homeHtml } = await import("../client/render.js");
   const friends = { name: "Me", friends: [{ name: "Ann", status: "table", phase: "lobby", code: "ABCD", open: 2 }], incoming: [], sent: [] };
   const other = homeHtml({ tab: "friends", friends, err: {} });
-  assert.match(other, />table ABCD · 2 open</);
+  assert.match(other, />2 seats open</);
   assert.match(other, /href="#lobby=ABCD">Join/);
   const mine = homeHtml({ tab: "friends", friends, err: {}, myTable: "ABCD" });
   assert.match(mine, /at your table/);

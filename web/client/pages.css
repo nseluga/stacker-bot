@@ -24,7 +24,7 @@ html:root:not([data-skin="rooftop"], [data-skin="notebook"]) .btn:not(.bigplay):
 .bki { flex: none; box-sizing: border-box; width: 60px; height: 60px; padding: 14px; margin-bottom: 6px; border-radius: 18px; background: var(--tile); box-shadow: var(--raise); fill: none; stroke: var(--amber); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .blank b { font: 700 1.2rem/1.2 var(--ui); }
 .blank p { margin: 0; max-width: 34ch; color: var(--mute); font-size: .95rem; line-height: 1.45; text-wrap: balance; }
-.blank .actions { display: grid; width: min(100%, 17rem); gap: 10px; margin: 14px 0 0; }
+.blank .actions { display: grid; grid-auto-flow: row; width: min(100%, 17rem); gap: 10px; margin: 14px 0 0; }
 
 /* ---- Rows: a friend, a player on Ranks ---- */
 .fl2, .prows { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
@@ -32,7 +32,8 @@ html:root:not([data-skin="rooftop"], [data-skin="notebook"]) .btn:not(.bigplay):
 .frow-hd { min-height: 60px; padding: 6px 6px 8px 12px; }
 .frow.req .frow-hd { padding-right: 12px; }
 .frow-tog, .frow-hd { gap: 12px; }
-.frow .fn b { font: 700 1rem/1.25 var(--ui); }
+@media (max-width: 350px) { .frow-tog, .frow-hd { gap: 8px; } .frow .chevbtn { width: 28px; } .frow .fprim .btn { min-width: 3.7rem; } } /* the smallest phones: the words had 50px beside Join */
+.frow .fn b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: 700 1rem/1.25 var(--ui); } /* a long name takes two lines at most */
 .frow .fn .aside { font-size: .82rem; }
 .fl2 .btn, .frow-acts .btn { min-height: 38px; }
 .frow-acts { padding: 2px 12px 12px 66px; }

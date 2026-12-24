@@ -9,7 +9,7 @@ const src = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
 const a = src.indexOf("const DEPTH ="), b = src.indexOf("function draw() {", a);
 assert.ok(a >= 0 && b > a, "app.js no longer has DEPTH ... draw");
 
-function app({ transitions = true, calm = false } = {}) {
+function app({ transitions = true, calm = false, slow = false } = {}) {
   const log = [], at = { kind: "home", route: {}, now: 0 }, classes = new Set(), S = {}, timers = [];
   let take; // asking again while one is pending makes the browser give up the first and run its change at once
   const document = {
@@ -17,8 +17,8 @@ function app({ transitions = true, calm = false } = {}) {
     documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) }, dataset: {} },
     ...(transitions && { startViewTransition: (f) => { log.push("picture asked for"); take?.(); take = f; return { ready: Promise.resolve() }; } }),
   };
-  const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "setTimeout", "clearTimeout", `${src.slice(a, b)}; return render;`)(
-    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way) => log.push(`arrive ${way}`), () => at.route, (f, ms) => timers.push([at.now + ms, f]), () => { timers.length = 0; });
+  const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "setTimeout", "clearTimeout", "homeParts", "TABS", `${src.slice(a, b)}; return render;`)(
+    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way, _was, seen, tabs) => { log.push(`arrive ${way}${tabs ? ` ${tabs.dir}` : ""}`); if (slow) at.seen = seen; else seen(); }, () => at.route, (f, ms) => timers.push([at.now + ms, f]), () => { timers.length = 0; }, () => new Set(), ["friends", "play", "ranks", "profile"]);
   return { log, at, S, classes, render, picture: () => { const f = take; take = null; f(); },
     go: (kind, route = {}) => { Object.assign(at, { kind, route }); render(); }, // the address changed
     later: (ms) => { at.now += ms; for (const t of timers.splice(0)) t[0] <= at.now ? t[1]() : timers.push(t); } };
@@ -46,6 +46,39 @@ test("a second change before the picture is taken lands on the last page asked f
   assert.deepEqual(p.log, ["draw home", "picture asked for", "draw table", "arrive in"]);
   p.render();
   assert.equal(p.log.length, 5, "no second change to a page that is already up");
+});
+
+// Locker then Play 70 ms later: the second picture was of a page at 1% opacity, and the floor stood empty for 0.2 s.
+test("a change while the last page is still fading in waits for it, then goes to the last page asked for", () => {
+  const p = app({ slow: true });
+  p.render();
+  p.go("locker"); p.picture();
+  const n = p.log.length;
+  p.go("table"); p.go("home");
+  assert.equal(p.log.length, n, "no picture of a page that can't be seen yet");
+  p.go("locker"); // an update of the page that is up still draws
+  assert.equal(p.log.at(-1), "draw locker");
+  p.go("home");
+  p.at.seen(); p.picture();
+  assert.deepEqual(p.log.slice(-3), ["picture asked for", "draw home", "arrive back"]);
+  p.at.seen();
+  assert.equal(p.log.at(-1), "arrive back", "nothing more to do");
+});
+
+// Play to Friends was a cut: the logo, the table and the pass went in one frame, and an empty panel stood for three.
+test("home's tabs dissolve into each other like any other page, from the side the tab is on", () => {
+  const p = app({ slow: true });
+  p.S.tab = "play"; p.render();
+  const tab = (t) => { p.S.tab = t; p.render(); };
+  tab("ranks"); assert.equal(p.log.at(-1), "picture asked for");
+  p.picture(); assert.deepEqual(p.log.slice(-2), ["draw home", "arrive side 1"]);
+  const n = p.log.length;
+  tab("profile"); tab("friends"); // quick taps
+  assert.equal(p.log.length, n, "waits until Ranks can be seen");
+  p.at.seen(); p.picture(); assert.equal(p.log.at(-1), "arrive side -1", "then goes to the last one");
+  p.at.seen(); p.render(); assert.equal(p.log.at(-1), "draw home", "an update of the open tab fades nothing");
+  p.go("locker"); p.picture(); assert.equal(p.log.at(-1), "arrive in", "the Locker is a page of its own");
+  p.at.seen(); p.go("home"); p.picture(); assert.equal(p.log.at(-1), "arrive back");
 });
 
 test("reduced motion and browsers without screen pictures change at once", () => {
