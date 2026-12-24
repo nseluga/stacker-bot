@@ -14,7 +14,7 @@ function app({ transitions = true, calm = false, slow = false } = {}) {
   let take; // asking again while one is pending makes the browser give up the first and run its change at once
   const document = {
     hidden: false,
-    documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) }, dataset: {} },
+    documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle: (c, on) => classes[on ? "add" : "delete"](c) }, dataset: {} },
     ...(transitions && { startViewTransition: (f) => { log.push("picture asked for"); take?.(); take = f; return { ready: Promise.resolve() }; } }),
   };
   const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "setTimeout", "clearTimeout", "homeParts", "TABS", `${src.slice(a, b)}; return render;`)(
@@ -71,13 +71,14 @@ test("home's tabs dissolve into each other like any other page, from the side th
   p.S.tab = "play"; p.render();
   const tab = (t) => { p.S.tab = t; p.render(); };
   tab("ranks"); assert.equal(p.log.at(-1), "picture asked for");
+  assert.ok(p.classes.has("turntab"), "on a laptop the tab bar stays out of the picture, or it blinks");
   p.picture(); assert.deepEqual(p.log.slice(-2), ["draw home", "arrive side 1"]);
   const n = p.log.length;
   tab("profile"); tab("friends"); // quick taps
   assert.equal(p.log.length, n, "waits until Ranks can be seen");
   p.at.seen(); p.picture(); assert.equal(p.log.at(-1), "arrive side -1", "then goes to the last one");
   p.at.seen(); p.render(); assert.equal(p.log.at(-1), "draw home", "an update of the open tab fades nothing");
-  p.go("locker"); p.picture(); assert.equal(p.log.at(-1), "arrive in", "the Locker is a page of its own");
+  p.go("locker"); assert.ok(!p.classes.has("turntab")); p.picture(); assert.equal(p.log.at(-1), "arrive in", "the Locker is a page of its own");
   p.at.seen(); p.go("home"); p.picture(); assert.equal(p.log.at(-1), "arrive back");
 });
 

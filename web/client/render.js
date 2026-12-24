@@ -277,7 +277,7 @@ function friendStatus(f, mine) {
   if (f.status === "offline") return ["offline", ""];
   if (f.status === "online") return ["online", ""];
   if (f.phase === "lobby") return [f.open ? `${f.open} ${f.open === 1 ? "seat" : "seats"} open` : "at a full table", f.open ? `<a class="btn" href="#lobby=${esc(f.code)}">Join</a>` : ""];
-  return ["playing now", `<a class="btn ghost" href="#lobby=${esc(f.code)}">Watch</a>`];
+  return ["playing", `<a class="btn ghost" href="#lobby=${esc(f.code)}">Watch</a>`];
 }
 const nameBtn = (act, name, label, cls = "ghost") => `<button type="button" data-act="${act}" data-name="${esc(name)}" class="btn ${cls}">${esc(label)}</button>`;
 // A player in a list: their own avatar, with a green dot while they're on.
@@ -285,9 +285,9 @@ const face = (look, on = false) => `<span class="pface${on ? " on" : ""}" aria-h
 // A page with nothing on it yet: a picture, what goes here, and the way to fill it.
 const blank = (pic, title, line, acts = "") => `<div class="blank">${icon(pic, "bki")}<b>${title}</b><p>${line}</p>${acts ? `<div class="actions start">${acts}</div>` : ""}</div>`;
 // One friend: a compact row whose actions slide open under it when its chevron (or the name) is tapped. `primary` is
-// the one action shown on the row itself. app.js toggles `.open` in place so the slide animates; `open` keeps it across renders.
+// the one action shown on the row itself; offline, that can only be an invite, which their phone shows. app.js toggles `.open` in place so the slide animates; `open` keeps it across renders.
 function friendRow(f, primary, acts, open, mine) {
-  return `<li class="frow${open ? " open" : ""}"><div class="frow-hd"><div class="frow-tog" data-act="frow" data-name="${esc(f.name)}">${face(f.look, isOn(f))}<span class="fn"><b>${esc(f.name)}</b><span class="aside">${esc(f.status === "offline" && f.push ? "app closed · gets a notification" : friendStatus(f, mine)[0])}</span></span></div>${primary ? `<span class="fprim">${primary}</span>` : ""}<button type="button" class="chevbtn" data-act="frow" data-name="${esc(f.name)}" aria-label="Actions for ${esc(f.name)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span></button></div>
+  return `<li class="frow${open ? " open" : ""}"><div class="frow-hd"><div class="frow-tog" data-act="frow" data-name="${esc(f.name)}">${face(f.look, isOn(f))}<span class="fn"><b>${esc(f.name)}</b><span class="aside">${esc(f.status === "offline" && primary ? "gets notified" : friendStatus(f, mine)[0])}</span></span></div>${primary ? `<span class="fprim">${primary}</span>` : ""}<button type="button" class="chevbtn" data-act="frow" data-name="${esc(f.name)}" aria-label="Actions for ${esc(f.name)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span></button></div>
 <div class="frow-dd"${open ? "" : " inert"}><div><div class="frow-acts">${acts}</div></div></div></li>`;
 }
 // The friends list, on the Friends tab and (with `invite`: { lobby, invited }) in the lobby's Friends sheet, where each

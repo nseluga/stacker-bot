@@ -918,15 +918,18 @@ function render() {
     const deep = (k) => DEPTH[/^\w*/.exec(k)[0]] ?? 1, from = tabOf(old), to = tabOf(lastKind);
     const way = from && to ? "side" : deep(lastKind) >= deep(old) ? "in" : "back";
     const tabs = way === "side" ? { had: homeParts(screen), dir: Math.sign(TABS.indexOf(to) - TABS.indexOf(from)) } : null;
-    const bar = () => screen.querySelector(".tabs.nav"), was = bar()?.getBoundingClientRect();
+    const bar = () => screen.querySelector(".tabs.nav"), home = bar()?.closest(".home");
+    let was = bar()?.getBoundingClientRect();
     html.classList.remove("leaving"); html.dataset.way = way;
     draw();
+    if (home && bar() && !bar().closest(".home") && getComputedStyle(bar()).position !== "fixed") was = null; // on a laptop it would slide out from under the picture of home's panel: it fades in with its page instead
     html.dataset.bar = was && bar() ? "stays" : "";
     landing = true;
     arrive(screen, way, was, () => { landing = false; if (pageKind() !== lastKind) render(); }, tabs);
   };
   if (!document.startViewTransition || document.hidden) return next();
   turning = true;
+  html.classList.toggle("turntab", !!(tabOf(lastKind) && tabOf(kind))); // before lastKind moves on
   html.classList.add("leaving");
   document.startViewTransition(next).ready.catch(() => {}); // a newer transition can cut this one short; that is fine
 }
@@ -1203,7 +1206,7 @@ function drawScreen() {
     ? joinHtml({ code: r.lobbyCode, name: form.name, first: !!S.profile && !S.profile.named, fresh: !S.profile?.played, pending: S.pending || !!S.gate?.quiet, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
     : homeHtml({ ...form, sound: S.sound, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: S.tab, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
-  if (!r.lobbyCode && S.tabOn !== S.tab) { S.tabOn = S.tab; screen.querySelector(".panes").scrollTop = 0; } // on a phone the tabs share one scroll box: each opens at its top
+  if (!r.lobbyCode && S.tabOn !== S.tab) { S.tabOn = S.tab; for (const el of screen.querySelectorAll(".panes, .pane")) el.scrollTop = 0; } // each tab opens at its top; on a phone they share one scroll box
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
   const done = $(Object.keys(actOf).find((id) => actOf[id] === S.justSaved));
   if (done) done.value = done.defaultValue; // still focused, so the redraw left its text alone

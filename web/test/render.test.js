@@ -16,6 +16,16 @@ test("friends tab: a friend sitting at your own table reads 'at your table' and 
   assert.doesNotMatch(mine, /href="#lobby=ABCD">Join/);
 });
 
+test("friends rows: short words, so a name, its status and a button fit one line on a small phone", async () => {
+  const { homeHtml } = await import("../client/render.js");
+  const friends = { name: "Me", friends: [{ name: "Ann", status: "table", phase: "hand", code: "ABCD" }, { name: "Bob", status: "offline", push: true }], incoming: [], sent: [] };
+  const tab = homeHtml({ tab: "friends", friends, err: {} });
+  assert.match(tab, />playing</);
+  assert.match(tab, /href="#lobby=ABCD">Watch/);
+  assert.match(tab, />offline</); // nothing to send them from here
+  assert.doesNotMatch(tab, /gets notified/);
+});
+
 test("profile: your avatar shows as a badge linking to the Locker, on the page and the home tab; not on someone else's page", async () => {
   const { homeHtml, profileHtml } = await import("../client/render.js");
   const p = { name: "Me", rating: 1000, matches: 0, wins: 0, recent: [] };

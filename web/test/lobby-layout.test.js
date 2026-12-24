@@ -33,6 +33,13 @@ test("lobby: no season pass button", () => {
   for (const s of [0, null]) assert.doesNotMatch(render({ seat: s }), /data-act="passPop"|>Pass</, String(s));
 });
 
+// catches: the long "app closed" line coming back, which wrapped beside Invite on every phone.
+test("lobby: an offline friend who can be invited reads 'gets notified'; one who can't reads 'offline'", () => {
+  const html = render({ friends: { ...friends, friends: [{ name: "Ann", status: "offline", push: true }, { name: "Bob", status: "offline" }] } });
+  assert.match(html, />Ann<\/b><span class="aside">gets notified</);
+  assert.match(html, />Bob<\/b><span class="aside">offline</);
+});
+
 // catches: table settings shown to a guest, or the player's own settings (sound, theme) missing from the lobby's sheet.
 test("lobby settings sheet: host gets table settings and their own; a guest only their own", () => {
   const prefs = { skins: [["", "Patio"]], skin: "", sound: true };
