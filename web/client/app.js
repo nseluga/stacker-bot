@@ -1458,7 +1458,7 @@ screen.addEventListener("click", (e) => {
     const me = S.friends?.name ?? S.profile?.name;
     const code = S.lobby?.code;
     if (act === "share" && code) shareText(`Come play Big Two with me on Stacker! Join my table ${code}:`, `${SITE}/#lobby=${code}`, e.target);
-    else shareText(`Play Big Two with me on Stacker!${me ? ` Add me as a friend: ${me}` : ""}`, `${SITE}/#friends`, e.target);
+    else shareText(`Play Big Two with me on Stacker!${me ? ` Add me as a friend: ${me}` : ""}`, APP_STORE_WEB, e.target);
   } else if (act === "pastCode") {
     S.pastCode = val("pastcode").toUpperCase();
     if (S.pastCode) net.send({ type: "game", code: S.pastCode, pid });
