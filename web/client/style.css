@@ -411,6 +411,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 /* clutter on the table: bottle caps and stray card backs */
 .mess { position: absolute; inset: 0; pointer-events: none; }
 .mess i, .floor i { position: absolute; translate: -50% -50%; }
+.floor i { transition: opacity .3s; } .floor i.off { opacity: 0; } /* app.js clearFloor(): it would lie under something */
 .mess .cap { width: 3.4cqw; height: 3.4cqw; }
 .mess .stain { width: 13cqw; height: 13cqw; border-radius: 50%; border: 2px solid rgba(190,140,90,.13); box-shadow: inset 0 0 0 4px rgba(120,80,40,.06); }
 .mess .stray { width: 7cqw; height: 10cqw; border-radius: .8cqw; }
@@ -524,7 +525,6 @@ html[data-skin] .tabs.nav button { min-width: 0; font-size: clamp(.68rem, 1.15vw
   html:root .home .panel.tabbed { z-index: 60; padding-top: 18px; padding-bottom: 20px; }
   html:root .tabs.nav { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 4px 4px max(6px, calc(env(safe-area-inset-bottom) - 12px)); border-radius: 0; box-shadow: none;
     background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid var(--line); }
-  .leaving .tabs.nav { view-transition-name: tabbar; } /* motion.css: drops away with the old screen */
   html:not([data-skin]) .tabs.nav { background: rgba(22, 22, 28, .94); border-top-color: rgba(255, 255, 255, .08); }
   html:root .tabs.nav button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 44px; font-size: .66rem; }
   html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"]) { color: var(--amber); }

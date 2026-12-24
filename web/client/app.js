@@ -371,11 +371,10 @@ function clearFloor(fresh) {
     const busy = [...document.querySelectorAll(CONTENT)].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
     shut.forEach((p) => (p.style.display = ""));
     for (const i of floor.children) {
-      if (!reset && i.style.visibility === "hidden") continue;
-      i.style.visibility = "visible";
+      if (!reset && i.classList.contains("off")) continue;
       const p = i.getBoundingClientRect();
       const hit = busy.some((b) => p.left < b.right + pad && p.right > b.left - pad && p.top < b.bottom + pad && p.bottom > b.top - pad);
-      i.style.visibility = hit ? "hidden" : "visible";
+      i.classList.toggle("off", hit);
     }
   });
 }
@@ -868,20 +867,30 @@ function screenKind() {
 }
 // How far in from home each screen is: a deeper one opens towards you, going back sinks away (motion.css "Screens").
 const DEPTH = { home: 0, lobby: 2, table: 3, player: 2, games: 2 };
-let lastKind = null;
+let lastKind = null, turning = false;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function render() {
   // Play again: the results stay up until the next deal, so home does not flash past in between.
   if (S.again && S.quick) return drawGate();
   S.again = false;
-  const kind = screenKind(), html = document.documentElement, bars = () => !!screen.querySelector(".tabs.nav"), barred = bars(), moved = lastKind !== null && kind !== lastKind && !calm.matches;
+  // The browser takes its picture of the old screen a moment after it is asked. A redraw in that gap would put the new
+  // screen in the picture, and it would flash up whole before fading in. So nothing draws until next() does.
+  if (turning) return;
+  const kind = screenKind(), html = document.documentElement, moved = lastKind !== null && kind !== lastKind && !calm.matches;
   const way = (DEPTH[kind] ?? 1) >= (DEPTH[lastKind] ?? 1) ? "in" : "back";
-  lastKind = kind;
-  if (!moved) return draw();
+  if (!moved) return lastKind = kind, draw();
   // Only the old screen is turned into a picture, which fades out over the new one. The new one is live from its first
   // frame: a screen that is itself a picture can't be tapped until the transition ends.
-  const next = () => { html.classList.remove("leaving"); html.dataset.way = way; draw(); html.dataset.bar = barred && bars() ? "stays" : ""; arrive(screen, way, barred); };
-  if (!document.startViewTransition) return next();
+  const next = () => {
+    turning = false; lastKind = screenKind(); // what was asked for in the meantime counts
+    const bar = () => screen.querySelector(".tabs.nav"), was = bar()?.getBoundingClientRect();
+    html.classList.remove("leaving"); html.dataset.way = way;
+    draw();
+    html.dataset.bar = was && bar() ? "stays" : "";
+    arrive(screen, way, was);
+  };
+  if (!document.startViewTransition || document.hidden) return next();
+  turning = true;
   html.classList.add("leaving");
   document.startViewTransition(next).ready.catch(() => {}); // a newer transition can cut this one short; that is fine
 }

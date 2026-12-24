@@ -57,12 +57,13 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 :root { view-transition-name: none; }
 .leaving #screen { view-transition-name: page; }
 .leaving header.top { view-transition-name: pagetop; }
+.leaving .tabs.nav { view-transition-name: tabbar; }
 ::view-transition { pointer-events: none; }
-::view-transition-old(page), ::view-transition-old(pagetop) { animation: screenout var(--mid) var(--ease) both; }
+::view-transition-old(page), ::view-transition-old(pagetop), ::view-transition-old(tabbar) { animation: screenout .16s var(--ease) both; }
 [data-way="back"] { --far: .94; } /* going back, it sinks away */
 @keyframes screenout { to { opacity: 0; scale: var(--far, 1.05); } }
-::view-transition-old(tabbar) { animation: bardrop var(--mid) var(--ease) both; }
-[data-bar="stays"]::view-transition-old(tabbar) { animation: none; opacity: 0; } /* the next screen has it too, in the same place */
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { ::view-transition-old(tabbar) { animation: bardrop var(--mid) var(--ease) both; } } /* along the bottom of the screen */
+[data-bar="stays"]::view-transition-old(tabbar) { animation: none; opacity: 0; } /* the next screen has it too: arrive() slides the new one */
 @keyframes bardrop { to { translate: 0 100%; } }
 
 /* ---- Popups, sheets and toasts leave as well as arrive ---- */

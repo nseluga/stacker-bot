@@ -11,24 +11,36 @@ export function glide(root = document) {
   for (const row of root.querySelectorAll(PICKERS)) {
     const el = row.querySelector(CHOSEN);
     if (!el?.offsetWidth) continue; // none chosen, or the row is hidden
-    const r = row.getBoundingClientRect(), b = el.getBoundingClientRect(), k = row.offsetWidth / r.width; // k: the screen may still be growing in
-    const key = row.matches(".nav") ? PICKED : row, was = last.get(key), now = { el, x: (b.left - r.left) * k, y: (b.top - r.top) * k, w: el.offsetWidth };
+    const r = row.getBoundingClientRect(), b = el.getBoundingClientRect();
+    // As shares of the row, which may still be growing in, or be a different width on the next screen (the main bar).
+    const key = row.matches(".nav") ? PICKED : row, was = last.get(key), now = { el, x: (b.left - r.left) / r.width, y: (b.top - r.top) / b.height, w: b.width / r.width };
     last.set(key, now);
     if (!was || was.el === el || matchMedia("(prefers-reduced-motion: reduce)").matches) continue;
-    el.animate([{ translate: `${was.x - now.x}px ${was.y - now.y}px`, width: `${was.w}px` }, { translate: "0 0", width: `${now.w}px` }],
+    const full = parseFloat(getComputedStyle(el, "::before").width) / el.offsetWidth, wide = full * was.w / now.w; // the light's width, in buttons
+    el.animate([{ translate: `${(was.x - now.x) / now.w / wide * 100}% ${(was.y - now.y) * 100}%`, width: `${wide * 100}%` }, { translate: "0% 0%", width: `${full * 100}%` }],
       { duration: 260, easing: EASE, pseudoElement: "::before" });
   }
 }
 
 // A new screen comes in: from a little small when it is deeper in, from a little large on the way back. What holds things
-// fixed to the window only fades, as a scale would move them with it; the phone's tab bar rises into place, unless the
-// screen before had it too (barred): then it never moved.
-export function arrive(screen, way, barred) {
-  const go = (el, from) => el.animate([from, {}], { duration: 240, easing: EASE }), grow = { opacity: 0, scale: way === "in" ? .95 : 1.04 };
+// fixed to the window only fades, as a scale would move them with it. It waits a moment for the old one to clear, or for
+// a few frames there would be text on top of text. The tab bar is one bar to the player: when the
+// screen before had it too (was: where), it slides from there to its new place and size; on phones it never moved.
+export function arrive(screen, way, was) {
+  const go = (el, from, to = {}, more) => el.animate([from, to], { duration: 240, easing: EASE, ...more }), wait = { delay: 60, fill: "backwards" };
+  const grow = { opacity: 0, scale: way === "in" ? .96 : 1.03 };
   const bar = screen.querySelector(".tabs.nav"), fixed = bar && getComputedStyle(bar).position === "fixed";
-  for (const el of screen.children) if (!el.matches(".home") && !(fixed && el === bar)) go(el, el.matches(".sheetwrap, .rvscreen") ? { opacity: 0 } : grow);
-  for (const el of screen.querySelectorAll(":scope > .home > .hero, .home > .panel > .panes")) go(el, grow);
-  if (fixed && !barred) go(bar, { translate: "0 100%" });
+  for (const el of screen.children) if (!el.matches(".home") && !(el === bar && (fixed || was))) go(el, el.matches(".sheetwrap, .rvscreen") ? { opacity: 0 } : grow, {}, wait);
+  for (const el of screen.querySelectorAll(":scope > .home > .hero, .home > .panel > .panes")) go(el, grow, {}, wait);
+  const home = screen.querySelector(":scope > .home > .panel");
+  if (home) go(home, { opacity: 0 }, {}, { ...wait, pseudoElement: "::before" }); // its backing; the bar on it moves by itself
+  if (fixed && !was) go(bar, { translate: "0 100%" });
+  if (fixed || !bar || !was) return;
+  const wide = bar.getBoundingClientRect().width;
+  bar.style.width = `${was.width}px`; // where the bar would be at its old width: the slide starts from there
+  const at = bar.getBoundingClientRect();
+  bar.style.width = "";
+  go(bar, { translate: `${was.left - at.left}px ${was.top - at.top}px`, width: `${was.width}px` }, { width: `${wide}px` });
 }
 
 // Play an element's CSS animation again from the start.

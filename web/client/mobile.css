@@ -318,7 +318,6 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   /* the tab bar along the bottom, as on a phone held upright */
   html:root .tabs.nav { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-radius: 0; box-shadow: none;
     background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid var(--line); }
-  .leaving .tabs.nav { view-transition-name: tabbar; } /* motion.css: drops away with the old screen */
   html:root .tabs.nav button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 48px; font-size: .68rem; }
   html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"]) { color: var(--amber); }
   html:root .tabs .ti { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
