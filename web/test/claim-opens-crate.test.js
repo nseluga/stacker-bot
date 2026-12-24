@@ -29,6 +29,7 @@ globalThis.document = {
   createElementNS: () => fakeEl(),
   body: { append(el) { byId.set(el.id, el); const i = order.indexOf(el); if (i >= 0) order.splice(i, 1); order.push(el); } },
   querySelector: () => null,
+  querySelectorAll: () => order.filter((v) => !v.hidden), // only asked for the popups that are up
 };
 globalThis.location = { hash: "" };
 globalThis.addEventListener = () => {};
@@ -134,6 +135,21 @@ test("an Epic closed while it opens is off the count at once, and a note says wh
   onLocker(lk({ crates: NONE, opened: { tier: "epic", items: ["hat:party"] } }));
   assert.ok(!up("crateview"));
   assert.match(byId.get("cratenote").innerHTML, /Epic crate held <b>Party hat/i);
+});
+
+// catches: two taps in a row on "Open next" spending two crates, and the screen moved in the page (which flashes home)
+test("a double tap on Open next opens one crate, and the crate screen stays where it is", async () => {
+  onLocker(lk({ crates: { ...NONE, common: 3 } }));
+  onLockerClick("cratePop", { dataset: {} });
+  const append = document.body.append;
+  let moved = 0;
+  document.body.append = (el) => { moved++; append(el); };
+  tap("crateview", "cvAgain");
+  tap("crateview", "cvAgain");
+  await new Promise(setImmediate);
+  document.body.append = append;
+  assert.deepEqual(opened(), ["common"]);
+  assert.equal(moved, 0);
 });
 
 test("a tap beside the crate never loses its prize: closed before the first tap, kept while it opens", () => {

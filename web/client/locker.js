@@ -623,7 +623,7 @@ function overlay() {
     if (a === "cvClose" || a === "cvAll" || a === "cvPass") view.hidden = true;
     if (a === "cvTap") tapCrate();
     if (a === "cvEquip") { view.hidden = true; wearNow(view.dataset.item); }
-    if (a === "cvAgain" && bestCrate()) openNow(bestCrate());
+    if (a === "cvAgain") openNext();
     if (a === "cvAll") { L.tab = "crates"; location.hash = "#locker"; }
     if (a === "cvPass") openPass();
   }, backFromCrate);
@@ -649,9 +649,21 @@ function openCrates(tier) {
 <div class="actions"><button type="button" class="btn" data-act="cvPass">See the season pass</button><button type="button" class="btn ghost" data-act="cvClose">Close</button></div>`;
 }
 // Straight to the opening: the player has just asked for it (a claim, "Open next").
+// Open next: the last prize fades off the stage before the new crate fades on. inert: a second tap must not open two.
+let nexting = false;
+function openNext() {
+  if (nexting) return; // a double tap opens one crate, not two
+  nexting = true;
+  const box = view.firstChild, fade = (frames, more) => [...box.children].map((c) => c.animate(frames, { duration: reduce() ? 0 : 130, ...more }).finished);
+  Promise.all(fade([{}, { opacity: 0 }], { fill: "forwards" })).then(() => {
+    if (view.hidden || !bestCrate()) return;
+    openNow(bestCrate());
+    fade([{ opacity: 0 }, {}]);
+  }).finally(() => (nexting = false));
+}
 function openNow(tier) {
   spin(tier);
-  document.body.append(view); // over the pass and the claimed rewards
+  if ([...document.querySelectorAll(".crateview:not([hidden])")].at(-1) !== view) document.body.append(view); // over the pass and the claimed rewards; only then, for a move restarts its fade
   tapCrate();
 }
 // chest: a keepsake ({ item, title }) already yours, so a tap reveals it without asking the server.

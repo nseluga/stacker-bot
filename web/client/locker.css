@@ -189,14 +189,16 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .crateview:has(.opener) { grid-template-rows: minmax(0, 1fr); overflow: hidden; background: #0b0a10; }
 .cvbox.opener { --ink: #f6efe4; --mute: #b9b2c4; position: relative; width: min(520px, 100%); height: min(640px, 100%); padding: 8px 4px; display: grid; grid-template-rows: auto minmax(0, 1fr) 104px 112px; justify-items: center; border: 0; background: none; box-shadow: none; color: var(--ink); }
 .opener::before, .opener::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
-.opener::before { inset: -100vmax; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 55%, #16131f), color-mix(in srgb, var(--rc) 16%, #100e17) 340px, #0b0a10 640px); }
-.opener::after { left: 50%; top: 40%; width: 680px; height: 680px; margin: -340px; border-radius: 50%; opacity: .5; background: repeating-conic-gradient(color-mix(in srgb, var(--rc) 60%, #fff) 0 9deg, transparent 9deg 24deg);
+@property --stage { syntax: "<color>"; inherits: true; initial-value: #9aa4b1; } /* a registered colour can blend: the crate's light turns into the prize's */
+.cvbox.opener { --stage: var(--rc); transition: --stage .45s ease-out, scale var(--fast) ease-in; }
+.opener::before { inset: -100vmax; background: radial-gradient(circle, color-mix(in srgb, var(--stage) 55%, #16131f), color-mix(in srgb, var(--stage) 16%, #100e17) 340px, #0b0a10 640px); }
+.opener::after { left: 50%; top: 40%; width: 680px; height: 680px; margin: -340px; border-radius: 50%; opacity: .5; transition: opacity .45s; background: repeating-conic-gradient(color-mix(in srgb, var(--stage) 60%, #fff) 0 9deg, transparent 9deg 24deg);
   -webkit-mask: radial-gradient(circle, #000, transparent 66%); mask: radial-gradient(circle, #000, transparent 66%); animation: cvrays 40s linear infinite; }
-.opener.won::after { opacity: .85; animation-duration: 16s; }
+.opener.won::after { opacity: .85; }
 .opener.none::after { display: none; }
 @keyframes cvrays { to { rotate: 360deg; } }
-.opener h2 { margin: 0; font: 900 2.1rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, .45); text-wrap: balance; }
-.opener h2 small { display: block; margin-bottom: 6px; font: 800 .85rem/1 var(--ui); letter-spacing: .04em; text-transform: none; color: color-mix(in srgb, var(--rc) 60%, #fff); }
+.opener h2 { margin: 0; font: 900 2.1rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, .45); text-wrap: balance; transition: color .45s; }
+.opener h2 small { display: block; transition: opacity .3s; margin-bottom: 6px; font: 800 .85rem/1 var(--ui); letter-spacing: .04em; text-transform: none; color: color-mix(in srgb, var(--stage) 60%, #fff); }
 .opener > * { grid-column: 1; }
 .opener > :is(.cvcrate, .cvreel, .cvprize) { grid-row: 2; align-self: center; margin: 0; }
 .opener .cvcrate { width: min(270px, 68vw, 40dvh); }
@@ -207,7 +209,7 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .opener > :is(.cvsub, .cvwon) { grid-row: 3; margin: 0; }
 .opener .cvsub { font-size: 1rem; color: var(--ink); }
 .opener .cvwon b { font-size: 2.1rem; line-height: 1.05; color: #fff; } html .opener .cvwon .kick { display: inline-block; margin-bottom: 6px; padding: 4px 10px; border-radius: 99px; background: var(--rc); color: #14111b !important; font: 800 .8rem/1 var(--ui) !important; letter-spacing: .02em; text-transform: none; }
-.opener.won h2 { color: rgba(255, 255, 255, .7); } .opener.won h2 small { visibility: hidden; } .opener .cvwon .aside { display: block; margin-top: 4px; }
+.opener.won h2 { color: rgba(255, 255, 255, .7); } .opener.won h2 small { opacity: 0; } .opener .cvwon .aside { display: block; margin-top: 4px; }
 .cvprize { animation: cvprize .5s var(--pop) .25s both; }
 .cvprize .lkic { display: grid; place-items: center; height: auto; filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .55)); }
 .cvprize .lkic > svg:not(.card) { width: min(230px, 58vw, 36dvh); height: min(230px, 58vw, 36dvh); }
