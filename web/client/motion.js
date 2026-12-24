@@ -28,17 +28,18 @@ export function glide(root = document) {
 // screen before had it too (was: where), it slides from there to its new place and size; on phones it never moved.
 export function arrive(screen, way, was) {
   // A big page takes a phone 0.1 s to paint, and a fade runs on while it does: the first frame seen was the end of it.
-  // So both halves stand still until the new page has been painted once (the second frame from here).
+  // So both halves stand still until the new page has been painted once (the second frame from here). It waits at .01:
+  // Safari paints nothing at 0, and a table then came in whole.
   const html = document.documentElement, held = [];
   html.classList.add("held");
   requestAnimationFrame(() => requestAnimationFrame(() => { html.classList.remove("held"); for (const a of held) a.play(); }));
   const go = (el, from, to = {}, more) => { const a = el.animate([from, to], { duration: 240, easing: EASE, ...more }); a.pause(); held.push(a); }, wait = { delay: 60, fill: "backwards", easing: "ease" }; // EASE is half done in 40 ms: a page would pop in, not fade
-  const grow = { opacity: 0, scale: way === "in" ? .96 : 1.03 };
+  const none = { opacity: .01 }, grow = { ...none, scale: way === "in" ? .96 : 1.03 };
   const bar = screen.querySelector(".tabs.nav"), fixed = bar && getComputedStyle(bar).position === "fixed";
-  for (const el of screen.children) if (!el.matches(".home") && !(el === bar && (fixed || was))) go(el, el.matches(".sheetwrap, .rvscreen") ? { opacity: 0 } : grow, {}, wait);
+  for (const el of screen.children) if (!el.matches(".home") && !(el === bar && (fixed || was))) go(el, el.matches(".sheetwrap, .rvscreen") ? none : grow, {}, wait);
   for (const el of screen.querySelectorAll(":scope > .home > .hero, .home > .panel > .panes")) go(el, grow, {}, wait);
   const home = screen.querySelector(":scope > .home > .panel");
-  if (home) go(home, { opacity: 0 }, {}, { ...wait, pseudoElement: "::before" }); // its backing; the bar on it moves by itself
+  if (home) go(home, none, {}, { ...wait, pseudoElement: "::before" }); // its backing; the bar on it moves by itself
   if (fixed && !was) go(bar, { translate: "0 100%" });
   if (fixed || !bar || !was) return;
   const wide = bar.getBoundingClientRect().width;

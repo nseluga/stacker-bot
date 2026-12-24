@@ -858,7 +858,7 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
     : (lobby.ready ?? []).includes(seat) ? `<span class="rvnext aside">Ready · ${readyTally}</span>`
     : btn("nextHand", alone ? "Next hand" : `Ready (${readyTally})`, { pending, cls: "rvnext" });
   const sw = swing && swing.el < 600 ? ` swing${swing.back ? " back" : ""}" style="--el:${Math.round(el)}ms;--swel:${Math.round(swing.el)}ms` : `" style="--el:${Math.round(el)}ms`;
-  const review = reviewing ? `<section class="rvscreen" aria-label="Hand review"><div class="rvbar"><button type="button" class="btn ghost rvback" data-act="review"><span aria-hidden="true">‹</span> Back</button><b>Hand review</b>${barNext}</div>
+  const review = reviewing ? `<section class="rvscreen" data-out aria-label="Hand review"><div class="rvbar"><button type="button" class="btn ghost rvback" data-act="review"><span aria-hidden="true">‹</span> Back</button><b>Hand review</b>${barNext}</div>
 <div class="rvbody"><div id="review"></div></div></section>` : "";
   return `${chips([`Table ${esc(lobby.code)}`], won || seat === null ? "" : `<button type="button" class="mexit" data-act="leave" aria-label="Leave to the main menu"><span aria-hidden="true">‹</span> Exit</button>`)}<div class="overgrid reveal${reviewing ? " reviewing" : ""}${sw}"><section class="panel"${reviewing ? " inert" : ""}>
 <div class="overhead">${seal}${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span>${titleHtml}${sub ? `<p>${sub.trim()}</p>` : ""}${avg}</div>

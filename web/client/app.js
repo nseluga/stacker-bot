@@ -365,7 +365,7 @@ let clearing = 0, settled = 0, floorKey = "";
 function clearFloor(fresh) {
   cancelAnimationFrame(clearing);
   clearing = requestAnimationFrame(() => {
-    if (!floor.offsetParent) return; // hidden (a phone at a table, another skin): nothing to measure
+    if (!floor.offsetParent || getComputedStyle(floor).visibility === "hidden") return; // hidden (a phone at a table, another skin): nothing to measure
     const key = location.hash + "|" + [...screen.children].map((c) => c.className).join();
     const reset = fresh === true || key !== floorKey;
     floorKey = key;
@@ -1150,7 +1150,7 @@ function drawScreen() {
       keepReview(openStr, $("hostr"), JSON.stringify(over.record.hands), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askStrength, askControl, me: joined.seat }, "mountStartingHands"));
       titleFit.disconnect(); titleFit.observe($("hostr")); titleFit.observe(screen.querySelector(".overgrid")); // fires before the first paint too
       if (sameHand) screen.querySelector(".overbody").scrollTop = bodyTop; // on a phone the tables scroll, not the page (mobile.css)
-      if (S.reviewing) keepReview(open, $("review"), JSON.stringify(over.record), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, askControl, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
+      if (S.reviewing) keepReview(open, screen.querySelector(".rvscreen:not(.out) #review"), JSON.stringify(over.record), (el) => mountExtra("review", el, { record: over.record, names: lobby.seats.map((s) => s.name), agents: S.agents, askRank, askStrength, askControl, editorLink: phase === "matchOver", me: joined.seat }, "mountReview",
         () => S.scrollReview && ((S.scrollReview = false), $("review").scrollIntoView({ behavior: "smooth", block: "start" }))));
     } else if (st) {
       import("./review.js").catch(() => {}); // ready before the results need it, so their tables are there on the first paint

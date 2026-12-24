@@ -173,7 +173,7 @@ test("keepReview: same key keeps the mounted node (no re-ask), a new key remount
 
 // ---- review: its own screen at every width (the laptop uses the width) ----
 test("css: the review screen is fixed and hides the site header at every width; >=1100 only widens it", () => {
-  assert.match(mobile, /\nbody:has\(\.rvscreen\) header\.top, #screen:has\(\.rvscreen\) > \.topmeta \{ display: none; \}/);
+  assert.match(mobile, /\nbody:has\(\.rvscreen:not\(\.out\)\) header\.top, #screen:has\(\.rvscreen:not\(\.out\)\) > \.topmeta \{ opacity: 0; visibility: hidden;/);
   const m = mobile.match(/@media \(min-width: 1100px\) \{(.*?)\n\}/s);
   assert.ok(m);
   assert.doesNotMatch(m[1], /position: static|\.rvbar \{ display: none|overflow: visible|animation: none/);

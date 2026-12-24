@@ -91,24 +91,32 @@ export function mountRankPanel(el, { agents = [], askRank, getScenario, getHisto
   const out = el.querySelector(".rv-rank-out");
   const select = el.querySelector("select");
   let ticket = 0;
-  // hold: keep the panel at least as tall as before while it thinks, so the page doesn't shrink and pull the
-  // scroll up (then back down) on every step in the review.
-  const show = (html, hold = false) => {
-    el.style.minHeight = hold ? `${el.offsetHeight}px` : "";
+  // The panel grows or shrinks to a new answer, so the cards below it slide instead of jumping.
+  let glide;
+  const show = (html) => {
+    const from = el.offsetHeight;
+    glide?.cancel(); // or the height read below is its height
+    out.classList.remove("thinking");
     out.innerHTML = html;
+    const to = el.offsetHeight;
+    if (from && Math.abs(to - from) > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      glide = el.animate([{ height: `${from}px`, overflow: "clip" }, { height: `${to}px`, overflow: "clip" }], { duration: 240, easing: "cubic-bezier(.3, 0, .1, 1)" });
   };
-  async function refresh() {
+  // moved: ends when the cards of this step have landed. Both moves at once pulled the cards off their rows.
+  async function refresh(moved) {
     const mine = ++ticket;
     const scenario = getScenario();
     if (list.length === 0 || !askRank) return show(`<p class="rv-none">${NO_MODEL}</p>`);
     if (scenario === null) return show(`<p class="rv-none">Fix the problems above, then the bot will weigh every legal move.</p>`);
-    show(`<p class="rv-none">Thinking it over…</p>`, true);
+    if (out.querySelector(".rv-ranked")) out.classList.add("thinking"); // the last answer stays, dimmed if the next one is slow
+    else show(`<p class="rv-none">Thinking it over…</p>`);
     let ranked = null;
     try {
       ranked = await askRank(scenario, select.value, getHistory?.() ?? []);
     } catch {
       ranked = null;
     }
+    await moved;
     if (mine !== ticket) return;
     if (!Array.isArray(ranked) || ranked.length === 0) return show(`<p class="rv-none">${NO_MODEL}</p>`);
     const numDecks = CONFIGS[scenario.numPlayers]?.numDecks ?? 1;
@@ -341,8 +349,9 @@ export async function mountReview(container, { record, names = [], agents = [], 
     if (view[k] === at) return render();
     at = view[k];
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (document.startViewTransition && !calm) document.startViewTransition(render).ready.catch(() => {}); else render();
-    panel.refresh();
+    const step = document.startViewTransition && !calm ? document.startViewTransition(render) : render();
+    step?.ready.catch(() => {});
+    panel.refresh(step?.finished);
   }
   scrub.addEventListener("input", () => go(Number(scrub.value) - 1));
   container.querySelector(".rv-controls").addEventListener("click", (e) => {

@@ -425,7 +425,7 @@ body { background: var(--bg) url(/skins/pavers.svg) 50% 0 / 360px; position: rel
 html:not([data-skin]) body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(90% 60% at 50% 0%, rgba(255, 196, 120, .2), rgba(255, 180, 100, .06) 55%, transparent 80%), radial-gradient(120% 90% at 50% 38%, transparent 40%, rgba(8, 6, 5, .62)); }
 /* one screen tall from the top: a page that grows (the review opening under the results) doesn't stretch the props down */
-.floor { position: absolute; inset: 0 0 auto; height: min(100%, 100vh); z-index: -1; pointer-events: none; overflow: hidden; }
+.floor { position: absolute; inset: 0 0 auto; height: min(100%, 100vh); z-index: -1; pointer-events: none; overflow: hidden; transition: opacity .3s; }
 .floor .cup { width: 96px; height: 96px; border-radius: 50%; background: radial-gradient(circle, #4e1010 0 46%, #8a201c 47% 70%, #b52d27 71% 84%, #e9e3da 85%); box-shadow: 0 10px 20px rgba(0,0,0,.6); }
 .floor .can { width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle at 50% 62%, #444 0 14%, transparent 15%), radial-gradient(circle, #b9bcc1 0 62%, #7b7f86 63% 75%, #d4d6da 76%); box-shadow: 0 6px 12px rgba(0,0,0,.55); }
 .floor .canside { width: 110px; height: 56px; border-radius: 10px; background: linear-gradient(90deg, #8b8f95 0 4%, transparent 4% 96%, #8b8f95 96%), linear-gradient(#d6d8dc, #8e9298 45%, #5d6066); box-shadow: 0 8px 14px rgba(0,0,0,.55); }
@@ -434,7 +434,7 @@ html:not([data-skin]) body::after { content: ""; position: fixed; inset: 0; z-in
 .floor .face { width: 64px; } .floor .face .card { width: 100%; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
 .floor .cap { width: 34px; height: 34px; }
 .floor .lighter { width: 70px; height: 26px; border-radius: 5px; background: linear-gradient(90deg, #b9bcc1 0 22%, #3a6fa6 22%); box-shadow: 0 4px 8px rgba(0,0,0,.5); }
-@media (max-width: 860px) { .floor i { scale: .6; } body:has(.tablecol) .floor { display: none; } } /* narrow: the seats fill the floor, and the props lay under names and chips */
+@media (max-width: 860px) { .floor i { scale: .6; } body:has(.tablecol) .floor { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; } } /* narrow: the seats fill the floor, and the props lay under names and chips */
 /* Leaderboard names open that player's stats: same ink, a quiet underline that firms up on hover. */
 .plink { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
 .plink:hover, .plink:focus-visible { text-decoration-color: currentColor; }

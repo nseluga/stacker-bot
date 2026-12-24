@@ -40,7 +40,7 @@ test("skins hide the floor outright, so the floor rules cannot leak into them", 
 });
 
 test("review screen: site header / code chip hidden with no media query; popup rules are not fenced to narrow widths", () => {
-  assert.match(mobile, /\nbody:has\(\.rvscreen\) header\.top, #screen:has\(\.rvscreen\) > \.topmeta \{ display: none; \}/);
+  assert.match(mobile, /\nbody:has\(\.rvscreen:not\(\.out\)\) header\.top, #screen:has\(\.rvscreen:not\(\.out\)\) > \.topmeta \{ opacity: 0; visibility: hidden;/);
   assert.doesNotMatch(mobile, /@media \(max-width: 1099px\) \{ body:has\(\.rvscreen\)/);
   assert.match(mobile, /\nbody:has\(\.rvscreen\) \{ overflow: hidden; \}/);
 });

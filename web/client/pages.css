@@ -142,7 +142,7 @@ html:root .pbox > h3.kick { margin: 0 0 10px; color: var(--ink); font: 700 1.05r
 .lobbygrid .pod.open.up:not(.left, .right) .st { order: -1; margin-bottom: -6px; } /* the top chair's label goes where its name will: under the figure it lands on the table's rim */
 :is(.ring, .lobbygrid) .pod { pointer-events: none; } :is(.ring, .lobbygrid) .pod :is(button, a, select, [data-act], .dd, .dd *) { pointer-events: auto; } /* with 6 to 8 seats on a small phone, one seat's empty box lies over the next one's name or button */
 @media (max-width: 700px) { .lobbygrid .ring:not([data-n="2"], [data-n="3"], [data-n="4"]) .pod:not(.open) > :is([data-act="addFriend"], .aside) { display: none; } } /* no room for it beside 5 or more: tap the player, their card has it */
-.lobbygrid .pod:not(.far, .up, :has(.seatmenu, .dd[data-open])) { z-index: 4; } .lobbygrid .pod.down:not(:has(.seatmenu, .dd[data-open])) { z-index: 5; } /* a name hangs over its own head: it goes over the feet of the player above */
+:is(.ring, .lobbygrid) .pod:not(.far, .up, :has(.seatmenu, .dd[data-open])) { z-index: 4; } :is(.ring, .lobbygrid) .pod.down:not(:has(.seatmenu, .dd[data-open])) { z-index: 5; } /* a name hangs over its own head: it goes over the feet of the player above */
 .lobbygrid .pod .dd-btn { min-height: 34px; padding-inline: 12px; border-radius: 999px; background: var(--tile); box-shadow: var(--raise); border-color: transparent; font: 600 .8rem var(--ui); }
 .fbtn { background: var(--tile); border-color: transparent; box-shadow: var(--raise); }
 @media (hover: hover) { .fbtn:hover { border-color: transparent; filter: brightness(1.12); } }

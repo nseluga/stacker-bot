@@ -64,7 +64,7 @@
    right; a phone held upright moves it into a sheet behind the last-move bar. */
 body:has(.tablegrid) { padding-top: 0; padding-bottom: 0; } /* the bar below pads for the notch itself (extras.css pads the body for it on other screens) */
 body:has(.tablegrid) header.top, #screen:has(.tablegrid) > .topmeta, .tablegrid .actions .autopass, .tablecol .ring .emotebtn { display: none; }
-.mbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 0 12px; position: relative; z-index: 3; }
+.mbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 0 12px; position: relative; z-index: 3; pointer-events: none; } .mbar > :not(.mbrand) { pointer-events: auto; } /* its empty middle lies over the top seat's name on a laptop */
 .mexit, .mgear { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 40px; border: 0; border-radius: 999px; background: var(--panel);
   box-shadow: inset 0 0 0 1.5px var(--ghost-line); font: 800 .9rem var(--display); letter-spacing: .08em; text-transform: uppercase; }
 .mexit { padding: 0 .9rem 0 .7rem; pointer-events: auto; } .mexit span { font-size: 1.4rem; line-height: 0; margin-top: -2px; }
@@ -348,8 +348,10 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
 /* Hand review: its own screen over the hand summary, sliding in from the right. A bar on top (Back · title · Ready);
    only the review under it scrolls. --swel: ms since it opened or closed, so a redraw resumes the slide. */
 body:has(.rvscreen) { overflow: hidden; }
-/* the review is its own screen: no camera / bomb buttons, no table code chip */
-body:has(.rvscreen) header.top, #screen:has(.rvscreen) > .topmeta { display: none; }
+/* The review is its own screen: no camera / bomb buttons, no table code chip. They fade and keep their place: taking
+   them out made the results jump up as they slid away. */
+header.top, .topmeta { transition: opacity .2s; }
+body:has(.rvscreen:not(.out)) header.top, #screen:has(.rvscreen:not(.out)) > .topmeta { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
 .rvscreen { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--bg); }
 .rvbar { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
   background: var(--panel); box-shadow: 0 1px 0 var(--line), 0 6px 16px rgba(0, 0, 0, .18); }
@@ -363,10 +365,12 @@ body:has(.rvscreen) header.top, #screen:has(.rvscreen) > .topmeta { display: non
 .overgrid.swing:not(.back) > .rvscreen { animation: rvin .36s cubic-bezier(.2, .8, .3, 1) calc(-1 * var(--swel, 0ms)) both; }
 .overgrid.swing:not(.back) > .panel { animation: rvout .36s cubic-bezier(.2, .8, .3, 1) calc(-1 * var(--swel, 0ms)) both; }
 .overgrid.swing.back > .panel { animation: rvback .36s cubic-bezier(.2, .8, .3, 1) calc(-1 * var(--swel, 0ms)) both; }
+.rvscreen.out { animation: rvgone .36s cubic-bezier(.2, .8, .3, 1) both; } /* Back: patch.js removes it when this ends */
 @keyframes rvin { from { transform: translateX(100%); } }
+@keyframes rvgone { to { transform: translateX(100%); } }
 @keyframes rvout { to { transform: translateX(-30%); opacity: .4; } }
 @keyframes rvback { from { transform: translateX(-30%); opacity: .4; } }
-@media (prefers-reduced-motion: reduce) { .overgrid.swing > .rvscreen, .overgrid.swing > .panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .overgrid.swing > .rvscreen, .overgrid.swing > .panel, .overgrid > .rvscreen.out { animation: none; } }
 /* laptops: the same screen as on a phone, the review using the window's width in two columns (extras.css) */
 @media (min-width: 1100px) {
   .rvbody { padding-inline: 24px; }

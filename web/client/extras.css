@@ -7,7 +7,7 @@
 .rv-seat { border: 1px solid var(--line); border-radius: 6px; padding: .5rem; min-width: 0; background: var(--panel); }
 .rv-active { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset; }
 .rv-idle { opacity: .6; }
-.rv-hand, .rv-legal li, .rv-ranked .rv-cards, .rv-table { display: flex; flex-wrap: wrap; gap: .2rem; align-items: center; }
+.rv-hand, .rv-legal li, .rv-ranked .rv-cards, .rv-table { display: flex; flex-wrap: wrap; gap: .2rem; align-items: center; } .rv-table { margin-top: .6rem; }
 .rv-turn { color: var(--amber); }
 .rv-pass, .rv-out, .rv-led { font-size: .8rem; color: var(--mute); }
 .rv-legal, .rv-ranked { list-style: none; margin: 0; padding: 0; max-height: 16rem; overflow-y: auto; }
@@ -103,6 +103,7 @@
 .rv-agentpick:has(+ .rv-rank-go) { display: flex; } .rv-agentpick:has(+ .rv-rank-go) select { flex: 1; }
 .rv-rank-go { display: flex; justify-content: center; width: 100%; margin-top: 10px; }
 .rv-rank-out:not(:empty) { margin-top: 12px; }
+.rv-rank-out.thinking > * { opacity: .4; transition: opacity .15s .4s; } /* after the cards have landed */
 .se-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .se-actions .btn { padding: .6rem .5rem; font-size: .95rem; justify-content: center; }
 
