@@ -135,3 +135,14 @@ test("an Epic closed while it opens is off the count at once, and a note says wh
   assert.ok(!up("crateview"));
   assert.match(byId.get("cratenote").innerHTML, /Epic crate held <b>Party hat/i);
 });
+
+test("a tap beside the crate never loses its prize: closed before the first tap, kept while it opens", () => {
+  onLocker(lk());
+  onLockerClick("cratePop", { dataset: {} });
+  const v = byId.get("crateview"), beside = () => v.click({ target: v });
+  assert.ok(up("crateview"));
+  v.dataset.state = "rolling"; beside();
+  assert.ok(up("crateview"), "still up while it opens");
+  v.dataset.state = "closed"; beside();
+  assert.ok(!up("crateview"), "an unopened crate can be put away");
+});

@@ -202,12 +202,13 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .opener .cvcrate { width: min(270px, 68vw, 40dvh); }
 .cvcrate[hidden] { display: none; } .opener .cvcrate[hidden] { display: block; visibility: hidden; opacity: 0; transition: opacity .2s, visibility .2s; } /* gone once the reel is in; the prize stands alone */
 .opener .cvreel { width: 100%; animation: cvreelin var(--mid) var(--ease) both; } @keyframes cvreelin { from { opacity: 0; transform: scaleY(.6); } }
-.opener.won .cvreel { opacity: 0; transition: opacity .25s .3s; }
+.opener.won .cvreel { animation: cvreelout .2s .25s both; } @keyframes cvreelout { to { opacity: 0; } } /* the prize grows out of it as it goes, then its name and the buttons */
+.opener.won > .cvwon { animation-delay: .5s; } .opener.won > .actions { animation: fadein var(--mid) var(--ease) .6s both; }
 .opener > :is(.cvsub, .cvwon) { grid-row: 3; margin: 0; }
 .opener .cvsub { font-size: 1rem; color: var(--ink); }
 .opener .cvwon b { font-size: 2.1rem; line-height: 1.05; color: #fff; } html .opener .cvwon .kick { display: inline-block; margin-bottom: 6px; padding: 4px 10px; border-radius: 99px; background: var(--rc); color: #14111b !important; font: 800 .8rem/1 var(--ui) !important; letter-spacing: .02em; text-transform: none; }
 .opener.won h2 { color: rgba(255, 255, 255, .7); } .opener.won h2 small { visibility: hidden; } .opener .cvwon .aside { display: block; margin-top: 4px; }
-.cvprize { animation: cvprize .55s var(--pop) .2s both; }
+.cvprize { animation: cvprize .5s var(--pop) .25s both; }
 .cvprize .lkic { display: grid; place-items: center; height: auto; filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .55)); }
 .cvprize .lkic > svg:not(.card) { width: min(230px, 58vw, 36dvh); height: min(230px, 58vw, 36dvh); }
 .cvprize .card { --cw: min(140px, 22dvh); } .cvprize .lkscene { width: min(300px, 76vw, 44dvh); max-width: none; border-radius: 16px; border: 4px solid #fff; box-sizing: border-box; }

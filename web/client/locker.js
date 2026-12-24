@@ -318,12 +318,18 @@ export const ownsEmote = (token) => owns(owned(), `emote:${token}`);
 export const lockerLook = () => L.data?.look ?? DEFAULT_LOOK;
 
 // ---------- overlays ----------
-// One fixed layer per popup, made on first use; a tap on the dimmed backdrop closes it.
-function layer(id, onClick) {
+// One fixed layer per popup, made on first use; a tap on the dimmed backdrop, or Escape while it is on top, closes it.
+// back: what that does instead (a crate that is opening shows its prize first).
+function layer(id, onClick, back = (v) => (v.hidden = true)) {
   const v = Object.assign(document.createElement("div"), { id, className: "crateview", hidden: true });
   v.innerHTML = `<div class="cvbox"></div>`;
   document.body.append(v);
-  v.addEventListener("click", (e) => { if (e.target === v) v.hidden = true; else onClick?.(e); });
+  v.addEventListener("click", (e) => { if (e.target === v) back(v); else onClick?.(e); });
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || v.hidden || [...document.querySelectorAll(".crateview:not([hidden])")].at(-1) !== v) return;
+    e.stopImmediatePropagation(); // one press, one popup
+    back(v);
+  });
   return v;
 }
 // Close a popup that is made anew each time: it fades out, then goes.
@@ -620,8 +626,14 @@ function overlay() {
     if (a === "cvAgain" && bestCrate()) openNow(bestCrate());
     if (a === "cvAll") { L.tab = "crates"; location.hash = "#locker"; }
     if (a === "cvPass") openPass();
-  });
+  }, backFromCrate);
   return view;
+}
+// A tap beside the crate, or Escape. The crate is spent once it is tapped, so its prize is always shown: this waits for
+// it, or lands the reel now, and closes only before the tap or after the prize.
+function backFromCrate(v) {
+  if (v.dataset.state === "rolling" || (v.dataset.state === "open" && !v.querySelector(".actions"))) return void v.querySelector(".cvreel").onclick?.();
+  v.hidden = true;
 }
 // From home's Crates tile, the Locker, a gift or a toast: that crate, or your best one, waiting for a tap. None: how to get one.
 function openCrates(tier) {
