@@ -293,7 +293,7 @@ function friendRow(f, primary, acts, open, mine) {
 // The friends list, on the Friends tab and (with `invite`: { lobby, invited }) in the lobby's Friends sheet, where each
 // friend who can be reached and is not at this table gets Invite.
 function friendList(fr, err, openRow, invite = null, mine = invite?.lobby.code) {
-  const li = (name, status, buttons) => `<li class="frow req"><div class="frow-hd">${face()}<span class="fn"><b>${esc(name)}</b><span class="aside">${esc(status)}</span></span><span class="fprim">${buttons}</span></div></li>`;
+  const li = (name, status, buttons) => `<li class="frow req"><div class="frow-hd">${face()}<span class="fn"><b>${esc(name)}</b>${status ? `<span class="aside">${esc(status)}</span>` : ""}</span><span class="fprim">${buttons}</span></div></li>`;
   const here = new Set(invite?.lobby.seats.map((s) => s.name));
   const canInvite = (f) => invite && (isOn(f) || f.push) && f.code !== invite.lobby.code && !here.has(f.name);
   const friends = [...fr.friends].sort((a, b) => isOn(b) - isOn(a)).map((f) => {
@@ -304,7 +304,7 @@ function friendList(fr, err, openRow, invite = null, mine = invite?.lobby.code) 
   }).join("");
   const all = invite && fr.friends.filter((f) => canInvite(f) && !invite.invited.has(f.name)).length > 1 ? `<button type="button" class="btn ghost" data-act="inviteAll">Invite all</button>` : "";
   return `<div class="linkrow"><input id="fname" class="link" maxlength="24" autocomplete="off" placeholder="Their leaderboard name" aria-label="Add a friend by leaderboard name"${err.at === "friend" ? ' aria-invalid="true"' : ""}>${btn("addFriend", "Add")}</div>${ferr(err, "friend")}
-${fr.incoming.length ? `<h3 class="kick">Wants to be friends</h3><ul class="fl2">${fr.incoming.map((n) => li(n, "added you", nameBtn("addFriend", n, "Accept", "") + `<button type="button" class="xbtn" data-act="dropFriend" data-name="${esc(n)}" aria-label="Ignore ${esc(n)}">✕</button>`)).join("")}</ul>` : ""}
+${fr.incoming.length ? `<h3 class="kick">Wants to be friends</h3><ul class="fl2">${fr.incoming.map((n) => li(n, "", nameBtn("addFriend", n, "Accept", "") + `<button type="button" class="xbtn" data-act="dropFriend" data-name="${esc(n)}" aria-label="Ignore ${esc(n)}">✕</button>`)).join("")}</ul>` : ""}
 ${fr.friends.length ? `<div class="kickbar"><h3 class="kick">Friends · ${onlineCount(fr)} on</h3>${all}</div><ul class="fl2">${friends}</ul>` : blank(TAB_ICON.friends, "No friends yet", "Type a friend's leaderboard name above to add them. When they're on, you can join their table in one tap.")}
 ${fr.sent.length ? `<h3 class="kick">Waiting on them</h3><ul class="fl2">${fr.sent.map((n) => li(n, "request sent", nameBtn("dropFriend", n, "Cancel"))).join("")}</ul>` : ""}`;
 }

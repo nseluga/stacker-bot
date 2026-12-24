@@ -24,6 +24,11 @@ test("friends rows: short words, so a name, its status and a button fit one line
   assert.match(tab, /href="#lobby=ABCD">Watch/);
   assert.match(tab, />offline</); // nothing to send them from here
   assert.doesNotMatch(tab, /gets notified/);
+  // A request to you: its heading says what it is, so the row keeps its width for the name and two buttons.
+  const asks = homeHtml({ tab: "friends", friends: { ...friends, incoming: ["Cat"], sent: ["Dee"] }, err: {} });
+  assert.match(asks, /Wants to be friends/);
+  assert.match(asks, /<b>Cat<\/b><\/span><span class="fprim">/);
+  assert.match(asks, />request sent</);
 });
 
 test("profile: your avatar shows as a badge linking to the Locker, on the page and the home tab; not on someone else's page", async () => {

@@ -59,6 +59,7 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
   .leaving.turntab :is(#screen, header.top, .tabs.nav) { view-transition-name: none; }
   .leaving.turntab .home .pane:not([inert]) { view-transition-name: page; }
   .leaving.turntab .home .tabs + :not(.panes) { view-transition-name: pagetop; }
+  .turntab:has(.home .tabs + :not(.panes))::view-transition-old(pagetop) { animation: none; opacity: 0; } /* the new tab has the banner too: its fill is see-through, and the old one over it would show twice */
 }
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { -webkit-backdrop-filter: none; backdrop-filter: none; }
