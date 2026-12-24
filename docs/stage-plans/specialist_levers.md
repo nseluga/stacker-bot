@@ -165,6 +165,7 @@ Next (prediction ceiling window): place real predictors on the curve by equivale
 **Superseded 2026-12-21 (decision log):** no aux head is built. New order: a spot-finding check, then
 an ExIt arm if it passes, a match-aware arm either way, and a combined arm only if both win. The
 spot-finding check gets its own plan; the aux pieces below are kept as history.
+**The arms are planned in `specialist_arms.md`** (2026-12-23).
 
 Each arm gets its own paired ablation against the same vanilla net. The pieces below are the aux
 arm; the match-aware arm (score features + match-win reward, and a match-level paired eval on

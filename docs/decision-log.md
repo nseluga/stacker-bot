@@ -1774,3 +1774,43 @@ plan §0 and §6, dated 2026-10-22.
 - **Revisit if:** an arm's probe shows it does not fit the budget, or the 300M net turns out not to make Check A's mistakes.
 
 [^bomb-feel]: Nate's impression from playing v0.1: it bombs far too early, and on things that do not need a bomb. It also makes little sense to him to bomb about half the time when another play would win the table. This is background; the numbers above are the reason.
+
+## 2026-12-23 — Training arms: where each one starts, and the bomb arm waits (amends "Next step: update the specialist with three training arms")
+- **Decision (Nate):**
+  - **Order:** first ask the 300M net for its move at Check A's 612 flagged choices. At least a third of the +0.074 left (≥ 0.025 points per hand) → ExIt is built first; less → match-aware first. Neither arm is cancelled.
+  - **Start points are split by goal.** ExIt trains 120M more on top of the 300M net (seed 20). Match-aware trains from scratch to 120M. This replaces "every arm starts from the 300M net".
+  - **The bomb arm waits.** The bomb check is rerun on the new nets, and Nate decides then. This replaces "all three arms get built".
+- **Alternatives:** start every arm from the 300M net (each arm then needs new control runs); build the bomb arm now with more bomb hands, or with older nets or mixed styles as rivals.
+- **Rationale:** ExIt corrects a trained net, so it needs one. Match-aware is a different way to train, and three plain 120M nets already exist as free controls. Bomb waste is about 0.002 points per normal hand, and the 300M net already beats the hold rule against 120M nets (−0.027 [−0.043, −0.010]), so training against those probably would not teach holding.
+- **Reference:** `results/bomb_timing/practice_dev_n8000-seed49.json`. The split and the one-third bar are this project's choices.
+- **Revisit if:** the bomb recheck still shows waste against mixed styles, or the first check cannot price most of the 300M net's moves.
+
+## 2026-12-23 — ExIt arm: play out close late choices on the true deal
+- **Decision (Nate):** in each self-play hand, pick one random close choice with ≤ 25 unseen cards, play the other two of the net's top 3 moves to the end on the same deal, and add each move and its score as a training row. Later moves in a play-out are not trained on. One arm and one plain-training control first (seed 24, 120M each); Nate reads the CIs and picks how many more seeds.
+- **Alternatives:** re-deal the hidden cards as Check A did (about 42 choices an hour, too slow); play out every turn; pick choices by how the real deal turned out, which would teach luck.
+- **Rationale:** the choice is picked only from what the player can see, so one deal's luck averages out over many hands. In the true-hands search, ≤ 25 unseen cards kept +0.090 of the +0.108 points per hand found at every turn.
+- **Reference:** Tesauro & Galperin 1996 (library `tesauro-1996-online-policy-improvement-rollouts.md`). Strehl 2026, preprint, on other backgammon engines: "refine it on a selected set of positions whose targets are computed by averaging repeated rollouts of an existing model"; and on restarts: "we linearly ramped it from roughly 10% of its target value up to the target over the first 20 training rounds" (library `strehl-2026-puretd-backgammon.md`). Both games have no hidden cards. One play-out per move on the true deal, and the 750-update ramp, are this project's choices.
+- **Limits:** every explore run starts from one net, so a gain is shown for that net only.
+- **Revisit if:** a probe shows play-outs slow training too much, or the CI cannot separate the arm from its control.
+
+## 2026-12-23 — Match-aware arm: whole matches, two goals, and a small test for the mix
+- **Decision (Nate):**
+  - Training plays whole matches (first to 6 alone, cap 10). The net sees all four scores and learns two outputs on every hand: points, and the change in match-win chance over the hand. Moves are picked by a mix of the two.
+  - **Mix test first:** four 30M arms from the 300M net (points only, ¼, ½, match only; seed 25), judged by whole matches won on the same deals. Ties go to the mix nearer points. If ½ and match only are the top two, ¾ is run once. If no mix clearly beats points only, stop and ask Nate.
+  - **Second reading of the full arm:** the same net with its match goal on, then off. It never replaces the pass rule.
+- **Alternatives:** the final match result as every hand's target; the match goal only at tight scores; score as an input with points as the only goal; one net that is told a random mix each match; choosing the mix from saved play-outs (Nate: not an honest test, because no net was trained).
+- **Rationale:** the net cannot learn the mix from its own loss, because the mix is a rule for picking moves and not something it predicts. Starting the small arms from one net keeps training luck out of most of the comparison.
+- **Reference:** Li et al. 2020 (Suphx, preprint), §3.2: "we use Φ(x^k) − Φ(x^{k−1}) as the reward of the k-th round for RL training", and "using game rewards as a feedback signal cannot differentiate well-played rounds and poorly-played rounds" (library `li-2020-suphx-mahjong.md`). They learned Φ from human games; here it is a table that treats all players as equal. Two outputs and a mix are this project's choices.
+- **Revisit if:** the 30M arms cannot be told apart, or the on/off reading and the pass rule disagree.
+
+## 2026-12-23 — Training arms: seeds, pass rules, combining, final runs
+- **Decision (Nate):**
+  - **Match-aware (and any bomb arm):** the earlier arms' rule. One seed against the three existing 120M nets (seeds 20, 21, 23): 95% CI above 0 against their average, and above all three. Then seed 21 must pass too. No new controls, so the new code with its features off must train exactly like the old code.
+  - **ExIt:** promising if the average over the four tables has its CI above 0 and no table is clearly worse than −0.02.
+  - **Combining:** both pass → a joint run that must beat its control and keep the match gain. One passes → it goes to the final alone. None → no final runs.
+  - **Final runs, pre-registered:** a match-aware winner is retrained to 300M on seeds 0–2; an ExIt winner adds 120M on top, with its own control.
+- **Alternatives:** three seeds for every arm from the start (about three times the cost); all changes in one run (a gain could not be traced to one change).
+- **Rationale:** one seed screens cheaply and makes no claim; the 3-seed rule applies to the final runs.
+- **Reference:** Agarwal et al. 2021 §3: "Statistical concerns cannot be satisfactorily addressed with few runs" (library `agarwal-2021-rl-statistical-precipice.md`). The −0.02 bar is this project's choice.
+- **Open, for pre-registration:** whether sealed deals used in the first confirm may be used again.
+- **Revisit if:** the features-off check fails, since the existing nets are then no longer valid controls.

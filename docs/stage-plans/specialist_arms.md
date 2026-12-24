@@ -1,0 +1,148 @@
+# Stage plan — `specialist_arms`
+
+Milestone: Phase A (arms) `specialist_arms` · opened 2026-12-23 · status: open
+
+## Goal
+Find out which of three training changes makes a better specialist than the 300M net (W1024, seed 20), and train the final net with the ones that do. Every arm's result is recorded, win or loss.
+
+| Arm | Goal | Evidence so far |
+|---|---|---|
+| **ExIt** | fix wrong close choices | +0.074 [0.047, 0.105] points per hand on flagged choices, measured on v0.1 only |
+| **Match-aware** | win matches, not just hands | 1.39 [0.53, 2.38] to 2.44 [1.75, 3.20] pp of match-win chance per match |
+| **Bombs** | stop wasting bombs | +0.067 per bomb hand vs mixed styles, about 0.002 per normal hand |
+
+Decisions and reasons: decision log, the 2026-12-23 entries on the training arms.
+
+## Steps
+| Step | Status |
+|---|---|
+| 1. Remaining-mistakes check (sets which arm is built first) | planned 2026-12-23 |
+| 2. ExIt arm: 1 arm + 1 control, from the 300M net | planned 2026-12-23 |
+| 3. Match-aware arm: 4 small mix arms, then 1 full arm from scratch | planned 2026-12-23 |
+| 4. Bomb recheck on the new nets | planned 2026-12-23 |
+| 5. Joint run, only if both arms pass | planned 2026-12-23 |
+| 6. Final recipe, pre-registered, seeds 0–2 | planned later |
+
+## Rules for all steps
+- Explore runs: dev deals, seeds ≥ 10, no claims. Seeds 0–2 and sealed deals only in step 6.
+- Pass rules here are fixed before any run. Nulls are kept.
+- One function at a time, plan first, Nate's checkpoint after.
+- **New features off = today's training.** A short fixed-seed run must match the old code exactly. The existing 120M nets are valid controls only if this holds.
+- `/ml-engineer` spec before any net, loss or data change, and its gates before any training run.
+- Every planned test must fail on its planned bug.
+
+## Step 1 · Remaining-mistakes check
+
+Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and price it with the saved move values.
+
+- **Rule:** at least a third of the +0.074 remains (≥ 0.025) → ExIt first. Less → match-aware first. No arm is cancelled.
+- If the net picks a move outside the saved top 3, count it separately; it has no price.
+- It also sets ExIt's "close" cutoff: the smallest top-two gap that covers two thirds of the remaining gain at ≤ 25 unseen cards.
+- **Limit:** these positions came from v0.1's play, so mistakes only the 300M net makes are not seen.
+- **Pieces:** (a) the net's pick per saved choice, (b) the price and reading.
+- **Reuse:** `rebuild_position` (`scripts/mistake_replay/redeal_position.py`), `split_half_gain` and `points_per_hand` (`read_mistake_replay.py`), `net_q_values` (`src/stacker/decision_table.py`).
+- **Check:** given v0.1's own picks, it must return Check A's +0.074.
+
+## Step 2 · ExIt arm
+
+**Change (data only).** In each self-play hand, pick one random close choice with ≤ 25 unseen cards. Play the other two of the top 3 moves to the end on the same true deal, with the current net in every seat. Each gives one extra training row: that move and the score it led to.
+
+- **Why the true deal is fair:** the choice is picked only from what the player can see (cards unseen, net scores). One deal's result is partly luck, and it averages out over many hands. Check A's re-deals are far too slow for this: 42 choices an hour.
+- **Why ≤ 25:** about 85% of search's measured value sits there (+0.090 of +0.108, older 120M net), and play-outs are short.
+- Only the branched move is stored. Later moves in a play-out are thrown away, because rivals would learn wrong reads of a player who made an unusual move.
+- Same loss (MSE), same weight per row.
+
+**Start and control.** Both start from the 300M net and train 120M more. The control is plain self-play. Both use training seed 24, because reusing seed 20 would replay the same deals. Adam's memory was not saved, so both ramp the learning rate from 10% to full over the first 750 updates (PureTD, a preprint in another game, reports this helps).
+
+**Fair compute.** If ExIt takes more hours for 120M rows, the control trains on to the same hours. ExIt is read against both.
+
+**Reading.** Points per hand on the heuristic, greedy, styles and nets tables, same deals, 95% CI, plus the step 1 check rerun on the new net. The 300M net is scored as the start line.
+- **Promising:** CI above 0 for the four-table average, and no table clearly worse than −0.02.
+- Nate looks at the CIs and picks the number of extra seeds. Each extra seed brings its own control.
+- **Limit:** every seed here starts from one net, so this shows ExIt helps *that net*. The final runs test it on three.
+
+**Pieces**
+
+| # | Piece | Planned test catches |
+|---|---|---|
+| 1 | Pick the close choice for a hand | using hidden cards; choosing outside ≤ 25 |
+| 2 | Play one other move out from that point | main hand changed by the play-out; wrong seat's score |
+| 3 | Add the extra rows in `self_play_hand` | off-switch not identical to today; play-out rows leaking in |
+| 4 | Allow a self-play run to start from a checkpoint (`train` refuses it today) | silently starting from random weights |
+| 5 | Learning-rate ramp | ramp never reaching full rate |
+| 6 | Flags in `scripts/train_dmc.py`, config record | arm and control differing in anything else |
+
+## Step 3 · Match-aware arm
+
+**Change**
+- **Whole matches.** Each worker carries four scores from hand to hand and resets when someone wins (first to 6 alone, ties play on, cap 10). Dealing is unchanged. About 15% of decisions land on tight scores, roughly 17M of 120M.
+- **Input:** all four scores, own seat first, one-hot.
+- **Two heads, trained on every row:** *points* (2/1/0/0, as today) and *match* (change in match-win chance over the hand, from `match_win_table`). Suphx uses the same before-and-after difference as its reward. The match target is multiplied by about 5.6 so both goals spread equally between moves.
+- **Picking a move:** (1 − mix) × points + mix × match.
+- **Assumption:** the table treats players as equal. True in self-play, only roughly true against other bots.
+
+**3a · Small mix test.** Four arms, 30M each, all starting from the 300M net with the same deals (seed 25): **points only, ¼, ½, match only**. New inputs start at zero weight, so points estimates are unchanged at the start. Same learning-rate ramp.
+
+- Judged by matches won on the same deals.
+- **Pick:** the mix with the most wins. If a mix nearer to points is not clearly worse (paired CI includes 0), take the one nearer to points.
+- **Anything in between?** Normally no: go straight to the full arm, because neighbouring mixes are too close to separate. One exception, set now: if ½ and match only are the top two, run ¾ once (about 0.9 h), since that is the widest gap. Nets can also be *played* at other mixes for free, as a look only.
+- If no mix clearly beats points only, stop and bring it to Nate before the full arm.
+- **Prior from saved play-outs** (match-win gain, pp; exploratory, no saved script until piece 1): ¼ +0.82, ½ +1.21, ¾ +1.40, match only +1.39 with about 8 times the points loss of ½. It tested picking, not training, so it chooses nothing.
+
+**3b · Full arm.** From scratch, 120M, seed 20, at the chosen mix.
+- **Controls:** the three existing plain 120M nets (seeds 20, 21, 23). No new controls.
+- **Primary test:** matches won with the tested net in one seat, rivals from the nets and styles tables, same deals, every seat.
+- **Pass:** 95% CI above 0 against the controls' average, and above all three controls. A pass earns seed 21, which must also pass.
+- **Guard:** points per hand at 0–0 not clearly worse than the controls by 0.02.
+- **Second reading:** the same net with its match goal on, then off. Two plain runs can differ by roughly 1.7 pp of match wins (rough estimate), about the whole prize. If the arm misses the bar but on beats off, Nate decides on another seed.
+- Also reported, not judged: the site's Elo result, and checkpoints over training.
+
+**Pieces**
+
+| # | Piece | Planned test catches |
+|---|---|---|
+| 1 | Save the mix pricing as a script in `scripts/match_aware/` | not reproducing 1.39 pp |
+| 2 | Move `match_model.py` into `src/stacker/` | training and testing using different rules |
+| 3 | Score input block | own seat not first |
+| 4 | Net: score inputs and second head | default net changing at all; warm start changing points estimates |
+| 5 | Mixed move choice | mix 0 not equal to points-only play |
+| 6 | Match target | wrong seat; before and after swapped |
+| 7 | Two-part loss | match loss missing or on the wrong move |
+| 8 | Match loop in `actor_loop` | scores not reset; ties ending a match |
+| 9 | Match-level test, paired and rotated | same net in all seats not winning 1 in 4 |
+| 10 | Flags and config record | arm and control differing in anything else |
+
+**Reuse:** the `oracle_dim` pattern in `src/stacker/net.py`; `mixed_table_agents` and `bootstrap_ci` (`evaluate.py`); `arm_verdict` and `paired_seed_gaps` (`arms.py`).
+
+## Step 4 · Bomb recheck
+
+No bomb arm for now. Rerun the existing bomb check (`scripts/bomb_timing/run_bomb_practice.py`, 56 min last time) on the ExIt net, its control and the match net. If the waste against mixed styles is still there, Nate decides.
+
+If it is built later, two facts carry over: the 300M net already beats the hold rule against 120M nets, so older nets probably won't teach it; and the heuristic bot in every hand cost −0.067 and −0.050 against strong nets.
+
+## Step 5 · Combining
+
+- **Both pass:** start from the match arm's net and train 120M more with ExIt, against the same net with 120M plain match training. It must beat that control *and* keep the match gain over plain nets.
+- **One passes:** it goes to the final alone. **None:** no final run; the nulls are recorded.
+
+## Step 6 · Final recipe (pre-registered first)
+
+- Match winner: fresh 300M runs on seeds 0, 1, 2, against the existing plain 300M nets of those seeds.
+- ExIt winner: 120M on top of each seed's 300M net, with its own control.
+- **To settle at pre-registration:** whether sealed deals already used in the first confirm may be reused, and that the seed 0–2 weights are still on teapot.
+
+## Budget (training only, at the old 9,159 decisions/s)
+
+| Run | Hours |
+|---|---|
+| ExIt arm + control | 7.3, more if play-outs slow it |
+| Four mix arms | 3.6 (+0.9 if ¾ runs) |
+| Match arm | 3.6 (+3.6 for seed 21) |
+| **Explore, minimum** | **about 14.6** |
+| Joint run + control, if both pass | 7.3 |
+| Final, three seeds: match / ExIt + controls | 27 / 22 |
+
+Every run first gets a 2-minute training and testing probe on teapot, an ETA in PST and EST, and Nate's yes. Test sizes are set from the spread between control nets, before any arm is read. New dev deals use seeds 50 and up.
+
+## Outcomes
+Filled as each step closes: pass or fail, result path, real hours.

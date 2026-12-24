@@ -1206,3 +1206,15 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Re-dealing costs over half a core-hour per choice, too slow to label training data as it is.
   - Nobody has measured how people punish an early bomb; every rival here is a bot.
 - **Next:** Nate chose to build all three arms: ExIt, match-aware and bomb training (decision log 2026-12-23). All start from the 300M net (seed 20). The next window plans how.
+
+## 2026-12-23 — Planning the training arms (`specialist_arms`)
+- **Did:** planned the arms with Nate: `docs/stage-plans/specialist_arms.md`, manifest row, four decision-log entries, tracker tab. No code, no runs. Read two new sources (Suphx, PureTD) and shelved them.
+- **Why:** the three arms do different jobs, so one shared starting net was the wrong frame. ExIt corrects a trained net. Match-aware is a new way to train, so it can start from scratch and use the three existing 120M nets as controls. Bomb waste is worth about 0.002 points per normal hand, so it waits.
+- **Learned:**
+  - One play-out on the true deal is a noisy but fair training label, as long as the choice to play out is picked only from what the player can see. The luck averages out over many hands. Picking by the result would teach luck.
+  - The points/match mix cannot be learned from the net's own loss, because it is a rule for picking moves and not something the net predicts. It has to be tested by training.
+  - Re-pricing saved play-outs gave match-win gains of +0.82 (¼), +1.21 (½), +1.40 (¾) and +1.39 pp (match only). This is exploratory: no net was trained and no script is saved yet (match piece 1 owes it). It chooses nothing.
+- **Open:**
+  - A plain `pytest` run stops at collection: three test folders each have a `test_report.py`, and Python confuses files with the same name.
+  - Whether sealed deals used in the first confirm may be used again (to settle at pre-registration).
+- **Next:** the remaining-mistakes check: which of Check A's 612 flagged choices the 300M net still gets wrong. It sets which arm is built first.
