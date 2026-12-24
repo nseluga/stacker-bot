@@ -136,7 +136,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const COLS = 12, ROWS = 8;
 for (let row = 0; row < ROWS; row++)
   for (let col = 0; col < COLS; col++) {
-    if (Math.random() < 0.36) continue;
+    if (Math.random() < 0.55) continue;
     const k = pick(PROPS), i = document.createElement("i");
     i.className = k;
     i.style.cssText = `left:${((col + 0.1 + Math.random() * 0.8) / COLS * 100).toFixed(1)}%;top:${((row + 0.1 + Math.random() * 0.8) / ROWS * 100).toFixed(1)}%;rotate:${Math.round(Math.random() * 360)}deg`;
@@ -355,7 +355,7 @@ gateEl.addEventListener("click", (e) => {
 gateEl.addEventListener("keydown", (e) => e.key === "Enter" && (e.target.id === "sname" ? saveSeasonName() : e.target.id === "rname" && sendInvite()));
 const once = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* ignore */ } } };
 addEventListener("pointerdown", (e) => !emotePop.hidden && !emotePop.contains(e.target) && !e.target.closest('[data-act="emote"]') && emotePicker(false));
-const CONTENT = ".brand, #status, #error, #screen .tabs.nav, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
+const CONTENT = "header > *, #status, #error, #screen .bpslot, #screen .tabs.nav, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
 // Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
 // The home panel is measured with every tab open at once, so switching tabs hides nothing new.
 let clearing = 0, floorKey = "";

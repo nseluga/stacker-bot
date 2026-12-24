@@ -118,7 +118,7 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 
 /* Scenes and picture emotes in tiles. */
 .lkscene { display: block; width: 100%; max-width: 76px; aspect-ratio: 76 / 54; border-radius: 4px; background: center bottom / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
-.sc-patio { background-image: radial-gradient(circle at 50% 30%, rgba(220, 164, 87, .45), transparent 60%), linear-gradient(#3a2a2e, #1d1719); }
+.sc-patio { background: radial-gradient(90% 70% at 50% 0%, rgba(255, 196, 120, .3), transparent 80%), url(/skins/pavers-phone.svg) 30% 20% / 210px #1b1816; }
 .sc-notebook { background-image: url(/skins/notebook.svg); background-color: #f3ead6; }
 .sc-beach { background-image: url(/skins/beach.svg); background-color: #1c1336; }
 .sc-alpine { background-image: url(/skins/alpine.svg); }

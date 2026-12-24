@@ -81,7 +81,7 @@ html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var
 /* ---- Phone, either way up: the demo table is as big as the room left under the logo, whatever the phone; with too little it fades away ---- */
 @media (max-width: 860px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
   html:root .home .demobox { display: grid; place-items: center; flex: 1 1 0; min-height: 0; width: 100%; box-sizing: border-box; padding: 12px 0 14px; container: demo / size; }
-  html:root .home .demobox .demo { grid-area: 1 / 1; place-self: center; width: min(66vw, 100cqh); margin: 0; transition: opacity var(--mid), scale var(--mid) var(--ease); }
+  html:root .home .demobox .demo { grid-area: 1 / 1; place-self: center; width: min(66vw, 94cqh); margin: 0; transition: opacity var(--mid), scale var(--mid) var(--ease); }
   @container demo (max-height: 100px) { html:root .home .demobox .demo { opacity: 0; } }
 }
 

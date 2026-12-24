@@ -1,12 +1,12 @@
-/* Stacker: "Patio". Dusk courtyard, desaturated: brick, door-red plaques, one porch-lamp amber. */
+/* Stacker: "Patio". A stone patio under the porch light: warm charcoal, brass, door-red plaques, one lamp amber. */
 @font-face { font-family: "Big Shoulders Display"; src: url(/fonts/big-shoulders.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Outfit"; src: url(/fonts/outfit.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Archivo"; src: url(/fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
-  --bg: #16161c; --ink: #e9e1d3; --mute: #a39d9f; --amber: #dca457; --door: #6e3a30; --door-hi: #a0604f;
-  --ui: "Archivo", system-ui, sans-serif; --panel: rgba(18, 18, 24, .8); --line: rgba(255, 255, 255, .09); --field: rgba(0, 0, 0, .3); --field-line: rgba(255, 255, 255, .15);
-  --ghost-line: rgba(233, 225, 211, .5); --focus: #dca457; --error: #e08a7a;
+  --bg: #1b1816; --ink: #f4ebdd; --mute: #b1a698; --amber: #e3a854; --door: #80402f; --door-hi: #b8664e;
+  --ui: "Archivo", system-ui, sans-serif; --panel: #25211e; --line: rgba(255, 232, 200, .09); --field: rgba(255, 232, 200, .055); --field-line: rgba(255, 232, 200, .13);
+  --ghost-line: rgba(244, 235, 221, .4); --focus: #e3a854; --error: #e08a7a;
   --display: "Big Shoulders Display", Impact, "Arial Narrow", sans-serif;
   color-scheme: dark;
 }
@@ -23,7 +23,7 @@ a { color: var(--amber); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .wrap { max-width: 72rem; margin: 0 auto; padding: 0 16px; }
 h1, h2, h3, .wordmark, .code, .winner { font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: .02em; }
-h2 { font-size: 2rem; margin: 0 0 .5rem; line-height: 1; } h3 { font-size: 1.25rem; margin: 1rem 0 .5rem; font-weight: 800; } h3:first-child { margin-top: 0; }
+h2 { font-size: 2rem; margin: 0 0 .5rem; line-height: 1; text-wrap: balance; } h3 { font-size: 1.25rem; margin: 1rem 0 .5rem; font-weight: 800; } h3:first-child { margin-top: 0; }
 p { margin: 0 0 .6rem; }
 .aside { font-size: .85rem; color: var(--mute); }
 .kick { display: block; font: 800 .8rem var(--display); letter-spacing: .2em; text-transform: uppercase; color: var(--mute); margin-bottom: .3rem; }
@@ -68,7 +68,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 /* Home: the title runs across the top; the table and the tabbed panel share the row below it, tops level,
    so switching tabs only moves the panel's bottom edge. */
 .home { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: clamp(40px, 5vw, 96px); align-items: center; padding: 24px 0; }
-.home .demo { width: min(540px, calc(100svh - 345px)); margin: 14px auto 0; }
+.home .demo { width: min(540px, calc(100svh - 394px)); margin: 14px auto 0; } /* 394: what stands above and below it, so home fits the window */
 /* the panel is solid behind its content and fades out over 130px below it, so the fade follows each tab's length */
 .home .panel.tabbed { display: flex; flex-direction: column; margin: 0; padding: 0 36px 130px; background: none; box-shadow: none; border-top: 0; position: relative; isolation: isolate; }
 .home .panel.tabbed::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 4px 4px 10px 10px; border-top: 3px solid var(--door); background: var(--panel);
@@ -79,7 +79,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 .home .panes { flex: 1; }
 /* Desktop: the panel never outgrows the window (header 58 + home padding 48 + body padding 16), so the page doesn't scroll;
    a long tab (friends, ranks, profile; Play under the seat banner) scrolls inside itself. Play's dropdowns are native selects, which overflow never clips. */
-@media (min-width: 861px) { .home .panel.tabbed { max-height: calc(100svh - 122px); } .home .panes { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+@media (min-width: 861px) { .home .hero { align-self: start; } .home .panel.tabbed { max-height: calc(100svh - 122px); } .home .panes { min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .home .pane { overflow-y: auto; } .home .pane > * { flex-shrink: 0; }
   /* the panel is as tall as the title and table beside it, and Play spreads its groups evenly down that height */
   .home .panel.tabbed { align-self: stretch; padding-bottom: 36px; } .home .panel.tabbed::before { -webkit-mask: none; mask: none; }
@@ -321,9 +321,10 @@ input[aria-invalid="true"] { border-color: var(--error); }
 /* landing demo: one trick played round a small table, looping. Its box only matters on an upright phone (home.css) */
 .demobox { display: contents; }
 .demo { position: relative; width: min(100%, 540px, calc(100svh - 290px)); aspect-ratio: 1; margin: 18px auto 0; container-type: inline-size; }
-.demo .disc { position: absolute; inset: 9%; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #2a2b31, #17181c 70%); box-shadow: inset 0 0 0 10px #232429, inset 0 0 0 11px rgba(255,255,255,.05), 0 20px 50px rgba(0,0,0,.45); }
-.dseat { position: absolute; transform: translate(-50%, -50%); width: 2.1rem; height: 1.6rem; display: grid; place-items: center; font: 800 .95rem var(--display); background: linear-gradient(#c3c6cb, #8f9399); color: #1b1c1f; border: 1px solid #5d6066; border-radius: 3px; }
-.dseat:first-of-type { background: #6e3a30; color: #eadbc6; border-color: #4a2620; }
+.demo .disc { position: absolute; inset: 9%; border-radius: 50%; }
+.dseat { position: absolute; transform: translate(-50%, -50%); width: var(--ds); height: var(--ds); filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .5)); }
+.dseat, .dpass { --ds: clamp(2.3rem, 21cqw, 3.1rem); }
+.dseat svg { display: block; width: 100%; height: 100%; }
 .dpile { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 .dplay { position: absolute; display: flex; --cw: clamp(26px, 15cqw, 46px); transform: translate(-50%, -50%) translateX(var(--dx)) rotate(var(--rot)); animation: 8s cubic-bezier(.2,.8,.25,1) infinite both; }
 .dplay .card { filter: drop-shadow(0 4px 5px rgba(0,0,0,.5)); } .dplay .card + .card { margin-left: calc(var(--cw) * -.56); }
@@ -399,12 +400,9 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .rankchip.ranked { color: var(--amber); border-color: var(--amber); }
 .panel > .rankchip { margin: 14px 0 10px; white-space: normal; max-width: 100%; border-radius: 12px; }
 
-/* patio table: black hammered metal (game table and the home demo) */
-.disc, .demo .disc { background: radial-gradient(ellipse at 38% 28%, rgba(255,255,255,.10), transparent 45%),
-    radial-gradient(circle at 35% 35%, rgba(255,255,255,.10) 0 16%, transparent 44%) 0 0/15px 15px, radial-gradient(circle at 65% 65%, rgba(0,0,0,.5) 0 18%, transparent 48%) 0 0/15px 15px,
-    radial-gradient(circle at 35% 35%, rgba(255,255,255,.08) 0 16%, transparent 44%) 7.5px 7.5px/15px 15px, radial-gradient(circle at 65% 65%, rgba(0,0,0,.45) 0 18%, transparent 48%) 7.5px 7.5px/15px 15px,
-    radial-gradient(circle at 50% 45%, #2a2d32, #121316 78%);
-  border: 9px solid #0d0e10; box-shadow: inset 0 0 0 1px rgba(255,255,255,.10), inset 0 -30px 60px rgba(0,0,0,.55), 0 0 0 1px #2c2e33, 0 34px 70px rgba(0,0,0,.65); }
+/* patio table: black metal with a brass ring, lit from the porch (game table and the home demo) */
+.disc, .demo .disc { background: radial-gradient(70% 50% at 42% 18%, rgba(255, 214, 160, .2), transparent 70%), radial-gradient(circle at 50% 46%, #2d2b2b, #161514 76%); border: 8px solid #100f0e;
+  box-shadow: inset 0 0 0 2px #b98a45, inset 0 0 0 3px rgba(0, 0, 0, .5), inset 0 -24px 50px rgba(0, 0, 0, .45), 0 0 0 1px #3a3633, 0 30px 60px rgba(0, 0, 0, .55); }
 .disc::after { display: none; }
 /* clutter on the table: bottle caps and stray card backs */
 .mess { position: absolute; inset: 0; rotate: var(--turned, 0deg); pointer-events: none; }
@@ -419,12 +417,13 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .mess .stray, .floor .back { border: 1.5px solid #f2ede4; box-shadow: 0 2px 6px rgba(0,0,0,.5);
   background: linear-gradient(45deg, transparent 46%, rgba(255,255,255,.25) 46% 54%, transparent 54%) 0 0/6px 6px, linear-gradient(-45deg, transparent 46%, rgba(255,255,255,.25) 46% 54%, transparent 54%) 0 0/6px 6px, #2a4a9c; }
 
-/* page background: the patio floor round the table, concrete pavers under the porch light, with the night's mess */
-body { background: radial-gradient(70% 55% at 30% 45%, rgba(255,214,160,.07), transparent 70%), radial-gradient(ellipse at 40% 45%, transparent 35%, rgba(0,0,0,.6) 100%),
-    repeating-linear-gradient(90deg, transparent 0 178px, rgba(0,0,0,.5) 178px 181px, rgba(255,255,255,.04) 181px 182px), repeating-linear-gradient(0deg, transparent 0 178px, rgba(0,0,0,.5) 178px 181px, rgba(255,255,255,.04) 181px 182px),
-    radial-gradient(circle at 30% 40%, rgba(255,255,255,.035) 0 20%, transparent 50%) 0 0/37px 37px, radial-gradient(circle at 70% 60%, rgba(0,0,0,.18) 0 25%, transparent 55%) 0 0/23px 23px,
-    linear-gradient(160deg, #2b2927, #201f1e); position: relative; /* anchors .floor, so the props scroll with the pavers */
-  background-attachment: fixed, fixed, scroll, scroll, scroll, scroll, fixed; } /* the lamp light and shade stay put when the page grows (a review opening) */
+/* page background: the patio floor round the table, stone pavers. On a phone they are smaller and laid at an angle, so no
+   row of them runs along the screen's edge and leaves a sliver there. */
+body { background: var(--bg) url(/skins/pavers.svg) 50% 0 / 360px; position: relative; } /* relative: anchors .floor, so the props scroll with the pavers */
+@media (max-width: 860px) { body { background-image: url(/skins/pavers-phone.svg); background-size: 720px; } }
+/* the porch light and the dark round it: one still layer over the floor and its props, so nothing repaints as the page scrolls */
+html:not([data-skin]) body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(90% 60% at 50% 0%, rgba(255, 196, 120, .2), rgba(255, 180, 100, .06) 55%, transparent 80%), radial-gradient(120% 90% at 50% 38%, transparent 40%, rgba(8, 6, 5, .62)); }
 /* one screen tall from the top: a page that grows (the review opening under the results) doesn't stretch the props down */
 .floor { position: absolute; inset: 0 0 auto; height: min(100%, 100vh); z-index: -1; pointer-events: none; overflow: hidden; }
 .floor .cup { width: 96px; height: 96px; border-radius: 50%; background: radial-gradient(circle, #4e1010 0 46%, #8a201c 47% 70%, #b52d27 71% 84%, #e9e3da 85%); box-shadow: 0 10px 20px rgba(0,0,0,.6); }
@@ -492,10 +491,15 @@ html:root :is(.pstats, .seatmenu, .learn a) { border-radius: 12px; }
    plaques and rank tiers. ---- */
 html:not([data-skin]) { --ui: "Outfit", system-ui, sans-serif; }
 html:not([data-skin]) body { font-family: var(--ui); }
-html:not([data-skin]) .panel, html:not([data-skin]) .home .panel.tabbed::before { border-top: 0; background: #17171d; box-shadow: inset 0 0 0 1px var(--line), 0 24px 60px rgba(0, 0, 0, .3); }
+html:not([data-skin]) .panel, html:not([data-skin]) .home .panel.tabbed::before { border-top: 0; background: linear-gradient(180deg, #2a2522, #211d1a); box-shadow: inset 0 1px 0 rgba(255, 236, 208, .13), inset 0 0 0 1px var(--line), 0 24px 60px rgba(0, 0, 0, .38); }
 html:not([data-skin]) .home .panel.tabbed { background: none; box-shadow: none; }
 html:not([data-skin]) :is(.btn, .seg.seg2 span) { font-family: var(--ui); font-weight: 600; text-transform: none; letter-spacing: 0; }
 html:not([data-skin]) .seg.seg2 span { font-size: 1rem; }
+/* main buttons: lit from above, dark lettering cut into brass; the wordmark is as thick as the Play button */
+html:not([data-skin]) .btn:not(.ghost) { background: linear-gradient(180deg, #f2c274, #d69440); color: #2c1d0b; }
+html:root:not([data-skin]) .home .bigplay { background: linear-gradient(180deg, #f2c274, #e3a854 45%, #d69440); }
+html:not([data-skin]) .demo .stray { display: none; } /* the home table is small: loose cards read as a mistake there */
+html:not([data-skin]) .hero h1 { color: #eab663; text-shadow: 0 3px 0 #96622a, 0 14px 30px rgba(0, 0, 0, .5); }
 html:not([data-skin]) .btn.ghost { box-shadow: inset 0 0 0 1px var(--ghost-line); }
 html:not([data-skin]) :is(input, select, .dd-btn) { border-width: 1px; }
 html:not([data-skin]) :is(.field > span:not(.ferr), .field > legend, .kick, .pstats span:not(.rank), .recent .of) { font-family: var(--ui); text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .85rem; color: var(--mute); }
@@ -509,7 +513,6 @@ html:not([data-skin]) .board :is(td, th) { font-variant-numeric: tabular-nums; }
    The other menu pages (the Locker, past games, the leaderboard, a player) have no tab bar: each has a back link. */
 .tabs .ti { display: none; }
 html:root .tabs.nav { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); margin: 22px 0 24px; padding: 3px; border: 0; border-radius: 12px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); }
-html:not([data-skin]) .tabs.nav { background: rgba(0, 0, 0, .3); }
 html:root .tabs.nav button { min-height: 42px; margin: 0; padding: 0; border: 0; color: var(--mute); font-size: 1rem; }
 html:not([data-skin]) .tabs.nav button { font: 500 1rem var(--ui); text-transform: none; letter-spacing: 0; }
 html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"]) { color: var(--ink); }
@@ -523,7 +526,7 @@ html[data-skin] .tabs.nav button { min-width: 0; font-size: clamp(.68rem, 1.15vw
   html:root .home .panel.tabbed { z-index: 60; padding-top: 18px; padding-bottom: 20px; }
   html:root .tabs.nav { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; width: auto; margin: 0; padding: 4px 4px max(6px, calc(env(safe-area-inset-bottom) - 12px)); border-radius: 0; box-shadow: none;
     background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid var(--line); }
-  html:not([data-skin]) .tabs.nav { background: rgba(22, 22, 28, .94); border-top-color: rgba(255, 255, 255, .08); }
+  html:root:not([data-skin]) .tabs.nav { background: linear-gradient(180deg, #28231f, #1c1816); box-shadow: inset 0 1px 0 rgba(255, 236, 208, .13), 0 -10px 30px rgba(0, 0, 0, .3); border-top-color: transparent; }
   html:root .tabs.nav button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 44px; font-size: .66rem; }
   html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"]) { color: var(--amber); }
   html:root .tabs .ti { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

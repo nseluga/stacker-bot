@@ -215,7 +215,7 @@ const chips = (list, extra = "") => `<div class="topmeta">${list.map((c) => `<sp
 // [display slot, cards or null for a pass]: you, left, top, right.
 const DEMO = [[0, [19, 23]], [1, [49, 53]], [2, null], [3, [83, 87]]];
 const DEMO_S = 8; // seconds per loop
-function demoHtml() {
+function demoHtml(look) {
   const n = 4, step = 1.25;
   const css = DEMO.map(([d], k) => {
     const t0 = ((0.6 + k * step) / DEMO_S) * 100, t1 = t0 + (0.55 / DEMO_S) * 100;
@@ -227,9 +227,9 @@ function demoHtml() {
     if (!cards) return "";
     return `<div class="dplay" style="${v};--rot:${(k * 7 - 9)}deg;--dx:${(k - 1.5) * 10}px">${cardsHtml(cards)}</div>`;
   }).join("");
-  // A pass shows as a word under that seat's plaque, never on the pile.
-  const seats = DEMO.map(([d, cards], k) => { const [x, y] = flat(d, n); return `<span class="dseat" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%">${k + 1}</span>` +
-    (cards ? "" : `<span class="dpass" style="left:${x.toFixed(1)}%;top:calc(${y.toFixed(1)}% + 1.45rem);animation-name:demo${k}">pass</span>`); }).join("");
+  // You at the front, three others round the table. A pass shows as a word under that player, never on the pile.
+  const seats = DEMO.map(([d, cards], k) => { const [x, y] = flat(d, n); return `<span class="dseat" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%">${avatarSvg([look ?? "plain", "frog", "cowboy", "shark"][k])}</span>` +
+    (cards ? "" : `<span class="dpass" style="left:${x.toFixed(1)}%;top:calc(${y.toFixed(1)}% + var(--ds) * .72);animation-name:demo${k}">pass</span>`); }).join("");
   return `<div class="demobox" aria-hidden="true"><div class="demo"><style>${css}.demo .dplay,.demo .dpass{animation-duration:${DEMO_S}s}</style><div class="disc"></div>${messHtml(5, 5, 24, 33)}${seats}<div class="dpile">${plays}</div></div></div>`;
 }
 
@@ -449,7 +449,7 @@ export function homeHtml({ tab = "play", from = tab, fresh = false, ...form }) {
   const body = TABS.map((t) => `<div class="pane${t === tab && fresh ? " enter" : ""}" role="tabpanel" id="pane-${t}" aria-labelledby="tab-${t}"${t === tab ? "" : " inert"}>${p[t]}</div>`).join("");
   // rewards: the season pass and your crates (locker.js rewardsRow), above the logo; invites dock over the row (app.js).
   return `<div class="home at-${tab}${form.fold && tab === "play" ? ` f-${form.fold}` : ""}">
-<div class="hero"><div class="bpslot" id="bpslot">${form.rewards ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml()}</div>
+<div class="hero"><div class="bpslot" id="bpslot">${form.rewards ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml(form.look)}</div>
 <section class="panel tabbed">${navHtml(tab, form.waiting)}${tab === "play" && form.seat ? "" : form.banner}<div class="panes" style="--dir:${Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))}">${body}</div></section></div>`;
 }
 

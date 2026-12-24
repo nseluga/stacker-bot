@@ -1,4 +1,4 @@
-// QA for the patio anchoring (props one screen tall, lamp/shade fixed) and the review-as-its-own-screen at every width.
+// QA for the patio anchoring (props one screen tall, the light still) and the review-as-its-own-screen at every width.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
@@ -11,15 +11,19 @@ const handHtml = (extra = {}) => handOverHtml({ lobby: { code: "ABCD", target: 6
 const css = (f) => readFileSync(new URL(`../client/${f}`, import.meta.url), "utf8");
 const style = css("style.css"), mobile = css("mobile.css"), skins = css("skins.css");
 
-const bodyRule = style.match(/\nbody \{ background: (.*?)\} \/\* the lamp light/s)[1];
-const topLevelLayers = (s) => { let d = 0, n = 1; for (const ch of s) { if (ch === "(") d++; else if (ch === ")") d--; else if (ch === "," && d === 0) n++; } return n; };
+test("patio body: the pavers scroll with the floor, the porch light is one still layer behind everything that takes no taps", () => {
+  const body = style.match(/\nbody \{ background: ([^}]*)\}/)[1];
+  assert.match(body, /url\(\/skins\/pavers\.svg\)/);
+  assert.match(body, /position: relative/, "the floor's props are placed from the body");
+  assert.doesNotMatch(body, /fixed/, "pavers and props must scroll together");
+  const light = style.match(/\n(\S+ body::after) \{([^}]*)\}/);
+  assert.equal(light[1], "html:not([data-skin]) body::after", "Patio only: no skin wears its light");
+  for (const rule of [/position: fixed/, /z-index: -1/, /pointer-events: none/]) assert.match(light[2], rule);
+});
 
-test("patio body: one background-attachment value per gradient layer (a mismatch repeats the list and fixes the wrong layer)", () => {
-  const att = style.match(/background-attachment: ([^;]*);/)[1].split(",").map((s) => s.trim());
-  const layers = topLevelLayers(bodyRule.slice(0, bodyRule.indexOf("position: relative")));
-  assert.equal(att.length, layers);
-  assert.deepEqual(att, ["fixed", "fixed", "scroll", "scroll", "scroll", "scroll", "fixed"]);
-  assert.match(bodyRule.split(",")[0] + bodyRule, /radial-gradient\(70% 55% at 30% 45%/, "layer 0 is the lamp glow");
+test("patio body: a phone gets the angled pavers, whose rows never run along the screen's edge", () => {
+  assert.match(style, /@media \(max-width: 860px\) \{ body \{ background-image: url\(\/skins\/pavers-phone\.svg\)/);
+  assert.match(css("skins/pavers-phone.svg"), /rotate\(-18\.4349\)/); // atan(1/3): the angle at which the square repeats without a seam
 });
 
 test("floor: pinned to the top and at most one screen tall, never taller than the body", () => {
