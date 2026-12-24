@@ -1218,3 +1218,14 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - A plain `pytest` run stops at collection: three test folders each have a `test_report.py`, and Python confuses files with the same name.
   - Whether sealed deals used in the first confirm may be used again (to settle at pre-registration).
 - **Next:** the remaining-mistakes check: which of Check A's 612 flagged choices the 300M net still gets wrong. It sets which arm is built first.
+
+## 2026-12-24 — Remaining-mistakes check (`specialist_arms`, step 1)
+- **Did:** wrote and ran `scripts/mistake_replay/remaining_mistakes.py`. It asks a net for its move at each of Check A's 612 choices, then prices that move with the saved re-deals. The 300M net has +0.032 [+0.016, +0.052] points per hand left, so the rule reads ExIt first. Full table: `docs/stage-plans/specialist_arms.md`, Outcomes.
+- **Why:** Check A tested v0.1 only. If the 300M net had already fixed those mistakes, ExIt would have had little to correct.
+- **Learned:**
+  - **Choices picked for one net's misses flatter every other net.** v0.1's 120M siblings also drop, from 0.074 to about 0.048, with no extra training. So the fall to 0.032 mixes this effect with real improvement, and the two were not separated by a test.
+  - Most of what is left (0.028 of 0.032) comes at 25 or fewer unseen cards, where ExIt trains.
+  - One planted bug got past the first version of a test: the early choices it should have caught did not change the answer. The test data was changed so they do.
+- **Limits:** the CI reaches below the 0.025 bar. 41 of the 300M net's picks were never played out and count as 0; at v0.1's full gain the total is +0.040, the same reading. Mistakes only the 300M net makes are not seen.
+- **Open:** a plain `pytest` run still stops at the three `test_report.py` files.
+- **Next:** fix that name clash, then the `/ml-engineer` spec for the ExIt arm.

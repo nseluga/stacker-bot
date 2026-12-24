@@ -16,7 +16,7 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 ## Steps
 | Step | Status |
 |---|---|
-| 1. Remaining-mistakes check (sets which arm is built first) | planned 2026-12-23 |
+| 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
 | 2. ExIt arm: 1 arm + 1 control, from the 300M net | planned 2026-12-23 |
 | 3. Match-aware arm: 4 small mix arms, then 1 full arm from scratch | planned 2026-12-23 |
 | 4. Bomb recheck on the new nets | planned 2026-12-23 |
@@ -148,3 +148,16 @@ Every run first gets a 2-minute training and testing probe on teapot, an ETA in 
 
 ## Outcomes
 Filled as each step closes: pass or fail, result path, real hours.
+
+**Step 1, 2026-12-24 (43 seconds on the laptop, commit `7d7dfee`): ExIt first.** The 300M net still has +0.032 points per hand to gain on the 612 choices, against a bar of 0.025. Its 95% CI reaches below the bar; the rule reads the average only.
+
+| Net | Gain left | At ≤ 25 unseen cards | Picks with no price | Total if those keep v0.1's gain |
+|---|---|---|---|---|
+| v0.1 (known answer) | +0.074 [+0.047, +0.105] | +0.057 [+0.032, +0.086] | 0 | +0.074 |
+| 120M sibling, seed 20 | +0.045 [+0.028, +0.065] | +0.038 [+0.021, +0.056] | 44 | +0.053 |
+| 120M sibling, seed 21 | +0.051 [+0.032, +0.072] | +0.038 [+0.021, +0.058] | 47 | +0.059 |
+| **300M, seed 20** | **+0.032 [+0.016, +0.052]** | +0.028 [+0.013, +0.047] | 41 | +0.040 |
+
+- **ExIt's "close" cutoff:** a top-two gap of at most 0.098 points. It rests on few choices, so it is rough.
+- **The fall from v0.1 is not all skill.** The siblings fall to about 0.048 without extra training, because the choices were kept for being v0.1's misses.
+- `results/mistake_replay/replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged_remaining.json`
