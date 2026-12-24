@@ -355,13 +355,14 @@ gateEl.addEventListener("click", (e) => {
 gateEl.addEventListener("keydown", (e) => e.key === "Enter" && (e.target.id === "sname" ? saveSeasonName() : e.target.id === "rname" && sendInvite()));
 const once = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* ignore */ } } };
 addEventListener("pointerdown", (e) => !emotePop.hidden && !emotePop.contains(e.target) && !e.target.closest('[data-act="emote"]') && emotePicker(false));
-const CONTENT = "header > *, #status, #error, #screen .bpslot, #screen .tabs.nav, #screen .panel, #screen .ring, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
+const CONTENT = "header > *, #status, #error, #screen .bpslot, #screen .tabs.nav, #screen .panel, #screen .mbar > *, #screen .ring, #screen .pod .av, #screen .demo, #screen h1, #screen .kick, #screen .hand, #screen .actions, #screen .note, #screen .topmeta, #screen aside, #screen section, #screen .narrow, #screen h2";
 // Within one screen props only ever get hidden, never shown again, so the mess stays the same while you play.
 // The home panel is measured with every tab open at once, so switching tabs hides nothing new.
-let clearing = 0, floorKey = "";
+let clearing = 0, settled = 0, floorKey = "";
 function clearFloor(fresh) {
   cancelAnimationFrame(clearing);
   clearing = requestAnimationFrame(() => {
+    if (!floor.offsetParent) return; // hidden (a phone at a table, another skin): nothing to measure
     const key = location.hash + "|" + [...screen.children].map((c) => c.className).join();
     const reset = fresh === true || key !== floorKey;
     floorKey = key;
@@ -378,7 +379,8 @@ function clearFloor(fresh) {
     }
   });
 }
-new MutationObserver(() => clearFloor()).observe(screen, { childList: true, subtree: true });
+// Measured again once a page has slid in: on the way it stands somewhere else.
+new MutationObserver(() => { clearFloor(); clearTimeout(settled); settled = setTimeout(clearFloor, 700); }).observe(screen, { childList: true, subtree: true });
 addEventListener("resize", () => clearFloor(true));
 const store = { get: () => { try { return localStorage.getItem("name") ?? ""; } catch { return ""; } }, set: (v) => { try { localStorage.setItem("name", v); } catch { /* ignore */ } } };
 

@@ -330,7 +330,7 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   .lobbygrid .pod .dd { max-width: 100%; }
   .lobbygrid .pod .st:empty { display: none; }
   .lobbygrid .pod.left .dd { left: 9px; } .lobbygrid .pod.right .dd { left: -9px; } /* a side seat hangs over the screen's edge; its picker must not */
-  .lobbygrid .lbopts { padding: 6px 10px; }
+  .lobbygrid .lbopts { padding: 6px 10px 10px; }
   .lobbygrid .tablecol > .actions { padding-top: 4px; }
   .lobbygrid .lbopts > :is(.linkrow, .rankchip) { margin-bottom: 6px; }
   .lobbygrid .lbopts > :last-child { margin-bottom: 0; }

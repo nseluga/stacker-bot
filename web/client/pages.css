@@ -135,6 +135,13 @@ html:root .pbox > h3.kick { margin: 0 0 10px; color: var(--ink); font: 700 1.05r
 @media (hover: hover) { .fbtn:hover { border-color: transparent; filter: brightness(1.12); } }
 @media (max-width: 700px) { .lobbygrid .lbopts .linkrow > .btn { min-width: 0; padding-inline: .5rem; font-size: .92rem; }
   :is([data-skin="notebook"], [data-skin="rooftop"]) :is(.lobbygrid .lbopts .linkrow > .btn, .lobbygrid .pod .dd-btn) { padding-inline: .4rem; font-size: .74rem; letter-spacing: 0; text-transform: none; } } /* typewriter fonts run wide */
+/* 4 chairs on a phone: a side chair's bot picker grows toward the table to show the whole name, from the screen's edge in */
+@media (max-width: 700px) and (orientation: portrait) {
+  html:root .lobbygrid .ring[data-n="4"] .pod .dd { width: max-content; max-width: 38vw; }
+  html:root .lobbygrid .ring[data-n="4"] .pod.left .dd { align-self: flex-start; } html:root .lobbygrid .ring[data-n="4"] .pod.right .dd { align-self: flex-end; }
+  html:root .lobbygrid .ring[data-n="4"] .pod .dd-btn { max-width: none; padding-inline: 10px 8px; }
+}
+@media (max-width: 350px) { .lobbygrid .pod.up:not(.left, .right) .dd { margin-top: -12px; } } /* off the table's code */
 .fsheet { padding: 16px 16px 6px; border-radius: 22px; background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
 .fsheet .addrow, .fsheet .linkrow { margin-bottom: 12px; }
 
