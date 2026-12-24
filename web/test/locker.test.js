@@ -284,8 +284,9 @@ test("server: daily crate on the day's first locker ask; match winner gets a cra
     assert.equal(opened.opened.tier, tier);
     assert.equal(opened.opened.items.length, 1);
     assert.ok(opened.opened.items.every((id) => ITEMS.has(id)));
-    assert.equal(opened.opened.frags, 0);
-    assert.deepEqual(opened.owned.filter((id) => !KEPT.has(id)).sort(), [...opened.opened.items].sort()); // a Season 1 account also keeps KEPT
+    const [item] = opened.opened.items; // a Season 1 account already holds KEPT, so rolling one of those pays fragments
+    assert.equal(opened.opened.frags, KEPT.has(item) ? FRAGMENTS[ITEMS.get(item).rarity] : 0);
+    assert.deepEqual(opened.owned.filter((id) => !KEPT.has(id)), [item].filter((id) => !KEPT.has(id)));
   }
   assert.equal((await h.ask({ type: "openCrate", pid: PID, tier: "rare" }, "locker")).message, "no crate to open");
   assert.equal((await h.ask({ type: "openCrate", pid: PID, tier: "constructor" }, "locker")).message, "no such crate");
