@@ -8,7 +8,7 @@ against a local server.
 
 | Field | Value |
 |---|---|
-| App name (30 max) | Stacker: Big Two Card Table |
+| App name (30 max) | Stacker: By Patio |
 | Short description (80 max) | Play Big Two with friends, then see what the bot would have played. |
 | App icon | 512 x 512 PNG: `icon-512.png` |
 | Feature graphic | 1024 x 500, required: `feature-graphic.png` |

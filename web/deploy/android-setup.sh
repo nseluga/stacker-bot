@@ -324,7 +324,7 @@ else
   step "Sign in to the Play Console app on a real Android phone. An emulator does not count."
   step "Verify your phone number. This one opens after the identity check passes."
   if confirm "Is Create app clickable now?"; then
-    step "Create app. Name: Stacker: Big Two Card Table. Language: English (United States). Game. Free."
+    step "Create app. Name: Stacker: By Patio. Language: English (United States). Game. Free."
     step "Tick the two declarations if you agree with them, then Create app."
     step "Test and release > Testing > Internal testing > Testers: create an email list with your own address, then Save."
     pause
