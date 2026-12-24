@@ -14,7 +14,7 @@ import { startServer } from "../server/index.js";
 const servers = [];
 const tmp = () => mkdtempSync(path.join(tmpdir(), "qa-names-"));
 const boot = async (o = {}) => {
-  const s = await startServer({ botDelayMs: 0, models: [], resultsFile: path.join(tmp(), "r.jsonl"), gamesFile: path.join(tmp(), "g.jsonl"), rankedBots: { greedy: "stackerbot v0.1" }, ...o });
+  const s = await startServer({ botDelayMs: 0, models: [], resultsFile: path.join(tmp(), "r.jsonl"), gamesFile: path.join(tmp(), "g.jsonl"), rankedBots: { greedy: "stackerbot v1.0", "specialist-v0.1": "stackerbot v0.1" }, ...o });
   servers.push(s);
   return s;
 };
@@ -71,7 +71,7 @@ test("table: bot names refused any case at create and join; same table name twic
   const s = await boot();
   const a = await client(s), b = await client(s), c = await client(s), d = await client(s);
   for (const [cl, n, name] of [[a, 1, "BoardOne"], [b, 2, "Bee"], [c, 3, "Cee"], [d, 4, "Dee"]]) assert.equal((await cl.ask({ type: "rename", pid: PID(n), name }, "profile")).name, name);
-  for (const n of ["greedy", "GREEDY", " Greedy ", "stackerbot v0.1", "STACKERBOT V0.1", "stackerbot"]) {
+  for (const n of ["greedy", "GREEDY", " Greedy ", "stackerbot v1.0", "stackerbot v0.1", "STACKERBOT V0.1", "stackerbot"]) {
     assert.equal((await b.ask({ type: "create", name: n, pid: PID(2), numPlayers: 3 }, "lobby")).message, "that name is taken", `create ${n}`);
   }
   // table name == someone else's leaderboard name, any case
@@ -87,9 +87,9 @@ test("table: bot names refused any case at create and join; same table name twic
   assert.deepEqual(j.seats.slice(0, 2).map((x) => x.lb), ["Bee", "Dee"]);
   // leaderboard names untouched by any of it
   for (const [cl, n, name] of [[a, 1, "BoardOne"], [b, 2, "Bee"], [d, 4, "Dee"]]) assert.equal((await profile(cl, n)).name, name);
-  // A new player's pick still refuses another player's name (any case) and bot names
+  // A new player's pick still refuses another player's name (any case) and every ranked bot's names
   const e = await client(s);
-  for (const n of ["BOARDONE", "boardone", "greedy", "Stackerbot v0.1", "stackerbot"]) assert.equal((await e.ask({ type: "rename", pid: PID(5), name: n }, "profile")).message, "that name is taken", `rename ${n}`);
+  for (const n of ["BOARDONE", "boardone", "greedy", "Stackerbot v1.0", "Stackerbot v0.1", "specialist-v0.1", "stackerbot"]) assert.equal((await e.ask({ type: "rename", pid: PID(5), name: n }, "profile")).message, "that name is taken", `rename ${n}`);
   // and a picked name is locked, even for a change of case
   assert.equal((await a.ask({ type: "rename", pid: PID(1), name: "boardONE" }, "profile")).message, "your name is locked until next season");
   assert.equal((await profile(a, 1)).name, "BoardOne");

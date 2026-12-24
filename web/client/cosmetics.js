@@ -24,13 +24,13 @@ export const SLOT_NAME = { skin: "Skin", eyes: "Eyes", mouth: "Mouth", face: "Fa
 const PARTS = {
   skin: [["porcelain", "Porcelain", "free"], ["light", "Light", "free"], ["tan", "Tan", "free"], ["golden", "Golden", "free"], ["brown", "Brown", "free"], ["deep", "Deep", "free"],
     ["lime", "Lime", "rare"], ["sky", "Sky", "rare"], ["lilac", "Lilac", "rare"], ["undead", "Undead", "epic"], ["gilded", "Gilded", "legendary"]],
-  eyes: [["none", "None", "free"], ["dots", "Dots", "free"], ["happy", "Happy", "free"], ["wide", "Wide", "free"],
+  eyes: [["none", "None", "free"], ["dots", "Dots", "free"], ["happy", "Happy", "free"], ["wide", "Wide", "common"],
     ["sleepy", "Sleepy", "common"], ["wink", "Wink", "rare"], ["angry", "Angry", "rare"], ["dizzy", "Dizzy", "rare"], ["hearts", "Hearts", "epic"], ["stars", "Starry", "epic"], ["laser", "Laser", "legendary"], ["tired", "Tired", "legendary"]],
-  mouth: [["none", "None", "free"], ["smile", "Smile", "free"], ["flat", "Flat", "free"], ["grin", "Grin", "free"],
+  mouth: [["none", "None", "free"], ["smile", "Smile", "free"], ["flat", "Flat", "free"], ["grin", "Grin", "common"],
     ["o", "Surprised", "common"], ["smirk", "Smirk", "common"], ["frown", "Frown", "common"], ["tongue", "Tongue", "rare"], ["teeth", "Toothy", "rare"], ["fangs", "Fangs", "epic"]],
-  face: [["none", "None", "free"], ["blush", "Blush", "free"],
+  face: [["none", "None", "free"], ["blush", "Blush", "common"],
     ["freckles", "Freckles", "common"], ["bandaid", "Band-aid", "common"], ["mustache", "Mustache", "rare"], ["beard", "Beard", "rare"], ["scar", "Scar", "rare"], ["paint", "War paint", "epic"]],
-  hair: [["none", "None", "free"], ["short", "Short", "free"], ["part", "Side part", "free"],
+  hair: [["none", "None", "free"], ["short", "Short", "free"], ["part", "Side part", "common"],
     ["long", "Long", "free"], ["buzz", "Buzz", "common"], ["bun", "Bun", "rare"], ["mohawk", "Mohawk", "rare"], ["afro", "Afro", "rare"], ["pigtails", "Pigtails", "rare"], ["spiky", "Spiky", "epic"], ["flame", "Flame", "legendary"]],
   hairColor: [["black", "Black", "free"], ["brown", "Brown", "free"], ["blonde", "Blonde", "free"], ["ginger", "Ginger", "free"], ["grey", "Grey", "free"],
     ["pink", "Pink", "rare"], ["blue", "Blue", "rare"], ["green", "Green", "rare"], ["violet", "Violet", "epic"]],
@@ -107,13 +107,13 @@ export const RANK_NAMES = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K
 // Backgrounds: whole scenes (client/skins.css). Yours alone: nobody else sees it, at a table either.
 // [key, name, rarity]; "patio" is the default (no data-skin attribute). Light and Dark are the plain ones: no scene, free to all.
 export const BACKGROUNDS = [["patio", "Patio", "free"], ["light", "Light", "free"], ["dark", "Dark", "free"], ["notebook", "Notebook", "common"],
-  ["beach", "Beach Sunset", "rare"], ["alpine", "Alpine", "rare"], ["rooftop", "Rooftop", "epic"], ["moon", "Moon", "epic"], ["pool", "Pool Float", "epic"],
+  ["beach", "Beach Sunset", "epic"], ["alpine", "Alpine", "epic"], ["rooftop", "Rooftop", "rare"], ["moon", "Moon", "rare"], ["pool", "Pool Float", "epic"],
   ["casino", "Casino", "legendary"]];
 // Emotes: [token, name, rarity]. The token is what goes on the wire: a picture (client/emote.js CUSTOM draws it) or
 // a phrase (client/emote.js PHRASES). Typed emoji and messages are not items: always free.
 export const EMOTES = [["Keep it calm", "Keep it calm", "free"], ["Lay it down", "Lay it down", "free"], ["not calm enough", "not calm enough", "free"],
-  ["beech", "beech", "common"], ["chajo", "chajo", "common"], ["cyp", "cyp", "common"], ["water", "water", "common"], ["nudie watch", "nudie watch", "rare"],
-  ["drop-sack", "Drop sack", "rare"], ["yes king", "yes king", "free"]];
+  ["beech", "beech", "rare"], ["chajo", "chajo", "epic"], ["cyp", "cyp", "rare"], ["water", "water", "epic"], ["nudie watch", "nudie watch", "rare"],
+  ["drop-sack", "Drop sack", "rare"], ["yes king", "yes king", "epic"]];
 // TODO: more picture emotes (Mic drop, Salty and Big brain were cut; new ones to come).
 
 // Bomb animations: what everyone at the table sees when you play a bomb (client/bombfx.js; milk is drawn by the
@@ -124,11 +124,13 @@ export const BOMBS = [["normal", "Normal", "free", "The bomb drops onto the pile
   ["nuke", "Nuke", "epic", "A drop, a flash and a mushroom cloud."],
   ["milk", "Milk", "legendary", "You hop and a puddle of milk splashes under the cards."]];
 
-// Kept from before the Locker: what was free to everyone before it (the four scenes, the phrases, Drop sack) stays
+// Kept from before the Locker: what was free to everyone before it (the four scenes, the phrases, Drop sack, yes king and
+// the Wide eyes, Grin, Blush and Side part) stays
 // with every account named by the end of server season KEEP_SEASON (shown as Season 1). Anyone after unlocks them.
 export const KEEP_SEASON = 2;
 export const KEPT = new Set(["bg:notebook", "bg:beach", "bg:alpine", "bg:rooftop",
-  "emote:beech", "emote:chajo", "emote:cyp", "emote:water", "emote:nudie watch", "emote:drop-sack"]);
+  "emote:beech", "emote:chajo", "emote:cyp", "emote:water", "emote:nudie watch", "emote:drop-sack",
+  "emote:yes king", "eyes:wide", "mouth:grin", "face:blush", "hair:part"]);
 
 // Season-pass items: only from that season's pass, never from a crate. id → season ("YYYY-MM").
 export const EXCLUSIVE = { "hat:frostcrown": "2026-12" };

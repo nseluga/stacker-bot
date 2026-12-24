@@ -59,9 +59,9 @@ test("locker: a log that already holds prototype-key crate/open lines replays wi
 });
 
 // ---- web/models.json ----
-test("models.json: the bot label is exactly 'Specialist v0.1'", () => {
+test("models.json: the bot label is exactly 'Specialist v1.0', newest first", () => {
   const m = JSON.parse(readFileSync(new URL("../models.json", import.meta.url), "utf8"));
-  assert.deepEqual(m.map((x) => x.label), ["Specialist v0.1"]);
+  assert.deepEqual(m.map((x) => x.label), ["Specialist v1.0", "Specialist v0.1"]);
   assert.ok(!/early training/i.test(JSON.stringify(m)));
 });
 

@@ -341,18 +341,17 @@ function statsHtml(p, you = true) {
   const [winsBtn, winsPop] = !p.played ? ["", ""] : helpTip("help-wins", "Wins", (seats ? [`Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win.`] : []).concat(`Wins are matches finished in first place.${even}`), "How wins are counted");
   return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, `Wins ${winsBtn}`)}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best finish")}${stat(p.streak ?? 0, "Best streak")}</div>${winsPop}${p.bot ? "" : valueHtml(p.value)}`;
 }
-// Value score: the share of the best-to-worst Q gap this person's own choices kept, 0-100 (server: leaderboard.js
+// Value score: how well this person's own choices kept Q, 0 (greedy) to 100 (stackerbot v0.1) (server: leaderboard.js
 // valueOf). Shown as a stat row; the "?" opens a native popover in the panel style.
 export const VALUE_HELP = [
-  "Every time you have a real choice, stackerbot rates each move you could make by the points it expects it to win.",
-  "100 means you always played its best move. 0 means you always played its worst. The score is how close you came, over every choice.",
-  "Forced moves don't count. It shows after 20 choices.",
+  "How well you choose your moves. 0 = always playing your lowest card. 100 = playing as well as stackerbot v0.1.",
+  "It judges your choices, not your luck. It shows after 100 choices, about 15 hands.",
 ];
 function valueHtml(v) {
   // The popover goes outside .pstats: its div and span rules would otherwise show the closed popover and restyle its text.
   const [help, pop] = helpTip("vhelp", "Value score", VALUE_HELP, "How value score works");
   const moves = v?.moves ?? 0;
-  const left = Math.max(0, (v?.min ?? 20) - moves);
+  const left = Math.max(0, (v?.min ?? 100) - moves);
   const score = v?.score != null ? `${v.score}<small>/100</small>` : "—";
   const lost = v?.lost != null ? v.lost.toFixed(2) : "—";
   const note = left > 0 ? `<p class="aside">Value score shows after ${left} more choice${left === 1 ? "" : "s"}.</p>` : "";
@@ -543,11 +542,16 @@ ${bots ? `<label class="field"><span>Bot thinking time</span><select id="stbot" 
 export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set(), emotes = {}, menu = null, sheet = null, sheetEl = 0, prefs = {}, autoPass = true, fsheet = false, openRow = null, err = {}, typing = new Set() }) {
   const n = lobby.seats.length;
   const isHost = lobby.host === seat || (seat !== null && !lobby.seats[lobby.host].connected); // the host away: anyone runs the lobby
-  const offered = offeredBots(agents, models, lobby.numPlayers);
+  const playing = lobby.bots ?? offeredBots(agents, models, lobby.numPlayers); // an older server sends no bots
+  // A ranked table with two versions playing: the server deals them at the start, so the lobby offers one "stackerbot".
+  const dealt = lobby.bots?.length > 1 && isRankedSetup(lobby) && !lobby.scenario;
+  const offered = dealt ? playing.slice(0, 1) : playing;
+  const label = (a, fallback) => (dealt ? "stackerbot" : botLabel(models, a, fallback));
   const avs = tableAvatars(lobby.seats);
   const pods = lobby.seats.map((s, i) => {
     const me = i === seat;
-    const botStatus = s.kind === "bot" ? botLabel(models, s.agent, "bot").split(" · ")[0] : ""; // short name: the full label wraps a 92px pod into the chips above
+    const undecided = dealt && s.kind === "bot"; // its version comes with the deal: no player card yet
+    const botStatus = s.kind === "bot" ? label(s.agent, "bot").split(" · ")[0] : ""; // short name: the full label wraps a 92px pod into the chips above
     const status = s.kind === "open" ? "open seat" : s.kind === "bot" ? botStatus : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
     let control = "";
     // A guest who dropped before the deal keeps the seat until they're back; the host may free it.
@@ -555,12 +559,12 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
     if (isHost && (ghost || (s.kind !== "human" && offered.length > 0))) { // a ghost can always be opened, bots or not
       const opts = (ghost ? [`<option selected disabled>${esc(s.name)} · away</option>`] : [])
         .concat(`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`)
-        .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.agent === a ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`));
+        .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && (dealt || s.agent === a) ? " selected" : ""}>${esc(label(a, a))}</option>`));
       control = `<select data-seat="${i}" aria-label="Seat ${i + 1}">${opts.join("")}</select>`;
     }
     control += seatFriend(lobby, i, seat, friends);
     const cls = [s.kind === "bot" && "bot", s.kind === "open" && "open", me && "me"].filter(Boolean).join(" ");
-    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control, emote: emotes[i], tap: s.kind !== "open" && !me, menu: menu?.seat === i ? menu : null, avatar: avs[i], frame: lobby.seats[i].frame, typing: typing.has(i) });
+    return pod({ i, d: (i - seat + n) % n, n, name: me ? "You" : s.kind === "open" ? "—" : s.name, status, cls, control, emote: emotes[i], tap: s.kind !== "open" && !me && !undecided, menu: menu?.seat === i && !undecided ? menu : null, avatar: avs[i], frame: lobby.seats[i].frame, typing: typing.has(i) });
   }).join("");
   const filled = lobby.seats.filter((s) => s.kind !== "open").length;
   const full = filled === n;
@@ -576,8 +580,9 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${seat === null ? "Stop watching" : "Leave the table"}"><span aria-hidden="true">‹</span> Exit</button><span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>
 <div class="mright"><button type="button" class="mgear" data-act="sheet" data-sheet="settings" aria-label="Settings">${TGEAR}</button><span class="mlast" aria-hidden="true" style="visibility: hidden"><span class="who">No plays yet</span></span></div></div>`; // the game's last-move chip's room, so the table sits where it will in the game
   const opts = `<div class="panel lbopts"><div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy</button><button type="button" data-act="share" class="btn ghost">Text</button>${friendsBtn}</div>
-${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs", { cls: "ghost" })}</div>` : ""}
+${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(label(a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs", { cls: "ghost" })}</div>` : ""}
 <p class="aside">${!isHost ? "Waiting for the host to deal." : offered.length > 0 ? (full ? "Every chair is filled." : "Fill every chair to deal: pick a bot for any open chair, or wait for someone to join.") : `Bots for ${n}-player tables are coming soon. For now, fill every chair with people.`}</p>
+${dealt && full ? `<p class="aside split">Each stackerbot is ${playing.map((a) => esc(botLabel(models, a, a).split(" ").at(-1))).join(" or ")}, dealt so both play equally.</p>` : ""}
 ${rank}</div>
 <div class="actions">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${seat !== null ? `<button type="button" class="btn ghost" data-act="lookPop">Your look</button>` : ""}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div>`;
   const sheetBody = sheet === "settings" ? `${isHost && !lobby.scenario ? settingsHtml(lobby, offered.length > 0) : ""}${quickSettingsHtml({ prefs, autoPass, watch: seat === null })}` : "";

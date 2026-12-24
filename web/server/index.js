@@ -51,7 +51,7 @@ const SAID_KEPT = 5; // typed messages kept per seat for a report
 // Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
 // and a new seat takes the name with the fewest rated matches, so the names fill up about evenly.
 // Bots whose matches count, as agent → leaderboard name. One row per model: a retrained net (new agent) gets
-// its own row and name, "stackerbot v0.2" and so on. Practice positions never count.
+// its own row and name, "stackerbot v1.1" and so on. Practice positions never count.
 const BOT_NAME = "stackerbot"; // reserved, so nobody passes themselves off as the bot
 // Seconds a person gets per move (0 = no limit).
 const MOVE_SECS = [0, 10, 15, 20, 30, 45, 60];
@@ -70,7 +70,13 @@ function settingsProblem({ numPlayers, target, moveSecs, botWait, numDecks, scen
 // The tutorial's bots off the script: the ranked net when served (a real game), else greedy. Its strong hand 2 still wins.
 const TUTOR_AGENT = "greedy";
 const TUTOR_WAIT = [1, 1]; // tutorial bots: 1 s per move, on the script and off it
-const RANKED_BOTS = { "specialist-v0.1": "stackerbot v0.1" };
+// Two play at a time, newest first (as in models.json): the newest net and the one before it. Ratings add up over
+// matches, so ranked bot seats are dealt evenly between them (dealBots). When a third arrives, drop the oldest here
+// and in models.json, and keep both its names reserved (openLeaderboard's list below).
+const RANKED_BOTS = { "specialist-v1.0": "stackerbot v1.0", "specialist-v0.1": "stackerbot v0.1" };
+// The season a net starts playing in, so it and the others start level. Until then it only grades and analyses.
+// Server season 3 is January 2027, shown as Season 2.
+const DEBUTS = { "specialist-v1.0": 3 };
 // The one ranked setup; any other table is casual. The client's RANKED (render.js) must match.
 const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
@@ -218,10 +224,12 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, debuts = DEBUTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
   const games = openGames(gamesFile);
-  const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, PROMO, ...Object.values(rankedBots)],
-    Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now);
+  const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, PROMO, ...Object.entries(rankedBots).flat()],
+    Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now,
+    // The graders: the first net listed for each table size (see grader below).
+    models.filter((m) => m.numPlayers.some((n) => models.find((e) => e.numPlayers.includes(n)) === m)).map((m) => m.agent));
   // Crates, unlocks and looks (server/locker.js). By default next to the results file; none in memory-only runs.
   // An account named by the end of KEEP_SEASON keeps what was free before the Locker (cosmetics.js KEPT).
   const locker = openLocker(lockerFile !== undefined ? lockerFile : resultsFile ? path.join(path.dirname(resultsFile), "lockers.jsonl") : null,
@@ -249,6 +257,30 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const entry = models.find((m) => m.agent === agent);
     return entry === undefined || entry.numPlayers.includes(numPlayers);
   };
+
+  // The bots that play at a table of this size, newest first: served, and past their debut season.
+  const debuted = (agent) => board.season >= (debuts[agent] ?? 0);
+  const onDuty = (numPlayers) => Object.keys(agents).filter((a) => debuted(a) && seatsAt(a, numPlayers));
+  // Deals a ranked table's bot seats to the ranked bots, each to the one with the fewest ranked seats this season,
+  // tables now in play included (ties and seat order random), so every version plays the same amount. Whoever was picked in the lobby is replaced.
+  const versions = (numPlayers) => onDuty(numPlayers).filter((a) => Object.hasOwn(rankedBots, a));
+  function dealBots(l) {
+    board.roll(); // a new season may bring in a new bot
+    if (!rated(l)) return;
+    const bots = versions(l.numPlayers);
+    const seats = l.seats.map((s, i) => [random(), s, i]).filter(([, s]) => s.kind === "bot").sort((a, b) => a[0] - b[0]);
+    if (bots.length < 2 || !seats.length) return;
+    const live = [...lobbies.values()].filter((o) => midMatch(o) && rated(o)).flatMap((o) => o.seats.map((s) => s.agent));
+    const played = new Map(bots.map((a) => [a, board.profile("bot:" + a).rated.matches + live.filter((b) => b === a).length + random() / 2])); // under 1: breaks ties only
+    for (const [, s, i] of seats) {
+      const agent = bots.reduce((a, b) => (played.get(b) < played.get(a) ? b : a));
+      played.set(agent, played.get(agent) + 1);
+      Object.assign(s, { agent, name: `${rankedBots[agent]} #${i + 1}` });
+    }
+  }
+
+  // A ranked lobby whose bots dealBots will choose: until then their seats are sent as "stackerbot #2", no version.
+  const undealt = (l) => l.phase === "lobby" && !l.scenario && !l.tutorial && Object.entries(RANKED).every(([k, v]) => l[k] === v) && versions(l.numPlayers).length > 1;
 
   // /status: how many matches are mid-play, so a deploy can wait for them instead of dropping them.
   const midMatch = (l) => l.phase === "hand" || l.phase === "handOver";
@@ -309,9 +341,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     deck: (l.seats[l.host]?.kind === "human" && l.seats[l.host].pid && locker.cardsOf(l.seats[l.host].pid)) || null,
     hostBg: (l.seats[l.host]?.kind === "human" && l.seats[l.host].pid && locker.bgOf(l.seats[l.host].pid)) || null,
     rated: rated(l),
+    bots: onDuty(l.numPlayers),
     moveSecs: moveSecs(l),
     botWait: l.botWait,
-    seats: l.seats.map((s) => ({ kind: s.kind, name: s.name, lb: (s.kind === "human" && s.pid && board.nameOf(s.pid)) || null, agent: s.agent ?? null, look: (s.kind === "human" && s.pid && locker.lookOf(s.pid)) || null, bomb: (s.kind === "human" && s.pid && locker.bombOf(s.pid)) || "normal", frame: (s.kind === "human" && s.pid && board.frameOf(s.pid)) || null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
+    seats: l.seats.map((s, i) => ({ kind: s.kind, name: s.kind === "bot" && undealt(l) ? `stackerbot #${i + 1}` : s.name, lb: (s.kind === "human" && s.pid && board.nameOf(s.pid)) || null, agent: s.agent ?? null, look: (s.kind === "human" && s.pid && locker.lookOf(s.pid)) || null, bomb: (s.kind === "human" && s.pid && locker.bombOf(s.pid)) || "normal", frame: (s.kind === "human" && s.pid && board.frameOf(s.pid)) || null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
     scores: [...l.scores],
     handNumber: l.handNumber,
     watchers: l.watchers.size,
@@ -733,7 +766,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   }
 
   // Who plays for an away person: the ranked net, if it is served and sits at this table size.
-  const standIn = (l) => Object.keys(rankedBots).find((a) => Object.hasOwn(agents, a) && seatsAt(a, l.numPlayers)) ?? null;
+  const standIn = (l) => Object.keys(rankedBots).find((a) => onDuty(l.numPlayers).includes(a)) ?? null;
 
   // A match counts when it is a normal deal in the ranked setup and every seat is a person (one seat per browser) or a ranked bot.
   function rated(l) {
@@ -996,6 +1029,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       // A person who is connected keeps the seat; a seat whose person left can be reassigned.
       if (target.kind === "human" && target.ws) return fail(ws, "that seat is taken by a person");
       if (m.seat === l.host) return fail(ws, "the host's seat stays theirs");
+      // A net before its debut season gives its seat to one that plays: the iOS app lists every served net.
+      if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent) && !debuted(m.agent)) m.agent = onDuty(l.numPlayers)[0] ?? m.agent;
       target.token = null;
       if (m.agent === null) Object.assign(target, { kind: "open", name: "", agent: null });
       else if (typeof m.agent === "string" && Object.hasOwn(agents, m.agent) && !seatsAt(m.agent, l.numPlayers))
@@ -1088,6 +1123,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       if (seat !== l.host && l.seats[l.host].ws) return fail(ws, "only the host can do that");
       if (l.phase !== "lobby") return fail(ws, "already started");
       if (l.seats.some((s) => s.kind === "open")) return fail(ws, "every seat must be a person or a bot");
+      dealBots(l);
       startHand(l, l.scenario);
     },
     nextHand(ws, m, { l, seat }) {
