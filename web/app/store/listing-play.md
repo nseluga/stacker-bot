@@ -84,7 +84,5 @@ Collects data: yes. Shares data with other companies: no. Encrypted in transit: 
    Play Console will not create an app until Google has verified the account: identity document (can take a few days),
    trader status, a real Android phone, then the phone number.
 2. `sh web/app/sync.sh && (cd web/app/android && ./gradlew bundleRelease)`, then upload the `.aab` to Internal testing.
-3. `privacy.html` names only the iPhone app and Apple under notifications. Add Android and Google before anyone
-   outside the internal test gets the app.
-4. A personal Play account made after November 13, 2023 needs a closed test with 12 testers opted in for 14 days in a
+3. A personal Play account made after November 13, 2023 needs a closed test with 12 testers opted in for 14 days in a
    row before it can publish to everyone. Internal testing (up to 100 people) has no such wait.
