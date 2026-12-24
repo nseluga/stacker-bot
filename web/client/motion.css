@@ -66,6 +66,11 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 ::view-transition-old(page), ::view-transition-old(pagetop), ::view-transition-old(tabbar) { animation: screenout .18s linear both; } /* --ease is half done in two frames: the page would drop out, not fade */
 .held::view-transition-old(*) { animation-play-state: paused; } /* arrive() in motion.js: until the new screen is painted */
 .held #screen > :not(.home), .held .home > .hero, .held .home > .panel > .panes, .held .home .pane { will-change: opacity; } /* painted while it waits, not once its fade is running */
+/* The header's logo is hidden at a table and on home, which have their own. Shown again it fades in with the new screen, or the name stands there twice while the old one goes. */
+.brand { animation: brandin .24s ease 60ms backwards; }
+body:has(.home) .brand { animation: none; } /* so that leaving home starts it */
+.held .brand { animation-play-state: paused; }
+@keyframes brandin { from { opacity: .01; } } /* not 0: Safari paints nothing at 0 */
 [data-way="back"] { --far: .94; } /* going back, it sinks away */
 [data-way="side"] { --far: 1; } /* another tab: home stays where it is */
 @keyframes screenout { to { opacity: 0; scale: var(--far, 1.05); } }
