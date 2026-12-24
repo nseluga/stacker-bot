@@ -530,7 +530,7 @@ export const RATINGS = [
   ["Which matches count", `<p>A ranked match is 4 players, first to 6 points, with 30 seconds a move. Every seat has to be a real person or the strongest bot.</p><p>Everyone starts each season at <b>1000</b>.</p>`],
   ["Place and points", `<p>Half your result is your final place. The other half is your points: against each opponent, your share of the points you two scored. A close loss costs less than a blowout, and a big win pays more than a narrow one.</p><p>A match is worth the same whoever you play. A 6–4–2–0 finish moves:</p>${place([["1st · 6", "about +6"], ["2nd · 4", "+2"], ["3rd · 2", "−2"], ["4th · 0", "−6"]])}<p>The four changes always add up to zero.</p>`],
   ["Ranks", `<p>Your rating puts you in a rank. Each rank but Master has three divisions, III up to I. You are <b>Unranked</b> until you finish 5 ranked matches.</p>${place([["Master", "1500 and up"], ["Diamond", "1300 to 1499"], ["Platinum", "1150 to 1299"], ["Gold", "1050 to 1149"], ["Silver", "950 to 1049"], ["Bronze", "under 950"]])}<p>Everyone starts in Silver II.</p>`],
-  ["Seasons", `<p>A season lasts 14 days. When a new one starts, every rating goes back to 1000 and the leaderboard empties. Your profile keeps your matches and wins from every season.</p><p>You pick your leaderboard name before your first table of a season. It is locked until the season ends. Then every name is free again, first come, first served.</p>`],
+  ["Seasons", `<p>A season lasts one calendar month. When a new one starts, every rating goes back to 1000 and the leaderboard empties. Your profile keeps your matches and wins from every season.</p><p>You pick your leaderboard name before your first table of a season. It is locked until the season ends. Then every name is free again, first come, first served.</p>`],
   ["If you leave", `<p>If you leave or disconnect, your turns pass until you rejoin (after 10 seconds, if you just lost connection). Gone a minute or more in one go, and you're disqualified: the match counts as a loss for you, and stackerbot plays for you until you're back. At a table with only bots you're never disqualified: the match just waits for you.</p><p>If everyone leaves, the match pauses. It ends without counting after 2 minutes (5 at a table with only bots).</p>`],
 ];
 // Step-by-step guides: kicker, steps, where the first Back goes, and where the last step goes.
@@ -548,9 +548,12 @@ export function howtoHtml(step, guide = "howto", seated = false) {
 <div class="actions start">${step > 0 ? btn("howBack", "Back", { cls: "ghost" }) : `<a class="btn ghost" href="${back[0]}">${back[1]}</a>`}${step < steps.length - 1 ? btn("howNext", "Next") : `<a class="btn" href="${done[0]}">${done[1]}</a>`}</div></section>${guide === "howto" && !seated ? `<div class="learn"><a href="#tutorial">${icon(TILE_ICON.learn, "bki")}<b>Tutorial</b><span>A guided hand against bots, one move at a time.</span></a><a href="#scenario=">${icon(TILE_ICON.cards, "bki")}<b>Practice</b><span>Set up any position and see what the bot would play.</span></a></div>` : ""}</div>`;
 }
 
+// The game in one line, for someone who has never played it.
+const WHAT = "Stacker is a card game: be the first to play your whole hand.";
 // Join form for /#lobby=CODE when this tab has no seat in it. peek: that table's public lobby
 // (undefined while loading, null when there is none); mine: this browser holds a seat there.
-export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {} }) {
+// first: they have no leaderboard name yet, so this one becomes it. fresh: they have never finished a match.
+export function joinHtml({ code, name, first = false, fresh = false, pending, peek, mine, banner = "", err = {} }) {
   const home = `<a class="btn ghost" href="#">Start your own table</a>`;
   let status = `<p class="aside">Checking the table…</p>`, open = false;
   if (peek === null) status = `<p>There's no table with code <b>${esc(code)}</b>. It may have ended, or the code has a typo.</p>`;
@@ -565,11 +568,11 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
   // Watching comes first once the chairs are gone (the prototype's layout); "Start your own" is the fallback.
   const watch = peek && !mine ? btn("spectate", "Watch the game", { cls: open ? "ghost" : "" }) : "";
   const action = mine ? btn("rejoin", "Rejoin your seat", { pending }) : open
-    ? `<label class="field"><span>Your name</span><input id="name" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>
+    ? `<label class="field"><span>Your name</span><input id="name" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>${first ? `<p class="aside">This is your leaderboard name too, so it stays until the season ends.</p>` : ""}
 <input id="code" type="hidden" value="${esc(code)}"><div class="actions start">${btn("join", "Sit down", { pending })}${watch}</div>${ferr(err, "code")}`
     : "";
   const tail = mine || open || peek === undefined ? "" : `<div class="actions start">${watch}${home}</div>`;
-  return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
+  return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${fresh && !mine ? `<p>${WHAT}</p>` : ""}${status}${action}${tail}</section></div>`;
 }
 
 // The host's table settings, at the top of the lobby's settings sheet: every `create` choice, changeable until the deal.
@@ -914,7 +917,7 @@ ${body}</section></div>`;
 export const APP_STORE = "itms-apps://apps.apple.com/app/id6843182837";
 export const APP_STORE_WEB = "https://apps.apple.com/app/id6843182837";
 // First visit, before the tutorial: who invited you (refer), or skip.
-export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Invited by a friend?"><h2>Invited by a friend, or got a code?</h2>
+export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Invited by a friend?"><span class="kick">Welcome to Stacker</span><p>${WHAT.replace("Stacker is a", "A")}</p><h2>Invited by a friend, or got a code?</h2>
 <p>Type your friend's leaderboard name and you <b>both get a Legendary crate</b>. Got a code from a video? Type it here for yours.</p>
 <label class="field" for="rname"><span>Friend's name or code</span></label><input id="rname" maxlength="24" autocomplete="off" autocapitalize="off" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}
@@ -928,7 +931,7 @@ export const storeUpdateHtml = (version) => `<section class="panel" role="dialog
 <p>A new version of the app is on the App Store.</p>
 <div class="actions start"><a class="btn" href="${APP_STORE}" data-act="gateBack">Update</a>${btn("gateBack", "Later", { cls: "ghost" })}</div></section>`;
 export const seasonNameHtml = ({ season, seasonEnds, name = "", err = "", pending = false, play = true }) => `<section class="panel" role="dialog" aria-label="Pick your name"><h2>Pick your name for ${season ? `Season ${sn(season)}` : "this season"}</h2>
-<p>This is your name on the leaderboard. It is <b>locked until the season ends</b>${seasonEnds ? ` (${day(seasonEnds)})` : ""}, so pick one you like.</p>
+<p>Everyone at your tables sees this name, and it goes on the leaderboard. It is <b>locked until the season ends</b>${seasonEnds ? ` (${day(seasonEnds)})` : ""}, so pick one you like.</p>
 <label class="field" for="sname"><span>Leaderboard name</span></label><input id="sname" maxlength="24" autocomplete="nickname" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}
 <div class="actions start">${btn("seasonName", play ? "Save and play" : "Save", { pending })}${btn("gateBack", "Not now", { cls: "ghost" })}</div></section>`;

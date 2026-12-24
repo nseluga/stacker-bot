@@ -318,11 +318,11 @@ const gateEl = $("gate");
 let gateShown = "";
 function drawGate() {
   const g = S.gate;
-  const html = !g ? "" : g.kind === "update" ? updateHtml(inApp()) : g.kind === "store" ? storeUpdateHtml(g.version) : g.kind === "invite" ? inviteAskHtml(g) : seasonNameHtml({ season: S.profile?.season, seasonEnds: S.profile?.seasonEnds, name: g.name, err: g.err, pending: g.pending, play: !!g.retry });
+  const html = !g || g.quiet ? "" : g.kind === "update" ? updateHtml(inApp()) : g.kind === "store" ? storeUpdateHtml(g.version) : g.kind === "invite" ? inviteAskHtml(g) : seasonNameHtml({ season: S.profile?.season, seasonEnds: S.profile?.seasonEnds, name: g.name, err: g.err, pending: g.pending, play: !!g.retry });
   if (html === gateShown) return;
   const field = $("sname") ? "sname" : "rname", typed = gateEl.hidden ? undefined : $(field)?.value;
-  gateShown = html; gateEl.hidden = !g;
-  if (!g) return; // what it showed stays while it fades out
+  gateShown = html; gateEl.hidden = !html;
+  if (!html) return; // what it showed stays while it fades out
   gateEl.innerHTML = html;
   const f = $("sname") ?? $("rname");
   if (f) { if (typed !== undefined && f.id === field) f.value = typed; f.focus(); }
@@ -574,13 +574,16 @@ const net = createNet({
       }
       if (m.code === route().lobbyCode) S.peek = m.lobby && { ...m.lobby, yours: m.yours };
     } else if (m.type === "error" && m.message === "pick your season name first") {
-      // Not an error to read: show the name screen, then send the same create / join again.
-      S.gate = { kind: "name", retry: S.retry, name: store.get(), err: "", pending: false };
+      // Not an error to read: show the name screen, then send the same create / join again. A join page has just asked
+      // for that name and said what it is for, so it goes in at once; the screen comes up only if the name is refused.
+      const asked = S.retry?.type === "join" && !!$("name")?.value.trim() && net.send({ type: "rename", name: store.get(), pid });
+      S.gate = { kind: "name", retry: S.retry, name: store.get(), err: "", pending: !!asked, quiet: !!asked };
+      if (asked) S.lastAct = "seasonName";
       net.send({ type: "profile", pid }); // which season it is and when it ends
     } else if (m.type === "error" && S.gate?.kind === "invite" && S.lastAct === "refer") {
       Object.assign(S.gate, { err: m.message === "invites are for new players" ? "Codes and invites are for new players only." : m.message === "no player goes by that name" ? "No player goes by that name. Check the spelling." : friendly(m.message), pending: false });
     } else if (m.type === "error" && S.gate?.kind === "name" && S.lastAct === "seasonName") {
-      Object.assign(S.gate, { err: friendly(m.message), pending: false });
+      Object.assign(S.gate, { err: friendly(m.message), pending: false, quiet: false });
       // Named on another device meanwhile: the profile reply says so, closes this screen and sends the retry.
       if (m.message === "your name is locked until next season") net.send({ type: "profile", pid });
     } else if (m.type === "reported") {
@@ -618,7 +621,7 @@ const net = createNet({
     } else if (m.type === "player") {
       S.player = m;
     } else if (m.type === "locker") {
-      if (location.hash === "#tutorial" || S.lobby?.tutorial) delete m.daily; // a first lesson, nothing over it: the Crates tile counts it
+      if (location.hash === "#tutorial" || S.lobby?.tutorial || (route().lobbyCode && !S.joined)) delete m.daily; // a first lesson or an invite, nothing over it: the Crates tile counts it
       onLocker(m);
       if (m.referred && S.gate?.kind === "invite") inviteDone(); // its popup waits for the tutorial
     } else if (m.type === "profile") {
@@ -628,8 +631,9 @@ const net = createNet({
       if (["rename", "setCode", "setBio"].includes(S.lastAct)) { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
       // The invite screen once more for a pid that never finished a match and was never asked on this device: an App Store
       // install's first launch runs the store build's built-in copy, which may predate the screen, and that launch makes the pid.
-      if (!m.played && !pref.get("invAsked") && !S.gate && !S.joined && !loadSession() && location.hash !== "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
-      if (S.gate?.kind === "name" && m.named) { const { retry } = S.gate; S.gate = null; S.lastAct = null; if (!store.get()) store.set(m.name); if (retry) return send({ ...retry, name: store.get() }); }
+      if (!m.played && !pref.get("invAsked") && !S.gate && route().home && !S.joined && !loadSession() && location.hash !== "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
+      if (S.gate?.quiet && !m.named) Object.assign(S.gate, { quiet: false, pending: false }); // the name never got there (a dropped connection): ask on screen
+      if (S.gate?.kind === "name" && m.named) { const { retry } = S.gate; S.gate = null; S.lastAct = null; store.set(m.name); if (retry) return send({ ...retry, name: store.get() }); }
     } else if (m.type === "games") {
       S.pastList = m.list;
     } else if (m.type === "game") {
@@ -692,7 +696,7 @@ function peekAll() {
   const r = route();
   // The home tabs and the two pages show the leaderboard and this browser's profile; refresh on every visit.
   if (r.board || r.home) net.send({ type: "leaderboard", pid, all: S.boardAll });
-  if (r.home) net.send({ type: "profile", pid });
+  if (r.home || (code && !S.joined)) net.send({ type: "profile", pid }); // an invite's page: does this player have a name yet?
   if (r.games) net.send({ type: "games", pid });
   if (r.player || r.peek) net.send({ type: "player", name: r.player ?? r.peek });
 }
@@ -1181,7 +1185,7 @@ function drawScreen() {
   const typed = { pname: edited("pname"), pcode: edited("pcode"), pbio: edited("pbio") };
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
   show(r.lobbyCode
-    ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
+    ? joinHtml({ code: r.lobbyCode, name: form.name, first: !!S.profile && !S.profile.named, fresh: !S.profile?.played, pending: S.pending || !!S.gate?.quiet, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
     : homeHtml({ ...form, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
@@ -1654,9 +1658,9 @@ const TARGETS = { cards: ".hand button.hint", play: '[data-act="play"]', pass: '
 const targets = (at) => (at ? [...document.querySelectorAll(at.startsWith("seat") ? `.pod[data-seat="${at.slice(4)}"]` : TARGETS[at] ?? at)] : []);
 function updateCoach() {
   const c = coachNow();
-  // A waiting gift popup (locker.js) shows only once the tutorial and the tour are over, so neither covers it (a
-  // just-joined seat waits for its lobby, which says whether it is the tutorial).
-  if (!c && S.tour === null && !S.quick && !S.gate && (!S.joined || S.lobby) && !S.lobby?.tutorial && !S.pending && location.hash !== "#tutorial") showGift(!!S.profile?.played);
+  // A waiting gift popup (locker.js) shows on home only, once the tutorial and the tour are over: never over a table or
+  // a friend's invite.
+  if (!c && S.tour === null && !S.quick && !S.gate && !S.joined && !S.pending && route().home && location.hash !== "#tutorial") showGift(!!S.profile?.played);
   if (!c) return showTip(null);
   if (c.key !== S.tipKey) (S.tipKey = c.key), (S.tipI = 0);
   const i = Math.min(S.tipI, c.tips.length - 1), last = i === c.tips.length - 1;
@@ -1678,8 +1682,9 @@ function updateCoach() {
 }
 onTipAct((b) => {
   const act = b.dataset.act;
+  if (act === "tourEnd") return (S.tour = null), screen.querySelector('[data-act="quick"]')?.click(), updateCoach(); // "Let's play" deals a game
   if (S.tour !== null) return (S.tour = null), updateCoach();
-  endTutorial(act === "tour" || act === "tipSkip");
+  endTutorial(act === "tour"); // Skip skips the tour too
 });
 // Re-place on resize, and every half second so the bubble follows cards that are still flying in.
 addEventListener("resize", () => updateCoach());

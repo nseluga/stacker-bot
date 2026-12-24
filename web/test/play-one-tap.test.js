@@ -100,5 +100,5 @@ test("a lesson never holds you: Play, Exit and a daily crate all treat it as no 
   assert.deepEqual(at({ phase: "hand", seats, tutorial: true }), [true, true], "seated, and after the app was closed");
   assert.deepEqual(at({ phase: "hand", seats, tutorial: false }), [false, false], "a real hand still holds you");
   assert.match(app, /function leaveTable\(to = ""\) \{\n  if \(S\.lobby\?\.tutorial\) return endTutorial\(false\)/);
-  assert.match(app, /tutorial"? \|\| S\.lobby\?\.tutorial\) delete m\.daily/);
+  assert.match(app, /tutorial"? \|\| S\.lobby\?\.tutorial \|\| \(route\(\)\.lobbyCode && !S\.joined\)\) delete m\.daily/);
 });
