@@ -63,7 +63,7 @@ test("home: Play is the button, and Continue takes its place while a game is goi
   const away = homeHtml({ ...form, banner, seat: { code: "ABCD", here: false, lobby } });
   assert.match(away, /data-act="rejoin"[^>]*><b>Continue/);
   assert.match(away, /data-act="forfeit"/);
-  assert.match(homeHtml({ ...form, tab: "ranks", banner, seat: { code: "ABCD", here: false, lobby } }), /seatbanner/); // the other tabs keep the note
+  assert.match(homeHtml({ ...form, tab: "ranks", banner, seat: { code: "ABCD", here: false, lobby } }), /class="tabs nav"[^]*seatbanner[^]*class="panes"/); // the other tabs keep the note, under the bar
 });
 
 test("results against bots: Next hand and Exit between hands, Play again after the match", () => {

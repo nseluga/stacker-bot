@@ -108,6 +108,7 @@ function avatarHtml({ i, avatar, fan, typing, count, frame, back = null }) {
 // watcher opens another hand). [left%, top%].
 export const seatSpot = (d, n) => pos(d, n).slice(0, 2);
 
+const short = (name) => name.replace(/ v[\d.]+(?= #\d+$)/, ""); // "stackerbot v0.1 #3": one short line, so the number that tells the bots apart is what stays
 // peek: the avatar opens this seat's hand (you watch, or you're out); "on" marks the hand open now.
 function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap = false, menu = null, avatar, fan = null, fx = null, typing = false, count = null, out = false, frame = null, deckBack = null, peek = null }) {
   const away = out && camOn() ? 7 : 0;
@@ -115,7 +116,7 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   // Just gone out: the step back starts from the old spot (camera.css "stepaway").
   const [x0, y0] = away ? pos(d, n) : [x, y];
   const back = fx?.kind === "out" && away ? `;--bx:${(x0 - x).toFixed(2)}cqw;--by:${((y0 - y) / camOf().ar).toFixed(2)}cqw` : "";
-  const label = esc(name.replace(/ v[\d.]+(?= #\d+$)/, "")); // "stackerbot v0.1 #3": one short line, so the number that tells the bots apart is what stays
+  const label = esc(short(name));
   const nm = tap ? `<button type="button" class="nm" data-act="seatMenu" data-seat="${i}" aria-haspopup="menu">${label}</button>` : `<span class="nm">${label}</span>`;
   const now = Math.round(globalThis.performance?.now() ?? 0);
   // left / right: a side seat; up: one of the upper side seats, whose foot is close to the rim; tight: a neighbour
@@ -163,7 +164,7 @@ function pileHtml(pile, land, me = 0, n = 4, deck = {}) {
     } else if (!top && land !== null) from = `;--sk:${Math.round(land)}ms`;
     // a landing plays once, as it lands; a dart (Casino) stays stuck in its cards for as long as they are on the pile
     const fx = p.fx && ((top && from) || p.fx === "dart") ? ` fx-${p.fx}` : "";
-    return `<div class="play${top ? " top" : " old"}${top && from ? " land" : ""}${fx}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}" data-key="${p.seat}:${p.cards.join()}">${cardsHtml(p.cards, { themes: deck })}</div>`;
+    return `<div class="play${top ? " top" : " old"}${top && from ? " land" : ""}${fx}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}" data-out="fade" data-key="${p.seat}:${p.cards.join()}">${cardsHtml(p.cards, { themes: deck })}</div>`;
   }).join("");
 }
 
@@ -178,7 +179,7 @@ function milkHtml(spills, me, n) {
     const r = jitter(seat * 7 + k * 13 + 1);
     const drops = Array.from({ length: 6 }, (_, j) => `<b class="drop" style="--a:${Math.round(j * 60 + r() * 40)}deg;--r:${(15 + r() * 5).toFixed(1)}cqw"></b>`).join("");
     const off = k ? `left:${Math.round((r() - 0.5) * 40)}px;top:${Math.round((r() - 0.5) * 26)}px;` : ""; // a second spill beside the first
-    return `<div class="milk" aria-hidden="true" style="${off}--el:${Math.round(el)}ms;--th:${th.toFixed(1)}deg"><i class="puddle">${PUDDLE}</i>${drops}</div>`;
+    return `<div class="milk" data-out="fade" aria-hidden="true" style="${off}--el:${Math.round(el)}ms;--th:${th.toFixed(1)}deg"><i class="puddle">${PUDDLE}</i>${drops}</div>`;
   }).join("");
 }
 
@@ -449,7 +450,7 @@ export function homeHtml({ tab = "play", from = tab, fresh = false, ...form }) {
   // rewards: the season pass and your crates (locker.js rewardsRow), above the logo; invites dock over the row (app.js).
   return `<div class="home at-${tab}${form.fold && tab === "play" ? ` f-${form.fold}` : ""}">
 <div class="hero"><div class="bpslot" id="bpslot">${form.rewards ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml()}</div>
-<section class="panel tabbed">${tab === "play" && form.seat ? "" : form.banner}${navHtml(tab, form.waiting)}<div class="panes" style="--dir:${Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))}">${body}</div></section></div>`;
+<section class="panel tabbed">${navHtml(tab, form.waiting)}${tab === "play" && form.seat ? "" : form.banner}<div class="panes" style="--dir:${Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))}">${body}</div></section></div>`;
 }
 
 // A page one step in from a tab (the Locker and past games from Profile, a player from the leaderboard): a way back.
@@ -758,7 +759,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   // Top bar (the site header is hidden on the table): exit on the left, the logo, settings on the right. A phone held
   // upright also shows the last move under settings, which opens the game stats sheet (wide screens keep the panel).
   const lastH = st.history.at(-1);
-  const last = lastH ? `<span class="who">${esc(name(lastH.seat))}</span>${lastH.action === "pass" ? "<em>passed</em>" : `<span class="mini">${cardsHtml(lastH.action, { small: true })}</span>`}` : `<span class="who">No plays yet</span>`;
+  const last = lastH ? `<span class="who">${esc(short(name(lastH.seat)))}</span>${lastH.action === "pass" ? "<em>passed</em>" : `<span class="mini">${cardsHtml(lastH.action, { small: true })}</span>`}` : `<span class="who">No plays yet</span>`;
   const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${watch ? "Stop watching" : "Leave to the main menu"}"><span aria-hidden="true">‹</span> Exit</button><span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>${status ? `<span class="mstat" role="status">${esc(status)}</span>` : ""}
 <div class="mright"><button type="button" class="mgear" data-act="sheet" data-sheet="settings" aria-label="Settings">${TGEAR}</button><button type="button" class="mlast" data-act="sheet" data-sheet="stats" aria-label="Last move. Open the game stats">${last}<i aria-hidden="true">›</i></button></div></div>`;
   const rules = [`Room ${esc(lobby.code)}`, `${n} players · ${lobby.numDecks} deck${lobby.numDecks > 1 ? "s" : ""}`, `first to ${lobby.target}`, `places score ${placePoints({ numDecks: lobby.numDecks }).join("-")}`, clockChip(lobby)];

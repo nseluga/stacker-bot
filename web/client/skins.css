@@ -16,7 +16,7 @@
 /* ---- shared by every skin: no patio mess, no porch lamp over the seats, the turn arc in the skin's accent ---- */
 [data-skin] .floor, [data-skin] .mess { display: none; }
 [data-skin] .pod .av::before { display: none; }
-[data-skin] .rimarc { background: conic-gradient(from calc(var(--a) - 22deg), var(--amber) 0 44deg, transparent 44deg 360deg); filter: drop-shadow(0 0 6px var(--amber)); }
+[data-skin] .rimarc { --arc: var(--amber); filter: drop-shadow(0 0 6px var(--amber)); }
 /* the scenes are busy at the bottom (sand, snow, rooftops): back the play controls so they stay readable */
 [data-skin]:is([data-skin="beach"], [data-skin="alpine"], [data-skin="rooftop"], [data-skin="pool"]) .actions:not(.start):not(:where(.cvbox > *)) { background: var(--panel); border-radius: 14px; padding: 6px 10px; backdrop-filter: blur(8px); width: fit-content; margin-inline: auto; }
 /* sheets, pickers and toasts were drawn for Patio's near-black: in a skin they take its own ground, like the lobby sheets */

@@ -202,7 +202,7 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   html:not([data-cam]) .tablecol { --ringh: calc(100vw - 64px + 24px); }
   /* full width, unless the screen is short: then the height left over sets it (a square top-down table is the tallest) */
   /* the last move: who over what they played, so the chip stays in the corner, clear of the top seat's name */
-  .mlast { flex-wrap: wrap; justify-content: flex-end; gap: 2px 5px; max-width: calc(50vw - 62px); height: 46px; margin-bottom: -14px; padding: 4px 8px 4px 10px; line-height: 1.2; align-content: center; } /* one height with or without cards, and the bar as tall as a one-line chip: the table never shifts */
+  .mlast { flex-wrap: wrap; justify-content: flex-end; gap: 2px 5px; box-sizing: border-box; width: min(6.6rem, 50vw - 62px); height: 46px; margin-bottom: -14px; padding: 4px 7px 4px 8px; line-height: 1.2; align-content: center; } /* one size with or without cards, and the bar as tall as a one-line chip: the table never shifts */
   .mlast .who { max-width: 100%; } .mlast i { line-height: .8; }
   .mlast:has(.mini) .who { flex: 1 1 100%; text-align: right; }
   .tablecol .ring { width: min(100% - 44px, calc((100svh - var(--room)) * var(--ar, 1))); margin-top: 6px; } /* the side seats stand past the rim: room for them */

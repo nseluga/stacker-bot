@@ -133,6 +133,17 @@ test("a data-out element stays, out of the way, until it has animated out", () =
   assert.deepEqual(el.childNodes, [a, b]);
 });
 
+test('data-out="fade" fades away where it is, and only then goes', async () => {
+  const [el, draw] = fresh(`<div class="pile"><i class="play" data-out="fade"></i></div>`), pile = el.childNodes[0], card = pile.childNodes[0];
+  let faded, to;
+  card.animate = (k) => { to = k; return { finished: new Promise((done) => (faded = done)) }; };
+  draw(`<div class="pile"></div>`);
+  assert.deepEqual(pile.childNodes, [card]);
+  assert.deepEqual(to, { opacity: 0 });
+  faded(); await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual(pile.childNodes, []);
+});
+
 test("the field being typed in keeps its text; other fields and ticks take the new HTML's", () => {
   const src = `<input id="a" value="x"><input id="b" value="x"><input id="t" type="checkbox" checked>`;
   const [el, draw] = fresh(src), [a, b, t] = el.childNodes;

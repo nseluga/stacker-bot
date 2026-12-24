@@ -6,7 +6,8 @@
 // scratch needs them to carry on where the last one was. An element that stayed is already running, so a clock that
 // describes the same run is left alone (writing it would jump the animation); a new run writes it and starts over.
 //
-// An element marked data-out animates away (its CSS for the class "out") before it goes.
+// An element marked data-out animates away (its CSS for the class "out") before it goes; data-out="fade" just fades, over
+// whatever animation it is in.
 const CLOCK = /(?:--(b?ph|fel|tel|el|sk|hel|pmel|shel|swel|bel|jel|rem|l0)|animation-delay)\s*:\s*(-?[\d.]+)(?:ms)?\s*;?/g;
 const SAME = 250; // ms: two readings of one start differ by a slow frame at most; two events in one spot are further apart
 const wroteAt = new WeakMap(); // element -> when its clocks were written (missing: when the screen was)
@@ -79,6 +80,7 @@ function patch(live, fresh, now, run = false, inherited = "") {
 function drop(n) {
   if (n.nodeType !== 1 || !n.hasAttribute("data-out")) return n.remove();
   n.classList.add("out");
+  if (n.getAttribute("data-out") === "fade") n.animate?.({ opacity: 0 }, { duration: 320, easing: "ease-out", fill: "forwards" }).finished.then(() => n.remove(), () => {});
   if (!n.getAnimations().some((a) => a.playState === "running")) return n.remove(); // motion is off
   n.leaving = n.inert = true;
   n.addEventListener("animationend", (e) => e.target === n && n.remove());

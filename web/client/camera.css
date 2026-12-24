@@ -41,9 +41,10 @@ html:root .ring .pod:is(.passed:not(.turn), .out) { opacity: .85; } /* the avata
    (rage, zen, jelly) takes the svg's off while it runs. */
 .pod.passed:not(.turn) .face svg { filter: grayscale(.75) brightness(.8); }
 .pod.talking:is(.emo-rage, .emo-zen, .emo-jelly) .face svg { filter: none; }
-/* whose turn: a pool of light at their feet */
-html:root .ring .pod.turn .av::after { content: ""; position: absolute; z-index: -1; left: 50%; bottom: -6px; width: calc(var(--av) * 1.4); height: calc(var(--av) / 3); translate: -50% 0;
-  border-radius: 50%; background: radial-gradient(closest-side, var(--amber), transparent); animation: pool 1.6s ease-in-out var(--ph, 0ms) infinite; }
+/* whose turn: a pool of light at their feet. It fades from one player to the next while the arc on the rim slides over. */
+html:root .ring .pod .av::after { content: ""; opacity: 0; transition: opacity .4s; position: absolute; z-index: -1; left: 50%; bottom: -6px; width: calc(var(--av) * 1.4); height: calc(var(--av) / 3); translate: -50% 0;
+  border-radius: 50%; background: radial-gradient(closest-side, var(--amber), transparent); }
+html:root .ring .pod.turn .av::after { opacity: .9; animation: pool 1.6s ease-in-out var(--ph, 0ms) infinite; }
 
 /* the cards they hold, fanned in front of the chest (one per card, up to 13) */
 .pod .fan { position: absolute; left: 50%; bottom: -5px; width: 0; height: 0; pointer-events: none; }
@@ -81,7 +82,7 @@ html:root .ring .pod.fx-out { animation: stepaway 1.5s ease-in-out var(--fel) bo
 .pod.fx-out .face { animation: cheer-walk 1.5s ease-out var(--fel) both; }
 
 @keyframes breathe { 0%, 100% { transform: none; } 50% { transform: scale(1.025, .985); } }
-@keyframes pool { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes pool { 0%, 100% { scale: .85; } 50% { scale: 1.08; } }
 @keyframes dot { 0%, 60%, 100% { translate: 0 0; opacity: .45; } 30% { translate: 0 -3px; opacity: 1; } }
 @keyframes think { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg) translateY(1px); } }
 /* phrase emotes that move the avatar (emote.js ANIMS), 2.5 s like the bubble; also over a passed seat's slump */

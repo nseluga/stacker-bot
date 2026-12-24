@@ -803,18 +803,19 @@ function bar() {
   if (toast) $("error").textContent = S.error; // the old words stay while it fades out
 }
 
-// The turn marker is rebuilt on every render; carry its angle over so it slides (shortest way round).
+// The turn arc slides to whoever plays next, always the way play runs, and does a full lap first when the turn comes to
+// the hand at the bottom (yours). The slide is added to where the arc rests, so one that starts before the last is done,
+// or while the table turns (spinTable), carries on from where the arc is.
+let arcView = null;
 function slideMarker(draw) {
-  const old = document.querySelector(".rimarc");
-  const from = old ? parseFloat(getComputedStyle(old).getPropertyValue("--a")) : NaN;
+  const place = (el) => parseFloat(el?.style.getPropertyValue("--a"));
+  const old = screen.querySelector(".rimarc"), was = place(old), sameView = arcView === S.view;
+  arcView = S.view;
   draw();
-  const el = document.querySelector(".rimarc");
-  if (!el || Number.isNaN(from) || (S.spin && performance.now() - S.spin.at < SPIN_MS)) return; // mid-spin the arc turns with the table (spinTable)
-  const to = parseFloat(el.style.getPropertyValue("--a"));
-  el.classList.add("slide");
-  el.style.setProperty("--a", `${from}deg`);
-  el.getBoundingClientRect();
-  el.style.setProperty("--a", `${from + ((((to - from) % 360) + 540) % 360) - 180}deg`);
+  const el = screen.querySelector(".rimarc"), to = place(el);
+  if (!old || !el || to === was || !sameView || calm.matches) return;
+  const mine = to % 360 === 180, by = (((to - was) % 360) + 360) % 360 + (mine ? 360 : 0);
+  el.animate([{ rotate: `${-by}deg` }, { rotate: "0deg" }], { duration: mine ? 750 : 450, easing: "cubic-bezier(.3, .7, .2, 1)", composite: "add" });
 }
 
 // The setup you played last (players, decks, target, clock, bot speed), kept on this device. Every change to the form lands here.
@@ -1387,16 +1388,18 @@ function follow(el) {
 // FLIP: note where each card is on screen, redraw, then start each moved card at its old spot and let it slide home.
 const cardSpots = () => new Map(handCards().map((c) => [c.dataset.card, c.getBoundingClientRect()]));
 // Opening another hand (a watcher, or a player who's out) turns the table so that seat sits at the bottom. The new
-// layout is drawn at once; the seats then ride the rim from their old spots the short way round, and the table (felt,
-// turn arc, pile) turns with them. A re-render mid-spin can draw fresh elements, so spinTable re-applies the animation at
-// the same point. S.spin: { s: slots turned (signed), me: the seat now at the bottom, n, at }.
+// layout is drawn at once; the seats then ride the rim from their old spots the short way round, and what belongs to a
+// seat (turn arc, ice, milk) and the clutter turn with them. The cards in the middle stay upright and still. A re-render
+// mid-spin can draw fresh elements, so spinTable re-applies the animation at the same point. S.spin: { s: slots turned (signed), me: the seat now at the bottom, n, at }.
 const SPIN_MS = 700;
+let turned = 0;
 function setView(v) {
   if (v === S.view) return;
   const n = S.lobby?.seats.length ?? 0, bottom = (x) => x ?? S.joined?.seat ?? 0;
   const k = n ? (((bottom(S.view) - bottom(v)) % n) + n) % n : 0;
   const s = k > n / 2 ? k - n : k;
   S.view = v;
+  if (s) document.documentElement.style.setProperty("--turned", `${(turned += (s * 360) / n)}deg`); // the clutter stays where the turn leaves it
   S.spin = s && !calm.matches ? { s, me: bottom(v), n, at: performance.now() } : null;
   render();
 }
@@ -1416,9 +1419,8 @@ function spinTable() {
     go(pod, Array.from({ length: 17 }, (_, j) => { const [x, y] = seatSpot(d - sp.s * (1 - j / 16), sp.n); return { left: `${x}%`, top: `${y}%` }; }));
   }
   const turn = `${(-sp.s * 360) / sp.n}deg`;
-  for (const node of ring.querySelectorAll(":scope > .disc, :scope > .rimarc, .pile, .mess")) go(node, [{ rotate: turn }, { rotate: "0deg" }]);
-  // frost ice already sits at its seat's angle (inline rotate): add the turn on top of it
-  for (const node of ring.querySelectorAll(":scope > .icerim")) go(node, [{ rotate: turn }, { rotate: "0deg" }], { composite: "add" });
+  // each already sits at its new angle (rotate): add the turn on top of it
+  for (const node of ring.querySelectorAll(":scope > .icerim, :scope > .rimarc, .milk, .mess")) go(node, [{ rotate: turn }, { rotate: "0deg" }], { composite: "add" });
 }
 
 function slideCards(was) {
