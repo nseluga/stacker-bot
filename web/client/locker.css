@@ -138,6 +138,7 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .lknudge p { margin: 0 0 8px; }
 .lknudge .linkrow { display: flex; gap: 6px; flex-wrap: wrap; }
 .lknudge .link { flex: 1 1 200px; min-width: 0; }
+@media (max-width: 700px) { .lknudge .link { display: none; } .lknudge .linkrow { flex-wrap: nowrap; margin-bottom: 0; } .lknudge .btn { flex: 1 1 0; min-height: 40px; padding: 0 .6rem; } } /* a phone copies it; nobody reads it */
 
 /* Rank frames: season top 3 wear a ring on their face at the table. */
 .face.frame-gold { box-shadow: 0 0 0 3px #e4ae39, 0 0 14px rgba(228, 174, 57, .7); border-radius: 50%; }

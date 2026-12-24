@@ -12,13 +12,15 @@ const FULL = models[0].label;
 const bot = (agent) => ({ kind: "bot", name: "Bot", connected: true, agent });
 const lobby = (seats) => ({ code: "ABCD", phase: "lobby", host: 0, numPlayers: 4, numDecks: 1, target: 6, moveSecs: 30, botWait: "3-5", rated: false, scores: [0, 0, 0, 0], seats });
 const human = (n, i) => ({ kind: "human", name: n, connected: true, agent: null, i });
-const render = (seats, ms = models, agents = ["specialist-v0.1", "greedy"]) => lobbyHtml({ lobby: lobby(seats), seat: 0, agents, models: ms, link: "x", pending: false });
+const render = (seats, ms = models, agents = ["specialist-v0.1", "greedy"], seat = 0) => lobbyHtml({ lobby: lobby(seats), seat, agents, models: ms, link: "x", pending: false });
+const guest = (seats, ms, agents) => render(seats, ms, agents, 1); // has no picker, so the line under a bot names it
 const stLines = (html) => [...html.matchAll(/<span class="st">([^<]*)<\/span>/g)].map((m) => m[1]);
 const seats = [human("Host"), human("Pal"), bot("specialist-v0.1"), bot("specialist-v0.1")];
 
 test("bot pod status is the short name; full label never appears in a .st line", () => {
-  const st = stLines(render(seats));
+  const st = stLines(guest(seats));
   assert.deepEqual(st, ["host", "joined", "Specialist v0.1", "Specialist v0.1"]);
+  assert.deepEqual(stLines(render(seats)), ["host", "joined", "", ""], "the host's picker already names the bot");
   assert.ok(!st.some((s) => s.includes("·") || s.includes("early training")));
 });
 
@@ -32,12 +34,12 @@ test("seat <select> options keep the full label (host view)", () => {
 
 test("edge: label without ' · ' is shown whole; unknown agent falls back to 'bot'; scripted bot too", () => {
   const plain = [{ ...models[0], label: "Plain" }];
-  assert.ok(stLines(render(seats, plain)).includes("Plain"));
-  assert.ok(stLines(render([human("Host"), human("P"), bot("mystery"), bot("greedy")], models, ["greedy", "mystery"])).slice(2).every((s) => s === "bot"));
+  assert.ok(stLines(guest(seats, plain)).includes("Plain"));
+  assert.ok(stLines(guest([human("Host"), human("P"), bot("mystery"), bot("greedy")], models, ["greedy", "mystery"])).slice(2).every((s) => s === "bot"));
 });
 
 test("edge: the label ' · ' split is HTML-escaped in the status line", () => {
-  const st = stLines(render(seats, [{ ...models[0], label: "A<b>x</b> · tail" }]));
+  const st = stLines(guest(seats, [{ ...models[0], label: "A<b>x</b> · tail" }]));
   assert.ok(!st.some((s) => s.includes("<b>")));
   assert.ok(st.includes("A&lt;b&gt;x&lt;/b&gt;"));
 });

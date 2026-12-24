@@ -1499,7 +1499,8 @@ screen.addEventListener("click", (e) => {
   else if (act === "frow") toggleFriendRow(e.target.closest("[data-act]").dataset.name);
   else if (act === "copy") {
     const link = $(e.target.dataset.src || "sharelink");
-    navigator.clipboard?.writeText(link.value).then(() => { e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy"), 1500); }, () => link.select());
+    const b = e.target, says = b.dataset.says ??= b.textContent; // kept, so a second tap can't take "Copied" for its name
+    navigator.clipboard?.writeText(link.value).then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = says), 1500); }, () => link.select());
   } else if (act === "useCode") {
     // Moving to a new browser (or after clearing site data): adopt the saved code, and with it the name and rating.
     const v = val("usecode");

@@ -581,11 +581,12 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   const pods = lobby.seats.map((s, i) => {
     const me = i === seat;
     const botStatus = s.kind === "bot" ? botLabel(models, s.agent, "bot").split(" · ")[0] : ""; // short name: the full label wraps a 92px pod into the chips above
-    const status = s.kind === "open" ? "open seat" : s.kind === "bot" ? botStatus : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
+    const picks = isHost && s.kind !== "human" && offered.length > 0; // you choose this seat's bot: the picker names it, so nothing else does
+    const status = s.kind === "open" ? "open seat" : s.kind === "bot" ? (picks ? "" : botStatus) : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
     let control = "";
     // A guest who dropped before the deal keeps the seat until they're back; the host may free it.
     const ghost = s.kind === "human" && !s.connected && i !== lobby.host;
-    if (isHost && (ghost || (s.kind !== "human" && offered.length > 0))) { // a ghost can always be opened, bots or not
+    if (picks || (isHost && ghost)) { // a ghost can always be opened, bots or not
       const opts = (ghost ? [`<option selected disabled>${esc(s.name)} · away</option>`] : [])
         .concat(`<option value=""${s.kind === "open" ? " selected" : ""}>open</option>`)
         .concat(offered.map((a) => `<option value="${esc(a)}"${s.kind === "bot" && s.agent === a ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`));
@@ -608,7 +609,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   // table settings sit in the settings sheet, above the player's own settings.
   const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${seat === null ? "Stop watching" : "Leave the table"}"><span aria-hidden="true">‹</span> Exit</button><span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>
 <div class="mright"><button type="button" class="mgear" data-act="sheet" data-sheet="settings" aria-label="Settings">${TGEAR}</button><span class="mlast" aria-hidden="true" style="visibility: hidden"><span class="who">No plays yet</span></span></div></div>`; // the game's last-move chip's room, so the table sits where it will in the game
-  const opts = `<div class="panel lbopts"><div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy</button><button type="button" data-act="share" class="btn ghost">Text</button>${friendsBtn}</div>
+  const opts = `<div class="panel lbopts"><div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy link</button><button type="button" data-act="share" class="btn ghost">Text link</button>${friendsBtn}</div>
 ${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(botLabel(models, a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs", { cls: "ghost" })}</div>` : ""}
 <p class="aside">${!isHost ? "Waiting for the host to deal." : offered.length > 0 ? (full ? "Every chair is filled." : "Fill every chair to deal: pick a bot for any open chair, or wait for someone to join.") : `Bots for ${n}-player tables are coming soon. For now, fill every chair with people.`}</p>
 ${rank}</div>

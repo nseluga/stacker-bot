@@ -329,14 +329,17 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
 @media (max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
   .lobbygrid .pod :is(.nm, .st) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lobbygrid .pod .dd { max-width: 100%; }
+  .lobbygrid .pod .st:empty { display: none; }
+  .lobbygrid .pod.left .dd { left: 9px; } .lobbygrid .pod.right .dd { left: -9px; } /* a side seat hangs over the screen's edge; its picker must not */
   .lobbygrid .lbopts { padding: 6px 10px; }
   .lobbygrid .tablecol > .actions { padding-top: 4px; }
   .lobbygrid .lbopts > :is(.linkrow, .rankchip) { margin-bottom: 6px; }
   .lobbygrid .lbopts > :last-child { margin-bottom: 0; }
-  .lobbygrid .lbopts #sharelink { display: none; } /* Copy and Text carry the link: the row keeps room for Friends */
+  .lobbygrid .lbopts #sharelink { display: none; } /* Copy link and Text link carry it: the row keeps room for Friends */
   .lobbygrid .lbopts .linkrow > .btn { flex: 1 1 0; }
   .lobbygrid .lbopts > .aside { display: none; } /* the hint: the buttons and the seats say it */
 }
+@media (max-width: 350px) { .lobbygrid .pod:is(.left, .right) :is(.nm, .dd-btn) { max-width: 68px; } .lobbygrid .pod.left :is(.nm, .dd) { position: relative; left: 6px; } .lobbygrid .pod.right :is(.nm, .dd) { position: relative; left: -6px; } }
 /* short phones (iPhone SE): the casual / ranked chip goes too, so the lobby still fits one screen (the settings sheet's
    help says what ranks) */
 @media (max-width: 700px) and (max-height: 700px) and (orientation: portrait) {

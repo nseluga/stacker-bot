@@ -204,8 +204,8 @@ function cratesPane() {
 // Until you tick "I saved it", the Locker reminds you that your player code is the only way back to it.
 function nudgeHtml() {
   if (pref.get("codeSaved") === "1" || (!L.data.owned.length && !L.data.pass.xp)) return "";
-  return `<div class="lknudge"><p><b>Save your player code.</b> There are no accounts: if this browser forgets you, your Locker is gone. Copy the link and open it on your other device, or keep it somewhere safe.</p>
-<div class="linkrow"><input id="lklink" class="link" readonly value="${esc(`${serverOrigin()}/#code=${L.pid}`)}" aria-label="Link that moves your player to another device" onfocus="this.select()"><button type="button" class="btn ghost" data-act="copy" data-src="lklink">Copy</button><button type="button" class="btn ghost" data-act="lkSaved">I saved it</button></div></div>`;
+  return `<div class="lknudge"><p><b>Save your player code.</b> It is the only way back to your Locker if this device forgets you.</p>
+<div class="linkrow"><input id="lklink" class="link" readonly value="${esc(`${serverOrigin()}/#code=${L.pid}`)}" aria-label="Link that moves your player to another device" onfocus="this.select()"><button type="button" class="btn ghost" data-act="copy" data-src="lklink">Copy link</button><button type="button" class="btn ghost" data-act="lkSaved">I saved it</button></div></div>`;
 }
 
 // ---------- state ----------
