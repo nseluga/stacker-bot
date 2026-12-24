@@ -986,13 +986,15 @@ const DEFS = `<defs><clipPath id="ca-card"><rect x=".6" y=".6" width="58.8" heig
   `<linearGradient id="ca-holo" x1="0" y1="0" x2="1" y2="1">${[...HOLO, ...HOLO, HOLO[0]].map((c, i) => `<stop offset="${r2(i / 10)}" stop-color="${c}"/>`).join("")}</linearGradient>` +
   `<linearGradient id="ca-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset=".38" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
   `<g id="ca-topo" fill="none">${TOPO}</g><g id="ca-spots" fill="none" stroke-linecap="round">${ROSETTES}</g></defs>`;
-function ensureDefs() {
-  if (typeof document === "undefined" || document.getElementById("ca-defs")) return;
+// One hidden <svg> on the page holding definitions that many pictures share by id. A copy inside each picture breaks
+// when the first one sits in something hidden: every other picture then points at definitions that are not drawn.
+export function ensureDefs(id = "ca-defs", html = DEFS) {
+  if (typeof document === "undefined" || document.getElementById(id)) return;
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  el.id = "ca-defs";
+  el.id = id;
   el.setAttribute("aria-hidden", "true");
   el.setAttribute("style", "position:absolute;width:0;height:0;overflow:hidden");
-  el.innerHTML = DEFS;
+  el.innerHTML = html;
   (document.body ?? document.documentElement).append(el);
 }
 

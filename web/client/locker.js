@@ -23,7 +23,7 @@ const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // data: the last "locker" message (undefined until it comes). draft / cards / bg / bomb: the look, deck, background and
 // bomb animation being edited; they save as you go (pending: a save is waiting to be sent). view: the deck the Decks tab shows.
 // ask: the locked item tapped last, shown in the unlock bar over the tab (askBar) until it's unlocked or dismissed.
-const L = { data: undefined, tab: "build", slot: "skin", view: null, ask: null, draft: null, cards: null, bg: null, bomb: null, saveTimer: 0, pending: false, flash: null, play2At: 0, send: () => {}, pid: "" };
+const L = { data: undefined, tab: "build", slot: "skin", view: null, ask: null, draft: null, cards: null, bg: null, bomb: null, saveTimer: 0, pending: false, flash: null, play2At: 0, gain: null, haul: null, landedAt: -1e9, send: () => {}, pid: "" };
 const owned = () => new Set(L.data?.owned ?? []);
 
 // Your deck applies as soon as we know it: from the last visit at once, then from the server.
@@ -80,6 +80,8 @@ const TABS = [["build", "Build", '<path d="M5 4.5v15M12 4.5v15M19 4.5v15"/><circ
   ["bombs", "Bombs", '<circle cx="10" cy="14.5" r="6.5"/><path d="M15 7.9 16.6 9.5 15 11.1 13.4 9.5Z"/><path d="M15.8 8.7c.7-1.7 2.2-2.7 4-2.5M21.2 1.8v1.4M23 3.8h-1.4"/>'],
   ["crates", "Crates", '<path d="M3.8 9h16.4v10.5H3.8zM3.8 9l2.4-4.5h11.6L20.2 9M10 12.5h4"/>']];
 const unopened = () => Object.values(L.data?.crates ?? {}).reduce((a, b) => a + (b || 0), 0);
+const bestCrate = () => Object.keys(CRATES).reverse().find((t) => L.data?.crates[t] > 0); // CRATES runs common to legendary
+const crateCount = (n) => (n === 1 ? "a crate" : `${n} crates`);
 // popup: the lobby's look popup (no page links, no crates: those wait for the Locker).
 // The page: a way back to Profile, then your look beside what you own, the season pass and (when you have some) the
 // crates waiting to be opened; the tabs; the open tab.
@@ -92,7 +94,7 @@ export function lockerHtml(popup = false) {
   const body = { build: buildPane, skins: skinsPane, decks: decksPane, scenes: scenesPane, emotes: emotesPane, bombs: bombsPane, crates: cratesPane }[L.tab]?.() ?? "";
   const have = L.data.owned.filter((id) => ITEMS.has(id) && !ITEMS.get(id).personal).length, all = LOOT.length;
   const links = L.peek ? "" : popup ? `<button type="button" class="btn" data-act="lkPopClose">Done</button>`
-    : `<button type="button" class="btn ghost lkpill" data-act="passPop">Season pass</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="lkTab" data-tab="crates">Open ${n === 1 ? "a crate" : `${n} crates`}</button>` : ""}`;
+    : `<button type="button" class="btn ghost lkpill" data-act="passPop">Season pass</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="cratePop">Open ${crateCount(n)}</button>` : ""}`;
   return `${L.peek ? `<div class="lkback">${peekBack(L.peek)}</div>` : ""}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
 <div class="lkmeta"><h2>${L.peek ? `${esc(L.peek)}'s Locker` : popup ? "Your look" : "Locker"}</h2><p class="aside">${have} of ${all} unlocked${L.peek ? " · what they wear is highlighted" : ` · ${L.data.frags} fragment${L.data.frags === 1 ? "" : "s"}${L.data.picked ? "" : " · pick anything to start wearing it"}`}</p>
 <div class="actions start">${links}</div></div></div>
@@ -225,6 +227,7 @@ export function onLocker(m) {
   pref.set("cardThemes", JSON.stringify(L.cards));
   if (m.opened) reveal(m.opened);
   if (m.crafted) crafted(m.crafted);
+  if (L.gain) L.gain.fresh = true;
   if (m.claimed) claimed(m.claimed);
   if (m.daily) crateNote(m.daily, "Your daily crate: tap to open.");
   if (m.gift) L.gift = m.gift; // shown by showGift once no tutorial or tour is on screen
@@ -251,6 +254,7 @@ function playDeck(theme) {
 export function onLockerClick(act, el) {
   if (act === "lookPop") return openLook(), false;
   if (act === "passPop") return openPass(), false;
+  if (act === "cratePop") return openCrates(el.dataset.tier), false;
   if (act === "lkSaved") { pref.set("codeSaved", "1"); return true; }
   if (!act?.startsWith("lk") || !L.data) return false;
   if (peeking() && !["lkTab", "lkSlot", "lkView", "lkInspect"].includes(act)) return false;
@@ -323,7 +327,7 @@ function layer(id, onClick) {
 }
 // Close a popup that is made anew each time: it fades out, then goes.
 const shut = (v) => { v.hidden = true; setTimeout(() => v.remove(), 600); };
-let lookView = null, passView = null, giftView = null, view = null;
+let lookView = null, passView = null, giftView = null, haulView = null, view = null;
 // It sits outside #screen, so its clicks don't reach app.js: route them to onLockerClick here.
 const look = () => (lookView ??= layer("lookview", (e) => {
   const b = e.target.closest("[data-act]");
@@ -350,7 +354,7 @@ export function showGift(played) {
   giftView ??= layer("giftview", (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (act === "gfClose" || act === "gfOpen") giftView.hidden = true;
-    if (act === "gfOpen") { L.tab = "crates"; location.hash = "#locker"; }
+    if (act === "gfOpen") openCrates();
   });
   giftView.firstChild.className = "cvbox gfbox";
   giftView.firstChild.innerHTML = `<span class="kick">${esc(g.title)}</span><h2 class="gfmsg">${esc(g.message)}</h2>
@@ -456,10 +460,26 @@ function openPass() {
     const b = e.target.closest("[data-act]");
     if (b?.dataset.act === "pvClose") passView.hidden = true;
     if (b?.dataset.act === "pvClaim") { b.disabled = true; L.send({ type: "claimTier", tier: Number(b.dataset.tier) }); }
+    if (b?.dataset.act === "pvAll") claimAll();
   });
   passView.firstChild.className = "cvbox pvbox";
   passView.hidden = false;
   drawPass(true);
+}
+// Claim all: every waiting tier is asked for at once; the answers are gathered into one popup (L.haul counts them in).
+function claimAll() {
+  const ready = passModel().tiers.filter((t) => t.state === "claim");
+  if (L.haul || !ready.length) return;
+  L.haul = { left: ready.length, got: [], late: setTimeout(haulDone, 4000) }; // an answer that never comes holds nothing up
+  for (const t of ready) L.send({ type: "claimTier", tier: t.n });
+  drawPass();
+}
+function haulDone() {
+  const { got, late } = L.haul;
+  clearTimeout(late);
+  L.haul = null;
+  if (got.length) showHaul(got);
+  else redraw();
 }
 // Highest tier the player's XP reaches this season (bonus tiers past the end count too).
 function tierReached(season, xp) {
@@ -484,34 +504,54 @@ function passModel() {
   const pct = Math.max(0, Math.min(100, ((xp - prev) / (next - prev)) * 100));
   return { name: esc(pass.name), len, reached, xp, prev, next, days, pct, ready: tiers.filter((t) => t.state === "claim").length, tiers };
 }
-// Home's season pass strip, above the logo: the next reward, the XP bar to it and the XP left (or how many tiers wait
-// to be claimed); a tap opens the pass. Empty until the Locker loads (home keeps its slot either way).
-export function passStrip() {
+// Home's rewards row, above the logo. The season pass: your tier, the bar to the next one, what it gives and the days
+// left (or how many tiers wait to be claimed). Beside it your crates: a tap brings up the best one, ready to open.
+// Empty until the Locker loads (home keeps its slot either way).
+export function rewardsRow() {
   if (!L.data) return "";
-  const m = passModel(), t = m.tiers[m.reached], left = Math.max(0, t.xp - m.xp);
-  const say = m.ready ? `<em>${m.ready} to claim</em>` : `<span>${left} XP</span>`;
-  return `<button type="button" class="bpstrip r-${t.rarity}" data-act="passPop" aria-label="Season pass. Next: ${t.name}, ${m.ready ? `${m.ready} ready to claim` : `${left} XP to go`}. Open the pass">` +
-    `<span class="bpart" aria-hidden="true">${t.art}</span><span class="bpmid"><span class="bpnext"><b>${t.name}</b>${say}</span><span class="bpbar"><i style="width:${m.pct.toFixed(1)}%"></i></span></span><span class="bpgo" aria-hidden="true">›</span></button>`;
+  const m = passModel(), t = m.tiers.find((x) => x.state === "claim") ?? m.tiers[m.reached], left = m.next - m.xp, n = unopened();
+  return `<button type="button" class="passcard r-${t.rarity}${m.ready ? " ready" : ""}" data-act="passPop" aria-label="Season pass, tier ${m.reached}, ${m.days} days left. ${m.ready ? `${m.ready} ready to claim` : `${left} XP to ${t.name}`}. Open the pass">` +
+    `<span class="ppgem got"><b>${m.reached}</b></span><span class="pctext"><span class="pchead"><b>Season pass</b></span><span class="bpbar"><i style="width:${m.pct.toFixed(1)}%"></i></span>` +
+    `<span class="pcnext">${m.ready ? `<em>${m.ready} to claim</em>` : `Next in <b>${left} XP</b>`}</span></span><span class="bpside" aria-hidden="true"><span class="bpart">${t.art}</span><small>${m.days}d left</small></span></button>` +
+    `<button type="button" class="cratetile r-${bestCrate() ?? "common"}${n ? " has" : ""}${performance.now() - L.landedAt < 1500 ? " landed" : ""}" data-act="cratePop" aria-label="${n ? `Open ${crateCount(n)}` : "Crates: how to get one"}">` +
+    `<span class="ctart" aria-hidden="true">${crateArt(bestCrate() ?? "common")}</span><b>${n ? "Open" : "Crates"}</b>${n ? `<i class="badge" aria-hidden="true">${n}</i>` : ""}</button>`;
+}
+// The match that just ended, for the results screen: its XP running into the pass bar, and the crate it won, opened
+// right there. earned() asks for the fresh locker; until it lands the bar stands where it was.
+export function earned(xp, crate) {
+  L.gain = xp || crate ? { xp: xp?.matchXp ?? xp?.xp ?? 0, firstWin: !!xp?.firstWin, crate: crate?.tier ?? null, fresh: false } : null;
+  L.send({ type: "locker" });
+}
+export function earnedHtml() {
+  const g = L.gain;
+  if (!g || !L.data) return "";
+  const m = passModel(), into = m.xp - m.prev, from = Math.max(0, ((into - g.xp) / (m.next - m.prev)) * 100); // a new tier's bar starts empty
+  const up = g.fresh && g.xp > into, say = up ? `Tier ${m.reached} reached!` : g.firstWin ? "First win today!" : `${m.next - m.xp} XP to tier ${m.reached + 1}`;
+  const can = g.fresh && L.data.crates[g.crate] > 0, done = g.fresh && !can;
+  return `<div class="gains"><button type="button" class="gainxp" data-act="passPop" aria-label="${g.xp} XP earned. ${say}${m.ready ? ` ${m.ready} to claim.` : ""} Open the season pass"><span class="ppgem got"><b>${m.reached}</b></span>` +
+    `<span class="pctext"><span class="pchead"><b>+${g.xp} XP</b>${m.ready ? `<em>${up ? say : `${m.ready} to claim`}</em>` : `<small>${say}</small>`}</span><span class="bpbar"><i data-key="${g.fresh ? "new" : "old"}"${g.fresh ? ' class="fill"' : ""} style="width:${m.pct.toFixed(1)}%;--from:${from.toFixed(1)}%"></i></span></span></button>` +
+    (g.crate ? `<button type="button" class="gaincrate r-${g.crate}" data-act="cratePop" data-tier="${g.crate}"${can ? "" : " disabled"} aria-label="${CRATES[g.crate].name}: ${done ? "opened" : "open it"}">${done ? crateOpenArt(g.crate) : crateArt(g.crate)}<b>${done ? "Opened" : "Open"}</b></button>` : "") + `</div>`;
 }
 // The Profile tab's Locker tile: how much you own and how many crates wait to be opened (null until it loads).
 export const lockerSummary = () => (L.data ? { have: L.data.owned.filter((id) => ITEMS.has(id)).length, all: LOOT.length, crates: unopened() } : null);
-// The pass: a header with the XP bar, every tier hung on a chain (gold up to your tier, iron after), and a footer
-// showing the next season-exclusive reward. Opens scrolled to the next tier; a redraw keeps the scroll position.
-function drawPass(scroll = false) {
-  const m = passModel(), box = passView.firstChild, old = box.querySelector(".ppscroll")?.scrollTop;
-  const SEGS = 10, lit = Math.round((m.pct / 100) * SEGS);
-  const seg = Array.from({ length: SEGS }, (_, k) => `<i class="${k < lit ? "on" : ""}"></i>`).join("");
+// The pass: what it is, the XP bar, every tier hung on a chain (gold up to your tier, iron after), and a footer that
+// claims everything waiting, or else shows the next season-exclusive reward. It opens scrolled to the first tier to
+// claim, or the next one. key: a new opening is drawn fresh; redraws keep the elements, so the bar fills and the list stays put.
+let passKey = 0;
+function drawPass(open = false) {
+  const m = passModel(), box = passView.firstChild;
   const goal = m.tiers.find((t) => t.exclusive && t.n > m.reached) ?? m.tiers[m.len - 1];
-  box.innerHTML = `<div class="pphead">
-  <div class="pptitle"><span class="ppcrest">${CREST}</span><h2>${m.name} pass</h2><span class="ppends">Ends in ${m.days}d</span><button type="button" class="ppx" data-act="pvClose" aria-label="Close">✕</button></div>
-  <div class="ppprog"><span class="ppgem got"><b>${m.reached}</b></span><span class="ppsegs" role="progressbar" aria-label="XP to the next tier" aria-valuemin="0" aria-valuemax="${m.next - m.prev}" aria-valuenow="${m.xp - m.prev}">${seg}<span class="ppsegtxt">${m.xp - m.prev} / ${m.next - m.prev} XP</span></span><span class="ppgem"><b>${m.reached + 1}</b></span></div>
-  <details class="pphow"><summary>${Math.max(0, m.next - m.xp)} XP to tier ${m.reached + 1} · how to earn</summary><p>${XP.hand} XP a hand, ${XP.place.join(" / ")} for placing 1st / 2nd / 3rd, ${XP.firstWin} for your first win each day. Bot tables count.</p></details>
+  paint(box, `<div class="pphead">
+  <div class="pptitle"><span class="ppcrest">${CREST}</span><h2>Season pass<small>${m.name} · ${m.days} day${m.days === 1 ? "" : "s"} left</small></h2><button type="button" class="ppx" data-act="pvClose" aria-label="Close">✕</button></div>
+  <p class="ppsay"><b>Play hands to earn XP. Each tier unlocks a reward.</b> ${XP.hand} XP a hand, ${XP.place.join(" / ")} for 1st / 2nd / 3rd, and ${XP.firstWin} for your first win of the day. Bot games count.</p>
+  <div class="ppprog"><span class="ppgem got"><b>${m.reached}</b></span><span class="ppbar" role="progressbar" aria-label="XP to the next tier" aria-valuemin="0" aria-valuemax="${m.next - m.prev}" aria-valuenow="${m.xp - m.prev}"><i style="width:${m.pct.toFixed(1)}%"></i><span>${m.xp - m.prev} / ${m.next - m.prev} XP</span></span><span class="ppgem"><b>${m.reached + 1}</b></span></div>
 </div>
 <div class="ppscroll"><ol class="pplist">${m.tiers.map((t, k) => passRow(t, k, m)).join("")}</ol></div>
-<div class="ppfoot r-${goal.rarity}"><span class="ppfart">${goal.art}</span><span><span class="pkick">Tier ${goal.n}${goal.exclusive ? " · only this season" : ""}</span><b>${goal.name}</b></span><span class="ppfgo">${goal.n > m.reached ? `${goal.n - m.reached} tiers to go` : "Reached"}</span></div>`;
-  const list = box.querySelector(".ppscroll");
-  if (scroll) { const at = list.querySelector(".pprow.next") ?? list.lastElementChild.lastElementChild; list.scrollTop = at.offsetTop - list.clientHeight / 2 + at.offsetHeight / 2; }
-  else if (old != null) list.scrollTop = old;
+${m.ready ? `<div class="ppfoot" data-key="all"><button type="button" class="ppclaim all" data-act="pvAll"${L.haul ? " disabled" : ""}>${L.haul ? "Claiming…" : m.ready === 1 ? "Claim your reward" : `Claim all ${m.ready} rewards`}</button></div>`
+    : `<div class="ppfoot r-${goal.rarity}" data-key="goal"><span class="ppfart">${goal.art}</span><span><span class="pkick">Tier ${goal.n}${goal.exclusive ? " · only this season" : ""}</span><b>${goal.name}</b></span><span class="ppfgo">${goal.n > m.reached ? `${goal.n - m.reached} tier${goal.n - m.reached === 1 ? "" : "s"} to go` : "Reached"}</span></div>`}`, open ? ++passKey : passKey);
+  if (!open) return;
+  const list = box.querySelector(".ppscroll"), at = list.querySelector(".pprow.claim, .pprow.next") ?? list.lastElementChild.lastElementChild;
+  list.scrollTop = at.offsetTop - list.clientHeight / 2 + at.offsetHeight / 2;
 }
 // One tier: the reward card, the chain with the tier's gem, and its status (claim button, claimed, XP needed);
 // rows alternate the card left and right of the chain.
@@ -527,15 +567,40 @@ function passRow(t, k, m) {
   const node = `<div class="ppnode ${chain}"><span class="ppgem${t.n <= m.reached ? " got" : ""}${t.state === "next" ? " now" : ""}"><b>${t.bonus ? "+" : t.n}</b></span></div>`;
   return `<li class="pprow ${t.state}">${left ? card + node + note : note + node + card}</li>`;
 }
-// A tier just claimed: a crate opens at once on top of the pass (the same open as the Crates tab; if it can give
-// nothing new, a toast instead), an item says so in a toast.
-function claimed({ crate, item, frags }) {
-  if (crate && isTier(crate) && L.data.crates[crate] > 0 && canGive(crate, owned())) {
-    spin(crate);
-    document.body.append(view); // both popups are z-index 100: the later one in the page is on top
-    tapCrate();
-  } else if (crate) crateNote(crate, "Claimed from your pass.");
-  else if (item) note(`<span class="lkbox">${itemIcon(item)}</span><span><b>${esc(ITEMS.get(item)?.name ?? item)}</b> ${frags ? `was already yours: +${frags} fragments` : "is yours. Wear it from your Locker."}</span>`);
+// A tier just claimed: a crate opens at once on top of the pass (the same open as home's Crates tile), an item shows
+// on its reward card. Claim all: each answer joins the pile, shown when the last one is in.
+function claimed(got) {
+  if (L.haul) { L.haul.got.push(got); if (!--L.haul.left) haulDone(); return; }
+  if (L.data.crates[got.crate] > 0) openNow(got.crate);
+  else showHaul([got]);
+}
+// The rewards you just claimed fly in one by one; crates among them are opened from here, a lone item can be put on.
+function showHaul(got) {
+  const cards = new Map();
+  for (const { crate, item, frags } of got) {
+    const it = ITEMS.get(item), k = crate ?? item;
+    if (!it && !isTier(crate)) continue;
+    const c = cards.get(k) ?? { n: 0, rarity: it?.rarity ?? crate, name: it?.name ?? CRATES[crate].name, art: it ? itemIcon(item) : crateArt(crate), sub: frags ? `Already yours: +${frags} fragments` : "" };
+    cards.set(k, { ...c, n: c.n + 1 });
+  }
+  const list = [...cards.values()], n = got.some((g) => g.crate) ? unopened() : 0;
+  if (!list.length) return;
+  const lone = got.length === 1 && ITEMS.get(got[0].item), wear = lone && wearLabel(lone, got[0].frags);
+  haulView ??= layer("haulview", (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (act) haulView.hidden = true;
+    if (act === "hvOpen" && bestCrate()) openNow(bestCrate());
+    if (act === "hvWear") wearNow(haulView.dataset.item);
+  });
+  haulView.dataset.item = lone?.id ?? "";
+  const top = list.reduce((a, c) => (RARITIES.indexOf(c.rarity) > RARITIES.indexOf(a) ? c.rarity : a), "common");
+  haulView.firstChild.className = `cvbox opener haul r-${top}`;
+  haulView.firstChild.innerHTML = `<h2>${got.length === 1 ? "Reward claimed" : `${got.length} rewards claimed`}</h2>
+<ul class="hvlist">${list.map((c, k) => `<li class="r-${c.rarity}" style="--k:${k}"><span class="lkic">${c.art}</span><b>${esc(c.name)}${c.n > 1 ? ` ×${c.n}` : ""}</b>${c.sub ? `<small>${c.sub}</small>` : ""}</li>`).join("")}</ul>
+<div class="actions">${n ? `<button type="button" class="btn" data-act="hvOpen">Open ${crateCount(n)}</button>` : wear ? `<button type="button" class="btn" data-act="hvWear">${wear}</button>` : ""}<button type="button" class="btn${n || wear ? " ghost" : ""}" data-act="hvClose">${n ? "Later" : "Done"}</button></div>`;
+  haulView.hidden = false;
+  document.body.append(haulView); // over the pass: popups share a z-index, so the later one in the page is on top
+  win(top);
 }
 
 // ---------- crate opening ----------
@@ -546,22 +611,44 @@ export const LID_MS = 380;
 function overlay() {
   view ??= layer("crateview", (e) => {
     const a = e.target.closest("[data-act]")?.dataset.act;
-    if (a === "cvClose") view.hidden = true;
+    if (a === "cvClose" || a === "cvAll" || a === "cvPass") view.hidden = true;
     if (a === "cvTap") tapCrate();
-    if (a === "cvEquip") { equip(view.dataset.item); view.hidden = true; dispatchEvent(new Event("lockerchange")); }
-    if (a === "cvAgain") { const t = view.dataset.tier; if (L.data.crates[t] > 0 && canGive(t, owned())) spin(t); }
+    if (a === "cvEquip") { view.hidden = true; wearNow(view.dataset.item); }
+    if (a === "cvAgain" && bestCrate()) openNow(bestCrate());
+    if (a === "cvAll") { L.tab = "crates"; location.hash = "#locker"; }
+    if (a === "cvPass") openPass();
   });
   return view;
 }
+// From home's Crates tile, the Locker, a gift or a toast: that crate, or your best one, waiting for a tap. None: how to get one.
+function openCrates(tier) {
+  if (!L.data) return;
+  const t = L.data.crates[tier] > 0 ? tier : bestCrate();
+  if (t) return spin(t);
+  const v = overlay();
+  v.hidden = false;
+  v.dataset.state = "none";
+  v.firstChild.className = "cvbox opener none r-common";
+  v.firstChild.innerHTML = `<h2>No crates right now</h2><span class="cvcrate" aria-hidden="true">${crateArt("common")}</span>
+<ul class="cvhow"><li><b>Win a match</b>Every win gives you a crate. Bot games count.</li><li><b>Come back tomorrow</b>Your first visit each day gives you one.</li><li><b>Climb the season pass</b>Many of its tiers hold a crate.</li></ul>
+<div class="actions"><button type="button" class="btn" data-act="cvPass">See the season pass</button><button type="button" class="btn ghost" data-act="cvClose">Close</button></div>`;
+}
+// Straight to the opening: the player has just asked for it (a claim, "Open next").
+function openNow(tier) {
+  spin(tier);
+  document.body.append(view); // over the pass and the claimed rewards
+  tapCrate();
+}
 // chest: a keepsake ({ item, title }) already yours, so a tap reveals it without asking the server.
 function spin(tier, chest = null) {
-  const v = overlay();
+  const v = overlay(), n = chest ? 0 : unopened();
   v.hidden = false;
   v.dataset.tier = tier;
   v.dataset.state = "closed";
   v.dataset.chest = chest?.item ?? "";
-  v.firstChild.innerHTML = `<h2>${esc(chest?.title ?? CRATES[tier].name)}</h2><button type="button" class="cvcrate t-${tier}" data-act="cvTap" aria-label="Tap to open">${crateArt(tier)}</button>
-<div class="cvreel" hidden><div class="cvstrip"></div><i class="cvline"></i></div><p class="aside cvsub">Tap the crate to open it.</p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="cvClose">Close</button></div>`;
+  v.firstChild.className = `cvbox opener r-${tier}`;
+  v.firstChild.innerHTML = `<h2>${n > 1 ? `<small>${n} to open</small>` : ""}${esc(chest?.title ?? CRATES[tier].name)}</h2><button type="button" class="cvcrate t-${tier}" data-act="cvTap" aria-label="Tap to open">${crateArt(tier)}</button>
+<div class="cvreel" hidden><div class="cvstrip"></div><i class="cvline"></i></div><p class="aside cvsub">Tap the crate to open it.</p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="cvClose">Close</button>${!chest && document.getElementById("bpslot") ? `<button type="button" class="btn ghost" data-act="cvAll">All crates and odds</button>` : ""}</div>`;
 }
 function tapCrate() {
   const v = overlay();
@@ -572,6 +659,8 @@ function tapCrate() {
   sub.textContent = "Opening…";
   if (v.dataset.chest) return void setTimeout(() => reveal({ tier: v.dataset.tier, items: [v.dataset.chest] }), 900);
   L.send({ type: "openCrate", tier: v.dataset.tier });
+  L.data.crates[v.dataset.tier]--; // the server takes it now, but says so only with the result, seconds later for an Epic
+  dispatchEvent(new Event("lockerchange"));
   // Epic and Legendary: everyone online gets WATCH_MS to tap Watch before the server sends the result.
   if (!WATCHED.has(v.dataset.tier)) return;
   const end = Date.now() + WATCH_MS;
@@ -584,7 +673,11 @@ function tapCrate() {
 }
 function reveal({ tier, items, frags = 0, seed = Math.floor(Math.random() * 2 ** 32) }) {
   const v = overlay();
-  if (v.hidden || v.dataset.tier !== tier || v.dataset.state !== "rolling") return;
+  if (v.hidden || v.dataset.tier !== tier || v.dataset.state !== "rolling") { // closed while it opened: say what it held
+    const it = ITEMS.get(items?.[0]);
+    if (it) note(`<span class="lkbox r-${it.rarity}">${itemIcon(it.id)}</span><span>Your ${CRATES[tier].name} held <b>${esc(it.name)}</b></span>`, () => { L.tab = "crates"; location.hash = "#locker"; });
+    return;
+  }
   v.dataset.state = "open";
   const box = v.querySelector(".cvcrate");
   box.classList.remove("shake");
@@ -632,25 +725,31 @@ export function spinReel(v, tier, item, seed, done) {
   };
   requestAnimationFrame(follow);
   const stop = () => { ticking = false; strip.children[WIN_AT].classList.add("won"); win(ITEMS.get(item).rarity); done(); };
-  if (reduce()) stop();
-  else strip.addEventListener("transitionend", stop, { once: true });
+  if (reduce()) return stop();
+  strip.addEventListener("transitionend", stop, { once: true });
+  reel.onclick = () => strip.getAnimations().forEach((a) => a.finish()); // a tap on the reel lands it now
 }
 function roll(v, tier, item, frags, seed) {
   spinReel(v, tier, item, seed, () => {
-    const it = ITEMS.get(item);
+    const it = ITEMS.get(item), n = unopened(), wear = wearLabel(it, frags);
     v.dataset.item = item;
-    const more = L.data.crates[tier] > 0 && canGive(tier, owned());
-    const deck = it.kind === "deck", full = deck && deckComplete(owned(), it.theme);
-    const wearable = it.kind !== "emote" && !(deck && frags);
+    const deck = it.kind === "deck";
     const sub = frags ? `<span class="aside">Already yours: +${frags} fragments, toward something you're missing.</span>`
       : it.kind === "emote" ? `<span class="aside">Send it from the emote picker at any table.</span>`
-      : deck ? `<span class="aside">${full ? "That completes the deck!" : `${deckHave(owned(), it.theme)} of 4 suits. Hold all four to play with it.`}</span>` : "";
-    const label = it.kind === "bg" ? "Use scene" : it.kind === "bomb" ? "Use it" : deck ? (full ? "Play with it" : "See the deck") : "Wear it";
-    v.firstChild.insertAdjacentHTML("beforeend", `<div class="cvwon r-${it.rarity}"><span class="kick">${RARITY_NAME[it.rarity]}</span><b>${esc(it.name)}</b>${sub}</div>
-<div class="actions">${wearable ? `<button type="button" class="btn" data-act="cvEquip">${label}</button>` : ""}${more ? `<button type="button" class="btn ghost" data-act="cvAgain">Open another</button>` : ""}<button type="button" class="btn ghost" data-act="cvClose">Close</button></div>`);
+      : deck ? `<span class="aside">${deckComplete(owned(), it.theme) ? "That completes the deck!" : `${deckHave(owned(), it.theme)} of 4 suits. Hold all four to play with it.`}</span>` : "";
+    const btn = (act, label, main) => `<button type="button" class="btn${main ? "" : " ghost"}" data-act="${act}">${label}</button>`;
+    v.firstChild.className = `cvbox opener won r-${it.rarity}`; // the light behind it takes the prize's colour
+    v.firstChild.insertAdjacentHTML("beforeend", `<span class="cvprize" aria-hidden="true"><span class="lkic">${itemIcon(item)}</span></span><div class="cvwon r-${it.rarity}"><span class="kick">${RARITY_NAME[it.rarity]}</span><b>${esc(it.name)}</b>${sub}</div>
+<div class="actions">${n ? btn("cvAgain", `Open next (${n} left)`, true) : ""}${wear ? btn("cvEquip", wear, !n) : ""}${btn("cvClose", "Done", !n && !wear)}</div>`);
   });
 }
 
+// What the button under a new item says, or "" when there is nothing to put on (an emote, a deck suit you had).
+function wearLabel(it, frags) {
+  if (it.kind === "emote" || (it.kind === "deck" && frags)) return "";
+  return it.kind === "bg" ? "Use scene" : it.kind === "bomb" ? "Use it" : it.kind === "deck" ? (deckComplete(owned(), it.theme) ? "Play with it" : "See the deck") : "Wear it";
+}
+const wearNow = (id) => { equip(id); dispatchEvent(new Event("lockerchange")); };
 // Put on something just unlocked, and show it in its tab. A deck suit shows its deck, which you start playing with
 // once you hold all four suits.
 function equip(id) {
@@ -671,8 +770,8 @@ function equip(id) {
 }
 
 // ---------- notes ----------
-// One toast at the bottom. A tap runs onTap (default: the Locker's Crates tab, through the link).
-function note(html, onTap = () => { L.tab = "crates"; location.hash = "#locker"; }) {
+// One toast at the bottom. A tap runs onTap.
+function note(html, onTap) {
   let n = document.getElementById("cratenote");
   if (!n) {
     n = Object.assign(document.createElement("button"), { id: "cratenote", className: "cratenote", type: "button" });
@@ -686,13 +785,11 @@ function note(html, onTap = () => { L.tab = "crates"; location.hash = "#locker";
   clearTimeout(n._t);
   n._t = setTimeout(() => (n.hidden = true), 5000); // untapped, it goes after 5 s
 }
-// A crate you just earned, with a way to open it. Kept short: on home the note docks over the pass strip beside the
-// demo table, two lines of text (locker.css "Docked").
-// go: how a tap gets to the Locker (app.js leaves a finished table first); default, the link.
-export function crateNote(tier, why = "Tap to open it.", go) {
+// A crate you just got. On home it lands on the Crates tile; anywhere else a toast says so, and a tap opens it there.
+export function crateNote(tier, why = "Tap to open it.") {
   if (!isTier(tier)) return;
-  const tap = () => { L.tab = "crates"; L.flash = tier; if (go) go(); else location.hash = "#locker"; };
-  note(`<span class="lkbox" aria-hidden="true">${crateArt(tier)}</span><span><b>${CRATES[tier].name}!</b> ${why}</span>`, tap);
+  if (document.getElementById("bpslot")) L.landedAt = performance.now();
+  else note(`<span class="lkbox" aria-hidden="true">${crateArt(tier)}</span><span><b>${CRATES[tier].name}!</b> ${why}</span>`, () => openCrates(tier));
 }
 // An item just unlocked with fragments. A tap wears it (or shows its deck).
 function crafted(id) {
@@ -707,9 +804,4 @@ function crafted(id) {
   const full = deckComplete(owned(), it.theme);
   note(`<span class="lkbox">${itemIcon(id)}</span><span><b>${esc(it.name)}</b> ${full ? "unlocked. That completes the deck: tap to play with it." : "unlocked."}</span>`,
     () => { L.tab = "decks"; L.view = it.theme; if (full) playDeck(it.theme); location.hash = "#locker"; dispatchEvent(new Event("lockerchange")); });
-}
-// XP from the match that just ended; a tap opens the pass. Asks for the fresh locker so the pass shows it.
-export function xpNote({ xp, matchXp = xp, firstWin }) {
-  L.send({ type: "locker" });
-  note(`<span class="pvplus">+${matchXp} XP</span><span>${firstWin ? "<b>First win today!</b> " : ""}Tap to see your season pass.</span>`, openPass);
 }

@@ -425,6 +425,14 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 .avgstat { margin: 10px 0 14px; } .avgstat .kick { margin: 0; }
 .avgstat b { font: 900 2.4rem/1 var(--display); color: var(--ink); }
 .avgstat small { margin-left: 6px; color: var(--mute); font-size: .9rem; }
+/* A laptop's results: the heading on one line and the score beside its label, so the buttons are on screen without
+   scrolling. A longer table (8 players, a short window) scrolls inside the panel, as on a phone (mobile.css). */
+@media (min-width: 701px) and (min-height: 501px) {
+  .overgrid.reveal .winner { font-size: 2.1rem; }
+  .overgrid.reveal .avgstat { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 8px; } .overgrid.reveal .avgstat b { font-size: 1.8rem; } .overgrid.reveal .avgstat small { margin: 0; }
+  .overgrid.reveal .standings :is(td, th) { padding-block: 9px; }
+  .overgrid.reveal > .panel { display: flex; flex-direction: column; max-height: calc(100vh - 118px); box-sizing: border-box; } .overgrid.reveal > .panel > * { flex: none; } .overgrid.reveal > .panel > .overbody { flex: 0 1 auto; min-height: 110px; overflow-y: auto; }
+}
 [data-skin="notebook"] .elostamp.up { color: #2f7d3a; } /* the dark-skin green is too pale on cream */
 /* iOS app: the emote button sits bottom right, just right of your own seat (the ring's bottom pod, at 50% / 94%). */
 .ios .emotebtn { top: 94%; right: auto; left: calc(50% + 50px); translate: 0 -50%; }

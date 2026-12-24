@@ -1,8 +1,8 @@
-// Claiming a crate tier on the season pass opens that crate at once, on top of the pass (client/locker.js claimed()),
-// instead of a toast that leads to the Locker's Crates tab. Same fake page as qa-toast-5s.test.js.
+// Rewards on the season pass (client/locker.js): one claimed crate opens at once, on top of the pass; an item, or Claim
+// all, lists what came. And the crate popup: which crate it shows, and what a crate closed while opening leaves behind. Same fake page as qa-toast-5s.test.js.
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { mock, test } from "node:test";
+import { beforeEach, mock, test } from "node:test";
 
 register("./qa-ui-hooks.mjs", import.meta.url);
 
@@ -10,9 +10,10 @@ function fakeEl(depth = 0) {
   const handlers = {};
   let inner;
   const el = {
+    setAttribute() {}, prepend() {}, insertAdjacentHTML() {}, remove() {}, childNodes: [], get content() { return el; }, // paint() finds nothing to patch
     hidden: false, innerHTML: "", className: "", id: "", style: {}, dataset: {}, children: [],
     addEventListener(type, fn) { (handlers[type] ??= []).push(fn); },
-    click() { for (const fn of handlers.click ?? []) fn({ target: el }); },
+    click(e) { for (const fn of handlers.click ?? []) fn(e ?? { target: el }); },
     append(...kids) { el.children.push(...kids); },
     closest: () => null, querySelector: () => (el.depth < 3 ? fakeEl(el.depth + 1) : null), depth, scrollTop: 0, offsetTop: 0, offsetHeight: 0, clientHeight: 0,
     get lastElementChild() { return fakeEl(el.depth + 1); }, querySelectorAll: () => [],
@@ -25,63 +26,97 @@ const byId = new Map(), order = []; // order: the page's children, last = on top
 globalThis.document = {
   getElementById: (id) => byId.get(id) ?? null,
   createElement: () => fakeEl(),
+  createElementNS: () => fakeEl(),
   body: { append(el) { byId.set(el.id, el); const i = order.indexOf(el); if (i >= 0) order.splice(i, 1); order.push(el); } },
   querySelector: () => null,
 };
 globalThis.location = { hash: "" };
 globalThis.addEventListener = () => {};
-globalThis.dispatchEvent = () => {};
+const events = [];
+globalThis.dispatchEvent = (e) => { events.push(e.type); };
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
-const { lockerOpen, onLocker, xpNote } = await import("../client/locker.js");
-const sent = [];
+const { lockerOpen, onLocker, onLockerClick } = await import("../client/locker.js");
+const sent = [], opened = () => sent.filter((m) => m.type === "openCrate").map((m) => m.tier);
 lockerOpen((m) => sent.push(m), "pid-test");
 mock.timers.enable({ apis: ["setTimeout"] });
 
+const NONE = { common: 0, rare: 0, epic: 0, legendary: 0 };
 const lk = (extra) => ({ look: {}, owned: [], bg: "patio", pass: { season: "2026-12", xp: 500, claimed: [] }, cards: null, bomb: null,
-  crates: { common: 1, rare: 0, epic: 0, legendary: 0 }, frags: 0, ...extra });
+  crates: { ...NONE, common: 1 }, frags: 0, ...extra });
+const tap = (id, act) => byId.get(id).click({ target: { closest: () => ({ dataset: { act } }) } });
+const box = (id) => byId.get(id).firstChild.innerHTML;
+const up = (id) => byId.has(id) && !byId.get(id).hidden;
+beforeEach(() => { for (const v of byId.values()) v.hidden = true; sent.length = events.length = 0; });
 
-test("claiming a crate tier opens the crate straight away, above the pass, with no toast", () => {
+test("claiming one crate tier opens the crate straight away, above the pass, with no toast", () => {
   onLocker(lk());
-  xpNote({ xp: 1 }); // makes the pass popup exist, as it does when the player opens the pass
-  byId.get("cratenote").click();
-  const pass = byId.get("passview");
-  assert.equal(pass.hidden, false);
-  sent.length = 0;
-  onLocker(lk({ crates: { common: 1, rare: 0, epic: 0, legendary: 0 }, claimed: { tier: 1, crate: "common" } }));
-  const crate = byId.get("crateview");
-  assert.equal(crate.hidden, false, "the crate popup is up");
-  assert.equal(crate.dataset.state, "rolling", "and already opening");
-  assert.deepEqual(sent.filter((m) => m.type === "openCrate"), [{ type: "openCrate", tier: "common" }]);
-  assert.equal(order.at(-1), crate, "it sits above the pass");
-  assert.equal(pass.hidden, false, "the pass is still underneath");
-  assert.equal(byId.get("cratenote").hidden, true, "no toast leading to the Locker");
-  assert.equal(location.hash, "");
+  onLockerClick("passPop", {});
+  assert.ok(up("passview"));
+  onLocker(lk({ claimed: { tier: 1, crate: "common" } }));
+  assert.ok(up("crateview"), "the crate popup is up");
+  assert.equal(byId.get("crateview").dataset.state, "rolling", "and already opening");
+  assert.deepEqual(opened(), ["common"]);
+  assert.equal(order.at(-1), byId.get("crateview"), "it sits above the pass");
+  assert.ok(up("passview"), "the pass is still underneath");
+  assert.ok(!up("cratenote"), "no toast leading to the Locker");
 });
 
-test("a claimed crate that is not there to open (count 0) falls back to the toast", () => {
-  onLocker(lk({ crates: { common: 0, rare: 0, epic: 0, legendary: 0 }, claimed: { tier: 2, crate: "rare" } }));
-  assert.equal(byId.get("cratenote").hidden, false);
-  assert.match(byId.get("cratenote").innerHTML, /Claimed from your pass/);
-});
-
-test("claiming an item tier still shows the item toast and opens no crate", () => {
-  const crate = byId.get("crateview");
-  crate.hidden = true;
-  sent.length = 0;
+test("a claimed item, or a crate that is not there to open, shows what came and opens nothing", () => {
+  onLocker(lk({ crates: NONE, claimed: { tier: 2, crate: "rare" } }));
+  assert.match(box("haulview"), /Reward claimed[^]*Rare crate/);
   onLocker(lk({ claimed: { tier: 2, item: "hat:party" } }));
-  assert.equal(crate.hidden, true, "no crate popup");
-  assert.deepEqual(sent.filter((m) => m.type === "openCrate"), []);
-  assert.equal(byId.get("cratenote").hidden, false);
-  assert.match(byId.get("cratenote").innerHTML, /is yours/);
+  assert.match(box("haulview"), /Reward claimed[^]*Party hat/i);
+  assert.ok(up("haulview") && !up("crateview"));
+  assert.deepEqual(opened(), []);
 });
 
 test("an unknown crate tier opens nothing and does not throw", () => {
-  const crate = byId.get("crateview");
-  crate.hidden = true;
-  sent.length = 0;
   assert.doesNotThrow(() => onLocker(lk({ claimed: { tier: 1, crate: "mythic" } })));
-  assert.equal(crate.hidden, true);
-  assert.deepEqual(sent.filter((m) => m.type === "openCrate"), []);
+  assert.ok(!up("crateview") && !up("haulview"));
+  assert.deepEqual(opened(), []);
+});
+
+// catches: each answer opening its own crate on top of the last, and an answer that never comes hiding the rest
+test("Claim all asks for every tier that is ready, waits for the answers, and lists them once", () => {
+  onLocker(lk());
+  onLockerClick("passPop", {});
+  tap("passview", "pvAll");
+  tap("passview", "pvAll"); // a second tap while claiming asks for nothing more
+  const tiers = sent.filter((m) => m.type === "claimTier").map((m) => m.tier);
+  assert.ok(tiers.length > 1);
+  assert.equal(new Set(tiers).size, tiers.length, "each tier once");
+  onLocker(lk({ claimed: { tier: 1, crate: "common" } }));
+  assert.ok(!up("haulview") && !up("crateview"), "still waiting for the rest");
+  mock.timers.tick(4000);
+  assert.match(box("haulview"), /Reward claimed/, "what did come is shown after 4 s");
+  assert.deepEqual(opened(), [], "nothing opens by itself");
+});
+
+test("the Crates tile shows the best crate you have; with none it says how to get one", () => {
+  onLocker(lk({ crates: { ...NONE, common: 3, epic: 1 } }));
+  onLockerClick("cratePop", { dataset: {} });
+  assert.equal(byId.get("crateview").dataset.tier, "epic");
+  onLocker(lk({ crates: NONE }));
+  onLockerClick("cratePop", { dataset: {} });
+  assert.match(box("crateview"), /No crates right now[^]*Win a match/);
+  assert.deepEqual(opened(), []);
+});
+
+// catches: an Epic (its result comes seconds after the server takes it) closed while opening still being counted, so
+// a second tap answers "no crate to open", and its prize never being named
+test("an Epic closed while it opens is off the count at once, and a note says what it held", () => {
+  onLocker(lk({ crates: { ...NONE, epic: 1 } }));
+  onLockerClick("cratePop", { dataset: {} });
+  tap("crateview", "cvTap");
+  assert.deepEqual(opened(), ["epic"]);
+  assert.ok(events.includes("lockerchange"), "home is redrawn with the new count");
+  tap("crateview", "cvClose");
+  onLockerClick("cratePop", { dataset: {} });
+  assert.match(box("crateview"), /No crates right now/);
+  tap("crateview", "cvClose");
+  onLocker(lk({ crates: NONE, opened: { tier: "epic", items: ["hat:party"] } }));
+  assert.ok(!up("crateview"));
+  assert.match(byId.get("cratenote").innerHTML, /Epic crate held <b>Party hat/i);
 });

@@ -5,7 +5,7 @@
 
 :root {
   --bg: #16161c; --ink: #e9e1d3; --mute: #a39d9f; --amber: #dca457; --door: #6e3a30; --door-hi: #a0604f;
-  --panel: rgba(18, 18, 24, .8); --line: rgba(255, 255, 255, .09); --field: rgba(0, 0, 0, .3); --field-line: rgba(255, 255, 255, .15);
+  --ui: "Archivo", system-ui, sans-serif; --panel: rgba(18, 18, 24, .8); --line: rgba(255, 255, 255, .09); --field: rgba(0, 0, 0, .3); --field-line: rgba(255, 255, 255, .15);
   --ghost-line: rgba(233, 225, 211, .5); --focus: #dca457; --error: #e08a7a;
   --display: "Big Shoulders Display", Impact, "Arial Narrow", sans-serif;
   color-scheme: dark;
@@ -197,7 +197,7 @@ body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right ther
   .lobbygrid .center small { font-size: 1rem; }
 }
 .overgrid { max-width: 46rem; margin: 0 auto; padding: 16px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; } /* minmax: the review never pushes the page wider than a phone */
-.winner { font-size: 3rem; line-height: .95; margin: 0 0 .3rem; color: var(--amber); }
+.winner { font-size: 3rem; line-height: .95; text-wrap: balance; margin: 0 0 .3rem; color: var(--amber); }
 .standings { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .standings tr { border-bottom: 1px solid var(--line); }
 .standings tr.me td { color: var(--amber); }

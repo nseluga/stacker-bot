@@ -26,7 +26,7 @@ export function watchInit(bar) {
 
 function drawBar() {
   W.bar.innerHTML = [...W.offers.values()].map((m) => `<div class="invite watchinv" role="status"><span class="wiav" aria-hidden="true">${avatarSvg(m.look)}</span>` +
-    `<span class="ivmsg"><b>${esc(m.from)}</b> is opening a <b class="t-${m.tier}">${esc(CRATES[m.tier]?.name ?? "crate")}</b>. Watch the spin?</span>` +
+    `<span class="ivmsg"><b>${esc(m.from)}</b> is opening ${m.tier === "epic" ? "an" : "a"} <b class="t-${m.tier}">${esc(CRATES[m.tier]?.name ?? "crate")}</b>. Watch the spin?</span>` +
     `<span class="actions"><button type="button" class="btn" data-act="watchCrate" data-id="${m.id}">Watch</button><button type="button" class="btn ghost ivx" data-act="skipCrate" data-id="${m.id}" aria-label="Dismiss">Dismiss</button></span>` +
     `<i class="wibar" style="animation-duration:${m.in}ms" aria-hidden="true"></i></div>`).join("");
 }
@@ -53,7 +53,7 @@ function open(m) {
   const v = overlay();
   W.watching = m;
   v.hidden = false;
-  v.firstChild.innerHTML = `<div class="wvwho"><span class="wvav" aria-hidden="true">${avatarSvg(m.look)}</span><span><b>${esc(m.from)}</b><span class="aside">is opening a ${esc(CRATES[m.tier].name)}</span></span></div>
+  v.firstChild.innerHTML = `<div class="wvwho"><span class="wvav" aria-hidden="true">${avatarSvg(m.look)}</span><span><b>${esc(m.from)}</b><span class="aside">is opening ${m.tier === "epic" ? "an" : "a"} ${esc(CRATES[m.tier].name)}</span></span></div>
 <button type="button" class="cvcrate t-${m.tier} shake" tabindex="-1" aria-hidden="true">${crateArt(m.tier)}</button>
 <div class="cvreel" hidden><div class="cvstrip"></div><i class="cvline"></i></div><p class="aside cvsub">Starting…</p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="wvClose">Close</button></div>`;
 }

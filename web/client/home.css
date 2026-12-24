@@ -78,11 +78,11 @@ html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var
    the other pages take the whole height ---- */
 @media (max-width: 860px) and (orientation: portrait) {
   .home:not(.at-play) .hero { display: none; }
-  html:root .home.at-play .hero { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; overflow: hidden; }
+  html:root .home.at-play .hero { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; clip-path: inset(-12px -12px 0); } /* cuts the demo off below, not the count on the crates */
   html:root .home.at-play .hero .bpslot { flex: none; width: 100%; }
   html:root .home.at-play .hero .kick { align-self: center; margin: 12px 0 0; }
   html:root .home.at-play .hero h1 { flex: none; align-self: center; margin: 0; font-size: clamp(3rem, 15vw, 4.6rem); }
-  html:root .home.at-play .demo { flex: none; width: min(64vw, calc(100svh - 566px)); margin: auto; transition: opacity var(--mid), scale var(--mid) var(--ease); }
+  html:root .home.at-play .demo { flex: none; width: min(64vw, calc(100svh - 594px)); margin: auto; transition: opacity var(--mid), scale var(--mid) var(--ease); }
   html:root .home.at-play .hero > :is(h1, .kick) { transition: opacity var(--mid); }
   .home.f-setup .demo { opacity: 0; scale: .9; }
   .home.f-join .demo { scale: .72; transform-origin: 50% 0; }

@@ -1,8 +1,9 @@
 // Reward crate art: a treasure chest that steps up in grandeur by tier (common wood and iron, rare blue steel, epic
 // purple with gems, legendary gold with a glow), closed (crateArt) and with the lid popped open and light bursting out
-// (crateOpenArt, the tap-to-open moment). Both are viewBox 0 0 64 56. Pure: tier in, SVG markup out. Every gradient and
-// clip id is derived from the tier ("cr-<tier>-...") and always names the same thing, so any number of crates, closed or
-// open, can share one page.
+// (crateOpenArt, the tap-to-open moment). Both are viewBox 0 0 64 56. Tier in, SVG markup out; the first crate drawn
+// also adds one hidden <svg id="cr-defs"> with every tier's gradients ("cr-<tier>-..."), which all crates share.
+import { ensureDefs } from "./card-full.js";
+
 const INK = "#2e2c33";
 const O = `stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
 
@@ -19,12 +20,13 @@ const gem = (x, y, r, fill) => `<path d="M${x} ${y - r}l${r * 0.9} ${r * 0.9}-${
 
 function defs(t) {
   const p = T[t], id = (n) => `cr-${t}-${n}`;
-  return `<defs><linearGradient id="${id("body")}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.hi}"/><stop offset="1" stop-color="${p.lo}"/></linearGradient>` +
+  return `<linearGradient id="${id("body")}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.hi}"/><stop offset="1" stop-color="${p.lo}"/></linearGradient>` +
     `<linearGradient id="${id("metal")}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.m1}"/><stop offset="1" stop-color="${p.m2}"/></linearGradient>` +
     `<radialGradient id="${id("glow")}"><stop offset="0" stop-color="${p.light}" stop-opacity=".95"/><stop offset=".55" stop-color="${p.light}" stop-opacity=".4"/><stop offset="1" stop-color="${p.light}" stop-opacity="0"/></radialGradient>` +
     `<linearGradient id="${id("ray")}" gradientUnits="userSpaceOnUse" x1="0" y1="28" x2="0" y2="0"><stop offset="0" stop-color="${p.light}" stop-opacity=".9"/><stop offset="1" stop-color="${p.light}" stop-opacity="0"/></linearGradient>` +
-    `<clipPath id="${id("lid")}"><path d="M6.5 27V20Q6.5 8 32 8Q57.5 8 57.5 20V27Z"/></clipPath></defs>`;
+    `<clipPath id="${id("lid")}"><path d="M6.5 27V20Q6.5 8 32 8Q57.5 8 57.5 20V27Z"/></clipPath>`;
 }
+const share = () => ensureDefs("cr-defs", `<defs>${Object.keys(T).map(defs).join("")}</defs>`);
 
 const SHADOW = `<ellipse cx="32" cy="52.6" rx="26" ry="3" fill="${INK}" opacity=".22"/>`;
 // A strap: a plain rectangle, so it can run on the box and (clipped to the lid) on the lid.
@@ -49,9 +51,10 @@ function lock(t, y) {
 }
 
 export function crateArt(tier) {
+  share();
   const t = T[tier] ? tier : "common", id = (n) => `url(#cr-${t}-${n})`;
   const aura = t === "legendary" ? `<circle cx="32" cy="29" r="31" fill="${id("glow")}"/>` : "";
-  return `<svg viewBox="0 0 64 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${defs(t)}${aura}${SHADOW}` +
+  return `<svg viewBox="0 0 64 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${aura}${SHADOW}` +
     `<path d="M6.5 27H57.5V47Q57.5 50 54.5 50H9.5Q6.5 50 6.5 47Z" fill="${id("body")}" ${O}/><path d="M7.5 38.5H56.5M7.5 44.5H56.5" stroke="${INK}" stroke-width="1.2" opacity=".28"/>` +
     `<path d="M6.5 27V20Q6.5 8 32 8Q57.5 8 57.5 20V27Z" fill="${id("body")}"/><path d="M22.5 15.6Q25 11.6 31 10.4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".5"/>` +
     `<g clip-path="${id("lid")}">${strap(13, 6, 22, id("metal"))}${strap(44, 6, 22, id("metal"))}</g>` +
@@ -63,9 +66,10 @@ export function crateArt(tier) {
 
 // The same crate with the lid thrown back and light pouring out of the open box.
 export function crateOpenArt(tier) {
+  share();
   const t = T[tier] ? tier : "common", p = T[t], id = (n) => `url(#cr-${t}-${n})`;
   const loot = { common: ["#ffd23f", "#e8b84a"], rare: ["#5ff0ff", "#a8ecff"], epic: ["#ff7ab8", "#5ff0ff"], legendary: ["#ff4d5e", "#fff3a8"] }[t];
-  return `<svg viewBox="0 0 64 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${defs(t)}<circle cx="32" cy="27" r="31" fill="${id("glow")}"/>${SHADOW}` +
+  return `<svg viewBox="0 0 64 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="27" r="31" fill="${id("glow")}"/>${SHADOW}` +
     `<path d="M9 28L13 7Q32 1.5 51 7L55 28Z" fill="${p.lining}" ${O}/><path d="M14.4 25L17.2 10.6Q32 6.6 46.8 10.6L49.6 25Z" fill="${id("body")}" opacity=".85"/>` +
     `<rect x="17" y="6" width="6" height="22" fill="${id("metal")}" stroke="${INK}" stroke-width="1.5"/><rect x="41" y="6" width="6" height="22" fill="${id("metal")}" stroke="${INK}" stroke-width="1.5"/>` +
     `<path d="M32 28L27 0H37ZM32 28L11 0H22ZM32 28L42 0H53ZM32 28L-2 4V0H4ZM32 28L60 0H66V4Z" fill="${id("ray")}"/>` +

@@ -1,5 +1,5 @@
-// The chest toast and the XP toast (#cratenote, note() in client/locker.js): untapped they go after 5 s; a tap hides
-// them at once and still goes where it always did (crate: the Locker's Crates tab; XP: the season pass).
+// The crate toast (#cratenote, note() in client/locker.js), shown away from home when a crate lands: untapped it goes
+// after 5 s; a tap hides it at once and brings up that crate. (XP has no toast: the results screen shows it.)
 // locker.js runs in node here against a small fake page, with mock timers standing in for the 5 seconds.
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -12,6 +12,7 @@ function fakeEl(depth = 0) {
   const handlers = {};
   let inner;
   const el = {
+    setAttribute() {}, prepend() {},
     hidden: false, innerHTML: "", className: "", id: "", style: {}, dataset: {}, children: [],
     addEventListener(type, fn) { (handlers[type] ??= []).push(fn); },
     click() { for (const fn of handlers.click ?? []) fn({ target: el }); },
@@ -27,6 +28,7 @@ const byId = new Map();
 globalThis.document = {
   getElementById: (id) => byId.get(id) ?? null,
   createElement: () => fakeEl(),
+  createElementNS: () => fakeEl(),
   body: { append(el) { byId.set(el.id, el); } },
   querySelector: () => null,
 };
@@ -36,7 +38,7 @@ globalThis.dispatchEvent = () => {};
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
-const { crateNote, lockerOpen, onLocker, xpNote } = await import("../client/locker.js");
+const { crateNote, lockerOpen, onLocker } = await import("../client/locker.js");
 const toast = () => byId.get("cratenote");
 const sent = [];
 lockerOpen((m) => sent.push(m), "pid-test");
@@ -45,7 +47,7 @@ lockerOpen((m) => sent.push(m), "pid-test");
 mock.timers.enable({ apis: ["setTimeout"] });
 beforeEach(() => { location.hash = ""; });
 
-test("chest toast: shown, still up at 4.999 s, gone at 5 s untapped", () => {
+test("crate toast: shown, still up at 4.999 s, gone at 5 s untapped", () => {
   crateNote("rare");
   assert.equal(toast().hidden, false);
   mock.timers.tick(4999);
@@ -54,20 +56,16 @@ test("chest toast: shown, still up at 4.999 s, gone at 5 s untapped", () => {
   assert.equal(toast().hidden, true);
 });
 
-test("chest toast: a tap before 5 s hides it and opens the Locker (the default link), with no second hide needed", () => {
+test("crate toast: a tap before 5 s hides it and brings up that crate, not the best one, without opening it", () => {
+  onLocker({ look: {}, owned: [], bg: "patio", pass: { season: "2026-12", xp: 0, claimed: [] }, cards: null, bomb: null, crates: { common: 1, rare: 0, epic: 1, legendary: 0 } });
+  sent.length = 0;
   crateNote("common");
   mock.timers.tick(2000);
   toast().click();
   assert.equal(toast().hidden, true);
-  assert.equal(location.hash, "#locker");
-});
-
-test("chest toast: a tap runs the caller's go() instead of the link (app.js leaves a finished table first)", () => {
-  let went = 0;
-  crateNote("epic", undefined, () => { went++; });
-  toast().click();
-  assert.equal(went, 1);
-  assert.equal(location.hash, "", "go() replaces the link");
+  assert.equal(byId.get("crateview").hidden, false);
+  assert.equal(byId.get("crateview").dataset.tier, "common");
+  assert.deepEqual(sent, [], "the crate waits for its own tap");
 });
 
 test("a newer toast restarts the 5 s clock instead of inheriting the old one", () => {
@@ -78,23 +76,4 @@ test("a newer toast restarts the 5 s clock instead of inheriting the old one", (
   assert.equal(toast().hidden, false, "the second toast has had only 4 s");
   mock.timers.tick(1000);
   assert.equal(toast().hidden, true);
-});
-
-test("XP toast: gone after 5 s untapped; a tap before then hides it and opens the season pass", () => {
-  // the pass needs the locker data the server sends
-  onLocker({ look: {}, owned: [], bg: "patio", pass: { season: "2026-12", xp: 0, claimed: [] }, cards: null, bomb: null });
-  xpNote({ xp: 30 });
-  assert.equal(toast().hidden, false);
-  assert.match(toast().innerHTML, /\+30 XP/);
-  mock.timers.tick(4999);
-  assert.equal(toast().hidden, false);
-  mock.timers.tick(1);
-  assert.equal(toast().hidden, true);
-
-  xpNote({ xp: 30 });
-  mock.timers.tick(1000);
-  toast().click();
-  assert.equal(toast().hidden, true);
-  assert.equal(byId.get("passview")?.hidden, false, "tapping the XP toast opens the season pass overlay");
-  assert.equal(location.hash, "", "it opens the pass, not the Locker");
 });

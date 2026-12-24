@@ -18,7 +18,7 @@
 [data-skin] .pod .av::before { display: none; }
 [data-skin] .rimarc { background: conic-gradient(from calc(var(--a) - 22deg), var(--amber) 0 44deg, transparent 44deg 360deg); filter: drop-shadow(0 0 6px var(--amber)); }
 /* the scenes are busy at the bottom (sand, snow, rooftops): back the play controls so they stay readable */
-[data-skin]:is([data-skin="beach"], [data-skin="alpine"], [data-skin="rooftop"], [data-skin="pool"]) .actions:not(.start) { background: var(--panel); border-radius: 14px; padding: 6px 10px; backdrop-filter: blur(8px); width: fit-content; margin-inline: auto; }
+[data-skin]:is([data-skin="beach"], [data-skin="alpine"], [data-skin="rooftop"], [data-skin="pool"]) .actions:not(.start):not(:where(.cvbox > *)) { background: var(--panel); border-radius: 14px; padding: 6px 10px; backdrop-filter: blur(8px); width: fit-content; margin-inline: auto; }
 /* sheets, pickers and toasts were drawn for Patio's near-black: in a skin they take its own ground, like the lobby sheets */
 [data-skin] :is(select option, .dd-list, .emotepop, .invite), [data-skin] #notice, [data-skin] #error { background: color-mix(in srgb, var(--bg) 90%, var(--ink)); }
 [data-skin] .rv-root { --panel: color-mix(in srgb, var(--bg) 90%, var(--ink)); }
@@ -98,9 +98,9 @@
 /* ============ Rooftop: a neon-ringed table on a city roof at night; glowing seats, pink and cyan signs ============ */
 [data-skin="rooftop"] { --bg: #0a0618; --ink: #f4ecff; --mute: #a99ac4; --amber: #3ff0ff; --door: #ff4fa3; --door-hi: #ff8ac4;
   --panel: rgba(14, 8, 30, .82); --line: rgba(190, 160, 255, .16); --field: rgba(0, 0, 0, .45); --field-line: rgba(190, 160, 255, .3);
-  --ghost-line: rgba(255, 79, 163, .7); --focus: #3ff0ff; }
+  --ghost-line: rgba(255, 79, 163, .7); --focus: #3ff0ff; --ui: "IBM Plex Mono", ui-monospace, monospace; }
 [data-skin="rooftop"]::after { background-image: url(/skins/rooftop.svg); }
-[data-skin="rooftop"] body { background: #0a0618; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 14px; }
+[data-skin="rooftop"] body { background: #0a0618; font-family: var(--ui); font-size: 14px; }
 [data-skin="rooftop"] :is(.wordmark, .hero h1, .winner) { color: #fff; text-shadow: 0 0 4px #fff, 0 0 12px #ff4fa3, 0 0 28px #ff4fa3, 0 0 60px rgba(255, 79, 163, .6); }
 [data-skin="rooftop"] :is(h2, h3, .code) { color: #fff; text-shadow: 0 0 10px rgba(63, 240, 255, .7); }
 [data-skin="rooftop"] .panel, [data-skin="rooftop"] .home .panel.tabbed::before { border: 1px solid rgba(63, 240, 255, .35); border-top: 1px solid rgba(63, 240, 255, .35);
@@ -132,9 +132,9 @@
 /* ============ Notebook: the game kept on ruled paper; ink, doodles in the margins, a coffee ring ============ */
 [data-skin="notebook"] { --bg: #f4eee2; --ink: #1d1b19; --mute: #6b645a; --amber: #d42f35; --door: #2f5fb3; --door-hi: #2f5fb3;
   --panel: #fbf8f1; --line: rgba(29, 27, 25, .18); --field: transparent; --field-line: #1d1b19; --ghost-line: #1d1b19;
-  --focus: #2f5fb3; --error: #b8262b; --display: "Instrument Serif", Georgia, serif; color-scheme: light; }
+  --focus: #2f5fb3; --error: #b8262b; --display: "Instrument Serif", Georgia, serif; color-scheme: light; --ui: "Courier Prime", ui-monospace, monospace; }
 [data-skin="notebook"]::after { background-image: url(/skins/notebook.svg); background-position: center; }
-[data-skin="notebook"] body { font-family: "Courier Prime", ui-monospace, monospace;
+[data-skin="notebook"] body { font-family: var(--ui);
   background: linear-gradient(90deg, transparent 0 calc(clamp(16px, 4vw, 64px) - 1px), rgba(212, 47, 53, .45) 0 calc(clamp(16px, 4vw, 64px) + 1px), transparent 0),
     repeating-linear-gradient(transparent 0 31px, rgba(47, 95, 179, .2) 31px 32px), #f6f1e6; }
 [data-skin="notebook"] :is(h1, h2, h3, .wordmark, .code, .winner) { font-weight: 400; text-transform: none; letter-spacing: -.01em; }

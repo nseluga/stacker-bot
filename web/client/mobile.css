@@ -277,7 +277,7 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   html:root .home .panel input, html:root .home .panel .btn, html:root .home .seg span, html:root .home .panel .dd-btn { min-height: 44px; }
 }
 /* Phone home, standing up: a header row. On the right the demo table (cards dealt onto it), from the top of the row,
-   at its full size on every theme; on the left, in the room it leaves, the pass strip over the logo, flush with the
+   at its full size on every theme; on the left, in the room it leaves, the rewards row over the logo, flush with the
    panel's left edge. A theme whose display font runs wide gets a smaller logo (app.js fitLogo), never a smaller table. */
 @media (max-width: 860px) and (orientation: portrait) {
   html:root .home .panel.tabbed { align-self: stretch; } /* full width on every tab, not just tabs whose content fills it */
@@ -288,13 +288,6 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   html:root .hero .kick { grid-column: 1; grid-row: 2; align-self: end; margin: 0 0 2px; }
   html:root .hero h1 { grid-column: 1; grid-row: 3; align-self: end; margin: 0 0 6px; font-size: clamp(2.8rem, 12.5vw, 5rem); white-space: nowrap; }
   html:root .home .demo { grid-column: 2; grid-row: 1 / 4; justify-self: end; align-self: start; width: min(32vw, 150px); margin: 6px 10px 8px 0; }
-  /* the strip, and any notice docked over it, stops short of the table: its seat chips and fanned cards reach past
-     its box into the column gap */
-  html:root .hero .bpslot { width: calc(100% - 8px); }
-  /* in that narrower strip the reward's name keeps its room: no › (the whole strip is the button), a smaller icon */
-  html:root .hero .bpstrip { grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding-right: 12px; }
-  html:root .hero .bpgo { display: none; }
-  html:root .hero .bpart { width: 34px; height: 34px; }
 }
 @media (max-width: 860px) and (orientation: portrait) and (max-height: 760px) {
   html:root .hero h1 { font-size: clamp(2.5rem, 11vw, 4rem); }
@@ -304,15 +297,13 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   html:root .hero h1 { font-size: clamp(2.4rem, 10.5vw, 3.4rem); }
   html:root .home .demo { width: 84px; margin-bottom: 4px; } /* the Play tab, Join box included, still fits */
 }
-/* a narrow phone: the strip's reward name a size down, so a wide theme font still fits it */
-@media (max-width: 360px) and (orientation: portrait) { html:root .hero .bpnext b { font-size: .82rem; letter-spacing: .02em; } }
 /* notices (like "won't count toward ranked") clear the tab bar, as errors already do */
 @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { html:root body:has(.home) #notice { z-index: 70; bottom: calc(84px + env(safe-area-inset-bottom)); }
-  html:root body:has(.home) .cratenote { bottom: calc(84px + env(safe-area-inset-bottom)); } } /* the crate toast too (on home it docks over the pass strip instead, locker.css) */
+  html:root body:has(.home) .cratenote { bottom: calc(84px + env(safe-area-inset-bottom)); } } /* the crate toast too */
 /* phone on its side: the title and demo table stand to the left, the panel fills the right */
 @media (orientation: landscape) and (max-height: 500px) {
   body:has(.home) { overflow: hidden; padding-bottom: 0; }
-  html:root .home { display: grid; grid-template-columns: minmax(150px, 30%) minmax(0, 1fr); column-gap: 20px; align-items: stretch; margin-top: -36px;
+  html:root .home { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); column-gap: 20px; align-items: stretch; margin-top: -36px;
     height: calc(100svh - 22px - env(safe-area-inset-top)); padding: 0 0 calc(64px + env(safe-area-inset-bottom)); box-sizing: border-box; }
   .home .hero { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
   .home .hero h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); }

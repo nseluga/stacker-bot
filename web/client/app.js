@@ -7,7 +7,7 @@ import { SCRIPTS, TIPS, TOUR } from "./tutorial.js";
 import { onTipAct, showTip } from "./coach.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { BOMB_FX, bombFx } from "./bombfx.js";
-import { crateNote, lockerHtml, peekHtml, showGift, lockerLook, lockerOpen, myBg, myCards, onLocker, onLockerClick, ownedBgs, ownsEmote, lockerSummary, passStrip, setBg, xpNote } from "./locker.js";
+import { earned, earnedHtml, lockerHtml, peekHtml, showGift, lockerLook, lockerOpen, myBg, myCards, onLocker, onLockerClick, ownedBgs, ownsEmote, lockerSummary, rewardsRow, setBg } from "./locker.js";
 import { BACKGROUNDS } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
@@ -554,11 +554,9 @@ const net = createNet({
       // The hand's last move arrives only here (no state carries it): its slap, and its player going out.
       const fin = m.record.history.slice(S.st?.history.length ?? Infinity).filter((h) => h.action !== "pass").at(-1);
       if (fin) slap(), out(fin.seat === S.joined?.seat);
-      // Match over: a crate you earned says so (opening it from the note leaves the finished table); otherwise the XP
-      // the match gave (every hand's XP lands quietly).
-      const crate = m.crates?.find((c) => c.seat === S.joined?.seat), xp = m.xp?.find((x) => x.seat === S.joined?.seat);
-      if (crate) crateNote(crate.tier, undefined, () => (S.joined ? leaveTable("locker") : (location.hash = "locker")));
-      else if (xp && m.matchWinner != null) xpNote(xp);
+      // Match over: the results show the XP it gave you and the crate you won (every other hand's XP lands quietly).
+      const mine = (list) => list?.find((x) => x.seat === S.joined?.seat), crate = mine(m.crates), xp = mine(m.xp);
+      if (m.matchWinner != null) earned(xp, crate);
       if (m.matchWinner != null && S.joined) (m.matchWinner === S.joined.seat ? fanfare : aww)();
       scoreMyHand(m.record);
       S.revealAt = performance.now();
@@ -900,8 +898,8 @@ function draw() {
   dock();
   glide(screen);
 }
-// Home's notices (a crate to open, a friend's invite, someone's crate to watch) dock over the season pass strip, at
-// its place and size (locker.css "Docked"); on every other screen they keep their own spots. The strip's box is
+// Home's invites (a friend's, or someone's crate to watch) dock over the rewards row, at its place and size
+// (locker.css "Docked"); on every other screen they keep their own spots. The row's box is
 // measured after each draw and on resize, in page coordinates, so the docked notice scrolls with it.
 function dock() {
   fitLogo();
@@ -1097,7 +1095,7 @@ function drawScreen() {
       show(lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} }));
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review"), openStr = $("hostr"), bodyTop = screen.querySelector(".overbody")?.scrollTop ?? 0;
-      show(handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) }));
+      show(handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, gains: phase === "matchOver" && joined.seat !== null ? earnedHtml() : "", friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) }));
       // a results screen opens at the top once (the table's scroll would hide its head under the status-bar mask); redraws keep the user's scroll
       const top = lobby.code + JSON.stringify(over.record.hands);
       const sameHand = S.overTop === top;
@@ -1149,7 +1147,7 @@ function drawScreen() {
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
   show(r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
-    : homeHtml({ ...form, pass: passStrip(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
+    : homeHtml({ ...form, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
   const done = $(Object.keys(actOf).find((id) => actOf[id] === S.justSaved));

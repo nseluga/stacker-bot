@@ -436,9 +436,9 @@ function rankChip(lobby, full) {
 export function homeHtml({ tab = "play", from = tab, fresh = false, ...form }) {
   const p = panes(form);
   const body = TABS.map((t) => `<div class="pane${t === tab && fresh ? " enter" : ""}" role="tabpanel" id="pane-${t}" aria-labelledby="tab-${t}"${t === tab ? "" : " inert"}>${p[t]}</div>`).join("");
-  // pass: the season pass strip (locker.js passStrip), above the logo; its slot is where home's notices dock (app.js).
+  // rewards: the season pass and your crates (locker.js rewardsRow), above the logo; invites dock over the row (app.js).
   return `<div class="home at-${tab}${form.fold && tab === "play" ? ` f-${form.fold}` : ""}">
-<div class="hero"><div class="bpslot" id="bpslot">${form.pass ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml()}</div>
+<div class="hero"><div class="bpslot" id="bpslot">${form.rewards ?? ""}</div><span class="kick">by patio</span><h1>Stacker</h1>${demoHtml()}</div>
 <section class="panel tabbed">${tab === "play" && form.seat ? "" : form.banner}${navHtml(tab, form.waiting)}<div class="panes" style="--dir:${Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))}">${body}</div></section></div>`;
 }
 
@@ -786,7 +786,7 @@ ${prefs.myDeck == null ? "" : tog("mydeck", "My deck: every card in my own deck"
 // el: ms since the results appeared, so the entrance animation survives re-renders.
 // reviewing: the hand review is open, as its own screen that slides in from the right (Back on its bar slides the
 // summary back). swing: { el, back } ms since the last open/close (back: it was a close), so a redraw resumes the slide.
-export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pending, el = 1e5, friends, swing = null }) {
+export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pending, el = 1e5, friends, swing = null, gains = "" }) {
   const name = (i) => (i === seat ? "You" : seatName(lobby, i));
   const perfect = over.perfect ?? [];
   const perf = (i) => perfect.find((p) => p.seat === i);
@@ -828,7 +828,7 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
 <div class="overhead">${seal}${stamp}<span class="kick">${won ? "Match over" : "Hand over"}</span>${titleHtml}${sub ? `<p>${sub}</p>` : ""}${avg}</div>
 <div class="overbody"><table class="standings"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Hand</th><th>To ${lobby.target}</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
 <div id="hostr" class="hostr"></div></div>
-<div class="actions start">${next}${btn("review", "Review hand", { cls: "ghost" })}</div></section>
+${gains}<div class="actions start">${next}${btn("review", "Review hand", { cls: "ghost" })}</div></section>
 ${review}</div>`;
 }
 
