@@ -97,3 +97,14 @@ test("home stays up until your seat and its cards are back", () => {
   p.S.st = {}; p.render();
   assert.equal(p.log[1], "draw table");
 });
+
+// Results and the table were one screen to render(), so the next deal replaced the results in a single frame.
+test("the results are their own screen: they fade in after the last play's moment, and the next deal fades in over them", () => {
+  const k = src.indexOf("const resultsUp ="), S = { joined: { code: "VECA" }, lobby: { phase: "handOver" }, over: {}, final: {}, revealAt: 1000 }, at = { now: 1100 };
+  assert.ok(k >= 0 && k < a, "app.js no longer has resultsUp before DEPTH");
+  const kind = new Function("S", "route", "tableCode", "performance", "HOLD_MS", `${src.slice(k, a)}; return screenKind;`)(S, () => ({ lobbyCode: "VECA" }), () => "VECA", { now: () => at.now }, 1600);
+  assert.equal(kind(), "table"); // the last play is still on the table
+  at.now = 2700; assert.equal(kind(), "results");
+  S.lobby.phase = "matchOver"; assert.equal(kind(), "results");
+  S.lobby.phase = "hand"; S.over = null; assert.equal(kind(), "table");
+});

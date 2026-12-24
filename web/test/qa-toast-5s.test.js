@@ -36,6 +36,7 @@ globalThis.location = { hash: "" };
 globalThis.addEventListener = () => {};
 globalThis.dispatchEvent = () => {};
 globalThis.matchMedia = () => ({ matches: true });
+globalThis.requestAnimationFrame = (fn) => { fn(); };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const { crateNote, lockerOpen, onLocker } = await import("../client/locker.js");

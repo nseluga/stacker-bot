@@ -14,7 +14,7 @@ import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } fr
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
 import { offeredBots } from "./bots.js";
-import { PICKERS, arrive, glide, replay } from "./motion.js";
+import { PICKERS, arrive, glide, replay, whenCalm } from "./motion.js";
 import { paint } from "./patch.js";
 import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
@@ -862,6 +862,8 @@ screen.addEventListener("input", (e) => {
   if (e.target.id === "name" || e.target.id === "jname") store.set(e.target.value.trim());
 });
 
+// The hand's results are up: they come once its last play has had its moment on the table.
+const resultsUp = () => !!S.over && ["handOver", "matchOver"].includes(S.lobby?.phase) && !(S.final && performance.now() - S.revealAt < HOLD_MS);
 // Which screen render() draws; a change of screen cross-fades instead of cutting.
 function screenKind() {
   const r = route();
@@ -872,11 +874,11 @@ function screenKind() {
   if (r.player) return "player";
   if (r.games) return "games";
   const { lobby } = S, at = S.joined?.code ?? S.watch;
-  if (at && lobby && r.lobbyCode === at) return lobby.phase === "lobby" ? "lobby" : "table";
+  if (at && lobby && r.lobbyCode === at) return lobby.phase === "lobby" ? "lobby" : resultsUp() ? "results" : "table";
   return S.rejoining ? "wait" : r.lobbyCode ? "join" : "home";
 }
 // How far in from home each screen is: a deeper one opens towards you, going back sinks away (motion.css "Screens").
-const DEPTH = { home: 0, lobby: 2, table: 3, player: 2, games: 2 };
+const DEPTH = { home: 0, lobby: 2, table: 3, results: 3, player: 2, games: 2 };
 let lastKind = null, turning = false;
 // A page about something the server knows (a player, the leaderboard, your past games, a table) that hasn't been told yet.
 const WAIT_MS = 300;
@@ -1135,7 +1137,7 @@ function drawScreen() {
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
       show(lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, texts: matchMedia("(pointer: coarse)").matches, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} }));
-    } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
+    } else if (resultsUp()) {
       const open = $("review"), openStr = $("hostr"), bodyTop = screen.querySelector(".overbody")?.scrollTop ?? 0;
       show(handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, gains: phase === "matchOver" && joined.seat !== null ? earnedHtml() : "", friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) }));
       // a results screen opens at the top once (the table's scroll would hide its head under the status-bar mask); redraws keep the user's scroll
@@ -1770,6 +1772,7 @@ window.addEventListener("hashchange", (e) => {
   if (route().locker) fetchLocker(); // crates earned since the last fetch (a match just won) show up
   S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); startTutorial(); render(); });
 render();
+whenCalm(() => document.documentElement.classList.remove("boot")); // the sheet over the page as it starts (motion.css)
 
 // iOS app: the over-the-air updater rolls a downloaded bundle back if it never reports a good start. Reaching
 // the end of this module is that start.

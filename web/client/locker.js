@@ -332,6 +332,14 @@ function layer(id, onClick, back = (v) => (v.hidden = true)) {
   });
   return v;
 }
+// A big popup (the season pass) takes a phone 0.1 s to paint, and a fade runs on while it does: the first frame seen was
+// nearly the end of it. So the fade waits until the popup has been painted once, as a page's does (motion.js arrive).
+function bring(v) {
+  if (!v.hidden) return;
+  v.hidden = false;
+  v.classList.add("held");
+  requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove("held")));
+}
 // Close a popup that is made anew each time: it fades out, then goes.
 const shut = (v) => { v.hidden = true; setTimeout(() => v.remove(), 600); };
 let lookView = null, passView = null, giftView = null, haulView = null, view = null;
@@ -346,7 +354,7 @@ function openLook() {
   if (!L.data) return;
   const v = look();
   v.firstChild.className = "cvbox lkpop";
-  v.hidden = false;
+  bring(v);
   drawLook();
 }
 function drawLook() { paint(lookView.firstChild, lockerHtml(true), "look"); glide(lookView); }
@@ -367,7 +375,7 @@ export function showGift(played) {
   giftView.firstChild.innerHTML = `<span class="kick">${esc(g.title)}</span><h2 class="gfmsg">${esc(g.message)}</h2>
 <div class="gfcrates">${g.crates.filter((t) => CRATES[t]).map((t) => `<span class="r-${t}"><span class="lkbox" aria-hidden="true">${crateArt(t)}</span>${esc(CRATES[t].name)}</span>`).join("")}</div>
 <div class="actions"><button type="button" class="btn" data-act="gfOpen">Open them</button><button type="button" class="btn ghost" data-act="gfClose">Later</button></div>`;
-  giftView.hidden = false;
+  bring(giftView);
 }
 
 // A keepsake (PROTOCOL.md, "Locker"): its note on a closed chest; "Open it" plays the crate reel onto what it holds,
@@ -385,7 +393,7 @@ function showChest() {
   v.firstChild.innerHTML = `<span class="kick">${esc(c.title)}</span><h2 class="gfmsg">${esc(c.message)}</h2>
 <div class="gfcrates"><span class="r-${c.tier}"><span class="lkbox" aria-hidden="true">${crateArt(c.tier)}</span></span></div>
 <div class="actions"><button type="button" class="btn" data-act="chOpen">Open it</button><button type="button" class="btn ghost" data-act="chClose">Later</button></div>`;
-  v.hidden = false;
+  bring(v);
   return true;
 }
 
@@ -403,7 +411,7 @@ function showFollow() {
 <div class="flsocial">${SOCIAL.map(([n, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")}</div>
 <p class="flsay"><b>Got an idea for an ad, or want to make one?</b> We're paying in crates based on how many views it gets. Message us on any of them.</p>
 <div class="actions"><button type="button" class="btn ghost" data-act="flClose">Close</button></div>`;
-  v.hidden = false;
+  bring(v);
 }
 
 // ---------- card inspect ----------
@@ -470,7 +478,7 @@ function openPass() {
     if (b?.dataset.act === "pvAll") claimAll();
   });
   passView.firstChild.className = "cvbox pvbox";
-  passView.hidden = false;
+  bring(passView);
   drawPass(true);
 }
 // Claim all: every waiting tier is asked for at once; the answers are gathered into one popup (L.haul counts them in).
@@ -607,7 +615,7 @@ function showHaul(got) {
   haulView.firstChild.innerHTML = `<h2>${got.length === 1 ? "Reward claimed" : `${got.length} rewards claimed`}</h2>
 <ul class="hvlist">${list.map((c, k) => `<li class="r-${c.rarity}" style="--k:${k}"><span class="lkic">${c.art}</span><b>${esc(c.name)}${c.n > 1 ? ` ×${c.n}` : ""}</b>${c.sub ? `<small>${c.sub}</small>` : ""}</li>`).join("")}</ul>
 <div class="actions">${n ? `<button type="button" class="btn" data-act="hvOpen">Open ${crateCount(n)}</button>` : wear ? `<button type="button" class="btn" data-act="hvWear">${wear}</button>` : ""}<button type="button" class="btn${n || wear ? " ghost" : ""}" data-act="hvClose">${n ? "Later" : "Done"}</button></div>`;
-  haulView.hidden = false;
+  bring(haulView);
   document.body.append(haulView); // over the pass: popups share a z-index, so the later one in the page is on top
   win(top);
 }
@@ -641,7 +649,7 @@ function openCrates(tier) {
   const t = L.data.crates[tier] > 0 ? tier : bestCrate();
   if (t) return spin(t);
   const v = overlay();
-  v.hidden = false;
+  bring(v);
   v.dataset.state = "none";
   v.firstChild.className = "cvbox opener none r-common";
   v.firstChild.innerHTML = `<h2>No crates right now</h2><span class="cvcrate" aria-hidden="true">${crateArt("common")}</span>
@@ -649,7 +657,7 @@ function openCrates(tier) {
 <div class="actions"><button type="button" class="btn" data-act="cvPass">See the season pass</button><button type="button" class="btn ghost" data-act="cvClose">Close</button></div>`;
 }
 // Straight to the opening: the player has just asked for it (a claim, "Open next").
-// Open next: the last prize fades off the stage before the new crate fades on. inert: a second tap must not open two.
+// Open next: the last prize fades off the stage before the new crate fades on.
 let nexting = false;
 function openNext() {
   if (nexting) return; // a double tap opens one crate, not two
@@ -669,7 +677,7 @@ function openNow(tier) {
 // chest: a keepsake ({ item, title }) already yours, so a tap reveals it without asking the server.
 function spin(tier, chest = null) {
   const v = overlay(), n = chest ? 0 : unopened();
-  v.hidden = false;
+  bring(v);
   v.dataset.tier = tier;
   v.dataset.state = "closed";
   v.dataset.chest = chest?.item ?? "";

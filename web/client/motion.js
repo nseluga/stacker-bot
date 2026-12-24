@@ -48,6 +48,11 @@ export function arrive(screen, way, was) {
   go(bar, { translate: `${was.left - at.left}px ${was.top - at.top}px`, width: `${was.width}px` }, { width: `${wide}px` });
 }
 
+// Runs fn once the phone has caught up: three frames in a row came on time, or half a second has gone.
+export function whenCalm(fn, on = 0, was = 0, end = performance.now() + 500) {
+  requestAnimationFrame((t) => { on = t - was < 25 ? on + 1 : 0; if (on > 2 || t > end) fn(); else whenCalm(fn, on, t, end); });
+}
+
 // Play an element's CSS animation again from the start.
 export function replay(el) {
   el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";

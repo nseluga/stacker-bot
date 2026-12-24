@@ -79,12 +79,18 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 }
 :is(.crateview, .cardinspect, .gate, .cratenote, .emotepop, #notice, #error, .tip, .tipdim, .tipfinger)[hidden] { opacity: 0; pointer-events: none; }
 .crateview, .gate { animation: fadein var(--fast) ease-out; }
+.crateview.held { animation: none; opacity: .01; will-change: opacity; } /* bring() in locker.js: until it has been painted. Not 0: Safari paints nothing at 0 */
 .cardinspect { animation-fill-mode: none; }
 .cvbox, .gate .panel { animation: boxin var(--mid) var(--ease); transition: scale var(--fast) ease-in; }
 [hidden] > :is(.cvbox, .panel) { scale: .95; }
 .emotepop { animation: boxin .18s var(--ease); }
 .cratenote { animation: notein var(--slow) var(--pop); }
 @keyframes fadein { from { opacity: 0; } }
+/* Starting up: the floor and the header are painted before the first screen is, and the screen then jumped in. So a sheet of
+   the theme's own colour lies over everything until render() in app.js has drawn it and the phone has caught up (whenCalm() in motion.js). If the script never runs, it lifts by itself. */
+html::before { content: ""; position: fixed; inset: 0; z-index: 999; background: var(--bg); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s .3s; }
+html.boot::before { opacity: 1; visibility: visible; transition: none; will-change: opacity; animation: lift .3s 4s forwards; }
+@keyframes lift { to { opacity: 0; } }
 @keyframes boxin { from { opacity: 0; scale: .92; } }
 @keyframes notein { from { opacity: 0; scale: .8; } }
 

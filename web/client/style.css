@@ -273,11 +273,9 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .tablecol .note { margin-top: 16px; }
 .tablecol .hand { padding-top: 26px; min-height: 120px; }
 
-/* end of hand: the last play lands and holds, the table dims, then the results rise in */
+/* end of hand: the last play lands and holds, the table dims, then the results come in as a page does (motion.js arrive) */
 .tablegrid.ending { animation: tableout .35s ease-in calc(1250ms - var(--el)) forwards; }
 @keyframes tableout { to { opacity: 0; transform: translateY(-10px) scale(.985); } }
-.overgrid.reveal > .panel { animation: risein .45s cubic-bezier(.2,.8,.2,1) calc(0ms - var(--el)) backwards; }
-@keyframes risein { from { opacity: 0; transform: translateY(18px); } }
 .overgrid.reveal .standings tbody tr { animation: rowin .4s ease-out calc(var(--d) - var(--el)) backwards; }
 @keyframes rowin { from { opacity: 0; transform: translateX(-10px); } }
 .overgrid.reveal .bar > i { animation: barup .7s cubic-bezier(.3,.7,.2,1) calc(var(--d) + 200ms - var(--el)) backwards; }

@@ -36,6 +36,7 @@ globalThis.addEventListener = () => {};
 const events = [];
 globalThis.dispatchEvent = (e) => { events.push(e.type); };
 globalThis.matchMedia = () => ({ matches: true });
+globalThis.requestAnimationFrame = (fn) => { fn(); };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const { earned, earnedHtml, lockerOpen, onLocker, onLockerClick } = await import("../client/locker.js");
