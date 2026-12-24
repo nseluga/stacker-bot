@@ -88,12 +88,15 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const follows = new Map(); // id → Set of ids it added as a friend (one direction; mutual = friends)
   const followsOf = (id) => follows.get(id) ?? new Set();
 
-  // Value score: 100 × (1 − Q given up ÷ the most that could have been given up), summed over every choice.
-  // 100: always the net's top move. 0: always its worst. null before VALUE_MIN choices.
-  const VALUE_MIN = 20;
+  // Value score: kept = 1 − Q given up ÷ the most that could have been given up, summed over every choice, then
+  // stretched so 0 is greedy (always the lowest legal play) and 100 is stackerbot v0.1. null before VALUE_MIN choices.
+  // Both marks are v1.0's grades on live hands, December 2026: measure them again when a newer net grades.
+  const VALUE_MIN = 100, GREEDY_KEPT = 0.589, BOT_KEPT = 0.95;
   function valueOf(id) {
     const e = evs.get(id) ?? { moves: 0, lost: 0, range: 0 };
-    const score = e.moves < VALUE_MIN ? null : e.range > 0 ? Math.round(100 * (1 - e.lost / e.range)) : 100;
+    const kept = e.range > 0 ? 1 - e.lost / e.range : 1;
+    const scaled = Math.round((100 * (kept - GREEDY_KEPT)) / (BOT_KEPT - GREEDY_KEPT));
+    const score = e.moves < VALUE_MIN ? null : Math.min(100, Math.max(0, scaled));
     return { moves: e.moves, lost: e.moves ? Math.round((e.lost / e.moves) * 1000) / 1000 : null, score, min: VALUE_MIN };
   }
 

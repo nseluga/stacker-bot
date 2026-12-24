@@ -340,18 +340,17 @@ function statsHtml(p, you = true) {
   const [winsBtn, winsPop] = !p.played ? ["", ""] : helpTip("help-wins", "Wins", (seats ? [`Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win.`] : []).concat(`Wins are matches finished in first place.${even}`), "How wins are counted");
   return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, `Wins ${winsBtn}`)}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best finish")}${stat(p.streak ?? 0, "Best streak")}</div>${winsPop}${p.bot ? "" : valueHtml(p.value)}`;
 }
-// Value score: the share of the best-to-worst Q gap this person's own choices kept, 0-100 (server: leaderboard.js
+// Value score: how well this person's own choices kept Q, 0 (greedy) to 100 (stackerbot v0.1) (server: leaderboard.js
 // valueOf). Shown as a stat row; the "?" opens a native popover in the panel style.
 export const VALUE_HELP = [
-  "Every time you have a real choice, stackerbot rates each move you could make by the points it expects it to win.",
-  "100 means you always played its best move. 0 means you always played its worst. The score is how close you came, over every choice.",
-  "Forced moves don't count. It shows after 20 choices.",
+  "How well you choose your moves. 0 = always playing your lowest card. 100 = playing as well as stackerbot v0.1.",
+  "It judges your choices, not your luck. It shows after 100 choices, about 15 hands.",
 ];
 function valueHtml(v) {
   // The popover goes outside .pstats: its div and span rules would otherwise show the closed popover and restyle its text.
   const [help, pop] = helpTip("vhelp", "Value score", VALUE_HELP, "How value score works");
   const moves = v?.moves ?? 0;
-  const left = Math.max(0, (v?.min ?? 20) - moves);
+  const left = Math.max(0, (v?.min ?? 100) - moves);
   const score = v?.score != null ? `${v.score}<small>/100</small>` : "—";
   const lost = v?.lost != null ? v.lost.toFixed(2) : "—";
   const note = left > 0 ? `<p class="aside">Value score shows after ${left} more choice${left === 1 ? "" : "s"}.</p>` : "";

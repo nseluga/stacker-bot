@@ -72,7 +72,8 @@ it only grades and analyses before then. For a third net: add it first, drop the
 ## Value score
 A profile's value score counts only the newest net's grades (`server/leaderboard.js`). After a new net goes live,
 regrade past hands with `web/scripts/backfill-value.js` (usage in its header) and append the output to the droplet's
-`results.jsonl`; until then everyone's score starts from zero.
+`results.jsonl`; until then everyone's score starts from zero. Then measure
+the scale's two marks again with the new net (`GREEDY_KEPT`, `BOT_KEPT`): what greedy and stackerbot v0.1 keep.
 
 ## Hand control
 A known 4-player deal also gets a 0-100 **control** score per seat (game review, and the position editor in
