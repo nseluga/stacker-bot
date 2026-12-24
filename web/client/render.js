@@ -276,7 +276,7 @@ function friendStatus(f, mine) {
   if (mine && f.code === mine) return ["at your table", ""];
   if (f.status === "offline") return ["offline", ""];
   if (f.status === "online") return ["online", ""];
-  if (f.phase === "lobby") return [`at table ${f.code} · ${f.open ? `${f.open} open seat${f.open > 1 ? "s" : ""}` : "full"}`, f.open ? `<a class="btn" href="#lobby=${esc(f.code)}">Join</a>` : ""];
+  if (f.phase === "lobby") return [`table ${f.code} · ${f.open ? `${f.open} open` : "full"}`, f.open ? `<a class="btn" href="#lobby=${esc(f.code)}">Join</a>` : ""];
   return [`playing at ${f.code}`, `<a class="btn ghost" href="#lobby=${esc(f.code)}">Watch</a>`];
 }
 const nameBtn = (act, name, label, cls = "ghost") => `<button type="button" data-act="${act}" data-name="${esc(name)}" class="btn ${cls}">${esc(label)}</button>`;

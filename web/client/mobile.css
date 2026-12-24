@@ -204,7 +204,8 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   /* the last move: who over what they played, so the chip stays in the corner, clear of the top seat's name */
   .mlast { flex-wrap: wrap; justify-content: flex-end; gap: 2px 5px; box-sizing: border-box; width: min(6.6rem, 50vw - 62px); height: 46px; margin-bottom: -14px; padding: 4px 7px 4px 8px; line-height: 1.2; align-content: center; } /* one size with or without cards, and the bar as tall as a one-line chip: the table never shifts */
   .mlast .who { max-width: 100%; } .mlast i { line-height: .8; }
-  .mlast:has(.mini) .who { flex: 1 1 100%; text-align: right; }
+  .mlast:has(.mini, em) .who { flex: 1 1 100%; text-align: right; } /* name on top; the cards or "passed" under it, beside the arrow */
+  .mlast .mini { --cws: 16px; } .mlast .mini .card + .card { margin-left: -9px; } /* name and card together fit inside the 46px */
   .tablecol .ring { width: min(100% - 44px, calc((100svh - var(--room)) * var(--ar, 1))); margin-top: 6px; } /* the side seats stand past the rim: room for them */
   /* top-down: the top seat stands above the rim, clear of the bar and the last-move chip. The table and the other seats
      sit --drop lower, into the spare height above the clock (none on a short phone); the top row stays where it was. */
