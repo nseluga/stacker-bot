@@ -445,7 +445,7 @@ html:not([data-skin]) body::after { content: ""; position: fixed; inset: 0; z-in
 
 /* Spectate: a pill per seat above the open hand; the tag next to the status line. */
 /* Watching (or out): a tap on an avatar opens that hand and the table turns to it (app.js setView). */
-html:root .ring .pod .av.peek { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+html:root .ring .pod .av[data-act] { cursor: pointer; pointer-events: auto; }
 @media (hover: hover) { html:root .ring .pod:not(.talking) .av.peek:hover .face svg { filter: brightness(1.12); } } /* on the svg: one filter per avatar (camera.css) */
 html:root .ring .pod .av.peek:focus-visible { outline: 2px solid var(--door-hi, #fff); outline-offset: 4px; border-radius: 50%; }
 .watchbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; }

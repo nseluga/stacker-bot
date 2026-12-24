@@ -66,7 +66,7 @@ function emoteHtml(e, x) {
   return `<span class="emote say${isPhrase(e.emoji) ? "" : " typed"}${x < 35 ? " l" : x > 65 ? " r" : ""}" ${at}>${esc(e.emoji)}</span>`;
 }
 // menu: null, or the open seat's card (app.js seatMenu): { muted, report, reported, kind, name, lb, ask, player, friends, newTab }.
-// tap: the name opens that card (another person's seat). The card is a small profile: avatar, leaderboard name, rank and
+// tap: the name or the figure opens that card (another person's seat); the name is the one a keyboard reaches. The card is a small profile: avatar, leaderboard name, rank and
 // rating (from the `player` reply for `ask`), Add friend / its state, a Profile link, then Mute and Report.
 function seatMenu(i, m, avatar) {
   const p = m.player, found = p && !p.missing;
@@ -132,7 +132,7 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   // --ux/--uy: the unit step from the table's centre out through this seat, so a skin can set its seats further back
   const outA = (angle(d, n) * Math.PI) / 180;
   const vars = `;--ph:-${(now + i * 730) % 3200}ms;--bph:-${(now + i * 2900) % 9000}ms;--ux:${Math.cos(outA).toFixed(3)};--uy:${Math.sin(outA).toFixed(3)}${fx ? `;--fel:-${Math.round(fx.el)}ms` : ""}${emote ? `;--tel:-${Math.round(emote.el)}ms` : ""}${back}`;
-  return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av${peek ? " peek" : ""}"${peek ? ` data-act="view" data-seat="${i}" role="button" tabindex="0" aria-pressed="${peek === "on"}" aria-label="See ${esc(name === "You" ? "your" : `${name}'s`)} cards"` : ""}><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}${anim?.[1] && avatar !== undefined ? `<span class="emofx" aria-hidden="true">${anim[1]}</span>` : ""}</div>` +
+  return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av${peek ? " peek" : ""}"${peek ? ` data-act="view" data-seat="${i}" role="button" tabindex="0" aria-pressed="${peek === "on"}" aria-label="See ${esc(name === "You" ? "your" : `${name}'s`)} cards"` : tap ? ` data-act="seatMenu" data-seat="${i}"` : ""}><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}${anim?.[1] && avatar !== undefined ? `<span class="emofx" aria-hidden="true">${anim[1]}</span>` : ""}</div>` +
     `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu, avatar) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
 }
 // A rating's rank as a chip: tier colour, "Gold II". Unranked under 5 rated matches.
@@ -594,7 +594,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
     const me = i === seat;
     const botStatus = s.kind === "bot" ? botLabel(models, s.agent, "bot").split(" · ")[0] : ""; // short name: the full label wraps a 92px pod into the chips above
     const picks = isHost && s.kind !== "human" && offered.length > 0; // you choose this seat's bot: the picker names it, so nothing else does
-    const status = s.kind === "open" ? "open seat" : s.kind === "bot" ? (picks ? "" : botStatus) : !s.connected ? "away" : i === lobby.host ? "host" : "joined";
+    const status = s.kind === "open" ? "open seat" : s.kind === "bot" ? (picks ? "" : botStatus) : !s.connected ? "away" : i === lobby.host ? "host" : n > 4 ? "" : "joined"; // past 4 seats the word lands on a neighbour's name, and a face with a name says it
     let control = "";
     // A guest who dropped before the deal keeps the seat until they're back; the host may free it.
     const ghost = s.kind === "human" && !s.connected && i !== lobby.host;

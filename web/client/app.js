@@ -1189,7 +1189,7 @@ function quickStep() {
 }
 
 function send(msg) {
-  S.error = ""; S.errAt = null;
+  if (msg.type !== "move" || route().lobbyCode) S.error = "", S.errAt = null; // a move played for you (autoPass) while you're on another page leaves that page's message alone
   S.pending = true; S.lastAct = msg.type;
   if (msg.type === "create" || msg.type === "join") S.retry = msg;
   if (!net.send(msg)) { S.pending = false; S.quick = null; S.error = "Not connected to the server. Wait a moment and try again."; }
@@ -1622,7 +1622,7 @@ function coachNow() {
     return tour ? { key: `tour${S.tour}`, tips: [tour], tour } : ((S.tour = null), null);
   }
   const { lobby, st, over, joined } = S;
-  if (!lobby?.tutorial || !joined || !route().lobbyCode) return null; // its tips point at the table
+  if (!lobby?.tutorial || !joined || route().lobbyCode !== joined.code) return null; // its tips point at that table
   const h = lobby.handNumber, me = joined.seat;
   if (lobby.phase === "matchOver") return { key: "end", tips: over?.matchWinner === me ? TIPS.won : TIPS.lost, end: true };
   if (lobby.phase === "handOver") return h === 1 ? { key: "h1over", tips: TIPS.hand1Over, press: true } : null;
