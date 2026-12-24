@@ -41,6 +41,7 @@
 [data-skin="beach"] .home .panel.tabbed::before { border-top: 0; backdrop-filter: blur(10px); }
 [data-skin="beach"] .btn { background: linear-gradient(#ffc46a, #ff8f4a); color: #3a1206; box-shadow: 0 6px 18px rgba(255, 143, 74, .35); }
 [data-skin="beach"] .btn.ghost { background: rgba(255, 243, 230, .08); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ghost-line); }
+[data-skin="beach"] .ring .pod .st { color: var(--ink); text-shadow: 0 0 2px var(--bg), 0 1px 3px var(--bg), 0 0 7px var(--bg); } /* amber on a sunset is unreadable */
 [data-skin="beach"] { --pick: #2fb3a8; --pick-line: #6fe0d4; --pick-ink: #062a27; }
 [data-skin="beach"] .bar > i { background: #2fb3a8; } [data-skin="beach"] .bar.me > i { background: var(--amber); }
 [data-skin="beach"] :is(.disc, .demo .disc) { border: 10px solid #6b4426;

@@ -16,7 +16,7 @@ import { clearSession, createNet, inApp, isLive, loadSession, newerVersion, save
 import { offeredBots } from "./bots.js";
 import { PICKERS, arrive, glide, replay } from "./motion.js";
 import { paint } from "./patch.js";
-import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
+import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -64,6 +64,9 @@ const S = {
 const $ = (id) => document.getElementById(id);
 // This browser's leaderboard identity: random, kept in localStorage, never shown. Clearing site data starts a new player.
 // #friends, #ranks and #profile open home at that tab (the Profile tab is your whole profile; there is no page apart from it).
+// Where a player's page goes back to: the page its link was on, as [href, label]. null from another player's page or
+// Locker, which keeps the way back you already had.
+const cameFrom = (hash, tab) => (hash.startsWith("#lobby=") ? [hash, "Table"] : hash === "" || TAB_HASH[hash] ? [`#${tab}`, TAB_LABEL[tab]] : hash === "#leaderboard" ? [hash, "Leaderboard"] : null);
 const TAB_HASH = { "#play": "play", "#friends": "friends", "#ranks": "ranks", "#profile": "profile" };
 S.tab = TAB_HASH[location.hash] ?? (TABS.includes(pref.get("tab")) ? pref.get("tab") : "play");
 S.tabAt = -1e9;
@@ -500,7 +503,7 @@ const net = createNet({
       if (m.phase === "hand" || m.phase === "lobby") { S.over = null; S.final = null; S.reviewing = false; }
       if (m.phase === "lobby") (S.st = null), S.handScores.clear(), (S.passAll = false);
       if (m.phase === "matchOver") S.passAll = false; // "pass every turn" lasts one match
-      S.error = "";
+      if (route().lobbyCode) S.error = "";
       quickStep();
     } else if (m.type === "state") {
       // A new deal starts with nothing selected (a selection left from a match you walked away from would carry over).
@@ -553,7 +556,7 @@ const net = createNet({
     } else if (m.type === "handOver") {
       // The same hand again (rejoin after a reconnect resends it) is no new reveal: an open review stays put.
       const again = S.over && JSON.stringify(S.over.record) === JSON.stringify(m.record);
-      S.over = m; S.selected.clear(); S.error = "";
+      S.over = m; S.selected.clear(); if (route().lobbyCode) S.error = "";
       if (again) return render();
       // The hand's last move arrives only here (no state carries it): its slap, and its player going out.
       const fin = m.record.history.slice(S.st?.history.length ?? Infinity).filter((h) => h.action !== "pass").at(-1);
@@ -1081,7 +1084,7 @@ function drawScreen() {
   }
   if (r.player) {
     shown = null;
-    show(profileHtml(S.player?.ask === r.player ? S.player : { ask: r.player, wait: true }, null, undefined, undefined, undefined, undefined, undefined, S.friends));
+    show(profileHtml(S.player?.ask === r.player ? S.player : { ask: r.player, wait: true }, null, undefined, undefined, undefined, undefined, undefined, S.friends, { back: S.back }));
     return;
   }
   if (r.games) {
@@ -1131,7 +1134,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      show(lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} }));
+      show(lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, texts: matchMedia("(pointer: coarse)").matches, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} }));
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review"), openStr = $("hostr"), bodyTop = screen.querySelector(".overbody")?.scrollTop ?? 0;
       show(handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, gains: phase === "matchOver" && joined.seat !== null ? earnedHtml() : "", friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) }));
@@ -1186,7 +1189,7 @@ function drawScreen() {
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
   show(r.lobbyCode
     ? joinHtml({ code: r.lobbyCode, name: form.name, first: !!S.profile && !S.profile.named, fresh: !S.profile?.played, pending: S.pending || !!S.gate?.quiet, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
-    : homeHtml({ ...form, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
+    : homeHtml({ ...form, sound: S.sound, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 300, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
   const done = $(Object.keys(actOf).find((id) => actOf[id] === S.justSaved));
@@ -1475,6 +1478,10 @@ screen.addEventListener("click", (e) => {
     render();
     return;
   }
+  // At a crowded table a neighbour's figure, or the empty part of the top bar, can lie over a name: the name wins.
+  const over = e.target.closest(".av[data-act]") ?? (e.target.closest("[data-act], button, a") ? null : e.target.closest(".mbar"));
+  const name = over && document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches(".nm[data-act]"));
+  if (name) { e.stopPropagation(); return name.click(); }
   let act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
   if (onLockerClick(act, e.target.closest("[data-act]"))) return render();
@@ -1664,10 +1671,13 @@ function updateCoach() {
   if (!c) return showTip(null);
   if (c.key !== S.tipKey) (S.tipKey = c.key), (S.tipI = 0);
   const i = Math.min(S.tipI, c.tips.length - 1), last = i === c.tips.length - 1;
+  if (c.step && performance.now() - S.dealAt < 1800) return showTip(null); // the cards are still flying in (style.css dealin)
+  if (c.press && !targets("next").length) return showTip(null); // the hand is still ending: its button isn't there yet
   let { at, say } = c.tips[i];
   // The last tip of your step points at what to do; once the glowing cards are picked, it moves to Play.
   const picked = c.step && c.step.action !== "pass" && S.selected.size === c.step.action.length && c.step.action.every((id) => S.selected.has(id));
   if (last && picked) (at = "play"), (say = "Tap Play");
+  else if (last && c.step && c.step.action !== "pass" && [...S.selected].some((id) => !c.step.action.includes(id))) (at = "cards"), (say = "Only the glowing cards. Tap the others to put them back");
   const tap = !last || c.solo || !!c.tour?.tap;
   const press = last && !tap && !!(c.step || c.press || (c.tour && !c.tour.done));
   const html = c.end ? `<div class="tipbtns"><button type="button" data-act="tour">Show me around</button><button type="button" class="ghost" data-act="home">Skip</button></div>`
@@ -1751,7 +1761,8 @@ function leaveTable(to = "") {
   peekAll();
   render();
 }
-window.addEventListener("hashchange", () => {
+window.addEventListener("hashchange", (e) => {
+  if (route().player) S.back = cameFrom(new URL(e.oldURL).hash, S.tab) ?? S.back;
   takeCodeLink();
   // Navigating off a watched table stops watching it.
   if (S.watch && route().lobbyCode !== S.watch) { net.send({ type: "leave" }); Object.assign(S, { watch: null, view: null, trayUp: null, lobby: null, st: null, over: null, final: null }); }

@@ -51,7 +51,7 @@ test("a name with markup is escaped next to the badge", async () => {
 test("home Profile tab: the Locker and past games are two tiles under the name, the only ways in", async () => {
   const { homeHtml } = await import("../client/render.js");
   const html = homeHtml({ tab: "profile", profile: p, look: frog, err: {} });
-  assert.doesNotMatch(html.split('<p class="pname">')[1].split("</p>")[0], /href=/, "no link in the name row");
+  assert.doesNotMatch(html.split(/<p class="pname"[^>]*>/)[1].split("</p>")[0], /href=/, "no link in the name row");
   const doors = html.split('<div class="pdoors">')[1].split("</div>")[0];
   assert.match(doors, /^<a class="pdoor" href="#locker">.*<b>Locker<\/b>.*<a class="pdoor" href="#games">.*<b>Past games<\/b>/);
   assert.doesNotMatch(html, /class="btn[^"]*" href="#(locker|games)"/);

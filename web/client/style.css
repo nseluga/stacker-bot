@@ -115,7 +115,6 @@ body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right ther
 .pod.turn .nm { color: var(--amber); font-weight: 700; }
 .pod .ct { display: block; font-size: .74rem; color: var(--mute); }
 .pod .st { display: block; min-height: 1em; color: var(--amber); text-transform: uppercase; letter-spacing: .06em; font-size: .62rem; }
-.pod.out, .pod.passed:not(.turn) { opacity: .5; }
 .pod .dd { display: flex; min-width: 5.4rem; margin-top: 4px; }
 .pod .dd-btn { min-height: 32px; font-size: .72rem; padding: .2rem .35rem .2rem .5rem; }
 @media (max-width: 600px) { .pod { width: 70px; } .pod .nm { font-size: .74rem; } .pod .ct { font-size: .64rem; } }

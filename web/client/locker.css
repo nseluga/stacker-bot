@@ -36,16 +36,16 @@
 .lktile.on { border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber), 0 6px 16px rgba(0, 0, 0, .3); border-bottom-color: var(--rc, var(--amber)); }
 .lktile.locked .lkic { filter: grayscale(.9) brightness(.55); }
 .lktile.locked .lkname { color: var(--mute); }
-/* The locked item tapped last, and the bar over the tab that unlocks it with fragments (locker.js askBar). */
+/* The locked item tapped last, and the bar at the foot of the screen that unlocks it with fragments (locker.js askBar). */
 .lktile.asked { border-color: var(--rc); box-shadow: 0 0 0 2px var(--rc); }
-.lkask { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 10px; background: var(--field); border: 2px solid var(--field-line);
-  border-left: 5px solid var(--rc); border-radius: 8px; animation: lkask .18s ease-out; }
+.lkask { position: sticky; bottom: var(--askfoot, 12px); z-index: 5; display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 8px 10px; border: 2px solid var(--field-line);
+  border-left: 5px solid var(--rc); animation: lkask var(--mid) var(--ease); }
 .lkask .lkic { flex: none; width: 52px; height: 52px; } .lkask .lkic > svg:not(.card) { width: 52px; height: 52px; } .lkask .lkic .card { --cw: 36px; }
 .lkasktxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .lkasktxt .aside { margin: 0; font-size: .8rem; }
 .lkask .btn.chipbtn { flex: none; min-height: 34px; }
 .lkaskx { flex: none; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--mute); font: inherit; cursor: pointer; }
 @media (hover: hover) { .lkaskx:hover { color: var(--ink); background: var(--field-line); } }
-@keyframes lkask { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes lkask { from { opacity: 0; transform: translateY(24px); } }
 @media (max-width: 480px) { .lkask { flex-wrap: wrap; } .lkasktxt { flex-basis: calc(100% - 100px); } }
 .lkic { display: grid; place-items: center; width: 100%; height: 64px; }
 .lkgrid.small .lkic { height: 44px; }
@@ -254,8 +254,8 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 @keyframes cvburst { 0% { transform: scale(.85); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
 
 /* Look popup (from a lobby): the Locker in a box. */
-.lkpop { max-height: calc(100dvh - 32px); overflow-y: auto; text-align: left; padding: 0; }
-.lkpop .locker { max-width: none; } .lkpop .lkmain { margin: 0; }
+.lkpop { --askfoot: 12px; height: min(46rem, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; text-align: left; padding: 0; }
+.lkpop .locker { max-width: none; } html:root .lkpop .lkmain { margin: 0; border: 0; box-shadow: none; background: none; } /* one box, not a panel in a panel */
 
 .pkick { display: block; font: 800 .7rem var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
 .psub { font-size: .75rem; color: var(--mute); }

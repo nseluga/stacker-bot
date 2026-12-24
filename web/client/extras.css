@@ -486,6 +486,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 .tipfinger { position: fixed; left: 0; top: 0; z-index: 2001; font-size: 30px; pointer-events: none; transition: transform .45s;
   filter: drop-shadow(0 3px 4px rgba(0,0,0,.6)); animation: tipfinger .7s ease-in-out infinite alternate; }
 @keyframes tipfinger { to { translate: 0 10px; } }
+.hand:has(.hint) .cbtn:not(.hint) .card { filter: brightness(.55); } /* only the cards to play are bright */
 .hand .cbtn.hint { filter: drop-shadow(0 0 6px var(--amber)) drop-shadow(0 0 2px var(--amber)); }
 @media (prefers-reduced-motion: reduce) { .tip, .tipdim, .tipfinger { transition: none; } .tip.pop, .tipdim.lit, .tipfinger, .tiptap { animation: none; } }
 

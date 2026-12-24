@@ -252,7 +252,7 @@ const LOCKER_ICON = '<path d="M12 8.2V7a2.2 2.2 0 1 0-2.2-2.2"/><path d="M12 8.2
 // 24x24 line icons
 const TAB_ICON = { locker: LOCKER_ICON, play: '<path d="M8 5.5v13l10-6.5z"/>', friends: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c2.6-.3 4.8 1.2 5.5 4.3"/>',
   ranks: '<path d="M5 20V12M12 20V5M19 20v-6"/>', profile: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/>' };
-const TAB_LABEL = { locker: "Locker", friends: "Friends", play: "Play", ranks: "Ranks", profile: "Profile" };
+export const TAB_LABEL = { locker: "Locker", friends: "Friends", play: "Play", ranks: "Ranks", profile: "Profile" };
 const icon = (paths, cls = "ti") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 // The bar, on home and on your own Locker: along the bottom of a phone, a row of tabs elsewhere. A red count is something
 // waiting for you (crates to open, friend requests); a quiet one is friends online.
@@ -351,7 +351,9 @@ function trophiesHtml(list) {
   const all = [...list].reverse().map((m) => `<li>${MEDAL[m.place - 1]} ${ordinal(m.place - 1)} · Season ${sn(m.season)}</li>`).join("");
   return `<details class="trophies"><summary>${shown}${more}</summary><ul>${all}</ul></details>`;
 }
-const stat = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
+const stat = (v, label, b = "") => `<div><b${b}>${v}</b><span>${label}</span></div>`;
+// A rank's width in its tile, in capital letters (an I or a space is about half of one): pages.css sizes it to fit.
+const rankFit = (name) => ` class="rk" style="--w:${[...name].reduce((n, c) => n + (/[Ii ]/.test(c) ? 0.45 : 1), 0).toFixed(1)}"`;
 function statsHtml(p, you = true) {
   const rate = p.played ? Math.round((100 * p.won) / p.played) + "%" : "—";
   // A bot fills several seats of one match; its wins and win rate are per seat so they compare with a person's.
@@ -360,7 +362,7 @@ function statsHtml(p, you = true) {
   const even = chance ? ` Even players at the same tables would win about ${chance}.` : "";
   // How wins are counted: behind a "?" on the Wins label; its popover sits outside .pstats, whose span rules would restyle it.
   const [winsBtn, winsPop] = !p.played ? ["", ""] : helpTip("help-wins", "Wins", (seats ? [`Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win.`] : []).concat(`Wins are matches finished in first place.${even}`), "How wins are counted");
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank")}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, `Wins ${winsBtn}`)}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best finish")}${stat(p.streak ?? 0, "Best streak")}</div>${winsPop}${p.bot ? "" : valueHtml(p.value)}`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank", rankFit(((r) => r.name ?? r)(rankOf(p.rating, p.rated?.matches))))}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, `Wins ${winsBtn}`)}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best season")}${stat(p.streak ?? 0, "Best streak")}</div>${winsPop}${p.bot ? "" : valueHtml(p.value)}`;
 }
 // Value score: how well this person's own choices kept Q, 0 (greedy) to 100 (stackerbot v0.1) (server: leaderboard.js
 // valueOf). Shown as a stat row; the "?" opens a native popover in the panel style.
@@ -426,7 +428,7 @@ function panes(form) {
     ranks: board === undefined ? `<p class="aside">Loading…</p>`
       : `${rankCard(profile, !form.seat)}${top.length ? `<div class="kickbar"><h3 class="kick">Top players</h3><a class="morelink" href="#leaderboard">See all</a></div><ol class="prows">${top.map(row).join("")}${mine && !top.includes(mine) ? row(mine, board.indexOf(mine)) : ""}</ol>`
         : blank(TAB_ICON.ranks, "The table is empty", "Nobody has a rank yet this season. Finish 5 ranked matches to be the first.")}`,
-    profile: profile === undefined ? `<p class="aside">Loading…</p>` : profileHtml(profile, pid, codeErr, saved, look, locker, site),
+    profile: profile === undefined ? `<p class="aside">Loading…</p>` : profileHtml(profile, pid, codeErr, saved, look, locker, site, null, { sound: form.sound }),
   };
 }
 // Whether a match will count, as a chip. Shown before it is too late to change: the target on the home form,
@@ -461,21 +463,23 @@ export const backLink = (href, label) => `<a class="backlink" href="${href}"><sp
 // table code, and your player code (the only way to move between browsers).
 // locker: { have, all, crates } for the Locker tile (locker.js lockerSummary), or null while it loads.
 // An avatar as a round badge, linking to that Locker: yours to change it, someone else's (name) to look through it.
+// A long name shrinks to fit rather than break inside a word: --w is its longest word (pages.css .pname).
+const fit = (name) => ` style="--w:${Math.max(...(name || "You").split(/\s+/).map((w) => w.length))}"`;
 const badge = (look, cls = "", name = null) => `<a class="pbadge${cls ? ` ${cls}` : ""}" href="${name === null ? "#locker" : `#locker=${encodeURIComponent(name)}`}" aria-label="${name === null ? "Your look: change it in the Locker" : `${esc(name)}'s look: see their Locker`}">${avatarSvg(look)}</a>`;
 const recentHtml = (p) => p.recent.length ? `<h3 class="kick">Last ${p.recent.length === 1 ? "match" : `${p.recent.length} matches`}</h3><ol class="recent">${p.recent.map(recentLi).join("")}</ol>` : `<p class="aside">No finished matches yet.</p>`;
 const DOOR_ICON = { locker: LOCKER_ICON,
   games: '<path d="M4.6 12a7.6 7.6 0 1 0 2.2-5.4"/><path d="M4.5 3.8v3.6h3.6M12 8v4.4l3 1.9"/>' };
 const door = (href, icon, title, sub, count = 0) => `<a class="pdoor" href="${href}"><svg viewBox="0 0 24 24" aria-hidden="true">${DOOR_ICON[icon]}</svg><span><b>${title}</b><small>${sub}</small></span>${count ? `<i class="badge" aria-label="${count} to open">${count}</i>` : ""}</a>`;
 // site: where invite links point (app.js serverOrigin()).
-export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null, site = "https://stackerbot.org", friends = null) {
+export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null, site = "https://stackerbot.org", friends = null, { sound = true, back = ["#leaderboard", "Leaderboard"] } = {}) {
   if (pid === null) {
     const body = !p || p.wait ? `<p class="aside loading">Loading…</p>`
       : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
       : `<div class="pcol">${statsHtml(p, false)}</div>
 <div class="pcol">${recentHtml(p)}</div>`;
-    return `<div class="narrow profilepage">${backLink("#leaderboard", "Leaderboard")}<section class="panel pmain"><div class="phead">${p?.locker ? badge(p.locker.look, "", p.name ?? p.ask) : p?.bot ? face("robot") : p?.wait ? `<span class="pbadge"></span>` : ""}<div class="phname"><h2 class="pname">${esc(p?.name ?? p?.ask ?? "") || "Player"}${p?.bot ? ` <span class="tag">bot</span>` : ""}</h2>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div>${p?.locker ? `<a class="btn plocker" href="#locker=${encodeURIComponent(p.name ?? p.ask)}">Locker</a>` : ""}</div>${p && !p.missing && !p.bot && !p.wait ? `<div class="pfr">${friendBtn(p.name, friends)}</div>` : ""}<div class="pgrid">${body}</div></section></div>`;
+    return `<div class="narrow profilepage">${backLink(...back)}<section class="panel pmain"><div class="phead">${p?.locker ? badge(p.locker.look, "", p.name ?? p.ask) : p?.bot ? face("robot") : p?.wait ? `<span class="pbadge"></span>` : ""}<div class="phname"><h2 class="pname"${fit(p?.name ?? p?.ask)}>${esc(p?.name ?? p?.ask ?? "") || "Player"}${p?.bot ? ` <span class="tag">bot</span>` : ""}</h2>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div>${p?.locker ? `<a class="btn plocker" href="#locker=${encodeURIComponent(p.name ?? p.ask)}">Locker</a>` : ""}</div>${p && !p.missing && !p.bot && !p.wait ? `<div class="pfr">${friendBtn(p.name, friends)}</div>` : ""}<div class="pgrid">${body}</div></section></div>`;
   }
-  const head = `<div class="phead">${badge(look)}<div class="phname"><p class="pname">${esc(p?.name ?? "") || "You"}${p?.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div></div>`;
+  const head = `<div class="phead">${badge(look)}<div class="phname"><p class="pname"${fit(p?.name)}>${esc(p?.name ?? "") || "You"}${p?.rating === null ? ' <span class="tag">unranked</span>' : ""}</p>${p?.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}</div></div>`;
   if (!p) return `<div class="pyou">${head}<p class="aside">Loading…</p></div>`;
   const doors = `<div class="pdoors">${door("#locker", "locker", "Locker", !locker ? "Your look, decks and crates" : locker.crates ? `${locker.crates} crate${locker.crates === 1 ? "" : "s"} to open` : `${locker.have} of ${locker.all} unlocked`, locker?.crates)}${door("#games", "games", "Past games", "Replay a hand")}</div>`;
   const ok = (what) => (saved === what ? ` <span class="aside">Saved</span>` : "");
@@ -492,7 +496,7 @@ ${(([b, pop]) => `<label class="field" for="pcode"><span>Your table code ${b}</s
 ${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}`;
   const invite = `<h3 class="kick">Invite a friend</h3><p class="aside">Someone new who opens your link, or types your name when Stacker asks who invited them, gets a Legendary crate, and so do you.</p>
 ${p.name ? `<div class="linkrow"><input id="reflink" readonly value="${esc(`${site}/#ref=${encodeURIComponent(p.name)}`)}" class="link" aria-label="Your invite link" onfocus="this.select()"><button type="button" data-act="copy" data-src="reflink" class="btn ghost">Copy</button></div>` : `<div class="actions start">${btn("pickName", "Pick a name to get your link")}</div>`}`;
-  return `<div class="pyou">${head}${doors}${p.played || p.value?.moves ? box(`<h3 class="kick">Stats</h3>${statsHtml(p)}`) + box(recentHtml(p)) : box(blank(TAB_ICON.ranks, "No matches yet", "Finish a match and your wins, rank and best streak show up here."))}${box(invite)}${box(edit)}${box(code)}
+  return `<div class="pyou">${head}${doors}${p.played || p.value?.moves ? box(`<h3 class="kick">Stats</h3>${statsHtml(p)}`) + box(recentHtml(p)) : box(blank(TAB_ICON.ranks, "No matches yet", "Finish a match and your wins, rank and best streak show up here."))}${box(invite)}${box(edit)}${box(`<h3 class="kick">Sound</h3>${tog("soundpref", "Game sounds", sound)}`)}${box(code)}
 <p class="aside plinks"><a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
 }
 
@@ -587,7 +591,7 @@ ${DECK_CHOICE.includes(n) ? `<fieldset class="field"><legend>Decks</legend><div 
 <label class="field"><span>Move time</span><select id="stclock" class="stclock">${opts([0, 10, 15, 20, 30, 45, 60].map((v) => [v, v ? `${v} seconds` : "No limit"]), lobby.moveSecs)}</select></label>
 ${bots ? `<label class="field"><span>Bot thinking time</span><select id="stbot" class="stbot">${opts([["1", "1 second"], ["3-5", "3 to 5 seconds"], ["6-8", "6 to 8 seconds"]], lobby.botWait)}</select></label>` : ""}`;
 }
-export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set(), emotes = {}, menu = null, sheet = null, sheetEl = 0, prefs = {}, autoPass = true, fsheet = false, openRow = null, err = {}, typing = new Set() }) {
+export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fillAgent, friends, invited = new Set(), emotes = {}, menu = null, sheet = null, sheetEl = 0, prefs = {}, autoPass = true, fsheet = false, openRow = null, err = {}, typing = new Set(), texts = false }) {
   const n = lobby.seats.length;
   const isHost = lobby.host === seat || (seat !== null && !lobby.seats[lobby.host].connected); // the host away: anyone runs the lobby
   const playing = lobby.bots ?? offeredBots(agents, models, lobby.numPlayers); // an older server sends no bots
@@ -618,7 +622,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   const filled = lobby.seats.filter((s) => s.kind !== "open").length;
   const full = filled === n;
   const [friendsBtn, friendsSheet] = seat !== null && !full ? lobbyFriends(friends, lobby, invited, err, openRow, fsheet) : ["", ""];
-  const center = `<div class="center"><div class="code">${esc(lobby.code)}</div><small>${filled} of ${n} seats filled</small></div>`;
+  const center = `<div class="center"><small class="codelabel">Table code</small><div class="code">${esc(lobby.code)}</div><small>${filled} of ${n} seats<span> filled</span></small></div>`;
   // The host's deck is the table's: a chip names it, so everyone knows what they'll be playing with.
   const deck = themeOf(deckOf(lobby.deck));
   const rank = rankChip(lobby, full);
@@ -628,12 +632,15 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   // table settings sit in the settings sheet, above the player's own settings.
   const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${seat === null ? "Stop watching" : "Leave the table"}"><span aria-hidden="true">‹</span> Exit</button><span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>
 <div class="mright"><button type="button" class="mgear" data-act="sheet" data-sheet="settings" aria-label="Settings">${TGEAR}</button><span class="mlast" aria-hidden="true" style="visibility: hidden"><span class="who">No plays yet</span></span></div></div>`; // the game's last-move chip's room, so the table sits where it will in the game
-  const opts = `<div class="panel lbopts"><div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn ghost">Copy link</button><button type="button" data-act="share" class="btn ghost">Text link</button>${friendsBtn}</div>
-${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open chairs">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(label(a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill open chairs")}</div>` : ""}
-<p class="aside">${!isHost ? "Waiting for the host to deal." : offered.length > 0 ? (full ? "Every chair is filled." : "Fill every chair to deal: pick a bot for any open chair, or wait for someone to join.") : `Bots for ${n}-player tables are coming soon. For now, fill every chair with people.`}</p>
+  // One bright button at a time, the next thing to do: invite while you're alone, then bots for the rest, then Deal.
+  // texts: this device sends texts itself, so Text link is the invite; a laptop's is Copy link.
+  const invite = isHost && !full && (filled === 1 || !offered.length), dim = (on) => (on ? "" : " ghost"), open = n - filled;
+  const opts = `<div class="panel lbopts"><div class="linkrow"><input id="sharelink" readonly value="${esc(link)}" class="link" aria-label="Share link" onfocus="this.select()"><button type="button" data-act="copy" class="btn${dim(invite && !texts)}">Copy link</button><button type="button" data-act="share" class="btn${dim(invite && texts)}">Text link</button>${friendsBtn}</div>
+${isHost && !full && offered.length ? `<div class="linkrow fillrow"><select id="fillagent" aria-label="Bot for open seats">${offered.map((a) => `<option value="${esc(a)}"${a === fillAgent ? " selected" : ""}>${esc(label(a, a))}</option>`).join("")}</select>${btn("fillSeats", "Fill with bots", { cls: invite ? "ghost" : "" })}</div>` : ""}
+<p class="aside${isHost ? "" : " waits"}">${!isHost ? `Waiting for ${esc(lobby.seats[lobby.host].name)} to deal.` : offered.length > 0 ? (full ? "Every seat is filled." : "Fill every seat to deal: pick a bot for any open seat, or wait for someone to join.") : `Bots for ${n}-player tables are coming soon. For now, fill every seat with people.`}</p>
 ${dealt && full ? `<p class="aside split">Each stackerbot is ${playing.map((a) => esc(botLabel(models, a, a).split(" ").at(-1))).join(" or ")}, dealt so both play equally.</p>` : ""}
 ${rank}</div>
-<div class="actions">${isHost ? btn("start", "Deal", { disabled: !full, pending }) : ""}${seat !== null ? `<button type="button" class="btn ghost" data-act="lookPop">Your look</button>` : ""}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div>`;
+<div class="actions">${!isHost ? "" : full ? btn("start", "Deal", { pending }) : `<button type="button" data-act="start" class="btn" disabled><span>Deal</span><small>${open} seat${open === 1 ? "" : "s"} open</small></button>`}${seat !== null ? `<button type="button" class="btn ghost" data-act="lookPop">Your look</button>` : ""}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div>`;
   const sheetBody = sheet === "settings" ? `${isHost && !lobby.scenario ? settingsHtml(lobby, offered.length > 0) : ""}${quickSettingsHtml({ prefs, autoPass, watch: seat === null })}` : "";
   const sheetHtml = sheetBody ? `<div class="sheetwrap" data-out data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet settings" role="dialog" aria-modal="true" aria-label="Settings" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
@@ -794,11 +801,11 @@ const LOGO = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox
 const CHAT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.6 3.6c-.5.4-1.2 0-1.2-.6V16h0A2.5 2.5 0 0 1 4 13.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="8.5" cy="9.6" r="1.2" fill="currentColor"/><circle cx="12" cy="9.6" r="1.2" fill="currentColor"/><circle cx="15.5" cy="9.6" r="1.2" fill="currentColor"/></svg>`;
 const TGEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>`;
 
+const tog = (id, label, on) => `<label class="tog"><span>${label}</span><input type="checkbox" id="${id}"${on ? " checked" : ""}><i aria-hidden="true"></i></label>`;
 // Quick settings (the phone's ⚙ sheet). prefs: { skins: [[key, name]], skin, sound }. Toggles keep the ids the
 // desktop checkboxes use, so one change handler serves both.
 function quickSettingsHtml({ prefs, autoPass, watch }) {
   const seg = (act, list, cur) => `<div class="segrow">${list.map(([k, label]) => `<button type="button" data-act="${act}" data-k="${k}" aria-pressed="${k === cur}">${esc(label)}</button>`).join("")}</div>`;
-  const tog = (id, label, on) => `<label class="tog"><span>${label}</span><input type="checkbox" id="${id}"${on ? " checked" : ""}><i aria-hidden="true"></i></label>`;
   return `<h3>Settings</h3>
 ${watch ? "" : `<h4>Passing</h4>${tog("autopass", "Auto-pass when I can't beat it", autoPass)}`}
 <h4>Sound</h4>${tog("soundpref", "Game sounds", prefs.sound)}

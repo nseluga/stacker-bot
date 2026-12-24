@@ -56,7 +56,7 @@ export const SCRIPTS = [
     step(0, "pass", t("pile", "Same shape, higher card wins"), t("pile", "Runs rank by their highest card: K♦ beats 10♣"), t("pass", "Can't beat it? Pass")),
     step(1, "pass"),
     step(3, "K♠"),
-    step(0, "K♣", t("seat3", "Everyone passed. Cal leads"), t("pile", "Same rank? Suit wins: ♠ ♣ ♦ ♥"), t("cards", "K♣ beats K♠")),
+    step(0, "K♣", t("seat3", "Everyone passed. Cal leads"), t("pile", "Same rank? Suit decides, low to high: ♠ ♣ ♦ ♥"), t("cards", "K♣ beats K♠")),
     step(1, "A♠"),
     step(2, "pass"),
     step(3, "pass"),
@@ -86,7 +86,7 @@ export const SCRIPTS = [
 // Tips outside the script.
 export const TIPS = {
   out: [t("scores", "+2 for going out first!")],
-  hand1Over: [t("scores", "First to 3 wins"), t("next", "Tap Ready")],
+  hand1Over: [t("scores", "First to 3 wins"), t("next", "Tap Next hand")],
   solo: [t(null, "Your turn. You're on your own now!")],
   won: [t(null, "You won! 🎉")],
   lost: [t(null, "Good game!")],

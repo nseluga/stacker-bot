@@ -73,7 +73,8 @@ html:root:not([data-skin="rooftop"], [data-skin="notebook"]) .btn:not(.bigplay):
 html:root .pyou > .phead { margin-bottom: 16px; }
 html:root .phead .pbadge, .phead .pface { width: 76px; height: 76px; }
 .phead .pface { padding: 7px; margin-right: 4px; }
-.phead .pname { font: 700 1.6rem/1.15 var(--ui); letter-spacing: 0; text-transform: none; margin: 0; }
+.phname { flex: 1; container-type: inline-size; } /* a size container has no width of its own: the row must give it one */
+.phead .pname { font: 700 clamp(1rem, calc(165cqw / var(--w, 9)), 1.6rem)/1.15 var(--ui); letter-spacing: 0; text-transform: none; margin: 0; }
 .phead .rank { margin-top: 6px; }
 .phead .bio { margin: 4px 0 0; }
 .pfr:not(:empty) { margin: -2px 0 14px; } .pfr .aside { display: inline-block; margin: 0; padding: 4px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--field-line); } .pfr .aside::before { content: "✓ "; }
@@ -86,12 +87,16 @@ html:root .phead .pbadge, .phead .pface { width: 76px; height: 76px; }
 html:root .pbox > h3.kick { margin: 0 0 10px; color: var(--ink); font: 700 1.05rem/1.25 var(--ui); letter-spacing: 0; text-transform: none; }
 .pbox .aside { margin: 0 0 10px; }
 .pbox .blank { padding: 10px 0 6px; }
+.pbox .tog { min-height: 32px; font-size: .98rem; }
 .pstats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; background: none; border: 0; }
 .recent .won b { color: var(--amber); }
-.pstats div { position: relative; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--field-line); }
+.pstats div { position: relative; align-content: start; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--field-line); }
 .pstats .vq { position: absolute; bottom: 8px; right: 8px; margin: 0; } /* the "?" in the corner; its label leaves room */
 .pstats span:has(.vq) { padding-right: 26px; }
-.pstats .rank { font-size: 1.15rem; min-height: 1.5rem; } @media (max-width: 350px) { .pstats .rank { font-size: .95rem; letter-spacing: .04em; } }
+.pstats .rk { container-type: inline-size; } /* "Platinum III" is twice as long as "Gold I": it shrinks to its tile, never past it */
+.pstats .rank { font-size: 1rem; font-size: clamp(.6rem, calc((100cqw - var(--gem, 16px)) / (var(--w, 9) * var(--rk, .59))), 1.15rem); min-height: 1.5rem; }
+:is([data-skin="light"], [data-skin="dark"]) .pstats .rank { --rk: .68; letter-spacing: 0; text-transform: none; } [data-skin="notebook"] .pstats .rank { --rk: .7; }
+@media (max-width: 480px) { .pstats .rank { --gem: 0px; } .pstats .rank i { display: none; } } /* on a phone the word needs the gem's room; its colour still says the tier */
 :is([data-skin="light"], [data-skin="notebook"]) .rank:not(.unranked) { filter: brightness(.62) saturate(1.3); } /* silver and gold are too pale on paper */
 
 /* ---- Leaderboard ---- */
@@ -127,10 +132,14 @@ html:root .pbox > h3.kick { margin: 0 0 10px; color: var(--ink); font: 700 1.05r
 
 /* ---- The lobby. Deal only lights up once it can deal: until then filling the chairs is the bright one ---- */
 .lobbygrid .actions .btn:not(.ghost):disabled { background: var(--tile); color: var(--mute); opacity: 1; box-shadow: var(--raise); }
+.lobbygrid .actions .btn > small { display: block; margin-top: 1px; font: 500 .74rem/1.1 var(--ui); letter-spacing: 0; text-transform: none; }
+.codelabel { font: 600 .78rem/1.2 var(--ui); } /* over the code people read out to each other */
+@media (max-width: 350px) { .lobbygrid .center small > span { display: none; } }
 .lobbygrid .lbopts { border-radius: 20px; }
 .lobbygrid .lbopts .btn, .lfr .fbtn { white-space: nowrap; }
 .lobbygrid .lbopts .fillrow .btn { flex: 1.4 1 0; }
 .lobbygrid .pod.open .nm { display: none; }
+.lobbygrid .pod.open.up:not(.left, .right) .st { order: -1; margin-bottom: -6px; } /* the top chair's label goes where its name will: under the figure it lands on the table's rim */
 .lobbygrid .pod { pointer-events: none; } .lobbygrid .pod :is(button, a, select, [data-act], .dd, .dd *) { pointer-events: auto; } /* with 6 to 8 chairs on a small phone, one chair's label may sit on the next one's button */
 @media (max-width: 700px) { .lobbygrid .ring:not([data-n="2"], [data-n="3"], [data-n="4"]) .pod:not(.open) > :is([data-act="addFriend"], .aside) { display: none; } } /* no room for it beside 5 or more: tap the player, their card has it */
 .lobbygrid .pod:not(.far, .up, :has(.seatmenu, .dd[data-open])) { z-index: 4; } .lobbygrid .pod.down:not(:has(.seatmenu, .dd[data-open])) { z-index: 5; } /* a name hangs over its own head: it goes over the feet of the player above */
@@ -146,6 +155,10 @@ html:root .pbox > h3.kick { margin: 0 0 10px; color: var(--ink); font: 700 1.05r
   html:root .lobbygrid .ring[data-n="4"] .pod .dd-btn { max-width: none; padding-inline: 10px 8px; }
 }
 @media (max-width: 350px) { .lobbygrid .pod.up:not(.left, .right) .dd { margin-top: -12px; } } /* off the table's code */
+/* Notebook and Rooftop: their fonts run wide, so names, pickers and buttons are set smaller where a phone is narrow */
+@media (max-width: 600px) { html:root:is([data-skin="notebook"], [data-skin="rooftop"]) .ring .pod .nm { font-size: .66rem; letter-spacing: -.055em; } }
+@media (max-width: 374px) { :is([data-skin="notebook"], [data-skin="rooftop"]) .lobbygrid :is(.pod .dd-btn, .lbopts .linkrow > .btn, .lbopts .fillrow .dd-btn) { font-size: .62rem; letter-spacing: -.045em; } }
+@media (max-width: 350px) { :is([data-skin="notebook"], [data-skin="rooftop"]) .lobbygrid .codelabel { display: none; } }
 .fsheet { padding: 16px 16px 6px; border-radius: 22px; background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
 .fsheet .addrow, .fsheet .linkrow { margin-bottom: 12px; }
 
@@ -191,7 +204,7 @@ html:root .pbox > h3.kick { margin: 0 0 10px; color: var(--ink); font: 700 1.05r
 .lktile:not(.on, .asked) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07); }
 .lktile { padding: 10px 4px 8px; }
 .lkname { font-weight: 600; }
-.lkask { border-radius: 16px; background: var(--tile); }
+.lkask { border-radius: 16px; background: linear-gradient(var(--field), var(--field)), linear-gradient(var(--panel), var(--panel)), var(--bg); box-shadow: 0 10px 28px rgba(0, 0, 0, .5); } /* solid: tiles pass under it */
 .lktheme { border-radius: 16px; padding: 14px 8px 10px; background: var(--tile); }
 .lktheme:not(.worn, .viewing) { box-shadow: var(--raise); }
 .lktheme .btn.chipbtn { min-width: 0; letter-spacing: 0; text-transform: none; }

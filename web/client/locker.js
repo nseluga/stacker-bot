@@ -98,16 +98,16 @@ export function lockerHtml(popup = false) {
   return `${L.peek ? `<div class="lkback">${peekBack(L.peek)}</div>` : ""}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
 <div class="lkmeta"><h2>${L.peek ? `${esc(L.peek)}'s Locker` : popup ? "Your look" : "Locker"}</h2><p class="aside">${have} of ${all} unlocked${L.peek ? " · what they wear is highlighted" : ` · ${L.data.frags} fragment${L.data.frags === 1 ? "" : "s"}${L.data.picked ? "" : " · pick anything to start wearing it"}`}</p>
 <div class="actions start">${links}</div></div></div>
-${bar}${L.peek ? "" : askBar(popup)}<div class="lkpane" data-key="${L.tab}">${body}</div></section></div>`;
+${bar}<div class="lkpane" data-key="${L.tab}">${body}</div>${L.peek ? "" : askBar(popup)}</section></div>`;
 }
-// The unlock bar for the locked item tapped last: what it is, Unlock for its fragments (or where it comes from), and
+// The unlock bar for the locked item tapped last, floating at the foot of the screen so the grid above never moves: what it is, Unlock for its fragments (or where it comes from), and
 // a way to the crates. Gone once the item is yours.
 function askBar(popup) {
   const id = L.ask, it = ITEMS.get(id);
   if (!it || owns(owned(), id)) return "";
   const cost = CRAFT_COST[it.rarity], can = craftable(id) && L.data.frags >= cost;
   const say = it.exclusive ? "Only from the season pass." : can ? `${cost} fragments (you have ${L.data.frags}).` : `${cost} fragments; you have ${L.data.frags}. Or pull it from a crate.`;
-  return `<div class="lkask r-${it.rarity}" role="region" aria-label="Unlock ${esc(it.name)}"><span class="lkic">${itemIcon(id)}</span><span class="lkasktxt"><b>${esc(it.name)}</b><span class="aside">${RARITY_NAME[it.rarity]} · ${say}</span></span>` +
+  return `<div class="lkask r-${it.rarity}" data-out="fade" role="region" aria-label="Unlock ${esc(it.name)}"><span class="lkic">${itemIcon(id)}</span><span class="lkasktxt"><b>${esc(it.name)}</b><span class="aside">${RARITY_NAME[it.rarity]} · ${say}</span></span>` +
     (craftable(id) ? `<button type="button" class="btn chipbtn${can ? "" : " ghost"}" data-act="lkCraft" data-item="${esc(id)}"${can ? "" : " disabled"}>Unlock · ${cost}</button>` : "") +
     (popup || it.exclusive ? "" : `<button type="button" class="btn ghost chipbtn" data-act="lkTab" data-tab="crates">Crates</button>`) +
     `<button type="button" class="lkaskx" data-act="lkAskClose" aria-label="Close">✕</button></div>`;
