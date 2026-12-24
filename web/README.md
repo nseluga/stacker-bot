@@ -63,6 +63,18 @@ node web/scripts/calibrate-strength.js      # from the repo root; ~3 min per age
 ```
 No ruler for an agent or table size means no score is shown.
 
+## Two bots at a time
+`models.json` and `RANKED_BOTS` (`server/index.js`) list the newest net and the one before it, newest first. At a ranked
+table the server deals each bot seat to the version with fewer ranked seats this season, so their ratings climb on equal
+play; casual tables keep the version picked. `DEBUTS` holds a new net out of every seat until the season it starts in, so
+it only grades and analyses before then. For a third net: add it first, drop the oldest, and keep the oldest's names reserved.
+
+## Value score
+A profile's value score counts only the newest net's grades (`server/leaderboard.js`). After a new net goes live,
+regrade past hands with `web/scripts/backfill-value.js` (usage in its header) and append the output to the droplet's
+`results.jsonl`; until then everyone's score starts from zero. Then measure
+the scale's two marks again with the new net (`GREEDY_KEPT`, `BOT_KEPT`): what greedy and stackerbot v0.1 keep.
+
 ## Hand control
 A known 4-player deal also gets a 0-100 **control** score per seat (game review, and the position editor in
 "Deal them" mode once all four hands are placed): how much your play is expected to matter on this deal. A

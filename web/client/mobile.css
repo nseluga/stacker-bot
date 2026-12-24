@@ -336,7 +336,7 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   .lobbygrid .lbopts > :last-child { margin-bottom: 0; }
   .lobbygrid .lbopts #sharelink { display: none; } /* Copy link and Text link carry it: the row keeps room for Friends */
   .lobbygrid .lbopts .linkrow > .btn { flex: 1 1 0; }
-  .lobbygrid .lbopts > .aside { display: none; } /* the hint: the buttons and the seats say it */
+  .lobbygrid .lbopts > .aside:not(.split) { display: none; } /* the hint: the buttons and the seats say it */
 }
 @media (max-width: 350px) { .lobbygrid .pod:is(.left, .right) :is(.nm, .dd-btn) { max-width: 68px; } .lobbygrid .pod.left :is(.nm, .dd) { position: relative; left: 6px; } .lobbygrid .pod.right :is(.nm, .dd) { position: relative; left: -6px; } }
 /* short phones (iPhone SE): the casual / ranked chip goes too, so the lobby still fits one screen (the settings sheet's
