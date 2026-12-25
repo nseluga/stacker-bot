@@ -1,9 +1,10 @@
 /* Home's Play page and the bar (render.js playPane, navHtml). After every other sheet but motion.css.
    Play is the one big thing: everything else on the page is quieter than it. */
 
-/* ---- The Play button ---- */
+/* ---- The big button: Play with friends, or Continue ---- */
 html:root .home .panel .bigplay { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; width: 100%; min-height: 104px; padding: 10px 20px 14px; border-radius: 24px; letter-spacing: .04em; }
 .bigplay b { font: inherit; font-size: clamp(2.2rem, 9vw, 2.9rem); line-height: 1; }
+.bigplay.long b { font-size: clamp(1.5rem, 7.2vw, 2.2rem); line-height: 1.1; }
 .bigplay small { font: 600 .92rem/1.25 var(--ui); letter-spacing: 0; text-transform: none; opacity: .85; text-wrap: balance; }
 .bigplay:disabled { opacity: .75; }
 /* a solid slab: lit along the top, thick along the bottom, and it sinks into that thickness. Rooftop (neon tube) and Notebook (ink shadow) have their own */
@@ -45,6 +46,7 @@ a.bigplay { text-decoration: none; }
   background: var(--field); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 0 0 1px var(--field-line), inset 0 -4px 0 rgba(0, 0, 0, .16); transition: filter .15s, scale var(--mid) var(--ease); }
 @media (hover: hover) { .ptile:hover { filter: brightness(1.12); } }
 .ptile:active { scale: .96; transition-duration: .05s; }
+.ptile:disabled { cursor: default; opacity: .6; }
 .ptile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ptile[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--amber); }
 .ptile .pti { width: 28px; height: 28px; margin-bottom: 3px; color: var(--amber); }
@@ -74,7 +76,7 @@ html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var
 /* ---- Wide: Play and the tiles take the panel's height, and give it back as the setup opens ---- */
 @media (min-width: 861px) and (min-height: 501px) {
   html:root .home .panel .bigplay { flex: 1 1 104px; max-height: 210px; }
-  .bigplay b { font-size: clamp(3rem, 5vw, 4.4rem); } .bigplay small { font-size: 1.1rem; }
+  .bigplay b { font-size: clamp(3rem, 5vw, 4.4rem); } .bigplay.long b { font-size: clamp(2rem, 3.6vw, 3.1rem); } .bigplay small { font-size: 1.1rem; }
   .ptile { min-height: 138px; align-content: center; } .ptile .pti { width: 36px; height: 36px; margin-bottom: 6px; } .ptile b { font-size: 1.08rem; } .ptile small { font-size: .9rem; }
 }
 @media (orientation: landscape) and (max-height: 500px) { html:root .home .panel .bigplay { min-height: 76px; } html:root .tabs.nav [data-tab="play"] .ti { height: 28px; padding: 3px; margin: -1px 0; } .setup { margin: 8px 0 10px; } .ptile { min-height: 84px; padding: 10px 6px; } }
@@ -108,7 +110,7 @@ html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var
   html:root .home.f-setup .hero > :is(h1, .kick) { opacity: 0; }
   html:root .home .panel .bigplay { min-height: 88px; }
 }
-@media (max-width: 860px) and (orientation: portrait) and (max-height: 600px) { .ptile small { display: none; } .ptile { min-height: 80px; } } /* the smallest phones: the room goes to the logo */
+@media (max-width: 860px) and (orientation: portrait) and (max-height: 600px) { .ptile:not([data-why]) small, .ptile[data-why] .pti { display: none; } .ptile { min-height: 80px; } .ptile[data-why] { gap: 2px; padding-block: 4px; } } /* the smallest phones: the room goes to the logo; a tile greyed for a reason says it in place of its picture */
 @media (min-width: 861px) { /* these logos are wide: at full size they crush the panel beside them */
   html:is([data-skin="casino"], [data-skin="moon"]) .hero h1 { font-size: clamp(3rem, 8vw, 6.8rem); }
   html:is([data-skin="pool"], [data-skin="beach"]) .hero h1 { font-size: clamp(3.4rem, 10vw, 8rem); }

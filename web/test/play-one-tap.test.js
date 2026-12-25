@@ -1,4 +1,4 @@
-// Home's Play button: one tap opens a table, seats a bot in every chair and deals (app.js quickStep, run here against the
+// Home's Play bots button: one tap opens a table, seats a bot in every chair and deals (app.js quickStep, run here against the
 // real server). With a game still going, the same button goes back to it instead.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -52,10 +52,15 @@ test("a chain called off (an error, a lost connection) sends nothing more", asyn
   assert.deepEqual(sent, ["create"]);
 });
 
-test("home: Play is the button, and Continue takes its place while a game is going", () => {
+test("home: Play with friends is the big button, Play bots the one under it, and Continue takes its place while a game is going", () => {
   const form = { err: {}, numPlayers: 4, target: 6, clock: 30, bots: true };
-  assert.match(homeHtml(form), /data-act="quick"[^>]*><b>Play<\/b><small>Against bots/);
-  assert.match(homeHtml({ ...form, bots: false }), /<b>Play<\/b><small>No bots play 4 players yet/);
+  const h = homeHtml(form);
+  assert.match(h, /data-act="create" class="btn bigplay long"><b>Play with friends<\/b>/);
+  assert.match(h, /class="ptile" data-act="quick">.*?<b>Play bots<\/b>/);
+  assert.equal(h.match(/data-act="(create|quick)"/g).length, 2);
+  assert.ok(h.indexOf('data-act="create"') < h.indexOf('data-act="quick"'));
+  assert.match(homeHtml({ ...form, bots: false }), /class="ptile" data-act="quick" data-why disabled>.*?<small>None play 4 players yet/); // friends can still sit at that table
+  assert.match(homeHtml({ ...form, dealing: true, pending: true }), /data-act="quick" disabled>.*?Dealing…/);
   const lobby = { phase: "hand", handNumber: 2 }, banner = '<div class="seatbanner"></div>';
   const here = homeHtml({ ...form, banner, seat: { code: "ABCD", here: true, lobby } });
   assert.match(here, /href="#lobby=ABCD"><b>Continue<\/b><small>Table ABCD · hand 2, in progress/);

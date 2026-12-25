@@ -2,10 +2,12 @@
 
 // The seat ({code, token, name}) lives in localStorage so any tab can offer "Rejoin". Only the tab
 // that holds it (sessionStorage "live") rejoins on its own after a dropped connection.
-// Where the server is. A browser tab talks to the host that served it. The iOS app's pages are bundled
-// (capacitor://localhost), so they talk to the live site. app/sync.sh rewrites SITE for a dev build.
+// Where the server is. A browser tab talks to the host that served it. The apps' pages are bundled
+// (capacitor://localhost on iOS, https://localhost on Android), so they talk to the live site. app/sync.sh rewrites SITE for a dev build.
 const SITE = "https://stackerbot.org";
-export const inApp = (loc = location) => !/^https?:$/.test(loc.protocol);
+export const inApp = (loc = location) => !/^https?:$/.test(loc.protocol) || loc.origin === "https://localhost";
+// "ios", "android" or "web" (Capacitor's own names).
+export const PLATFORM = globalThis.Capacitor?.getPlatform?.() ?? "web";
 // "1.10" is newer than "1.9": compares dotted numbers part by part.
 export const newerVersion = (a, b) => { const x = `${a}`.split(".").map(Number), y = `${b}`.split(".").map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);

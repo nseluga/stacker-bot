@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The iOS icon's two cards (AppIcon-512@2x.png coordinates), at 2/3 size so an adaptive icon's mask shows them as large as iOS does. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="1536" android:viewportHeight="1536">
+    <group android:translateX="256" android:translateY="256">
+        <group android:translateX="512" android:translateY="512" android:scaleX="26" android:scaleY="26">
+            <group android:translateX="-16.5" android:translateY="-17.5">
+                <group android:pivotX="13" android:pivotY="19" android:rotation="-14">
+                    <path android:pathData="M8.5,9h10a2.5,2.5 0,0 1,2.5 2.5v15a2.5,2.5 0,0 1,-2.5 2.5h-10a2.5,2.5 0,0 1,-2.5 -2.5v-15a2.5,2.5 0,0 1,2.5 -2.5z"
+                        android:fillColor="#4A3A36" android:strokeColor="#111111" android:strokeWidth="1" />
+                </group>
+                <group android:pivotX="16" android:pivotY="16" android:rotation="4">
+                    <path android:pathData="M11.5,6h10a2.5,2.5 0,0 1,2.5 2.5v15a2.5,2.5 0,0 1,-2.5 2.5h-10a2.5,2.5 0,0 1,-2.5 -2.5v-15a2.5,2.5 0,0 1,2.5 -2.5z"
+                        android:fillColor="#ECE3D1" android:strokeColor="#111111" android:strokeWidth="1" />
+                    <path android:pathData="M17,21.6C15.2,20.4 12.4,18 12.4,15.6C12.4,14 13.6,13 14.8,13C15.8,13 16.6,13.5 17,14.3C17.4,13.5 18.2,13 19.2,13C20.4,13 21.6,14 21.6,15.6C21.6,18 18.8,20.4 17,21.6z"
+                        android:fillColor="#A63A30" />
+                </group>
+            </group>
+        </group>
+    </group>
+</vector>

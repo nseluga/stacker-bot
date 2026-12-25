@@ -1,8 +1,8 @@
-# Stacker: App Store listing (version 1.3)
+# Stacker: App Store listing (version 1.7)
 
-Everything to paste into App Store Connect. Screenshots are in `screenshots/6.3/` (1206 x 2622, the 6.3 inch size, which is what was uploaded). On the listing, in order: `2-table`, `4-review`, `6-ranks` (demo leaderboard data from a local server). The rest are spares, kept in the Asset Library.
+Everything to paste into App Store Connect. Screenshots are in `screenshots/6.3/` (1206 x 2622, the 6.3 inch size, which is what was uploaded). On the 1.7 draft, in order: `2-table`, `4-review`, `6-ranks`, `1-home`, `3-friends`, `5-learn`, `7-profile`, `8-pass` (demo data from a local server). The live 1.6 listing keeps the old pictures until 1.7 is released.
 
-All of `6.3/` was retaken on 2026-12-23 for the new look (made-up players, local server). **Not uploaded yet:** upload `2-table`, `4-review` and `6-ranks` once the new look is live, so the photos match what people download. `8-pass` (Stacker Pass) is a new spare. The five files directly in `screenshots/` (1320 x 2868) still show the old look and are not on the listing.
+All of `6.3/` shows the new look (made-up players, local server); `1-home` was retaken on 2026-12-24 for the "Play with friends" button. All eight were uploaded to the 1.7 draft on 2026-12-24 with all the text below (public once 1.7 is released). The five files directly in `screenshots/` (1320 x 2868) still show the old look and are not on the listing.
 
 ## App information
 
@@ -26,13 +26,13 @@ If "Stacker: Big Two Card Table" is taken, fall back to "Stacker by Patio".
 
 ## Promotional text (170 max)
 
-Start a table, text the code to your group, and play Big Two together from a phone or a browser. Then step through the hand and see what the bot would have played.
+Open a table, text your group the link, and play Big Two together from a phone or a browser. Then step through the hand and see what the bot would have played.
 
 ## Description
 
 Stacker is a live card table for Big Two, the climbing game where the first player to empty their hand wins.
 
-Start a table in two taps and send the code to your group. Everyone sits at the same table whether they are in the app or at stackerbot.org in a browser.
+Open a table in one tap and text your group the link. It opens right in the app, and everyone sits at the same table whether they are in the app or at stackerbot.org in a browser.
 
 PLAY TOGETHER
 • Tables for 3 to 8 players, with one or two decks
@@ -64,10 +64,12 @@ big two,big 2,deuces,pusoy dos,choi dai di,card game,multiplayer,friends,climbin
 
 ## What's New
 
-• Seasons: ratings reset every two weeks, with ranks from Bronze to Master. Season 1 is underway.
-• A cleaner, wider leaderboard with a Ranked / Everyone switch.
-• Two new profile stats: best season finish and best win streak.
-• Send a short message at the table. Mute anyone, or report them from their seat.
+• Invite links now open right in the app, at your friend's table.
+• Play with friends or jump into a game against bots with one tap.
+• A smoother, sharper look on every screen, with new backgrounds and motion.
+• The Stacker Pass and your crates are now on the home screen. Claim all your rewards at once.
+• Play again keeps your table together for a rematch.
+• Bug fixes, including text that got highlighted by a long press.
 
 ## App Review notes
 
@@ -77,18 +79,19 @@ keeps one live connection to our game server for real-time play.
 No login is needed. There are no accounts: the app makes a random player code on first launch.
 
 How to test:
-1. Open the app. On the Play tab type any name, choose 3 under Players, and tap Start a table.
-2. Every seat must be filled before the deal. To fill the other two seats, open https://stackerbot.org in two browser
-   windows, tap Join, and enter the table code shown in the app. Browser players and app players share the same tables.
-3. Tap Deal in the app and play a hand. After the hand, tap Review to step through it with the bot's suggested moves.
-4. Friends: on Profile, open Full profile and save a leaderboard name. On the Friends tab, add another player by their
-   leaderboard name. Friends can invite each other to a table.
+1. Open the app. On the Play tab tap Play bots and save any name. A hand against three bots is dealt right away.
+2. After the hand, tap Review hand to step through it with the bot's suggested moves.
+3. To play with other people, tap Play with friends on the Play tab. A table opens with a four-letter code. Open
+   https://stackerbot.org in a browser, tap Join a table and enter the code, then tap Fill with bots and Deal in the app.
+   Browser players and app players share the same tables. The table's Text link button sends a link
+   (https://stackerbot.org/t/CODE) that opens the app at that table (associated domains).
+4. Friends: on the Friends tab, add another player by their leaderboard name. Friends can invite each other to a table.
 5. Notifications: the app asks for permission the first time the player has a friend, never at launch. They are
    only sent for a table invite from a friend, or when a friend comes online after a while away, and the app works fully if the answer is Don't Allow.
 
 User-generated content: the only content players create is a short display name. Names pass a filter for abusive words
 on our server before they are accepted. Players can ignore a friend request or remove a friend, which cuts the link
-in both directions. Players can report a name or a player from Profile, Full profile, "Support and reporting a
+in both directions. Players can report a name or a player from Profile, "Support and reporting a
 player" (https://stackerbot.org/support.html); we act on reports within 24 hours.
 
 Table messages: seated players can send a short message (60 characters max, one line, one a second) that shows as a

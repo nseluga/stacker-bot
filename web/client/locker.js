@@ -329,7 +329,7 @@ function layer(id, onClick, back = (v) => (v.hidden = true)) {
   // A "?" popover open on top (help.js): the tap or Escape that closes it does nothing else, though the browser lets a tap through to what is under it.
   let tip = false;
   v.addEventListener("pointerdown", () => (tip = tipOpen()), true);
-  v.addEventListener("click", (e) => { if (tip && !e.target.closest("[popover], .vq")) tip = false; else if (e.target === v) back(v); else onClick?.(e); });
+  v.addEventListener("click", (e) => { const shut = tip; tip = false; if (shut && !e.target.closest("[popover], .vq")) return; if (e.target === v) back(v); else onClick?.(e); });
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || v.hidden || tipOpen() || [...document.querySelectorAll(".crateview:not([hidden])")].at(-1) !== v) return;
     e.stopImmediatePropagation(); // one press, one popup

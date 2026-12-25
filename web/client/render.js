@@ -2,6 +2,7 @@
 import { DECK_CHOICE } from "/engine/cards.js";
 import { classify } from "/engine/patterns.js";
 import { placePoints } from "/engine/game.js";
+import { PLATFORM } from "./net.js";
 import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
 import { ANIMS, CUSTOM, emoteMs, isCustom, isPhrase, isSaid } from "./emote.js";
@@ -380,8 +381,9 @@ function valueHtml(v) {
   const note = left > 0 ? `<p class="aside">Value score shows after ${left} more choice${left === 1 ? "" : "s"}.</p>` : "";
   return `<div class="pstats vstats"><div><b>${score}</b><span>Value score ${help}</span></div>${stat(lost, "Given up a choice")}${stat(moves, "Choices")}</div>${note}${pop}`;
 }
-// The Play page: Play deals a game against bots with the setup you used last, which shows on the line under it and opens there.
-const TILE_ICON = { cards: '<rect x="4" y="6" width="9.5" height="13" rx="2" transform="rotate(-8 8.7 12.5)"/><path d="M14 5.6l4.4 1.1a1.6 1.6 0 0 1 1.2 2l-2.5 9"/>', create: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5M18 7v6M15 10h6"/>', join: '<rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><path d="M7.5 10.5v3M11 10.5v3M14.5 12h3"/>', learn: '<path d="M4 5.5c3-1 5.5-1 8 1 2.5-2 5-2 8-1v13c-3-1-5.5-1-8 1-2.5-2-5-2-8-1zM12 6.5v13"/>' };
+// The Play page: the big button opens a table for friends, the first tile deals a game against bots. Both use the setup you
+// used last, which shows on the line between them and opens there.
+const TILE_ICON = { cards: '<rect x="4" y="6" width="9.5" height="13" rx="2" transform="rotate(-8 8.7 12.5)"/><path d="M14 5.6l4.4 1.1a1.6 1.6 0 0 1 1.2 2l-2.5 9"/>', bots: '<rect x="4.5" y="8.5" width="15" height="11" rx="3.5"/><path d="M12 8.5V5M9 13v1.6M15 13v1.6M2.2 12.5v3M21.8 12.5v3"/><circle cx="12" cy="3.8" r="1.2"/>', join: '<rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><path d="M7.5 10.5v3M11 10.5v3M14.5 12h3"/>', learn: '<path d="M4 5.5c3-1 5.5-1 8 1 2.5-2 5-2 8-1v13c-3-1-5.5-1-8 1-2.5-2-5-2-8-1zM12 6.5v13"/>' };
 const GEAR = '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>';
 // seat: a table you still have to finish or give up (app.js). One table at a time, so going back to it is all Play can do.
 function playPane({ name, code, target, numPlayers, numDecks, clock, botWait, pending, dealing, bots, fold, err, seat }) {
@@ -396,8 +398,8 @@ ${ferr(err, "create")}<div class="ptiles">${learn}</div>`;
   if (err.at === "name") fold = "setup";
   if (err.at === "code") fold = "join";
   const slide = (id, body, open = fold === id) => `<div class="fold${open ? " open" : ""}" id="fold-${id}"${open ? "" : " inert"}><div>${body}</div></div>`;
-  const tile = (art, attrs, title, sub) => `<button type="button" class="ptile" ${attrs}${pending ? " disabled" : ""}>${icon(TILE_ICON[art], "pti")}<b>${title}</b><small>${sub}</small></button>`;
-  return `<button type="button" data-act="quick" class="btn bigplay"${pending ? " disabled" : ""}><b>${dealing ? "Dealing…" : "Play"}</b><small>${bots ? "Against bots" : `No bots play ${numPlayers} players yet: opens a table for friends`}</small></button>
+  const tile = (art, attrs, title, sub, off = pending) => `<button type="button" class="ptile" ${attrs}${off ? " disabled" : ""}>${icon(TILE_ICON[art], "pti")}<b>${title}</b><small>${sub}</small></button>`;
+  return `<button type="button" data-act="create" class="btn bigplay long"${pending ? " disabled" : ""}><b>Play with friends</b><small>Open a table and invite them</small></button>
 <div class="setup"><button type="button" class="setline" data-act="fold" data-fold="setup" aria-expanded="${fold === "setup"}" aria-controls="fold-setup">${icon(GEAR, "pti")}<span>${numPlayers} players · first to ${esc(target || 6)} · ${Number(clock) ? `${clock}s` : "no clock"}</span><em class="${ranked ? "ranked" : ""}">${ranked ? "Ranked" : "Casual"}</em>${icon('<path d="m7 10 5 5 5-5"/>', "chv")}</button>
 ${slide("setup", `<fieldset class="field"><legend>Players</legend><div class="seg">${seg}</div></fieldset>
 <fieldset class="field" id="decks"${DECK_CHOICE.includes(numPlayers) ? "" : " hidden"}><legend>Decks</legend><div class="seg seg2">${decks}</div></fieldset>
@@ -407,7 +409,7 @@ ${slide("setup", `<fieldset class="field"><legend>Players</legend><div class="se
 ${nameField("name", name, err)}
 <p class="aside">${ranked ? "Counts toward your rank." : "Won't count toward your rank. Ranked is 4 players, first to 6, 30 seconds."}</p>`)}</div>
 ${ferr(err, "create")}
-${slide("ways", `<div class="ptiles">${tile("create", 'data-act="create"', "Play with friends", "Open a table")}${tile("join", `data-act="fold" data-fold="join" aria-expanded="${fold === "join"}" aria-controls="fold-join"`, "Join a table", "Enter a code")}${learn}</div>`, fold !== "setup")}
+${slide("ways", `<div class="ptiles">${tile("bots", `data-act="quick"${bots ? "" : " data-why"}`, "Play bots", dealing ? "Dealing…" : bots ? "Starts right away" : `None play ${numPlayers} players yet`, pending || !bots)}${tile("join", `data-act="fold" data-fold="join" aria-expanded="${fold === "join"}" aria-controls="fold-join"`, "Join a table", "Enter a code")}${learn}</div>`, fold !== "setup")}
 ${slide("join", `<div class="joinrow"><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" enterkeyhint="go" placeholder="Table code" aria-label="Table code"${err.at === "code" ? ' aria-invalid="true"' : ""}>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`)}`;
 }
 // Your rank on the Ranks tab: the tier, how far it is to the next one, and the button that plays for it.
@@ -556,7 +558,7 @@ const WHAT = "Stacker is a card game: be the first to play your whole hand.";
 // Join form for /#lobby=CODE when this tab has no seat in it. peek: that table's public lobby
 // (undefined while loading, null when there is none); mine: this browser holds a seat there.
 // first: they have no leaderboard name yet, so this one becomes it. fresh: they have never finished a match.
-export function joinHtml({ code, name, first = false, fresh = false, pending, peek, mine, banner = "", err = {} }) {
+export function joinHtml({ code, name, first = false, fresh = false, pending, peek, mine, banner = "", err = {}, getApp = false }) {
   const home = `<a class="btn ghost" href="#">Start your own table</a>`;
   let status = `<p class="aside">Checking the table…</p>`, open = false;
   if (peek === null) status = `<p>There's no table with code <b>${esc(code)}</b>. It may have ended, or the code has a typo.</p>`;
@@ -575,7 +577,9 @@ export function joinHtml({ code, name, first = false, fresh = false, pending, pe
 <input id="code" type="hidden" value="${esc(code)}"><div class="actions start">${btn("join", "Sit down", { pending })}${watch}</div>${ferr(err, "code")}`
     : "";
   const tail = mine || open || peek === undefined ? "" : `<div class="actions start">${watch}${home}</div>`;
-  return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${fresh && !mine ? `<p>${WHAT}</p>` : ""}${status}${action}${tail}</section></div>`;
+  // getApp: an iPhone or iPad browser. The invite link opens the app by itself once it is installed.
+  const app = getApp && !mine && peek ? `<section class="panel"><h2>Play in the Stacker app</h2><p>Get the app, then tap your invite link again to open table <b>${esc(code)}</b> in it.${open ? " Or join in this browser below." : ""}</p><div class="actions start"><a class="btn" href="${APP_STORE_WEB}">Get the app</a></div></section>` : "";
+  return `<div class="narrow">${banner}${app}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${fresh && !mine ? `<p>${WHAT}</p>` : ""}${status}${action}${tail}</section></div>`;
 }
 
 // The host's table settings, at the top of the lobby's settings sheet: every `create` choice, changeable until the deal.
@@ -930,8 +934,10 @@ ${body}</section></div>`;
 }
 
 // Blocking screens (app.js draws them over everything).
-// The server refused this client as too old: the app updates from the App Store, a browser reloads.
+// The server refused this client as too old: the app updates from its store, a browser reloads.
 export const APP_STORE = "itms-apps://apps.apple.com/app/id6843182837";
+const ANDROID = PLATFORM === "android";
+const STORE = ANDROID ? "Google Play" : "the App Store", STORE_LINK = ANDROID ? "market://details?id=org.stackerbot.app" : APP_STORE;
 export const APP_STORE_WEB = "https://apps.apple.com/app/id6843182837";
 // First visit, before the tutorial: who invited you (refer), or skip.
 export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<section class="panel" role="dialog" aria-label="Invited by a friend?"><span class="kick">Welcome to Stacker</span><p>${WHAT.replace("Stacker is a", "A")}</p><h2>Invited by a friend, or got a code?</h2>
@@ -940,13 +946,13 @@ export const inviteAskHtml = ({ name = "", err = "", pending = false }) => `<sec
 ${err ? `<p class="ferr">${esc(err)}</p>` : ""}
 <div class="actions start">${btn("inviteSend", "Get my crate", { pending })}${btn("inviteSkip", "No, skip", { cls: "ghost" })}</div></section>`;
 export const updateHtml = (app) => `<section class="panel" role="alertdialog" aria-label="Update needed"><h2>${app ? "Update Stacker to keep playing" : "This page is out of date"}</h2>
-<p>${app ? "This version of the app is too old for the tables. Get the new one from the App Store, then open Stacker again." : "Reload it to get the new version and keep playing."}</p>
-<div class="actions start">${app ? `<a class="btn" href="${APP_STORE}">Update</a>` : btn("reload", "Reload")}</div></section>`;
+<p>${app ? `This version of the app is too old for the tables. Get the new one from ${STORE}, then open Stacker again.` : "Reload it to get the new version and keep playing."}</p>
+<div class="actions start">${app ? `<a class="btn" href="${STORE_LINK}">Update</a>` : btn("reload", "Reload")}</div></section>`;
 // This season's leaderboard name, picked once before the first table. err: why the last try was refused.
 // The App Store has a newer app than this one: a popup, not a block (Later closes it).
 export const storeUpdateHtml = (version) => `<section class="panel" role="dialog" aria-label="Update available"><h2>Stacker ${esc(version)} is out</h2>
-<p>A new version of the app is on the App Store.</p>
-<div class="actions start"><a class="btn" href="${APP_STORE}" data-act="gateBack">Update</a>${btn("gateBack", "Later", { cls: "ghost" })}</div></section>`;
+<p>A new version of the app is on ${STORE}.</p>
+<div class="actions start"><a class="btn" href="${STORE_LINK}" data-act="gateBack">Update</a>${btn("gateBack", "Later", { cls: "ghost" })}</div></section>`;
 export const seasonNameHtml = ({ season, seasonEnds, name = "", err = "", pending = false, play = true }) => `<section class="panel" role="dialog" aria-label="Pick your name"><h2>Pick your name for ${season ? `Season ${sn(season)}` : "this season"}</h2>
 <p>Everyone at your tables sees this name, and it goes on the leaderboard. It is <b>locked until the season ends</b>${seasonEnds ? ` (${day(seasonEnds)})` : ""}, so pick one you like.</p>
 <label class="field" for="sname"><span>Leaderboard name</span></label><input id="sname" maxlength="24" autocomplete="nickname" value="${esc(name)}"${err ? ' aria-invalid="true"' : ""}>
