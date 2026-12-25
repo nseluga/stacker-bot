@@ -3,6 +3,8 @@ Gates for the M3 Deep Monte-Carlo loop (stage plan specialist_explore, stage 3 `
 pieces 2-6 one process, pieces 8-10 many processes).
 
 The pick: a forced turn never calls the net; epsilon 0 takes the highest Q; epsilon 1 is uniform.
+The close late choices: a choice is played out at 25 unseen cards and a 0.098 gap, not past
+either; the gap is between the two highest scores, and the move the net plays is never named.
 The samples: every decision of a hand is stored, forced ones included; each stored action row is
 the action that was played; each return is the deciding seat's own final score.
 The batch: one action row per sample (K = 1), returns with one axis.
@@ -79,6 +81,7 @@ from stacker.dmc import (
     learner_step,
     load_checkpoint_net,
     make_shared_nets,
+    moves_to_play_out,
     self_play_hand,
     shuffle_returns,
     train,
@@ -98,6 +101,12 @@ BATCHED_EPSILON = 0.3
 DECISIONS_PER_RNG = 2
 # Every real Q pushed far below 0, so a padded slot (Q 0) wins the argmax if the mask is lost.
 NEGATIVE_BIAS = -100.0
+
+# Close late choices: the agreed limits, written out here so a changed constant in dmc.py fails.
+LAST_LATE_UNSEEN = 25
+FIRST_EARLY_UNSEEN = 26
+GAP_JUST_CLOSE = 0.0979
+GAP_JUST_CLEAR = 0.0981
 
 # Lockstep gate: 8 hands of one actor's stream, at the batched gate's epsilon so both explore
 # and greedy picks happen.
@@ -395,6 +404,24 @@ def test_epsilon_one_picks_every_action_about_equally():
         counts[index] += 1
     for count in counts:
         assert UNIFORM_COUNT_LOW <= count <= UNIFORM_COUNT_HIGH
+
+
+def test_only_late_and_close_choices_are_played_out():
+    # Two legal moves: the net plays action 0, so action 1 is the only other move to try.
+    close_scores = [GAP_JUST_CLOSE, 0.0]
+    clear_scores = [GAP_JUST_CLEAR, 0.0]
+    assert moves_to_play_out(close_scores, LAST_LATE_UNSEEN) == [1]
+    assert moves_to_play_out(close_scores, FIRST_EARLY_UNSEEN) == []
+    assert moves_to_play_out(clear_scores, LAST_LATE_UNSEEN) == []
+
+
+def test_play_out_moves_are_the_second_and_third_best():
+    # Out of order on purpose: best is action 2, then 3, then 0. The 3rd is far behind and still named.
+    assert moves_to_play_out([0.60, 0.10, 1.20, 1.15], LAST_LATE_UNSEEN) == [3, 0]
+    # The 2nd and 3rd are close to each other, but the best is far ahead: not a close choice.
+    assert moves_to_play_out([0.85, 1.20, 0.90], LAST_LATE_UNSEEN) == []
+    # On a tie the net plays the lowest index, so that one is left out.
+    assert moves_to_play_out([1.0, 1.0, 1.0, 1.0], LAST_LATE_UNSEEN) == [1, 2]
 
 
 def test_batched_picks_equal_choose_action():

@@ -12,6 +12,9 @@ pieces, in build order:
 - The batched pick: batched_choices scores many decisions in one net call and takes each
   one's best legal action; choose_actions_batched adds the exploring picks, drawing from each
   hand's rng exactly as choose_action does, so the fast actor plays the same hands.
+- The close late choices: moves_to_play_out names the other moves worth trying at a choice the net
+  finds close, for the expert iteration (ExIt) arm (stage plan specialist_arms, step 2). No
+  training run uses it yet.
 - The samples: self_play_hand plays one hand with the net in every seat and records each
   decision. A decision's training target is the score its seat got when the hand ended (the
   Monte-Carlo return), so the targets are filled in only after the hand is over.
@@ -72,6 +75,16 @@ MAX_GRAD_NORM = 40.0
 # 2026-11-12, loop control.
 # Probability of a random action on a turn with a choice (--exp_epsilon).
 EPSILON = 0.01
+
+# The ExIt arm's close late choices (decision log 2026-12-24, ExIt arm).
+# Late: at most this many cards the player cannot see. Few cards left makes a play-out short.
+EXIT_MAX_UNSEEN = 25
+# Close: the net's best move beats its second best by at most this many points. The remaining-mistakes
+# check found about two thirds of the 300M net's late losses at or below this gap.
+EXIT_CLOSE_GAP = 0.098
+# How many of the net's best moves are compared: the one it plays and up to two others.
+EXIT_TOP_MOVES = 3
+
 # RMSprop: step size (--learning_rate), how much of the running average of squared gradients is
 # kept each step (--alpha), and the small number added to its square root so a step never
 # divides by zero (--epsilon). Momentum is 0 (--momentum).
@@ -176,6 +189,34 @@ def choose_action(q_net, decision, epsilon, rng):
 
     # argmax returns the lowest index among equal scores, so ties resolve the same way every run.
     return int(q_values[0].argmax())
+
+
+def moves_to_play_out(q_values, num_unseen_cards):
+    """
+    Names the moves worth trying besides the one the net plays, if this is a close late choice.
+    q_values: list of K floats, the net's Q for each legal action, in legal_actions order.
+    num_unseen_cards: int, how many cards the player to act cannot see.
+    Returns a list of action indexes, best first: the net's 2nd and 3rd best moves, or only the 2nd
+    when K = 2. The list is empty when the choice is forced, too early or not close.
+
+    Both inputs are known to the player at the table, so a choice is never picked because of what the
+    hidden cards would make of it. That would teach the net to expect luck it cannot see coming.
+    """
+    # A forced turn has no other move to try.
+    if len(q_values) == 1:
+        return []
+    if num_unseen_cards > EXIT_MAX_UNSEEN:
+        return []
+
+    # Action indexes from the highest Q to the lowest. sorted keeps equal scores in index order, so the
+    # first entry is the move argmax picks in choose_action, also on a tie.
+    ranked_actions = sorted(range(len(q_values)), key=q_values.__getitem__, reverse=True)
+
+    # Only the top two decide whether the choice is close; the 3rd move may be far behind.
+    top_two_gap = q_values[ranked_actions[0]] - q_values[ranked_actions[1]]
+    if top_two_gap > EXIT_CLOSE_GAP:
+        return []
+    return ranked_actions[1:EXIT_TOP_MOVES]
 
 
 def net_config_of(config):
