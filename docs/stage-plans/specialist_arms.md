@@ -74,7 +74,8 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 | # | Piece | Planned test catches |
 |---|---|---|
 | 1 | The close-choice rule: which moves, if any, to play out | wrong side of 25 or of 0.098; gap taken between the wrong two moves |
-| 2 | Add the extra rows in `self_play_hand`, using `replay_moves` (`src/stacker/decision_table.py`, already tested) | main hand changed by play-outs; wrong seat's score; later play-out moves stored; off-switch not identical to today |
+| 2a | Split `choose_action`: a helper returns the move and the net's scores, or no scores on a forced or exploring turn, so late turns do not run the net twice. `choose_action` itself behaves as today | an exploring move treated as the net's own pick; scores that do not match the move picked |
+| 2b | Add the 11% draw and the extra rows in `self_play_hand`, using `replay_moves` (`src/stacker/decision_table.py`, already tested) | main hand changed by play-outs; wrong seat's score; later play-out moves stored; off-switch not identical to today |
 | 3 | Allow a self-play run to start from a checkpoint (`train` refuses it today) | silently starting from random weights |
 | 4 | Learning-rate ramp | ramp never reaching full rate |
 | 5 | Flags in `scripts/train_dmc.py`, config record | arm and control differing in anything else |

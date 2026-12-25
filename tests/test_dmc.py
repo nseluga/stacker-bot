@@ -3,6 +3,8 @@ Gates for the M3 Deep Monte-Carlo loop (stage plan specialist_explore, stage 3 `
 pieces 2-6 one process, pieces 8-10 many processes).
 
 The pick: a forced turn never calls the net; epsilon 0 takes the highest Q; epsilon 1 is uniform.
+The pick with scores: the scores are the net's own, in legal-action order, and only come back when
+the net made the pick.
 The close late choices: a choice is played out at 25 unseen cards and a 0.098 gap, not past
 either; the gap is between the two highest scores, and the move the net plays is never named.
 The samples: every decision of a hand is stored, forced ones included; each stored action row is
@@ -72,6 +74,7 @@ from stacker.dmc import (
     build_optimizer,
     checkpoint_agent,
     choose_action,
+    choose_action_with_scores,
     choose_actions_batched,
     collate_samples,
     draw_chair_seat,
@@ -404,6 +407,19 @@ def test_epsilon_one_picks_every_action_about_equally():
         counts[index] += 1
     for count in counts:
         assert UNIFORM_COUNT_LOW <= count <= UNIFORM_COUNT_HIGH
+
+
+def test_scores_come_back_only_when_the_net_made_the_pick():
+    decision = decision_with_actions(PICK_NUM_ACTIONS)
+    net = fixed_q_net(PICK_Q_VALUES)
+    index, q_values = choose_action_with_scores(net, decision, 0.0, random.Random(DEV_SEED))
+    assert index == PICK_BEST_INDEX
+    # The net gives float32 numbers, so they equal the constants only to float32 precision.
+    assert q_values == pytest.approx(PICK_Q_VALUES)
+
+    # Epsilon 1 always explores: a random move must not look like the net's own choice.
+    _, exploring_scores = choose_action_with_scores(net, decision, 1.0, random.Random(DEV_SEED))
+    assert exploring_scores is None
 
 
 def test_only_late_and_close_choices_are_played_out():

@@ -8,7 +8,8 @@ pieces, in build order:
 
 - The pick: choose_action selects a seat's play. Mostly it takes the action the net scores
   highest; with a small probability epsilon it takes a random one, so the net also sees plays it
-  currently rates low (epsilon-greedy).
+  currently rates low (epsilon-greedy). choose_action_with_scores is the same pick, and also
+  returns the net's scores for a caller that needs them.
 - The batched pick: batched_choices scores many decisions in one net call and takes each
   one's best legal action; choose_actions_batched adds the exploring picks, drawing from each
   hand's rng exactly as choose_action does, so the fast actor plays the same hands.
@@ -159,14 +160,17 @@ CONTROL_NET_CONFIG = {
 }
 
 
-def choose_action(q_net, decision, epsilon, rng):
+def choose_action_with_scores(q_net, decision, epsilon, rng):
     """
-    Picks which legal action to play for one decision (spec part 7, equations 6-7).
+    Picks which legal action to play for one decision (spec part 7, equations 6-7), and returns the
+    net's scores with it, so a caller that needs both runs the net once.
     q_net: a QNet. decision: (state, history, mask, action_matrix) from encode_decision;
       action_matrix is [K, ACTION_DIM], one row per legal action, in legal_actions order.
     epsilon: probability of a random pick on a turn that has a choice.
     rng: a random.Random; the only source of randomness here.
-    Returns an int in [0, K): the row of the chosen action.
+    Returns (index, q_values). index: an int in [0, K), the row of the chosen action. q_values: list
+      of K floats, the net's Q for each legal action, or None when the net did not make the pick
+      (a forced turn or an exploring one).
     """
     action_matrix = decision[3]
     num_actions = len(action_matrix)
@@ -174,11 +178,11 @@ def choose_action(q_net, decision, epsilon, rng):
     # Equation 6: a forced turn has nothing to choose, so the net is not called and no random
     # number is drawn.
     if num_actions == 1:
-        return 0
+        return 0, None
 
     # Equation 7, exploring: every legal action is equally likely.
     if rng.random() < epsilon:
-        return rng.randrange(num_actions)
+        return rng.randrange(num_actions), None
 
     # Equation 7, greedy: score the K actions as a batch of one decision. With one decision in
     # the batch there are no padded action rows, so the argmax needs no action mask.
@@ -188,7 +192,16 @@ def choose_action(q_net, decision, epsilon, rng):
         q_values = q_net(*batch)  # [1, K]
 
     # argmax returns the lowest index among equal scores, so ties resolve the same way every run.
-    return int(q_values[0].argmax())
+    return int(q_values[0].argmax()), q_values[0].tolist()
+
+
+def choose_action(q_net, decision, epsilon, rng):
+    """
+    Picks which legal action to play for one decision: choose_action_with_scores without the scores.
+    Takes the same arguments. Returns an int in [0, K): the row of the chosen action.
+    """
+    index, _ = choose_action_with_scores(q_net, decision, epsilon, rng)
+    return index
 
 
 def moves_to_play_out(q_values, num_unseen_cards):
