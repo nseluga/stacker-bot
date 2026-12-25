@@ -12,6 +12,8 @@ positions v0.1 never reaches, are not seen here.
   pick_at_saved_choice  what a net would play at one saved choice.
   priced_choice         what switching away from that move would still gain.
   close_cutoff          how close the net's top two moves are at the mistakes that remain.
+  load_net_scorer       a saved net, ready to be asked for its move.
+  check_same_as_step_1  the known answer when more nets are added later.
   main                  the rule set before the run (stage plan, step 1).
 
 The choices were kept because v0.1 did badly there, so any other net looks better on them, even one that
@@ -22,6 +24,10 @@ Run: PYTHONPATH=src:scripts .venv/bin/python scripts/mistake_replay/remaining_mi
 Input: runs/mistake_replay/<run name>.{jsonl,json} and results/mistake_replay/<run name>_vs_known.json.
 Output: results/mistake_replay/<run name>_remaining.json, and every net's pick at every choice in
   runs/mistake_replay/<run name>_picks.jsonl
+
+More nets, for the ExIt reading (stage plan, step 2): add --net NAME=CHECKPOINT once per net, and
+--label L. The outputs then end in _remaining_L.json and _picks_L.jsonl, so step 1's own files stay
+as they are. No rule is applied, and the nets of step 1 must get their saved numbers again.
 """
 
 import argparse
@@ -183,12 +189,48 @@ def net_summary(choices, num_deals):
     }
 
 
+def load_net_scorer(checkpoint_path):
+    """
+    A saved net, ready to be asked for its move.
+    checkpoint_path: a checkpoint_*.pt file. Its run's config.json sits beside it and says the
+      net's size.
+    Returns q_scorer(observation, actions) -> the net's Q per action.
+    """
+    config = json.loads((checkpoint_path.parent / "config.json").read_text())
+    net, history_window = load_checkpoint_net(checkpoint_path, config)
+    return functools.partial(net_q_values, net, history_window)
+
+
+def check_same_as_step_1(nets, saved_nets):
+    """
+    Raises ValueError unless every net of step 1 gets its saved numbers again.
+    nets: net name -> net_summary's dict, from this run.
+    saved_nets: the same, from step 1's output file.
+    A wrong net file or a changed calculation would move these numbers, and then the added nets'
+    numbers could not be trusted either.
+    """
+    for net_name in saved_nets:
+        new_mean = nets[net_name]["remaining"]["mean"]
+        saved_mean = saved_nets[net_name]["remaining"]["mean"]
+        if abs(new_mean - saved_mean) > SAME_NUMBER:
+            raise ValueError(f"{net_name} gets {new_mean}, step 1 saved {saved_mean}")
+
+
 def main(argv=None):
     """Asks each net at every saved choice, prices the picks, applies the rule. Returns the summary's path."""
-    parser = argparse.ArgumentParser(description="Which of Check A's mistakes does the 300M net still make?")
+    parser = argparse.ArgumentParser(description="Which of Check A's mistakes does a newer net still make?")
     parser.add_argument("--run", required=True, help="Check A's run name")
     parser.add_argument("--output-dir", type=Path, default=RESULTS_DIR)
+    parser.add_argument("--net", action="append", default=[], metavar="NAME=CHECKPOINT",
+                        help="one more net to ask, by a name of its own; repeat for more")
+    parser.add_argument("--label", help="ends the output names; needed with --net, to keep step 1's files")
     args = parser.parse_args(argv)
+    if bool(args.net) != bool(args.label):
+        parser.error("--net and --label go together")
+    if args.label:
+        output_ending = "_" + args.label
+    else:
+        output_ending = ""
 
     records, run_configs = load_runs([args.run], RAW_DIR)
     run_config = run_configs[0]
@@ -205,14 +247,20 @@ def main(argv=None):
     for run_name in run_mistake_replay.SIBLING_RUNS:
         (sibling_net, sibling_window), unused_config = load_run(run_name)
         scorers[run_name] = functools.partial(net_q_values, sibling_net, sibling_window)
-    new_net_config = json.loads((NEW_NET_CHECKPOINT.parent / "config.json").read_text())
-    new_net, new_window = load_checkpoint_net(NEW_NET_CHECKPOINT, new_net_config)
-    scorers[NEW_NET] = functools.partial(net_q_values, new_net, new_window)
+    scorers[NEW_NET] = load_net_scorer(NEW_NET_CHECKPOINT)
+    added_checkpoints = {}
+    for net_argument in args.net:
+        net_name, unused_separator, checkpoint_text = net_argument.partition("=")
+        # A repeated name would silently replace the earlier net.
+        if net_name in scorers:
+            raise ValueError(f"the net name {net_name} is already taken")
+        scorers[net_name] = load_net_scorer(REPO_ROOT / checkpoint_text)
+        added_checkpoints[net_name] = checkpoint_text
 
     choices_by_net = {}
     for net_name in scorers:
         choices_by_net[net_name] = []
-    with open(RAW_DIR / (args.run + "_picks.jsonl"), "w") as picks_file:
+    with open(RAW_DIR / (args.run + "_picks" + output_ending + ".jsonl"), "w") as picks_file:
         for record in records:
             home_agents, unused_seat = mixed_field_seats(
                 record["deal"], tested_agent, rivals[record["home_table"]])
@@ -235,7 +283,12 @@ def main(argv=None):
     if abs(nets[OLD_NET]["remaining"]["mean"] - check_a_gain) > SAME_NUMBER:
         raise ValueError(f"v0.1 gets {nets[OLD_NET]['remaining']['mean']}, Check A saved {check_a_gain}")
 
-    if nets[NEW_NET]["remaining"]["mean"] >= REMAINING_BAR:
+    # The rule chose which arm to build first. That is settled, so a later run only reports numbers.
+    if args.net:
+        saved_step_1 = json.loads((RESULTS_DIR / (args.run + "_remaining.json")).read_text())
+        check_same_as_step_1(nets, saved_step_1["nets"])
+        reading = None
+    elif nets[NEW_NET]["remaining"]["mean"] >= REMAINING_BAR:
         reading = EXIT_FIRST
     else:
         reading = MATCH_FIRST
@@ -247,11 +300,12 @@ def main(argv=None):
         "remaining_bar": REMAINING_BAR,
         "nets": nets,
         "new_net_checkpoint": str(NEW_NET_CHECKPOINT.relative_to(REPO_ROOT)),
+        "added_checkpoints": added_checkpoints,
         "deals": num_deals,
         "git_commit": commit,
         "uncommitted_code": uncommitted_code,
     }
-    output_path = args.output_dir / (args.run + "_remaining.json")
+    output_path = args.output_dir / (args.run + "_remaining" + output_ending + ".json")
     output_path.write_text(json.dumps(summary, indent=2) + "\n")
 
     for net_name in nets:
@@ -260,7 +314,8 @@ def main(argv=None):
         print(f"  priced {net['priced']} of {net['choices']}, readable {net['priced_and_readable']}, "
               f"with unpriced unfixed {interval_text(net['remaining_if_unpriced_unfixed'])}, "
               f"close cutoff {net['close_cutoff']}")
-    print(f"reading: {reading}")
+    if reading is not None:
+        print(f"reading: {reading}")
     print(f"output: {output_path}")
     return output_path
 
