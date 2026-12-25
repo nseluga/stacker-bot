@@ -122,12 +122,12 @@ test("view: no premoves -> all cards in hand, no strip, 'Premove' label, no canc
   assert.ok(!h.includes("unpremove"));
 });
 
-test("view: one premove -> its cards leave the hand, one numbered chip, 'Premove next', 'Cancel premove', status", () => {
+test("view: one premove -> its cards leave the hand, one numbered chip, still 'Premove', 'Cancel premove', status", () => {
   const h = view([[c(6, 0), c(6, 1)]]);
   assert.deepEqual(dataCards(h).sort((a, b) => a - b), [c(2, 0), c(3, 1), c(10, 0), c(10, 1)].sort((a, b) => a - b));
   assert.equal((h.match(/class="pm"/g) || []).length, 1);
   assert.match(h, /<small>1<\/small>/);
-  assert.match(h, /data-act="premove"[^>]*>Premove next</);
+  assert.match(h, /data-act="premove"[^>]*>Premove</);
   assert.match(h, /data-act="unpremove"[^>]*aria-label="Cancel the premove"/); // the ✕ at the end of the row
 });
 

@@ -73,7 +73,7 @@ body:has(.tablegrid) header.top, #screen:has(.tablegrid) > .topmeta, .tablegrid 
 .mbrand svg { width: 34px; height: 34px; } .mbrand .wordmark { font-size: 1.9rem; }
 .mstat { position: absolute; left: 50%; top: calc(50px + env(safe-area-inset-top)); translate: -50% 0; font-size: .75rem; color: var(--amber); white-space: nowrap; }
 .mright { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
-.mlast { display: none; }
+.mlast, .mbar > .watchers { display: none; }
 .handtop { display: flex; align-items: center; gap: 8px; min-height: 42px; margin-bottom: -16px; position: relative; z-index: 2; }
 .handtop .premoves { flex: 1 1 auto; min-width: 0; margin: 0; }
 .mchat { display: inline-flex; align-items: center; justify-content: center; flex: none; margin-left: auto; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%;
@@ -175,6 +175,8 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
 
 /* Phones, either way up: the stats panel moves into a sheet behind the last-move bar under the gear. */
 @media (max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
+  .ring > .watchers { display: none; }
+  .mbar > .watchers { display: flex; top: calc(8px + env(safe-area-inset-top) + 40px + 6px); pointer-events: none; } /* right under Exit: the bar's padding, the 40px button, a gap */
   .tablegrid > aside.panel { display: none; }
   .mbrand svg { width: 30px; height: 30px; } .mbrand .wordmark { font-size: 1.55rem; }
   .mlast { display: flex; align-items: center; gap: 6px; max-width: 46vw; min-height: 32px; padding: 3px 6px 3px 10px; border: 0; border-radius: 10px; background: var(--panel);

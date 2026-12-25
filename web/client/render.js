@@ -197,7 +197,7 @@ function messHtml(seed, count, near = 18, far = 29) {
 }
 const seedOf = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
 
-// Top-left of the ring: how many people are watching (lobby.watchers), and the last watcher's emote as a
+// Top-left of the ring, or under Exit on a phone (drawn in both, mobile.css shows one): how many people are watching (lobby.watchers), and the last watcher's emote as a
 // "name: message" bubble (e: { name, emoji, el } or undefined).
 function watchersHtml(k, e) {
   if (!k && !e) return "";
@@ -634,7 +634,7 @@ export function lobbyHtml({ lobby, seat, agents, models = [], link, pending, fil
   // Laid out like the game (tableHtml): the same top bar (Exit, the logo, settings), the table in the same place, and
   // under it what the hand and Play / Pass take in a game: the share link, bots for open chairs, then Deal. The host's
   // table settings sit in the settings sheet, above the player's own settings.
-  const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${seat === null ? "Stop watching" : "Leave the table"}"><span aria-hidden="true">‹</span> Exit</button><span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>
+  const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${seat === null ? "Stop watching" : "Leave the table"}"><span aria-hidden="true">‹</span> Exit</button>${watchersHtml(lobby.watchers, emotes[null])}<span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>
 <div class="mright"><button type="button" class="mgear" data-act="sheet" data-sheet="settings" aria-label="Settings">${TGEAR}</button><span class="mlast" aria-hidden="true" style="visibility: hidden"><span class="who">No plays yet</span></span></div></div>`; // the game's last-move chip's room, so the table sits where it will in the game
   // One bright button at a time, the next thing to do: invite while you're alone, then bots for the rest, then Deal.
   // texts: this device sends texts itself, so Text link is the invite; a laptop's is Copy link.
@@ -759,7 +759,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const sortBtn = `<button type="button" data-act="sortHand" class="btn ghost sortbtn" aria-label="Card order: ${combos === "sets" ? "sets first" : combos ? "runs first" : "by rank"}. Change it"><span aria-hidden="true">⇅</span>${combos === "sets" ? "Sets first" : combos ? "Runs first" : "By rank"}</button>`;
   // Once you are out the buttons fade but keep their room, so the chat button and your seat never move.
   const actions = watch ? ""
-    : `<div class="actions${out ? " gone" : ""}"${out ? " inert" : ""}>${offTurn ? btn("premove", premoves.length ? "Premove next" : "Premove", { disabled: !canPremove }) : btn("play", "Play", { disabled: !canPlay, pending })}${passBtn}${sortBtn}${auto}</div>`;
+    : `<div class="actions${out ? " gone" : ""}"${out ? " inert" : ""}>${offTurn ? btn("premove", "Premove", { disabled: !canPremove }) : btn("play", "Play", { disabled: !canPlay, pending })}${passBtn}${sortBtn}${auto}</div>`;
   // Premoves: a row above the hand, oldest on the left, each new one added on the right; ✕ cancels them all.
   // Only the newest chip pops in, and only once: pmEl is ms since it was queued (null: no recent one), so a re-render
   // resumes the pop instead of replaying it.
@@ -783,7 +783,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   // upright also shows the last move under settings, which opens the game stats sheet (wide screens keep the panel).
   const lastH = st.history.at(-1);
   const last = lastH ? `<span class="who">${esc(short(name(lastH.seat)))}</span>${lastH.action === "pass" ? "<em>passed</em>" : `<span class="mini">${cardsHtml(lastH.action, { small: true })}</span>`}` : `<span class="who">No plays yet</span>`;
-  const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${watch ? "Stop watching" : "Leave to the main menu"}"><span aria-hidden="true">‹</span> Exit</button><span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>${status ? `<span class="mstat" role="status">${esc(status)}</span>` : ""}
+  const mbar = `<div class="mbar"><button type="button" class="mexit" data-act="leave" aria-label="${watch ? "Stop watching" : "Leave to the main menu"}"><span aria-hidden="true">‹</span> Exit</button>${watchersHtml(lobby.watchers, emotes[null])}<span class="mbrand">${LOGO}<span class="wordmark">Stacker</span></span>${status ? `<span class="mstat" role="status">${esc(status)}</span>` : ""}
 <div class="mright"><button type="button" class="mgear" data-act="sheet" data-sheet="settings" aria-label="Settings">${TGEAR}</button><button type="button" class="mlast" data-act="sheet" data-sheet="stats" aria-label="Last move. Open the game stats">${last}<i aria-hidden="true">›</i></button></div></div>`;
   const rules = [`Room ${esc(lobby.code)}`, `${n} players · ${lobby.numDecks} deck${lobby.numDecks > 1 ? "s" : ""}`, `first to ${lobby.target}`, `places score ${placePoints({ numDecks: lobby.numDecks }).join("-")}`, clockChip(lobby)];
   const sheetBody = sheet === "stats"
