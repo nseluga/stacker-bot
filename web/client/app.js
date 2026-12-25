@@ -658,6 +658,12 @@ if (Push) {
   });
   Push.checkPermissions().then((p) => p.receive === "granted" && Push.register()); // already allowed: refresh the token
 }
+// iOS app only: a tapped table link (stackerbot.org/t/CODE) opens that table. Fires on a cold start too. Shells before
+// 1.7 have no App plugin and never get these links.
+if (window.Capacitor?.isPluginAvailable?.("App")) window.Capacitor.Plugins.App.addListener("appUrlOpen", ({ url }) => {
+  const code = /^https:\/\/(?:www\.)?stackerbot\.org\/t\/([A-Za-z0-9]{3,8})\/?(?:[?#]|$)/.exec(url)?.[1];
+  if (code) location.hash = `#lobby=${code.toUpperCase()}`;
+});
 let pushAsked = false;
 function askPush() {
   if (!Push || pushAsked) return;
@@ -1061,7 +1067,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/#lobby=${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} });
+      screen.innerHTML = lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/t/${lobby.code}`, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} });
     } else if ((phase === "handOver" || phase === "matchOver") && over && !(S.final && sinceReveal < HOLD_MS)) {
       const open = $("review"), openStr = $("hostr"), bodyTop = screen.querySelector(".overbody")?.scrollTop ?? 0;
       screen.innerHTML = handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) });
@@ -1115,7 +1121,7 @@ function drawScreen() {
   const typed = { pname: edited("pname"), pcode: edited("pcode"), pbio: edited("pbio") };
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
   screen.innerHTML = r.lobbyCode
-    ? joinHtml({ code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
+    ? joinHtml({ getApp: IOS && !inApp(), code: r.lobbyCode, name: form.name, pending: S.pending, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
     : homeHtml({ ...form, pass: passStrip(), pending: S.pending, banner, err, tab: (S.tab = err.at === "code" || err.at === "create" ? "play" : S.tab), fresh: performance.now() - S.tabAt < 250, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, from: S.tabFrom, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() });
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
@@ -1457,7 +1463,7 @@ screen.addEventListener("click", (e) => {
   } else if (act === "share" || act === "shareApp") {
     const me = S.friends?.name ?? S.profile?.name;
     const code = S.lobby?.code;
-    if (act === "share" && code) shareText(`Come play Big Two with me on Stacker! Join my table ${code}:`, `${SITE}/#lobby=${code}`, e.target);
+    if (act === "share" && code) shareText(`Come play Big Two with me on Stacker! Join my table ${code}:`, `${SITE}/t/${code}`, e.target);
     else shareText(`Play Big Two with me on Stacker!${me ? ` Add me as a friend: ${me}` : ""}`, APP_STORE_WEB, e.target);
   } else if (act === "pastCode") {
     S.pastCode = val("pastcode").toUpperCase();

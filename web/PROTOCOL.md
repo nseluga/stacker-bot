@@ -154,6 +154,10 @@ Cosmetics are data in `client/cosmetics.js` (shared by server and browser), draw
   gets the tutorial) and sends `refer` on its next `hello`, once. Kept in `lockers.jsonl` as a `ref` line plus crate
   lines with `gift` "ref" (newcomer) and "ref:<newcomer pid>" (inviter, counted for the cap). After a season reset an
   old link still finds its inviter until someone else takes that name.
+- Table links: a table's share link is `<site>/t/<CODE>`. An iPhone with app 1.7 or later opens the app at that table
+  (universal link: `/.well-known/apple-app-site-association` on the server, `associated-domains` in the app's
+  entitlements, `appUrlOpen` in `client/app.js`). Anywhere else the server redirects to `/#lobby=<CODE>`, where an iPhone
+  or iPad browser also offers the App Store. Old `/#lobby=<CODE>` links still work, in the browser only.
 - No real money: nothing is bought, and there are no accounts. The player code (pid) is the Locker; the browser offers
   a `#code=<pid>` link that opens Profile with the code filled in, and moves nothing until the player taps Use.
 

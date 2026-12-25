@@ -120,6 +120,9 @@ async function serveAppUpdate(res) {
   res.writeHead(200, { "content-type": "application/json" }).end(body);
 }
 
+// Apple reads this to let the iPhone app (team id + bundle id) open stackerbot.org/t/CODE links itself.
+const APP_LINKS = JSON.stringify({ applinks: { details: [{ appIDs: ["4HLSMZG9QC.org.stackerbot.app"], components: [{ "/": "/t/*" }] }] } });
+
 async function serveStatic(req, res) {
   const send = (code, body = "", type = "text/plain; charset=utf-8") => {
     res.writeHead(code, { "content-type": type, "x-content-type-options": "nosniff" });
@@ -136,6 +139,10 @@ async function serveStatic(req, res) {
   // A video's short address (stackerbot.org/12, typed from its end card) opens the site tagged src=v12 (PROTOCOL.md, `source`).
   const video = /^\/(\d{1,4})$/.exec(pathname);
   if (video) { res.writeHead(302, { location: `/?src=v${video[1]}` }); return res.end(); }
+  // A table's invite link (PROTOCOL.md, "Table links"): iOS hands it to the app when installed; anything else lands here.
+  const table = /^\/t\/([A-Za-z0-9]{3,8})\/?$/.exec(pathname);
+  if (table) { res.writeHead(302, { location: `/#lobby=${table[1].toUpperCase()}` }); return res.end(); }
+  if (pathname === "/.well-known/apple-app-site-association") return send(200, APP_LINKS, "application/json");
   let root = ROOTS.client;
   let rel = pathname === "/" ? "/index.html" : pathname;
   if (rel === "/models.json") [root, rel] = [WEB, "/models.json"];

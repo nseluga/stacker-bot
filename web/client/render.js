@@ -504,7 +504,7 @@ export function howtoHtml(step, guide = "howto") {
 
 // Join form for /#lobby=CODE when this tab has no seat in it. peek: that table's public lobby
 // (undefined while loading, null when there is none); mine: this browser holds a seat there.
-export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {} }) {
+export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {}, getApp = false }) {
   const home = `<a class="btn ghost" href="#">Start your own table</a>`;
   let status = `<p class="aside">Checking the table…</p>`, open = false;
   if (peek === null) status = `<p>There's no table with code <b>${esc(code)}</b>. It may have ended, or the code has a typo.</p>`;
@@ -523,7 +523,9 @@ export function joinHtml({ code, name, pending, peek, mine, banner = "", err = {
   // Watching comes first once the chairs are gone (the prototype's layout); "Start your own" is the fallback.
   const watch = peek && !mine ? btn("spectate", "Watch the game", { cls: open ? "ghost" : "" }) : "";
   const tail = mine || open || peek === undefined ? watch : `<div class="actions start">${watch}${home}</div>`;
-  return `<div class="narrow">${banner}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
+  // getApp: an iPhone or iPad browser. The invite link opens the app by itself once it is installed.
+  const app = getApp && !mine && peek ? `<section class="panel"><h2>Play in the Stacker app</h2><p>Get the app, then tap your invite link again to open table <b>${esc(code)}</b> in it.${open ? " Or join in this browser below." : ""}</p><div class="actions start"><a class="btn" href="${APP_STORE_WEB}">Get the app</a></div></section>` : "";
+  return `<div class="narrow">${banner}${app}<section class="panel"><span class="kick">Table ${esc(code)}</span><h2>${mine ? "Your seat is waiting" : peek && peek.phase !== "lobby" ? `Watch table ${esc(code)}` : "Pull up a chair"}</h2>${status}${action}${tail}</section></div>`;
 }
 
 // The host's table settings, at the top of the lobby's settings sheet: every `create` choice, changeable until the deal.
