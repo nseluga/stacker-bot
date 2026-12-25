@@ -1,0 +1,66 @@
+{
+  "gate": "ExIt gates with the 300M net (stage plan specialist_arms, step 2, piece 6b)",
+  "start_checkpoint": "runs/specialist/4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4/checkpoint_093750.pt",
+  "seed": 10,
+  "start_loss": {
+    "loss": 0.2841325104236603,
+    "range": [
+      0.21,
+      0.38
+    ],
+    "samples": 12800,
+    "extra_rows": 540,
+    "passed": true
+  },
+  "decoded_row": {
+    "hand_stream": "train:10:0:1",
+    "turn_index": 13,
+    "view_from_row": {
+      "hand": "3♣ 5♠ 7♦ 7♥ Q♣ Q♥ A♣ 2♠ 2♥",
+      "unseen": "3♥ 4♠ 4♥ 5♣ 6♣ 6♥ 7♣ 8♣ 8♥ 9♠ 9♣ 10♦ J♥ K♠ K♣ A♦ A♥ 2♦",
+      "to_beat": "7♠",
+      "last_moves": "+3: Q♠ K♥ A♠ 2♣, +0: pass, +1: pass, +3: 7♠"
+    },
+    "view_from_game": {
+      "hand": "3♣ 5♠ 7♦ 7♥ Q♣ Q♥ A♣ 2♠ 2♥",
+      "unseen": "3♥ 4♠ 4♥ 5♣ 6♣ 6♥ 7♣ 8♣ 8♥ 9♠ 9♣ 10♦ J♥ K♠ K♣ A♦ A♥ 2♦",
+      "to_beat": "7♠",
+      "last_moves": "+3: Q♠ K♥ A♠ 2♣, +0: pass, +1: pass, +3: 7♠"
+    },
+    "played": {
+      "move": "A♣",
+      "score": 0.0
+    },
+    "played_from_game": {
+      "move": "A♣",
+      "score": 0.0
+    },
+    "tried": {
+      "move": "Q♣",
+      "score": 1.0
+    },
+    "legal_moves": [
+      "7♦",
+      "7♥",
+      "Q♣",
+      "Q♥",
+      "A♣",
+      "2♠",
+      "2♥",
+      "pass"
+    ],
+    "passed": true
+  },
+  "shuffled_scores": {
+    "loss_over_variance": 1.002149221922304,
+    "minimum": 0.95,
+    "updates": 150,
+    "judged_updates": 50,
+    "samples": 480000,
+    "extra_rows": 33005,
+    "passed": true
+  },
+  "passed": true,
+  "git_commit": "9f0a2d0441197b3904734b78bc376c2f29756b5b",
+  "uncommitted_changes": false
+}
