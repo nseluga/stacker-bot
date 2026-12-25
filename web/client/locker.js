@@ -6,7 +6,7 @@
 // (#crateview), the look popup opened from a lobby (#lookview) and the Stacker Pass (#passview).
 import { avatarSvg } from "./avatars.js";
 import { cardBackSvg, cardSvg, setCardThemes } from "./cards-svg.js";
-import { BACKGROUNDS, BOMBS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_START, DECK_LOOT, DEFAULT_LOOK, EMOTES, ITEMS, LOOT, RANK_WORD, RARITIES, RARITY_NAME, SLOTS, SLOT_NAME, SUIT_NAMES, SUIT_RARITY,
+import { BACKGROUNDS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_START, DECK_LOOT, DEFAULT_LOOK, ITEMS, LOOT, RANK_WORD, RARITIES, RARITY_NAME, SLOTS, SLOT_NAME, SUIT_NAMES, SUIT_RARITY,
   SUIT_SYMS, THEMES, XP, bases, canGive, cleanBomb, cleanCards, cleanLook, craftable, deckCards, deckComplete, deckHave, deckId, deckOf, hatAllowed, isTier, owns, partsOf, passFor, reelItems, seasonEndAfter, seeded, WATCHED, WATCH_MS,
   themeOf, themeSuitName, tierOf } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
@@ -71,6 +71,10 @@ const tile = (id, { on = false, act = "lkPick", label = true } = {}) => {
   return `<button type="button" class="lktile r-${it.rarity}${on ? " on" : ""}${have ? "" : ` locked${L.ask === id ? " asked" : ""}`}" data-act="${act}" data-item="${esc(id)}" aria-pressed="${on}" title="${esc(it.name)}${have ? "" : ` (${RARITY_NAME[it.rarity]}, ${it.exclusive ? "Stacker Pass" : `from crates or ${CRAFT_COST[it.rarity]} fragments`})`}">` +
     `<span class="lkic">${itemIcon(id)}</span>${label ? `<span class="lkname">${esc(it.name)}</span>` : ""}${have ? "" : `<span class="lklock" aria-hidden="true">🔒</span>`}</button>`;
 };
+// Every grid runs free, common, rare, epic, legendary; ties keep the catalog's order. Sorted here and not in
+// cosmetics.js: crate rolls index into the catalog's order.
+const byRarity = (items) => [...items].sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity)); // free is -1: first
+const ofKind = (kind) => byRarity([...ITEMS.values()].filter((it) => it.kind === kind));
 // ---------- the screen ----------
 // [key, label, 24x24 line icon]: the tabs are a row of equal icon buttons, so all seven fit a phone with none scrolled off.
 const TABS = [["build", "Build", '<path d="M5 4.5v15M12 4.5v15M19 4.5v15"/><circle cx="5" cy="9" r="2.1"/><circle cx="12" cy="15" r="2.1"/><circle cx="19" cy="8" r="2.1"/>'],
@@ -120,12 +124,12 @@ function buildPane() {
   const slots = `<div class="lkslots">${SLOTS.map((s) => `<button type="button" data-act="lkSlot" data-slot="${s}" aria-pressed="${L.slot === s}">${SLOT_NAME[s]}</button>`).join("")}</div>`;
   const skinNote = look.base !== "custom" && !["hat", "glasses"].includes(L.slot) ? `<p class="aside">You're wearing a premade skin. Picking a part here switches you to your own build.</p>` : "";
   const hatNote = L.slot === "hat" && !hatAllowed(look) ? `<p class="aside">This skin already wears a hat.</p>` : "";
-  return slots + skinNote + hatNote + `<div class="lkgrid" data-key="${L.slot}">${partsOf(L.slot).map((it) => tile(it.id, { on: look[L.slot] === it.key && (look.base === "custom" || ["hat", "glasses"].includes(L.slot)) })).join("")}</div>`;
+  return slots + skinNote + hatNote + `<div class="lkgrid" data-key="${L.slot}">${byRarity(partsOf(L.slot)).map((it) => tile(it.id, { on: look[L.slot] === it.key && (look.base === "custom" || ["hat", "glasses"].includes(L.slot)) })).join("")}</div>`;
 }
 function skinsPane() {
   const look = L.draft;
-  const row = (slot) => `<h3 class="kick">${SLOT_NAME[slot]}</h3><div class="lkgrid small">${partsOf(slot).map((it) => tile(it.id, { on: look[slot] === it.key, label: false })).join("")}</div>`;
-  return `<p class="aside">A premade skin instead of your own build. Hats and glasses still go on top.</p><div class="lkgrid">${bases().filter((it) => !it.personal || owned().has(it.id)).map((it) => tile(it.id, { on: look.base === it.key, act: "lkBase" })).join("")}</div>` +
+  const row = (slot) => `<h3 class="kick">${SLOT_NAME[slot]}</h3><div class="lkgrid small">${byRarity(partsOf(slot)).map((it) => tile(it.id, { on: look[slot] === it.key, label: false })).join("")}</div>`;
+  return `<p class="aside">A premade skin instead of your own build. Hats and glasses still go on top.</p><div class="lkgrid">${byRarity(bases().filter((it) => !it.personal || owned().has(it.id))).map((it) => tile(it.id, { on: look.base === it.key, act: "lkBase" })).join("")}</div>` +
     (hatAllowed(look) ? row("hat") : "") + row("glasses");
 }
 
@@ -173,17 +177,17 @@ function decksPane() {
 }
 // Backgrounds: yours alone, on your own screens and at a table.
 function scenesPane() {
-  return `<p class="aside">Your scene, at the table too. Only you see it.</p><div class="lkgrid">${BACKGROUNDS.map(([k]) => tile(`bg:${k}`, { on: L.bg === k, act: "lkBg" })).join("")}</div>`;
+  return `<p class="aside">Your scene, at the table too. Only you see it.</p><div class="lkgrid">${ofKind("bg").map((it) => tile(it.id, { on: L.bg === it.key, act: "lkBg" })).join("")}</div>`;
 }
 function emotesPane() {
-  return `<p class="aside">Phrases and pictures you can send at a table, next to any emoji or typed message. Locked ones come from crates.</p><div class="lkgrid">${EMOTES.map(([k]) => tile(`emote:${k}`, { act: "lkNone" })).join("")}</div>`;
+  return `<p class="aside">Phrases and pictures you can send at a table, next to any emoji or typed message. Locked ones come from crates.</p><div class="lkgrid">${ofKind("emote").map((it) => tile(it.id, { act: "lkNone" })).join("")}</div>`;
 }
 // Bomb animations: yours plays for everyone at the table when you play a bomb. Normal is everyone's; the rest come
 // from crates.
 function bombsPane() {
   const on = ITEMS.get(`bomb:${L.bomb ?? "normal"}`);
   return `<p class="aside">What everyone at your table sees when you play a bomb. Normal is everyone's; the others come from crates.</p>` +
-    `<div class="lkgrid">${BOMBS.map(([k]) => tile(`bomb:${k}`, { on: (L.bomb ?? "normal") === k, act: "lkBomb" })).join("")}</div>` +
+    `<div class="lkgrid">${ofKind("bomb").map((it) => tile(it.id, { on: (L.bomb ?? "normal") === it.key, act: "lkBomb" })).join("")}</div>` +
     `<p class="aside lkbombnow"><b>${esc(on.name)}:</b> ${esc(on.blurb)}</p>`;
 }
 function cratesPane() {
