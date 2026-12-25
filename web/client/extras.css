@@ -384,10 +384,26 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 .pstats b small { font-size: .55em; color: var(--mute); letter-spacing: .06em; }
 .seasonline { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border: 1px solid var(--amber); border-radius: 999px; font: 700 .78rem/1.2 var(--display); text-transform: uppercase; letter-spacing: .12em; color: var(--amber); }
 .narrow.wideboard { max-width: 46rem; }
-.boardbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 14px 0 6px; }
+@media (max-width: 420px) { :is([data-skin="casino"], [data-skin="moon"]) .wideboard h2 { letter-spacing: .01em; } } /* wide letters: the "?" stays on the title's line */
+.boardbar { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; margin: 14px 0 6px; }
 .boardbar .seg { flex: 1 1 14rem; max-width: 20rem; }
 .boardbar .seg span { min-height: 40px; }
 .boardbar .btn { font-size: .85rem; padding: .5rem 1rem; }
+.pager { flex: none; display: flex; align-items: center; margin-left: auto; font: 600 .88rem var(--ui); font-variant-numeric: tabular-nums; }
+.pager > span { min-width: 4em; text-align: center; white-space: nowrap; } /* as wide on every page, so the buttons stay under your thumb */
+.pager button { width: 44px; height: 44px; padding: 0 0 3px; border: 0; border-radius: 50%; background: var(--tile); box-shadow: var(--raise); color: var(--ink); font: 700 1.5rem/1 var(--ui); cursor: pointer; }
+.pager button:disabled { opacity: .35; cursor: default; }
+/* The leaderboard is one screen tall, and only its list scrolls: the pages' buttons stay in reach. A phone on its side has no height for that. */
+@media (min-height: 501px) {
+  body:has(.wideboard) { box-sizing: border-box; display: flex; flex-direction: column; height: 100svh; min-height: 0; padding-bottom: 0; overflow: hidden; }
+  body:has(.wideboard) header.top { flex: none; width: 100%; }
+  #screen:has(> .wideboard) { flex: 1; box-sizing: border-box; width: 100%; min-height: 0; display: flex; flex-direction: column; }
+  #screen:has(> .wideboard) > .tabs.nav { width: 100%; }
+  .wideboard { box-sizing: border-box; width: 100%; min-height: 0; display: flex; flex-direction: column; }
+  .wideboard > .panel { min-height: 0; display: flex; flex-direction: column; padding-bottom: 0; } .wideboard > .panel > * { flex: none; }
+  .wideboard > .panel > .boardlist { flex: 0 1 auto; min-height: 0; padding-bottom: 14px; overflow-y: auto; overscroll-behavior: contain; }
+}
+@media (max-width: 860px) and (min-height: 501px) { #screen:has(> .tabs.nav + .wideboard) { padding-bottom: calc(var(--bar) + 22px + max(0px, env(safe-area-inset-bottom) - 18px)); } .narrow.wideboard { margin-bottom: 0; } } /* ends where home's card does */
 @media (max-width: 480px) { .board .hm { display: none; } .rank { font-size: .8rem; } }
 /* Blocking screens: an update the server asks for, and this season's name before the first table. */
 .gate { position: fixed; inset: 0; z-index: 2200; display: grid; place-items: center; padding: 16px; overflow: auto; background: #0b0b0fe6; }
@@ -401,6 +417,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 /* Lobby: "Invite friends" heading with Invite all at its right. */
 .kickbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .kickbar .btn { padding: 4px 12px; font-size: .85rem; }
+.kickbar:has(.btn) + .fl2 { margin-top: 10px; }
 
 /* Match over: your rating change as a tilted stamp, top right of the results. Lands after the panel rises. */
 .elostamp { float: right; margin: 0 0 12px 16px; padding: 6px 14px 8px; border: 3px solid currentColor; border-radius: 10px; text-align: center; color: var(--mute);
@@ -530,13 +547,15 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + 
 .fbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .fbtn .badge { font-style: normal; }
 .lfr { margin-top: 14px; } .lfr .fbtn { flex: 0 0 auto; }
-.fsheet { position: fixed; z-index: 80; top: 62px; left: var(--fs-left, clamp(12px, 2.5vw, 40px)); width: min(400px, calc(100vw - 24px)); max-height: calc(100svh - 140px); overflow: auto; padding: 14px 18px 8px;
+.fsheet { position: fixed; z-index: 80; top: 62px; left: var(--fs-left, clamp(12px, 2.5vw, 40px)); width: min(400px, calc(100vw - 24px)); max-height: calc(100svh - 124px); overflow: auto; overscroll-behavior: contain; padding: 14px 18px 8px;
   border-radius: 18px; background: color-mix(in srgb, var(--bg) 90%, var(--ink)); box-shadow: 0 0 0 1px var(--line), 0 24px 60px rgba(0,0,0,.5);
   transform-origin: top left; opacity: 0; scale: .96; translate: 0 -10px; pointer-events: none; transition: opacity .2s, scale .28s cubic-bezier(.3,.7,.2,1), translate .28s cubic-bezier(.3,.7,.2,1); }
 .fsheet.open { opacity: 1; scale: 1; translate: 0 0; pointer-events: auto; }
 .scrim { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .scrim.open { opacity: 1; pointer-events: auto; }
-@media (max-width: 600px) { .fsheet { top: 8px; left: 8px; right: 8px; width: auto; transform-origin: top center; } }
+/* a phone: a card over the whole screen, the same gap above and below */
+@media (max-width: 600px) { .fsheet { inset: calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom)); width: auto; max-height: none; transform-origin: top center; } }
+@media (orientation: landscape) and (max-height: 500px) { .fsheet { top: 8px; max-height: calc(100svh - 16px); } }
 @media (prefers-reduced-motion: reduce) { .chev, .frow-dd, .fsheet, .scrim { transition: none; } }
 
 /* ---------- a player's page (someone else's): whole screen on laptops, stats | matches; phones keep the narrow stack ---------- */
@@ -579,7 +598,7 @@ html:root .phead .pbadge { width: 60px; height: 60px; margin: 0; }
 @media (hover: hover) { .backlink:hover { box-shadow: inset 0 0 0 1.5px var(--amber); } }
 .lkback .backlink { margin: 0; }
 /* The same height on every page, and at its panel's left edge: going back and forth, it stays put. */
-.narrow:has(> .backlink) { margin-top: 0; } .overgrid:has(> .backlink) { padding-top: 0; }
+.narrow:has(> .backlink), .tabs.nav + .narrow { margin-top: 0; } .overgrid:has(> .backlink) { padding-top: 0; }
 .overgrid > .backlink { justify-self: start; margin: 0 0 -4px max(0px, (100% - 46rem) / 2); }
 
 /* Your avatar as a round badge, beside your name on the Profile tab; opens the Locker. */

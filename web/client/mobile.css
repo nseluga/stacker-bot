@@ -299,8 +299,8 @@ html:root .emotebtn svg { width: 23px; height: 23px; }
   html:root .home .demo { width: 84px; margin-bottom: 4px; } /* the Play tab, Join box included, still fits */
 }
 /* notices (like "won't count toward ranked") clear the tab bar, as errors already do */
-@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { html:root body:has(.home) #notice { z-index: 70; bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); }
-  html:root body:has(.home) .cratenote { bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); } } /* the crate toast too */
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { html:root body:has(.tabs.nav) #notice { z-index: 70; bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); }
+  html:root body:has(.tabs.nav) .cratenote { bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); } } /* the crate toast too */
 /* phone on its side: the title and demo table stand to the left, the panel fills the right */
 @media (orientation: landscape) and (max-height: 500px) {
   body:has(.home) { overflow: hidden; padding-bottom: 0; }

@@ -17,8 +17,8 @@ function app({ transitions = true, calm = false, slow = false } = {}) {
     documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle: (c, on) => classes[on ? "add" : "delete"](c) }, dataset: {} },
     ...(transitions && { startViewTransition: (f) => { log.push("picture asked for"); take?.(); take = f; return { ready: Promise.resolve() }; } }),
   };
-  const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "route", "setTimeout", "clearTimeout", "homeParts", "TABS", "newSkin", "root", "whenCalm", `${src.slice(a, b)}; return render;`)(
-    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way, _was, seen, tabs) => { log.push(`arrive ${way}${tabs ? ` ${tabs.dir}` : ""}`); if (slow) at.seen = seen; else seen(); }, () => at.route, (f, ms) => timers.push([at.now + ms, f]), () => { timers.length = 0; }, () => new Set(), ["friends", "play", "ranks", "profile"], () => !!at.scene, document.documentElement, (f) => { at.painted = f; });
+  const render = new Function("S", "document", "matchMedia", "screenKind", "screen", "draw", "drawGate", "arrive", "settle", "route", "setTimeout", "clearTimeout", "homeParts", "NAV", "newSkin", "root", "whenCalm", `${src.slice(a, b)}; return render;`)(
+    S, document, () => ({ matches: calm }), () => at.kind, { querySelector: () => null }, () => log.push(`draw ${at.kind}`), () => {}, (_s, way, seen) => { log.push(`arrive ${way}`); if (slow) at.seen = seen; else seen(); }, (_s, dir, way) => log.push(`settle ${dir || way}`), () => at.route, (f, ms) => timers.push([at.now + ms, f]), () => { timers.length = 0; }, () => new Set(), ["locker", "friends", "play", "ranks", "profile"], () => !!at.scene, document.documentElement, (f) => { at.painted = f; });
   return { log, at, S, classes, render, picture: () => { const f = take; take = null; f(); },
     go: (kind, route = {}) => { Object.assign(at, { kind, route }); render(); }, // the address changed
     later: (ms) => { at.now += ms; for (const t of timers.splice(0)) t[0] <= at.now ? t[1]() : timers.push(t); } };
@@ -27,20 +27,20 @@ function app({ transitions = true, calm = false, slow = false } = {}) {
 test("nothing redraws until the old screen's picture is taken", () => {
   const p = app();
   p.render();
-  p.at.kind = "locker"; p.render();
+  p.at.kind = "lobby"; p.render();
   p.render(); p.render(); // messages from the server
   assert.deepEqual(p.log, ["draw home", "picture asked for"]);
   p.picture();
-  assert.deepEqual(p.log, ["draw home", "picture asked for", "draw locker", "arrive in"]);
+  assert.deepEqual(p.log, ["draw home", "picture asked for", "draw lobby", "arrive in"]);
   assert.equal(p.classes.has("leaving"), false);
   p.render(); // and updates draw again from then on
-  assert.equal(p.log.at(-1), "draw locker");
+  assert.equal(p.log.at(-1), "draw lobby");
 });
 
 test("a second change before the picture is taken lands on the last page asked for", () => {
   const p = app();
   p.render();
-  p.at.kind = "locker"; p.render();
+  p.at.kind = "lobby"; p.render();
   p.at.kind = "table"; p.render();
   p.picture();
   assert.deepEqual(p.log, ["draw home", "picture asked for", "draw table", "arrive in"]);
@@ -48,16 +48,16 @@ test("a second change before the picture is taken lands on the last page asked f
   assert.equal(p.log.length, 5, "no second change to a page that is already up");
 });
 
-// Locker then Play 70 ms later: the second picture was of a page at 1% opacity, and the floor stood empty for 0.2 s.
+// Out of a page 70 ms after it opened: the second picture was of a page at 1% opacity, and the floor stood empty for 0.2 s.
 test("a change while the last page is still fading in waits for it, then goes to the last page asked for", () => {
   const p = app({ slow: true });
   p.render();
-  p.go("locker"); p.picture();
+  p.go("lobby"); p.picture();
   const n = p.log.length;
   p.go("table"); p.go("home");
   assert.equal(p.log.length, n, "no picture of a page that can't be seen yet");
-  p.go("locker"); // an update of the page that is up still draws
-  assert.equal(p.log.at(-1), "draw locker");
+  p.go("lobby"); // an update of the page that is up still draws
+  assert.equal(p.log.at(-1), "draw lobby");
   p.go("home");
   p.at.seen(); p.picture();
   assert.deepEqual(p.log.slice(-3), ["picture asked for", "draw home", "arrive back"]);
@@ -65,21 +65,29 @@ test("a change while the last page is still fading in waits for it, then goes to
   assert.equal(p.log.at(-1), "arrive back", "nothing more to do");
 });
 
-// Play to Friends was a cut: the logo, the table and the pass went in one frame, and an empty panel stood for three.
-test("home's tabs dissolve into each other like any other page, from the side the tab is on", () => {
+// The picture took 0.1 to 0.2 s before anything moved, and the Locker's page hid the bar while it faded.
+test("the menu's pages change at once, with no picture, and settle in from the side their tab is on", () => {
   const p = app({ slow: true });
   p.S.tab = "play"; p.render();
-  const tab = (t) => { p.S.tab = t; p.render(); };
-  tab("ranks"); assert.equal(p.log.at(-1), "picture asked for");
-  assert.ok(p.classes.has("turntab"), "on a laptop the tab bar stays out of the picture, or it blinks");
-  p.picture(); assert.deepEqual(p.log.slice(-2), ["draw home", "arrive side 1"]);
+  const tab = (t) => { p.S.tab = t; p.go("home"); }, last = () => p.log.slice(-2);
+  tab("ranks"); assert.deepEqual(last(), ["draw home", "settle 1"]);
+  tab("friends"); assert.deepEqual(last(), ["draw home", "settle -1"], "a quick tap waits for nothing");
+  p.go("locker", { locker: true }); assert.deepEqual(last(), ["draw locker", "settle -1"]);
+  tab("ranks"); assert.deepEqual(last(), ["draw home", "settle 1"]);
+  p.S.board = []; p.go("board", { board: true }); assert.deepEqual(last(), ["draw board", "settle in"], "under the same tab it comes from in front");
+  p.S.player = { ask: "Ann" }; p.go("player", { player: "Ann" }); assert.deepEqual(last(), ["draw player", "settle in"]);
+  p.go("board", { board: true }); assert.deepEqual(last(), ["draw board", "settle back"]);
+  p.render(); assert.equal(p.log.at(-1), "draw board", "an update of the open page moves nothing");
+  assert.ok(!p.log.includes("picture asked for"));
+});
+
+test("a menu page asked for while home is still fading in opens at once", () => {
+  const p = app({ slow: true });
+  p.S.tab = "play"; p.go("table"); p.go("home"); p.picture(); // home, not yet to be seen
+  p.go("locker", { locker: true });
+  assert.deepEqual(p.log.slice(-2), ["draw locker", "settle -1"]);
   const n = p.log.length;
-  tab("profile"); tab("friends"); // quick taps
-  assert.equal(p.log.length, n, "waits until Ranks can be seen");
-  p.at.seen(); p.picture(); assert.equal(p.log.at(-1), "arrive side -1", "then goes to the last one");
-  p.at.seen(); p.render(); assert.equal(p.log.at(-1), "draw home", "an update of the open tab fades nothing");
-  p.go("locker"); assert.ok(!p.classes.has("turntab")); p.picture(); assert.equal(p.log.at(-1), "arrive in", "the Locker is a page of its own");
-  p.at.seen(); p.go("home"); p.picture(); assert.equal(p.log.at(-1), "arrive back");
+  p.at.seen(); assert.equal(p.log.length, n, "and stays");
 });
 
 test("reduced motion and browsers without screen pictures change at once", () => {
@@ -113,8 +121,8 @@ test("a server that doesn't answer gets the page anyway, after a moment", () => 
 test("leaving while a page waits goes straight to where you tapped", () => {
   const p = app({ transitions: false });
   p.render(); p.go("games", { games: true });
-  p.later(100); p.go("locker");
-  assert.deepEqual(p.log, ["draw home", "draw locker", "arrive in"]);
+  p.later(100); p.go("lobby");
+  assert.deepEqual(p.log, ["draw home", "draw lobby", "arrive in"]);
   p.later(300);
   assert.ok(!p.log.includes("draw games"));
 });
@@ -143,13 +151,13 @@ test("the results are their own screen: they fade in after the last play's momen
   S.lobby.phase = "hand"; S.over = null; assert.equal(kind(), "table");
 });
 
-test("a loading panel fades into its page instead of being swapped for it", () => {
+test("a loading panel settles into its page instead of being swapped for it", () => {
   const p = app({ transitions: false });
   p.render(); p.go("player", { player: "Marlowe" }); p.later(300);
-  assert.deepEqual(p.log, ["draw home", "draw player", "arrive in"], "the loading panel");
+  assert.deepEqual(p.log, ["draw home", "draw player", "settle in"], "the loading panel");
   p.render(); assert.equal(p.log.at(-1), "draw player", "still waiting: another message fades nothing");
   p.S.player = { ask: "Marlowe" }; p.render();
-  assert.deepEqual(p.log.slice(-2), ["draw player", "arrive in"], "the page");
+  assert.deepEqual(p.log.slice(-2), ["draw player", "settle in"], "the page");
   p.render(); assert.equal(p.log.at(-1), "draw player");
 });
 
@@ -166,8 +174,8 @@ test("another scene on the same page fades, and the page can be used while it do
   assert.ok(!p.classes.has("rescene") && p.classes.has("held"), "only the old colours are a picture, held until the new ones are painted");
   p.at.painted();
   assert.equal(p.classes.has("held"), false);
-  p.at.scene = true; p.go("locker"); p.picture();
-  assert.deepEqual(p.log.slice(3), ["picture asked for", "draw locker", "arrive in"], "with a page change it is one fade, the page's");
+  p.at.scene = true; p.go("lobby"); p.picture();
+  assert.deepEqual(p.log.slice(3), ["picture asked for", "draw lobby", "arrive in"], "with a page change it is one fade, the page's");
 });
 
 test("another scene changes at once with reduced motion, or without screen pictures", () => {

@@ -255,10 +255,11 @@ const TAB_ICON = { locker: LOCKER_ICON, play: '<path d="M8 5.5v13l10-6.5z"/>', f
   ranks: '<path d="M5 20V12M12 20V5M19 20v-6"/>', profile: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/>' };
 export const TAB_LABEL = { locker: "Locker", friends: "Friends", play: "Play", ranks: "Ranks", profile: "Profile" };
 const icon = (paths, cls = "ti") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
-// The bar, on home and on your own Locker: along the bottom of a phone, a row of tabs elsewhere. A red count is something
-// waiting for you (crates to open, friend requests); a quiet one is friends online.
-export function navHtml(tab, { crates = 0, asks = 0, on = 0 } = {}) {
-  const home = tab !== "locker";
+// The bar, on every menu page: along the bottom of a phone, a row of tabs elsewhere. A red count is something waiting for
+// you (crates to open, friend requests); a quiet one is friends online. away: not on home, so its buttons open pages
+// instead of switching tabs.
+export function navHtml(tab, { crates = 0, asks = 0, on = 0 } = {}, away = tab === "locker") {
+  const home = !away;
   const count = { locker: crates && [crates, "to open", " hot"], friends: asks ? [asks, "asking to be friends", " hot"] : on && [on, "online", ""] };
   const item = (t) => {
     const at = !home ? (t === tab ? ' aria-current="page"' : "") : ` role="tab" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}"${t === "locker" ? "" : ` aria-controls="pane-${t}"`}`;
@@ -920,17 +921,21 @@ export function keepReview(old, fresh, key, mount) {
   mount(fresh);
 }
 
-// Leaderboard: rows from the server, already sorted by rating. undefined = still loading.
-export function boardHtml(rows, all = false, friends, season = null) {
+// Leaderboard: rows from the server, already sorted by rating. undefined = still loading. One page of them at a time.
+export const BOARD_PAGE = 25;
+export function boardHtml(rows, all = false, friends, season = null, page = 0) {
+  const n = rows?.length ?? 0, last = Math.max(0, Math.ceil(n / BOARD_PAGE) - 1), at = Math.min(page, last), from = at * BOARD_PAGE; // a page that has gone (fewer players now) is the last one
+  const turn = (to, label, sign) => `<button type="button" data-act="boardPage" data-page="${to}" aria-label="${label}"${to < 0 || to > last ? " disabled" : ""}>${sign}</button>`;
+  const pager = last ? `<div class="pager" role="group" aria-label="Pages">${turn(at - 1, `Previous ${BOARD_PAGE} players`, "‹")}<span aria-live="polite">${at + 1} of ${last + 1}</span>${turn(at + 1, `Next ${BOARD_PAGE} players`, "›")}</div>` : "";
   const body = rows === undefined ? `<p class="aside loading">Loading…</p>`
-    : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tick Show everyone to see all players."}</p>`
-    : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th>Rank</th><th class="num">Rating</th><th class="num hm">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows
-        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${i + 1}</td><td><div class="who">${face(r.bot ? "robot" : r.look)}<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</div></td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+    : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tap Everyone to see all players."}</p>`
+    : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th>Rank</th><th class="num">Rating</th><th class="num hm">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows.slice(from, from + BOARD_PAGE)
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${from + i + 1}</td><td><div class="who">${face(r.bot ? "robot" : r.look)}<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</div></td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   const pick = (v, label, on) => `<label><input type="radio" name="boardall" value="${v}"${on ? " checked" : ""}><span>${label}</span></label>`;
-  return `<div class="narrow wideboard">${backLink("#ranks", "Ranks")}<section class="panel"><div class="boardhead"><div>${seasonLine(season) ? `<span class="seasonline">${seasonLine(season)}</span>` : ""}${(([b, pop]) => `<h2>Leaderboard ${b}</h2>${pop}`)(helpTip("help-board", "Leaderboard", [all ? "Everyone with a ranked match." : "Players with 5 or more ranked matches.", "Tap a name to see their stats."]))}</div><a class="morelink" href="#ratings">How ratings work</a></div>
-<div class="boardbar"><div class="seg seg2" role="radiogroup" aria-label="Who to show">${pick("ranked", "Ranked", !all)}${pick("all", "Everyone", all)}</div>${friends && !friends.name ? `${btn("pickName", "Pick a name to add friends")}` : ""}</div>
-${body}</section></div>`;
+  return `<div class="narrow wideboard"><section class="panel"><div class="boardhead"><div>${seasonLine(season) ? `<span class="seasonline">${seasonLine(season)}</span>` : ""}${(([b, pop]) => `<h2>Leaderboard ${b}</h2>${pop}`)(helpTip("help-board", "Leaderboard", [all ? "Everyone with a ranked match." : "Players with 5 or more ranked matches.", "Tap a name to see their stats."]))}</div></div>
+<div class="boardbar"><div class="seg seg2" role="radiogroup" aria-label="Who to show">${pick("ranked", "Ranked", !all)}${pick("all", "Everyone", all)}</div><a class="morelink" href="#ratings">How ratings work</a>${pager}${friends && !friends.name ? `${btn("pickName", "Pick a name to add friends")}` : ""}</div>
+<div class="boardlist">${body}</div></section></div>`;
 }
 
 // Blocking screens (app.js draws them over everything).

@@ -47,20 +47,13 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 }
 @keyframes rise { from { opacity: 0; translate: 0 10px; } }
 
-/* ---- Screens (render() in app.js). Only the old screen becomes a picture, which leaves over the new one. The new one
-   is live from its first frame: anything that is itself a picture can't be tapped until the transition ends. ---- */
+/* ---- Screens (render() in app.js): into a table and out of it. From one menu page to another there is no picture
+   (settle() in motion.js). Only the old screen becomes a picture, which leaves over the new one. The new one is live from
+   its first frame: anything that is itself a picture can't be tapped until the transition ends. ---- */
 :root { view-transition-name: none; }
 .leaving #screen { view-transition-name: page; }
 .leaving header.top { view-transition-name: pagetop; }
 .leaving .tabs.nav { view-transition-name: tabbar; }
-/* Another tab on a laptop: the bar stands in home's panel, and a picture of the whole page would cover it. Only what
-   leaves becomes a picture: the tab's page, and a banner over it. */
-@media (min-width: 861px) and (min-height: 501px) {
-  .leaving.turntab :is(#screen, header.top, .tabs.nav) { view-transition-name: none; }
-  .leaving.turntab .home .pane:not([inert]) { view-transition-name: page; }
-  .leaving.turntab .home .tabs + :not(.panes) { view-transition-name: pagetop; }
-  .turntab:has(.home .tabs + :not(.panes))::view-transition-old(pagetop) { animation: none; opacity: 0; } /* the new tab has the banner too: its fill is see-through, and the old one over it would show twice */
-}
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 ::view-transition-old(page), ::view-transition-old(pagetop), ::view-transition-old(tabbar) { animation: screenout .18s linear both; } /* --ease is half done in two frames: the page would drop out, not fade */
@@ -70,14 +63,12 @@ html:root .tabs.nav button:is([aria-selected="true"], [aria-current="page"])::be
 .held #screen > :not(.home), .held .home > .hero, .held .home > .panel > .panes, .held .home .pane { will-change: opacity; } /* painted while it waits, not once its fade is running */
 /* The header's logo is hidden at a table and on home, which have their own. Shown again it fades in with the new screen, or the name stands there twice while the old one goes. */
 .brand { animation: brandin .24s ease 60ms backwards; }
-body:has(.home) .brand { animation: none; } /* so that leaving home starts it */
+.nologo .brand { animation: none; } /* so that leaving the menu starts it */
 .held .brand { animation-play-state: paused; }
 @keyframes brandin { from { opacity: .01; } } /* not 0: Safari paints nothing at 0 */
 [data-way="back"] { --far: .94; } /* going back, it sinks away */
-[data-way="side"] { --far: 1; } /* another tab: home stays where it is */
 @keyframes screenout { to { opacity: 0; scale: var(--far, 1.05); } }
 @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) { ::view-transition-old(tabbar) { animation: bardrop var(--mid) var(--ease) both; } } /* along the bottom of the screen */
-[data-bar="stays"]::view-transition-old(tabbar) { animation: none; opacity: 0; } /* the next screen has it too: arrive() slides the new one */
 @keyframes bardrop { to { translate: 0 100%; } }
 
 /* ---- Popups, sheets and toasts leave as well as arrive ---- */

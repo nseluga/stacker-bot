@@ -69,7 +69,7 @@ html:root body:not(:has(.home)) .tabs.nav { margin: 0 auto 16px; background: var
   html:root .tabs.nav .ti { width: 26px; height: 26px; }
   html:root body:not(:has(.home)) .tabs.nav { margin: 0; }
   :root { --askfoot: calc(var(--bar) + 20px + env(safe-area-inset-bottom)); }
-  body:has(.lkmain) #screen { padding-bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); } /* the Locker's own page scrolls clear of the bar */
+  #screen:has(> .tabs.nav) { padding-bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); } /* a page that scrolls ends clear of the bar */
   html:root .tabs.nav [data-tab="play"] .ti { width: 56px; height: 32px; margin: -3px 0; padding: 4px; box-sizing: border-box; border-radius: 11px; fill: currentColor; color: #fff; background: var(--door); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .25), inset 0 -3px 0 rgba(0, 0, 0, .22); }
 }
 

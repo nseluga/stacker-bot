@@ -85,7 +85,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
   .home .panel.tabbed { align-self: stretch; padding-bottom: 36px; } .home .panel.tabbed::before { -webkit-mask: none; mask: none; }
 }
 body:has(.home) #screen { max-width: min(100vw, 94rem); padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
-body:has(.home) .brand { visibility: hidden; } /* the big wordmark is right there */
+/* The logo is for a table's pages (app.js drawScreen). The menu's pages start that much higher; home keeps its room, as its title moves up into it. */
+.nologo .brand { visibility: hidden; }
+.nologo body:not(:has(.home)) header.top { box-sizing: border-box; height: 22px; padding-block: 0; }
+.nologo body:not(:has(.home)) .brand { display: none; }
+@media (max-width: 860px) and (orientation: portrait) { .nologo body:not(:has(.home)) header.top { height: 30px; } } /* level with home's card */
 @media (max-width: 860px) { .home { grid-template-columns: 1fr; padding: 0; } .home .demo { width: min(78vw, 320px); margin: 10px auto 0; }
   .home .panel.tabbed { margin-top: 20px; padding: 0 16px 90px; } .home .panel.tabbed::before { -webkit-mask: linear-gradient(#000 calc(100% - 90px), transparent); mask: linear-gradient(#000 calc(100% - 90px), transparent); }
   .tabs.nav { margin: 0 -16px 20px; padding: 0 6px; } .tabs.nav button { min-height: 56px; font-size: 1.1rem; } .home .panel input, .home .panel .btn, .home .seg span { min-height: 48px; font-size: 1rem; } }
@@ -510,7 +514,7 @@ html:not([data-skin]) .board :is(td, th) { font-variant-numeric: tabular-nums; }
 
 /* Home tabs, every skin. Web: a segmented switch (--n tabs, set in the markup), its lit plate in
    motion.css. Phone: a fixed bottom bar with icons. Colors come from the skin's tokens; Patio's own follow each rule.
-   The other menu pages (the Locker, past games, the leaderboard, a player) have no tab bar: each has a back link. */
+   The other menu pages have the same bar (app.js menuBar). */
 .tabs .ti { display: none; }
 html:root .tabs.nav { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); margin: 22px 0 24px; padding: 3px; border: 0; border-radius: 12px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); }
 html:root .tabs.nav button { min-height: 42px; margin: 0; padding: 0; border: 0; color: var(--mute); font-size: 1rem; }
@@ -532,7 +536,7 @@ html[data-skin] .tabs.nav button { min-width: 0; font-size: clamp(.68rem, 1.15vw
   html:root .tabs .ti { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   html:root .tabs button:is([aria-selected="true"], [aria-current="page"]) .ti { stroke-width: 2.2; }
   html:root .tabs .badge { position: absolute; top: 2px; left: 55%; }
-  html:root body:has(.home) #error { z-index: 70; bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); } /* the error toast clears the bar */
+  html:root body:has(.tabs.nav) #error { z-index: 70; bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); } /* the error toast clears the bar */
   /* a menu page scrolls under the bar: its end stops above it */
 }
 

@@ -17,6 +17,7 @@ const cut = (from, to) => {
 const click = new Function("env", `
   const { S, net, loadSession, clearSession, send, rejoin, render, route, store, $, pid, quickBot, act } = env;
   ${cut("const oneTable =", "// Your dealt hand's")}
+  ${cut("function sitAt(", "\nfunction rejoin() {")}
   const val = (id) => $(id)?.value.trim() ?? "";
   if (act === "spectate") { ${cut("if (S.joined && matchDone(S.lobby)) dropSeat();", "\n  }")} }
   else { ${cut('if (act === "create" || act === "join" || act === "quick") {', '} else if (act === "rejoin") rejoin();')} } }
@@ -119,7 +120,7 @@ test("Rejoin never drops a seat that is unfinished, or when the link holds no se
 
 const onJoined = new Function("env", `
   const { S, m, route, location, loadSession, saveSession, store, invites } = env;
-  ${cut("if (S.joined?.code !== m.code) S.handScores.clear()", '} else if (m.type === "watching")')}
+  ${cut("if (S.watch) S.watch", '} else if (m.type === "watching")')}
 `);
 function joinedAt(hash, state) {
   const S = { joined: null, rejoining: false, lastAct: null, handScores: new Map(), invited: new Set(), invites: [], ...state };
@@ -144,6 +145,11 @@ test("joined: an automatic reconnect keeps another table's link (any letter case
 test("joined: home, other pages, pressed Rejoin and a fresh join still go to the table", () => {
   for (const [hash, state] of [["", { rejoining: true }], ["#", { rejoining: true }], ["#leaderboard", { rejoining: true }], ["#lobby=NEWT", { rejoining: true, lastAct: "rejoin" }], ["#lobby=NEWT", { lastAct: "join" }], ["#", { lastAct: "create" }]])
     assert.equal(joinedAt(hash, state).location.hash, "lobby=OLDT", `${hash} ${JSON.stringify(state)}`);
+});
+
+test("joined: sitting down at the table you were watching ends the watching", () => {
+  const { S } = joinedAt("#lobby=OLDT", { watch: "OLDT", view: 2, lastAct: "join" });
+  assert.deepEqual([S.watch, S.view], [null, null]);
 });
 
 const server = await startServer({ port: 0, botDelayMs: 0, agents: { greedy: greedyAgent } });
@@ -194,4 +200,45 @@ test("a join that fails after leaving a finished table leaves the socket free fo
   c.send({ type: "leave" });
   assert.equal((await c.ask({ type: "join", code: "ZZZZ", name: "me" }, "joined", "error")).type, "error");
   assert.equal((await c.ask({ type: "create", name: "me", numPlayers: 4 }, "joined", "error")).type, "joined");
+});
+
+// Join on an invite sits you down at once. Leaving the table you were watching happens when the address changes, so sitting
+// has to come after it: before, that "leave" gave up the chair just taken, and only the host could see it.
+const inviteFns = new Function("env", `
+  const { S, route, tableCode, freeToGo, sitAt, store, window, location, invites, net, pid } = env;
+  ${cut("function takeInvite(code) {", "\n// Patio floor")}
+  return {
+    tap(b, e) { ${cut("const { code } = b.dataset;", "\n});")} },
+    peeked(m) { ${cut("if (m.code === S.asked) {", "\n    } else if (m.type ===")} },
+  };
+`);
+// `peek` is the server's answer about NEWT, asked for only when you have a table of your own to lose.
+function invite({ act = "takeInvite", at = "", seat = null, free = false, name, peek }) {
+  const log = [], later = [], S = { invites: [{ code: "NEWT" }, { code: "ELSE" }], profile: { name } };
+  const { tap, peeked } = inviteFns({
+    S, pid: "p", net: { send: (m) => { log.push(`${m.type} ${m.code}`); return true; } }, route: () => ({ lobbyCode: at }), tableCode: () => seat, freeToGo: () => free,
+    sitAt: (code, who) => log.push(`sit ${code} ${who}`), store: { get: () => "" }, invites() {}, window: { addEventListener: (_t, f, o) => { assert.ok(o.once); later.push(f); } }, location: { set hash(h) { log.push(`go ${h}`); } },
+  });
+  tap({ dataset: { act, code: "NEWT" } }, { preventDefault: () => log.push("no link") });
+  if (peek) { peeked({ code: "OLDT", yours: 0, lobby: null }); peeked({ code: "NEWT", yours: -1, ...peek }); peeked({ code: "NEWT", yours: -1, ...peek }); } // another table's answer, or a second one, does nothing
+  later.forEach((f) => { log.push("page changed"); f(); });
+  assert.deepEqual(S.invites, [{ code: "ELSE" }]);
+  return log;
+}
+test("Join on an invite takes a chair once the page has changed", () => {
+  assert.deepEqual(invite({ name: "Bo" }), ["no link", "go lobby=NEWT", "page changed", "sit NEWT Bo"]);
+});
+test("Join from a table of your own asks first, and only a table with a chair for you costs you yours", () => {
+  const seats = (...kinds) => kinds.map((kind) => ({ kind })), asked = ["no link", "peek NEWT", "go lobby=NEWT"], sat = [...asked, "page changed", "sit NEWT Player"];
+  const from = (peek) => invite({ seat: "OLDT", free: true, peek });
+  assert.deepEqual(from({ lobby: { phase: "lobby", seats: seats("human", "open") } }), sat);
+  assert.deepEqual(from({ lobby: { phase: "hand", seats: seats("human", "human") }, yours: 1 }), sat, "a seat there is already yours");
+  assert.deepEqual(from({ lobby: { phase: "lobby", seats: seats("human", "bot") } }), asked, "full");
+  assert.deepEqual(from({ lobby: { phase: "hand", seats: seats("human", "open") } }), asked, "started");
+  assert.deepEqual(from({ lobby: null }), asked, "gone");
+});
+test("Join on an invite to the table you are looking at sits down there", () => assert.deepEqual(invite({ at: "NEWT", name: "Bo" }), ["no link", "sit NEWT Bo"]));
+test("Join mid-match elsewhere only follows the link, and Dismiss does nothing more", () => {
+  assert.deepEqual(invite({ seat: "OLDT" }), []);
+  assert.deepEqual(invite({ act: "dismissInvite" }), []);
 });

@@ -14,9 +14,9 @@ import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } fr
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { PLATFORM, clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
 import { offeredBots } from "./bots.js";
-import { PICKERS, arrive, glide, homeParts, replay, whenCalm } from "./motion.js";
+import { PICKERS, arrive, glide, homeParts, replay, settle, turnPage, whenCalm } from "./motion.js";
 import { paint } from "./patch.js";
-import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
+import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, backLink, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -30,6 +30,7 @@ const HOLD_PASS_MS = 650; // hold Pass this long, off your turn, to queue a pass
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const S = {
   boardAll: pref.get("boardAll") === "1", // leaderboard: everyone, not only players with 5+ matches
+  boardPage: 0, boardTop: 0, // the page of it you are on, and how far down its list you were when you opened a player
   emotes: new Map(), // seat → { emoji, name, at }: shown over that seat for emoteMs; seat null = a watcher (name is theirs)
   seatFx: new Map(), // seat → { kind: "play" | "pass" | "out", at }: that seat's last move, animated on its avatar for FX_MS
   typing: new Map(), // seat → at: that seat is typing a message (until it stops, sends, or TYPING_MS)
@@ -66,7 +67,7 @@ const $ = (id) => document.getElementById(id);
 // #friends, #ranks and #profile open home at that tab (the Profile tab is your whole profile; there is no page apart from it).
 // Where a player's page goes back to: the page its link was on, as [href, label]. null from another player's page or
 // Locker, which keeps the way back you already had.
-const cameFrom = (hash, tab) => (hash.startsWith("#lobby=") ? [hash, "Table"] : hash === "" || TAB_HASH[hash] ? [`#${tab}`, TAB_LABEL[tab]] : hash === "#leaderboard" ? [hash, "Leaderboard"] : null);
+const cameFrom = (hash, tab) => (hash.startsWith("#lobby=") ? [hash, "Table"] : hash === "" || TAB_HASH[hash] ? [`#${tab}`, TAB_LABEL[tab]] : hash === "#leaderboard" ? [hash, "Leaderboard"] : hash === "#games" ? [hash, "Past games"] : /^#howto/.test(hash) ? ["#howto", "How to play"] : null);
 const TAB_HASH = { "#play": "play", "#friends": "friends", "#ranks": "ranks", "#profile": "profile" };
 S.tab = TAB_HASH[location.hash] ?? (TABS.includes(pref.get("tab")) ? pref.get("tab") : "play");
 function setTab(t, focus = false) {
@@ -77,6 +78,13 @@ function setTab(t, focus = false) {
   if (route().home) render(); else location.hash = t; // the Locker's bar: hashchange draws home
   if (focus) $("tab-" + t)?.focus();
 }
+// What a page needs from the server is asked for as the finger goes down, so most of the wait is over when it opens. Not
+// from another player's page: it is still showing the answer that this one would replace.
+document.addEventListener("pointerdown", (e) => {
+  const to = e.target.closest?.('a[href^="#player="], a[href="#games"]')?.getAttribute("href"), r = route();
+  if (to === "#games") net.send({ type: "games", pid });
+  else if (to && (r.player ?? r.peek) === undefined) net.send({ type: "player", name: decodeURIComponent(to.slice(8)) });
+});
 // Tabs follow the ARIA pattern: arrow keys (and Home/End) move between them. The Locker is another screen, so reaching it
 // only focuses it; Enter opens it.
 document.addEventListener("keydown", (e) => {
@@ -124,9 +132,24 @@ function invites() { inviteList.innerHTML = invitesHtml(S.invites); }
 inviteList.addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
-  S.invites = S.invites.filter((v) => v.code !== b.dataset.code); // Join follows its link to the table's join page
+  const { code } = b.dataset;
+  S.invites = S.invites.filter((v) => v.code !== code);
   invites();
+  // Mid-match somewhere else, Join is just the link: its page has the way back to your own seat.
+  if (b.dataset.act !== "takeInvite" || (tableCode() && tableCode() !== code && !freeToGo())) return;
+  e.preventDefault();
+  if (!tableCode() || tableCode() === code) return takeInvite(code);
+  // Your own table goes only once this one has a chair for you: a refused Join would leave you with neither (onMessage, "peek").
+  if (net.send({ type: "peek", code, pid })) S.asked = code; else location.hash = `lobby=${code}`;
 });
+// Opens the table's join page and sits you down at once, so that page shows only if the table can't take you.
+function takeInvite(code) {
+  const sit = () => sitAt(code, S.profile?.name || store.get() || "Player");
+  if (route().lobbyCode === code) return sit();
+  // Once the page has changed: that is what gets up from a table you were watching, and it would get up from this one too.
+  window.addEventListener("hashchange", sit, { once: true });
+  location.hash = `lobby=${code}`;
+}
 
 // Patio floor: the night's mess, scattered fresh on every page load (one prop per cell of a jittered grid so it
 // spreads out). After each render, props that would sit under content are hidden.
@@ -461,7 +484,7 @@ function scoreMyHand(record) {
 const net = createNet({
   onStatus(s) {
     S.status = s === "connected" ? "" : "Reconnecting…";
-    if (s !== "connected") S.quick = null; // whatever table Play had opened shows as it is
+    if (s !== "connected") S.quick = S.asked = null; // whatever table Play had opened shows as it is
     if (s === "connected") peekAll();
     if (s === "connected") S.autoKey = null; // an auto-pass sent on a dead socket never arrived: let it fire again
     if (s === "connected" && S.watch) net.send({ type: "spectate", code: S.watch, name: store.get(), pid }); // a new socket watches nothing yet
@@ -488,6 +511,7 @@ const net = createNet({
       if (m.locker && pref.get("src")) { net.send({ type: "source", pid, src: pref.get("src") }); pref.set("src", ""); } // one try
       startTutorial();
     } else if (m.type === "joined") {
+      if (S.watch) S.watch = S.view = null; // seated now
       if (S.joined?.code !== m.code) S.handScores.clear(), S.invited.clear();
       S.invites = S.invites.filter((v) => v.code !== m.code); invites();
       // The seat reconnecting on its own (page load, dropped socket) must not pull you off another table's link you opened.
@@ -578,6 +602,11 @@ const net = createNet({
         if (m.held) S.seated = m.lobby; else { clearSession(); S.seated = null; }
       }
       if (m.code === route().lobbyCode) S.peek = m.lobby && { ...m.lobby, yours: m.yours };
+      if (m.code === S.asked) {
+        S.asked = null;
+        if (m.yours >= 0 || (m.lobby?.phase === "lobby" && m.lobby.seats.some((x) => x.kind === "open"))) takeInvite(m.code);
+        else location.hash = `lobby=${m.code}`; // its page says why not
+      }
     } else if (m.type === "error" && m.message === "pick your season name first") {
       // Not an error to read: show the name screen, then send the same create / join again. A join page has just asked
       // for that name and said what it is for, so it goes in at once; the screen comes up only if the name is refused.
@@ -887,7 +916,12 @@ function screenKind() {
 }
 // How far in from home each screen is: a deeper one opens towards you, going back sinks away (motion.css "Screens").
 const DEPTH = { home: 0, lobby: 2, table: 3, results: 3, player: 2, games: 2 };
-let lastKind = null, turning = false, landing = false;
+const deep = (kind) => DEPTH[/^\w*/.exec(kind)[0]] ?? 1;
+// The menu's pages: home's tabs, a Locker, the leaderboard, a player, your past games, the guides. They all have the bar.
+const isMenu = (kind) => /^(home|locker|board|player|games|howto)\b/.test(kind);
+// The page lit on the bar: the one you are on, or the one this page was opened from.
+const litTab = () => { const r = route(); return r.locker ? "locker" : r.board || r.howto === "ratings" ? "ranks" : r.games ? "profile" : S.tab; };
+let lastKind = null, lastTab = null, turning = false, landing = false;
 // A page about something the server knows (a player, the leaderboard, your past games, a table) that hasn't been told yet.
 const WAIT_MS = 300;
 let waiter = null; // the timer that stops waiting; "up" once it has
@@ -899,9 +933,8 @@ function waits() {
   return kind === "wait" || (kind === "join" && S.peek === undefined);
 }
 // A page that is still waiting for its data is another screen than the page itself: its loading panel fades into it.
-// Home's tabs count as pages too, so one dissolves into the next like any other page.
+// Home's tabs count as pages too.
 const pageKind = () => { const k = screenKind(); return k + (k === "home" ? `/${S.tab}` : "") + (waits() ? "…" : ""); };
-const tabOf = (kind) => (kind?.startsWith("home/") ? kind.slice(5) : null);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function render() {
   // Play again: the results stay up until the next deal, so home does not flash past in between.
@@ -915,31 +948,32 @@ function render() {
   // Drawn before its answer is here, a page opens as one line of text and then jumps to full size. The old page stays up
   // until the answer comes, or for WAIT_MS: a slower server gets the page with its loading panel.
   if (moved && waiter !== "up" && waits()) return void (waiter ??= setTimeout(() => { waiter = "up"; render(); }, WAIT_MS));
+  const menu = moved && isMenu(kind) && isMenu(lastKind);
   // A second change while the new page is still faint would take a picture of almost nothing, and the floor stood empty
   // for a moment. It waits until the page can be seen (0.2 s or so), then goes to the last page asked for.
-  if (moved && landing && !document.hidden) return;
+  if (moved && !menu && landing && !document.hidden) return;
   clearTimeout(waiter); waiter = null;
   if (!moved && lastKind !== null && newSkin() && !calm.matches && document.startViewTransition && !document.hidden) return rescene();
-  if (!moved || calm.matches) return lastKind = kind, draw();
-  // Only the old screen is turned into a picture, which fades out over the new one. The new one is live from its first
-  // frame: a screen that is itself a picture can't be tapped until the transition ends.
-  const next = () => {
-    const old = lastKind; turning = false; lastKind = pageKind(); // what was asked for in the meantime counts
-    const deep = (k) => DEPTH[/^\w*/.exec(k)[0]] ?? 1, from = tabOf(old), to = tabOf(lastKind);
-    const way = from && to ? "side" : deep(lastKind) >= deep(old) ? "in" : "back";
-    const tabs = way === "side" ? { had: homeParts(screen), dir: Math.sign(TABS.indexOf(to) - TABS.indexOf(from)) } : null;
-    const bar = () => screen.querySelector(".tabs.nav"), home = bar()?.closest(".home");
-    let was = bar()?.getBoundingClientRect();
-    html.classList.remove("leaving"); html.dataset.way = way;
+  // From one menu page to another there is no picture and nothing to wait for: the browser keeps the old page up until
+  // the new one is painted, and then it settles in from the side its tab is on, or from a little small or large.
+  if (menu && !calm.matches) {
+    const from = NAV.indexOf(lastTab), way = deep(kind) >= deep(lastKind) ? "in" : "back", bar = screen.querySelector(".tabs.nav")?.getBoundingClientRect(), had = homeParts(screen);
+    lastKind = kind; lastTab = litTab();
     draw();
-    if (home && bar() && !bar().closest(".home") && getComputedStyle(bar()).position !== "fixed") was = null; // on a laptop it would slide out from under the picture of home's panel: it fades in with its page instead
-    html.dataset.bar = was && bar() ? "stays" : "";
+    return settle(screen, Math.sign(NAV.indexOf(lastTab) - from), way, bar, had);
+  }
+  if (!moved || calm.matches) return lastKind = kind, lastTab = litTab(), draw();
+  // Into a table and out of it, only the old screen is turned into a picture, which fades out over the new one. The new one
+  // is live from its first frame: a screen that is itself a picture can't be tapped until the transition ends.
+  const next = () => {
+    const old = lastKind; turning = false; lastKind = pageKind(); lastTab = litTab(); // what was asked for in the meantime counts
+    html.classList.remove("leaving"); html.dataset.way = deep(lastKind) >= deep(old) ? "in" : "back";
+    draw();
     landing = true;
-    arrive(screen, way, was, () => { landing = false; if (pageKind() !== lastKind) render(); }, tabs);
+    arrive(screen, html.dataset.way, () => { landing = false; if (pageKind() !== lastKind) render(); });
   };
   if (!document.startViewTransition || document.hidden) return next();
   turning = true;
-  html.classList.toggle("turntab", !!(tabOf(lastKind) && tabOf(kind))); // before lastKind moves on
   html.classList.add("leaving");
   document.startViewTransition(next).ready.catch(() => {}); // a newer transition can cut this one short; that is fine
 }
@@ -1098,8 +1132,12 @@ document.fonts.addEventListener("loadingdone", () => fitTitle(screen));
 const waiting = () => ({ crates: lockerSummary()?.crates ?? 0, asks: S.friends?.incoming.length ?? 0, on: onlineCount(S.friends) });
 // The screen this is, for paint(): home's tabs are one screen, every other address is its own.
 const show = (html) => paint(screen, html, screenKind() === "home" ? "home" : screenKind() + location.hash);
+// The bar, on the menu's pages apart from home, which has it in its panel. Not on a player's page opened from a table:
+// there the way out is the way back.
+const menuBar = (r) => ((r.player ?? r.peek) !== undefined && S.back?.[0].startsWith("#lobby=") ? "" : navHtml(litTab(), waiting(), true));
 function drawScreen() {
   bar();
+  document.documentElement.classList.toggle("nologo", !/^(lobby|table|results|join|wait)$/.test(screenKind())); // the logo is for a table's pages
   document.documentElement.classList.toggle("decks2", ((S.joined?.code ?? S.watch) === route().lobbyCode ? S.lobby?.numDecks : null) === 2);
   const r = route();
   const { askRank, askStrength, askControl } = net;
@@ -1107,22 +1145,24 @@ function drawScreen() {
   const banner = code && !S.quick ? seatBanner({ code, here: !!S.joined, name: loadSession()?.name, lobby: S.joined ? S.lobby : S.seated, pending: S.pending }) : "";
   if (r.board) {
     shown = null;
-    show(boardHtml(S.board, S.boardAll, S.friends, S.season));
+    const list = () => screen.querySelector(".boardlist"), first = !list();
+    show(menuBar(r) + boardHtml(S.board, S.boardAll, S.friends, S.season, S.boardPage));
+    if (first) list().scrollTop = S.boardTop; // back from a player's page: where you left it
     return;
   }
   if (r.locker) {
     shown = null;
-    show(navHtml("locker", waiting()) + lockerHtml());
+    show(menuBar(r) + lockerHtml());
     return;
   }
   if (r.peek) {
     shown = null;
-    show(peekHtml(r.peek, S.player?.ask === r.peek ? S.player : undefined));
+    show(menuBar(r) + peekHtml(r.peek, S.player?.ask === r.peek ? S.player : undefined));
     return;
   }
   if (r.player) {
     shown = null;
-    show(profileHtml(S.player?.ask === r.player ? S.player : { ask: r.player, wait: true }, null, undefined, undefined, undefined, undefined, undefined, S.friends, { back: S.back }));
+    show(menuBar(r) + profileHtml(S.player?.ask === r.player ? S.player : { ask: r.player, wait: true }, null, undefined, undefined, undefined, undefined, undefined, S.friends, { back: S.back }));
     return;
   }
   if (r.games) {
@@ -1131,18 +1171,19 @@ function drawScreen() {
     const key = `games:${list?.map((m) => m.id + m.hands)}:${match?.id}:${match?.hands.length}:${hand}:${err}`;
     if (shown === key) return;
     shown = key;
-    paint(screen, gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" }), null);
+    paint(screen, menuBar(r) + gamesHtml({ list, match, hand, err, code: S.pastCode ?? "" }), null);
     if (match?.hands[hand]) mountExtra("review", $("review"), { record: match.hands[hand].record, names: match.names, agents: S.agents, askRank, askStrength, askControl, me: match.me }, "mountReview");
     return;
   }
   if (r.howto) {
     shown = null;
-    show(howtoHtml(S.howto, r.howto, !!code));
+    show(menuBar(r) + howtoHtml(S.howto, r.howto, !!code));
     return;
   }
+  const back = backLink(...(S.back ?? ["#howto", "How to play"]));
   if (r.scenario !== undefined && code) {
     shown = null;
-    show(`<div class="narrow">${banner}<section class="panel"><h2>Practice a position</h2><p>You're in the middle of a match. Finish it (or wait for it to end), then come back to practice.</p></section></div>`);
+    show(`<div class="narrow">${back}${banner}<section class="panel"><h2>Practice a position</h2><p>You're in the middle of a match. Finish it (or wait for it to end), then come back to practice.</p></section></div>`);
     return;
   }
   if (r.scenario !== undefined) {
@@ -1151,7 +1192,7 @@ function drawScreen() {
     shown = key;
     let scenario = null;
     try { scenario = r.scenario ? decodeScenario(r.scenario) : null; } catch { S.error = "That position link is damaged or incomplete, so it can't be opened."; bar(); }
-    paint(screen, `${banner}<div id="extra"></div>`, null);
+    paint(screen, `${back}${banner}<div id="extra"></div>`, null);
     mountExtra("scenario-editor", $("extra"), {
       scenario, agents: S.agents, askRank, askStrength, askControl,
       onPlay(sc) {
@@ -1256,6 +1297,16 @@ function send(msg) {
   if (msg.type === "create" || msg.type === "join") S.retry = msg;
   if (!net.send(msg)) { S.pending = false; S.quick = null; S.error = "Not connected to the server. Wait a moment and try again."; }
   render();
+}
+
+// Take a chair at table `code`: your own seat back if it is yours, and one table at a time.
+function sitAt(code, name) {
+  const mine = tableCode();
+  S.joinCode = code; S.quick = null;
+  if (mine === code) return rejoin();
+  if (mine && freeToGo()) dropSeat();
+  else if (mine) { S.error = oneTable(mine); S.errAt = "code"; return render(); }
+  send({ type: "join", code, name, pid });
 }
 
 function rejoin() {
@@ -1556,16 +1607,14 @@ screen.addEventListener("click", (e) => {
     if (typed) store.set(typed);
     const name = typed || S.profile?.name || "Player";
     const code = act === "join" ? val("code").toUpperCase() : null;
-    S.joinCode = code;
     if (act === "join" && !code) { S.error = "Enter the table code from your invite link."; S.errAt = "code"; return render(); }
+    if (act === "join") return sitAt(code, name);
     const mine = tableCode();
-    if (mine && code === mine) return rejoin();
     if (mine && freeToGo()) dropSeat();
-    else if (mine) { S.error = oneTable(mine); S.errAt = act === "join" ? "code" : "create"; return render(); }
+    else if (mine) { S.error = oneTable(mine); S.errAt = "create"; return render(); }
     const { numPlayers, numDecks, target, clock, botWait } = S.setup;
     S.quick = act === "quick" && quickBot(numPlayers) ? "open" : null;
-    if (act !== "join") send({ type: "create", name, pid, numPlayers, numDecks, target, moveSecs: clock, botWait });
-    else send({ type: "join", code, name, pid });
+    send({ type: "create", name, pid, numPlayers, numDecks, target, moveSecs: clock, botWait });
   } else if (act === "rejoin") rejoin();
   else if (act === "forfeit") {
     // Give the saved seat up for good, so this browser is free to sit at another table. First click arms.
@@ -1616,6 +1665,11 @@ screen.addEventListener("click", (e) => {
   } else if (act === "pastCode") {
     S.pastCode = val("pastcode").toUpperCase();
     if (S.pastCode) net.send({ type: "game", code: S.pastCode, pid });
+  } else if (act === "boardPage") {
+    const to = Number(e.target.closest("[data-page]").dataset.page), list = screen.querySelector(".boardlist"), dir = Math.sign(to - S.boardPage);
+    S.boardPage = to; render();
+    list.scrollTop = 0;
+    if (!calm.matches) turnPage(list, dir);
   } else if (act === "tab") setTab(e.target.closest("[data-tab]").dataset.tab);
   else if (act === "start") send({ type: "start" });
   else if (act === "nextHand") send({ type: "nextHand" });
@@ -1755,7 +1809,8 @@ document.addEventListener("touchstart", () => {}, { passive: true }); // iOS sho
 
 screen.addEventListener("change", (e) => {
   if (e.target.name !== "boardall") return;
-  S.boardAll = e.target.value === "all";
+  S.boardAll = e.target.value === "all"; S.boardPage = 0;
+  screen.querySelector(".boardlist")?.scrollTo(0, 0);
   pref.set("boardAll", S.boardAll ? "1" : "0");
   net.send({ type: "leaderboard", pid, all: S.boardAll });
 });
@@ -1828,13 +1883,14 @@ function goBack() {
 const App = window.Capacitor?.Plugins?.App;
 App?.addListener?.("backButton", goBack);
 window.addEventListener("hashchange", (e) => {
-  if (route().player) S.back = cameFrom(new URL(e.oldURL).hash, S.tab) ?? S.back;
+  if (route().player || route().scenario !== undefined) S.back = cameFrom(new URL(e.oldURL).hash, S.tab) ?? S.back;
+  if (route().home) S.boardPage = S.boardTop = 0; else S.boardTop = screen.querySelector(".boardlist")?.scrollTop ?? S.boardTop;
   takeCodeLink();
   // Navigating off a watched table stops watching it.
   if (S.watch && route().lobbyCode !== S.watch) { net.send({ type: "leave" }); Object.assign(S, { watch: null, view: null, trayUp: null, lobby: null, st: null, over: null, final: null }); }
   if (TAB_HASH[location.hash]) S.tab = TAB_HASH[location.hash];
   if (route().locker) fetchLocker(); // crates earned since the last fetch (a match just won) show up
-  S.error = ""; S.errAt = null; S.peek = undefined; if (route().howto) S.howto = 0; peekAll(); startTutorial(); render(); });
+  S.error = ""; S.errAt = null; S.peek = undefined; S.asked = null; if (route().howto) S.howto = 0; peekAll(); startTutorial(); render(); });
 render();
 whenCalm(() => document.documentElement.classList.remove("boot")); // the sheet over the page as it starts (motion.css)
 
