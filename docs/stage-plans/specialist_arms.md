@@ -78,7 +78,8 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 | 2b | Add the 11% draw and the extra rows in `self_play_hand`, using `replay_moves` (`src/stacker/decision_table.py`, already tested) | main hand changed by play-outs; wrong seat's score; later play-out moves stored; off-switch not identical to today |
 | 3 | Allow a self-play run to start from a checkpoint (`train` refuses it today) | silently starting from random weights |
 | 4 | Learning-rate ramp | ramp never reaching full rate |
-| 5 | Flags in `scripts/train_dmc.py`, config record | arm and control differing in anything else |
+| 5a | `train` gets the ExIt switch and hands it to every actor. Each hand's ExIt draws come from its own stream; the log counts the extra rows | ExIt changing the deals or the play; every hand repeating the same draws; a wrong count; an "ExIt" run that is really the control |
+| 5b | Flags in `scripts/train_dmc.py` for ExIt, the ramp and a plain self-play start net; ExIt's settings go in the config record. The ExIt arm is refused unless every setting but ExIt's own, the arm and base-run names, `updates` and `device` equals its control's | arm and control differing in anything else; a flag saved but never handed to `train`; a mistyped setting let through because its flag was typed; a start net with no arm name |
 
 **Gates before the run:** shapes; one batch overfits; starting loss 0.21–0.38 (the 300M net ended near 0.29, random weights start near 1.15); same seed gives identical rows, and training deals never overlap test deals; scoring the same data twice is identical; one extra row decoded back to cards; shuffled scores teach nothing.
 

@@ -16,8 +16,8 @@ pieces, in build order:
 - The close late choices: moves_to_play_out names the other moves worth trying at a choice the net
   finds close, for the expert iteration (ExIt) arm (stage plan specialist_arms, step 2).
   extra_rows_at_choice plays those moves to the end at a random share of such choices and makes
-  one more sample of each. self_play_hand calls it when it is given exit_rng; no training run
-  gives it one yet.
+  one more sample of each. self_play_hand calls it when it is given exit_rng, which actor_loop
+  makes for every hand of a run with exit_arm on.
 - The samples: self_play_hand plays one hand with the net in every seat and records each
   decision. A decision's training target is the score its seat got when the hand ended (the
   Monte-Carlo return), so the targets are filled in only after the hand is over.
@@ -1082,6 +1082,7 @@ def actor_loop(
     heuristic_chair=False,
     frozen_agent=None,
     oracle_ranks=NO_ORACLE,
+    exit_arm=False,
 ):
     """
     Plays hands forever and queues their samples: the target function of one actor process
@@ -1090,10 +1091,11 @@ def actor_loop(
     actor_net: a QNet whose weights are in shared memory. The learner writes new weights into
       that memory, so this actor's next forward pass uses them without being told.
     sample_queue: a bounded multiprocessing queue. Each item put on it is
-      (actor_id, hand_index, None, samples): the samples of one finished hand, as
-      self_play_hand gives them, and its hand number. The None stands where a fast actor puts
-      the weight version it held (fast_actor_loop): this actor plays on the shared net itself,
-      so it holds no copy that could be behind.
+      (actor_id, hand_index, None, samples, num_extra_rows): the samples of one finished hand,
+      as self_play_hand gives them, its hand number, and how many of those samples are ExIt's
+      extra rows. The None stands where a fast actor puts the weight version it held
+      (fast_actor_loop): this actor plays on the shared net itself, so it holds no copy that
+      could be behind.
     epsilon: exploration probability, passed to self_play_hand.
     history_window: int, the run's history window, passed to self_play_hand. The samples arrive
       at the learner already encoded at this window, so the learner needs no window of its own.
@@ -1103,6 +1105,8 @@ def actor_loop(
       each hand one learning seat, drawn after the deal, plays actor_net and gives the samples;
       the other three play frozen_agent, as fixed_policy_agent built it once in train.
     oracle_ranks: passed to self_play_hand; NO_ORACLE except in an oracle-input arm.
+    exit_arm: True adds ExIt's extra rows to every hand's samples (extra_rows_at_choice). False,
+      the control, plays the same deals and makes none.
     Raises ValueError for heuristic_chair together with frozen_agent: they are separate arms.
     """
     if heuristic_chair and frozen_agent is not None:
@@ -1137,10 +1141,17 @@ def actor_loop(
             fixed_seats = tuple(frozen_seats)
             fixed_agent = frozen_agent
 
+        # ExIt's coin flips and play-outs draw from a stream of their own, one per hand. Taking
+        # them from hand_rng would change the real hand's later random moves, and the arm and its
+        # control would no longer play alike from the same deals.
+        exit_rng = None
+        if exit_arm:
+            exit_rng = random.Random(hand_stream_name(seed, actor_id, hands_played) + ":exit")
+
         # The learner may be writing new weights while this hand is played, with no lock, as
         # in DouZero: a decision can be scored by a mix of the old and new weights, which
         # differ by one small update.
-        samples, _ = self_play_hand(
+        samples, trace = self_play_hand(
             state,
             actor_net,
             epsilon,
@@ -1149,14 +1160,21 @@ def actor_loop(
             fixed_seats,
             fixed_agent,
             oracle_ranks,
+            exit_rng,
         )
+
+        # An ExIt hand has the net in every seat, so it has one sample per move played (the trace)
+        # and every sample past those is an extra row.
+        num_extra_rows = 0
+        if exit_arm:
+            num_extra_rows = len(samples) - len(trace)
 
         # put waits while the queue is full. That wait is the brake: actors cannot make
         # samples faster than the learner uses them and fill memory.
         # ponytail: the queue copies each hand's samples (about 1 MB) to the learner process.
         # DouZero avoids the copy with shared-memory buffers; switch if the throughput probe
         # shows the queue is the bottleneck.
-        sample_queue.put((actor_id, hands_played, None, samples))
+        sample_queue.put((actor_id, hands_played, None, samples, num_extra_rows))
         hands_played += 1
 
 
@@ -1187,9 +1205,10 @@ def fast_actor_loop(
     shared_net, version: from make_shared_nets, the net on this actor's device that the
       learner writes into, and the shared version counter.
     sample_queue: a bounded multiprocessing queue. Each item put on it is
-      (actor_id, hand_index, held_updates, samples): one finished hand's samples as
+      (actor_id, hand_index, held_updates, samples, 0): one finished hand's samples as
       self_play_hand gives them, its hand number, and how many learner updates the weights
-      that played its last decision include.
+      that played its last decision include. The 0 stands where actor_loop puts its count of
+      ExIt's extra rows: the fast actor makes none.
     epsilon, history_window: as in actor_loop.
     hands: int, hands kept in play at once.
     """
@@ -1221,7 +1240,7 @@ def fast_actor_loop(
         for slot, samples in finished:
             # put waits while the queue is full: the brake that keeps actors from running
             # ahead of the learner, as in actor_loop.
-            sample_queue.put((actor_id, slot.hand_index, held_updates, samples))
+            sample_queue.put((actor_id, slot.hand_index, held_updates, samples, 0))
 
         # Every finished slot gets the next hand of the stream, so the actor stays at `hands`.
         for position in range(len(slots)):
@@ -1263,6 +1282,7 @@ def train(
     start_checkpoint=None,
     oracle_ranks=NO_ORACLE,
     ramp_updates=0,
+    exit_arm=False,
 ):
     """
     Runs the training loop with actors in their own processes (spec parts 7-9 and 12).
@@ -1326,6 +1346,12 @@ def train(
       learning_rate to all of it (ramped_learning_rate). 0, the control, uses learning_rate
       throughout. Extra reuse updates use the rate of their fresh batch. Each log line has the
       rate used, learning_rate.
+    exit_arm: True is the ExIt arm (stage plan specialist_arms, step 2): the actors play out the
+      other top moves at a share of the close late choices and send them as extra samples, which
+      are trained on, and counted in samples_total, like any other. Only the actor_loop self-play
+      path makes them, so it is refused with fast_actor, heuristic_chair, fixed_policy and
+      oracle_ranks. Each log line has extra_rows_total: how many extra rows the learner has
+      received so far, those still waiting for a batch included. False is the control, always 0.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1351,6 +1377,12 @@ def train(
     if len(oracle_ranks) > 0:
         if fast_actor or heuristic_chair or fixed_policy is not None:
             raise ValueError("oracle_ranks runs on plain self-play only (actor_loop)")
+    # ExIt's extra rows are made in actor_loop's self-play hands only. The fast actor would skip
+    # them and train the control under the arm's name. The others would stop every actor at its
+    # first hand.
+    if exit_arm:
+        if fast_actor or heuristic_chair or fixed_policy is not None or len(oracle_ranks) > 0:
+            raise ValueError("exit_arm runs on plain self-play only (actor_loop)")
     oracle_dim = oracle_dim_of(oracle_ranks)
 
     # Built once here, before any actor starts: a frozen checkpoint that cannot be read fails
@@ -1464,6 +1496,7 @@ def train(
                     heuristic_chair,
                     frozen_agent,
                     oracle_ranks,
+                    exit_arm,
                 ),
                 daemon=True,
             )
@@ -1488,6 +1521,9 @@ def train(
     samples_by_actor = []
     for _ in range(num_actors):
         samples_by_actor.append(0)
+    # ExIt's extra rows received so far. About 4% of the samples is expected of the 300M net; a
+    # count of 0 in an ExIt run means the arm is not on.
+    extra_rows_total = 0
 
     try:
         # "x": create the file, and fail if it is there after all.
@@ -1500,11 +1536,12 @@ def train(
                 hand_lags = []
                 while len(waiting_samples) < samples_per_update:
                     # Raises queue.Empty after the timeout: see QUEUE_TIMEOUT_SECONDS.
-                    actor_id, _, held_updates, samples = sample_queue.get(
+                    actor_id, _, held_updates, samples, num_extra_rows = sample_queue.get(
                         timeout=QUEUE_TIMEOUT_SECONDS
                     )
                     waiting_samples.extend(samples)
                     samples_by_actor[actor_id] += len(samples)
+                    extra_rows_total += num_extra_rows
                     if held_updates is not None:
                         hand_lags.append(update_index - held_updates)
                 batch = waiting_samples[:samples_per_update]
@@ -1592,6 +1629,7 @@ def train(
                     "learner_seconds": update_end - learner_start,
                     "samples_per_second": samples_per_update / (update_end - update_start),
                     "samples_by_actor": list(samples_by_actor),
+                    "extra_rows_total": extra_rows_total,
                     "actor_lag_mean": actor_lag_mean,
                     "actor_lag_max": actor_lag_max,
                 }

@@ -11,6 +11,10 @@ The samples: every decision of a hand is stored, forced ones included; each stor
 the action that was played; each return is the deciding seat's own final score.
 The extra rows (ExIt arm): turning them on leaves the hand and its own samples as they were; each
 one is the tried move with the score its seat gets when the whole hand is played again that way.
+The ExIt switch: with it on, an actor plays the control's hands and adds the extra rows each
+hand's own stream gives; train hands it to every actor and logs how many extra rows came in.
+The ExIt command line: the arm and its control reach train with the same settings but for ExIt;
+the script refuses the arm if anything else differs, and a start net with no arm tag.
 The batch: one action row per sample (K = 1), returns with one axis.
 The update: the loss falls on a fixed batch; one step moves every parameter; a gradient longer
 than MAX_GRAD_NORM is cut to exactly that length; gradients left from an earlier update are
@@ -37,6 +41,7 @@ Seeds start at 10: seeds 0-2 are kept for confirm runs.
 
 import argparse
 import functools
+import inspect
 import json
 import math
 import os
@@ -124,6 +129,9 @@ GAP_JUST_CLOSE = 0.0979
 GAP_JUST_CLEAR = 0.0981
 # Names the random stream of the extra rows' draws and play-outs in the tests.
 EXIT_STREAM = "exit-test"
+# The extra-row counts two hands report to train, and the running totals its log should show.
+EXIT_COUNTS = (3, 5)
+EXIT_RUNNING_TOTALS = [3, 8]
 
 # Lockstep gate: 8 hands of one actor's stream, at the batched gate's epsilon so both explore
 # and greedy picks happen.
@@ -634,12 +642,14 @@ def test_fast_actor_plays_its_own_streams():
 
     seen = set()
     actors_seen = set()
-    for actor_id, hand_index, held_updates, samples in items:
+    for actor_id, hand_index, held_updates, samples, num_extra_rows in items:
         assert (actor_id, hand_index) not in seen
         seen.add((actor_id, hand_index))
         actors_seen.add(actor_id)
         # No learner ran, so the version stayed 0 and the first refresh took update 0.
         assert held_updates == 0
+        # The fast actor makes no ExIt rows.
+        assert num_extra_rows == 0
         rng = random.Random(hand_stream_name(LOCKSTEP_SEED, actor_id, hand_index))
         expected, _ = self_play_hand(new_hand(NUM_PLAYERS, rng), net, BATCHED_EPSILON, rng)
         assert samples_equal(samples, expected)
@@ -1032,12 +1042,15 @@ def test_actor_plays_the_hands_its_stream_names():
 
             hands = []
             for item_index in range(len(sample_queue.items)):
-                queued_actor_id, hand_index, held_updates, samples = sample_queue.items[item_index]
+                queued_item = sample_queue.items[item_index]
+                queued_actor_id, hand_index, held_updates, samples, num_extra_rows = queued_item
                 # Each queued item is labelled with the actor and the hand number that played
                 # it; the old actor holds no copy of the weights, so it has no version.
                 assert queued_actor_id == actor_id
                 assert hand_index == item_index
                 assert held_updates is None
+                # ExIt is off by default, so no sample is an extra row.
+                assert num_extra_rows == 0
                 hands.append(samples)
             assert len(hands) == STREAM_GATE_HANDS
             hands_by_actor.append(hands)
@@ -1057,6 +1070,47 @@ def test_actor_plays_the_hands_its_stream_names():
     # not play the same deal twice. Without this, training would count one hand many times.
     assert not samples_equal(hands_by_actor[0][0], hands_by_actor[1][0])
     assert not samples_equal(hands_by_actor[0][0], hands_by_actor[0][1])
+
+
+def test_exit_actor_plays_the_control_hands_and_adds_their_extra_rows(monkeypatch):
+    # catches: ExIt changing the deals or the play; every hand, or every actor, repeating the same
+    # draws; the extra rows counted wrong.
+    # Half of the close late choices are played out, so which ones are depends on the draws.
+    monkeypatch.setattr("stacker.dmc.EXIT_PLAY_OUT_CHANCE", 0.5)
+    q_net = seeded_net()
+    threads_before = torch.get_num_threads()
+    sample_queue = StoppingQueue(STREAM_GATE_HANDS)
+    try:
+        with pytest.raises(QueueFull):
+            actor_loop(
+                STREAM_ACTOR, DEV_SEED, q_net, sample_queue, BATCHED_EPSILON, HISTORY_WINDOW,
+                exit_arm=True,
+            )
+    finally:
+        torch.set_num_threads(threads_before)
+
+    assert len(sample_queue.items) == STREAM_GATE_HANDS
+    for hand_index in range(STREAM_GATE_HANDS):
+        samples = sample_queue.items[hand_index][3]
+        num_extra_rows = sample_queue.items[hand_index][4]
+        stream_name = hand_stream_name(DEV_SEED, STREAM_ACTOR, hand_index)
+
+        # The hand as the control plays it: the same stream, no ExIt.
+        control_rng = random.Random(stream_name)
+        control_samples, _ = self_play_hand(
+            new_hand(NUM_PLAYERS, control_rng), q_net, BATCHED_EPSILON, control_rng
+        )
+        assert samples_equal(samples[: len(control_samples)], control_samples)
+        assert num_extra_rows == len(samples) - len(control_samples)
+        assert num_extra_rows > 0
+
+        # The hand played again with this hand's own ExIt stream gives the same extra rows.
+        hand_rng = random.Random(stream_name)
+        expected_samples, _ = self_play_hand(
+            new_hand(NUM_PLAYERS, hand_rng), q_net, BATCHED_EPSILON, hand_rng,
+            exit_rng=random.Random(stream_name + ":exit"),
+        )
+        assert samples_equal(samples, expected_samples)
 
 
 def chair_hand(monkeypatch, fixed_seats=(CHAIR_TEST_SEAT,)):
@@ -1518,6 +1572,67 @@ def test_train_passes_the_arm_settings_on(tmp_path, monkeypatch):
             assert history.shape == (ARM_HISTORY_WINDOW, MOVE_DIM)
 
 
+def test_train_turns_exit_on_in_every_actor_and_counts_its_rows(tmp_path, monkeypatch):
+    # catches: an "ExIt" run whose actors never got the switch, which is the control under the
+    # arm's name; the log's count restarting at each update instead of running on.
+    samples, _ = dealt_hand_samples()
+    actor_settings = []
+
+    class FilledQueue:
+        """Holds one ready hand per update, in place of the hands the actors would send."""
+
+        def __init__(self, maxsize):
+            self.items = []
+            for hand_index in range(len(EXIT_COUNTS)):
+                self.items.append((0, hand_index, None, samples, EXIT_COUNTS[hand_index]))
+
+        def get(self, timeout):
+            return self.items.pop(0)
+
+    class ActorNeverStarted:
+        """Keeps the settings an actor was given, by name, and starts no process."""
+
+        def __init__(self, target, args, daemon):
+            actor_settings.append(inspect.signature(target).bind(*args).arguments)
+
+        def start(self):
+            pass
+
+        def terminate(self):
+            pass
+
+        def join(self):
+            pass
+
+    class FakeContext:
+        Queue = FilledQueue
+        Process = ActorNeverStarted
+
+    def fake_get_context(method):
+        return FakeContext()
+
+    monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
+    # One hand fills one batch, so update n trains on hand n.
+    train(
+        DEV_SEED,
+        SMOKE_ACTORS,
+        tmp_path,
+        len(EXIT_COUNTS),
+        samples_per_update=len(samples),
+        exit_arm=True,
+    )
+
+    assert len(actor_settings) == SMOKE_ACTORS
+    for settings in actor_settings:
+        assert settings["exit_arm"] is True
+
+    logged_totals = []
+    with open(tmp_path / "log.jsonl") as log_file:
+        for line in log_file:
+            logged_totals.append(json.loads(line)["extra_rows_total"])
+    assert logged_totals == EXIT_RUNNING_TOTALS
+
+
 def test_two_actors_feed_the_learner(tmp_path):
     q_net, actor_net = train(
         DEV_SEED,
@@ -1878,6 +1993,8 @@ def test_actor_flags_need_fast_actor():
 
 # Off the default pool size, so a size dropped on the way to train() shows.
 SCRIPT_REUSE_POOL_SAMPLES = 5000
+# The ramp length the ExIt command-line tests ask for; the script's default is no ramp.
+SCRIPT_RAMP_UPDATES = 7
 
 
 class TrainReached(Exception):
@@ -1949,6 +2066,117 @@ def test_train_script_takes_a_best_response_shape_from_its_start(monkeypatch, tm
     assert received["history_hidden"] == ARM_HISTORY_HIDDEN
     assert received["history_window"] == ARM_HISTORY_WINDOW
     assert received["head"] == HEAD_CLASSIFIER
+
+
+def script_run(monkeypatch, tmp_path, run_name, flags):
+    """
+    Runs the training script's main() up to the point where it would start training.
+    run_name: the run's directory name under tmp_path. flags: list of words, the command line
+      after the settings every run here shares.
+    Returns (config, settings): the config.json the script wrote, and the keyword settings it
+      handed to train. A refusal by the script (SystemExit) is passed on.
+    """
+    settings = {}
+
+    def recording_train(*args, **kwargs):
+        settings.update(kwargs)
+        raise TrainReached
+
+    monkeypatch.setattr(train_dmc, "RUNS_ROOT", tmp_path)
+    monkeypatch.setattr(train_dmc, "train", recording_train)
+    shared_words = [
+        "train_dmc.py", "--actors", "1", "--updates", "1", "--optimizer", "adam",
+        "--run-name", run_name,
+    ]
+    monkeypatch.setattr(sys, "argv", shared_words + flags)
+    with pytest.raises(TrainReached):
+        train_dmc.main()
+    run_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / run_name
+    with open(run_dir / "config.json") as config_file:
+        config = json.load(config_file)
+    return config, settings
+
+
+def exit_pair_flags():
+    """The flags the ExIt arm and its control share: a saved start net, the ramp, one seed."""
+    start_run_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / "start-net"
+    return [
+        "--seed", str(DEV_SEED + 1),
+        "--start-from", str(start_run_dir / "checkpoint_000001.pt"),
+        "--ramp-updates", str(SCRIPT_RAMP_UPDATES),
+    ]
+
+
+def test_exit_arm_and_its_control_differ_only_in_exit(monkeypatch, tmp_path):
+    # catches: the arm and its control differing in anything but ExIt; the start net, the ramp or
+    # the ExIt switch saved in config.json but not handed to train; ExIt's settings not saved;
+    # the net's shape taken from the script's defaults instead of the start net's run.
+    start_config, _ = script_run(
+        monkeypatch, tmp_path, "start-net",
+        ["--seed", str(DEV_SEED), "--width", str(ARM_WIDTH)],
+    )
+    pair_flags = exit_pair_flags()
+    control_config, control_settings = script_run(
+        monkeypatch, tmp_path, "control",
+        pair_flags + ["--arm", "exit-control", "--base-run", "start-net"],
+    )
+    exit_config, exit_settings = script_run(
+        monkeypatch, tmp_path, "exit",
+        pair_flags + ["--exit-arm", "--arm", "exit", "--base-run", "control"],
+    )
+
+    # What the two runs train with: the same start net, ramp and shape, and ExIt in one only.
+    start_checkpoint = pair_flags[pair_flags.index("--start-from") + 1]
+    assert control_settings["start_checkpoint"] == str(Path(start_checkpoint).resolve())
+    assert control_settings["fixed_policy"] is None
+    assert control_settings["ramp_updates"] == SCRIPT_RAMP_UPDATES
+    assert control_settings["width"] == start_config["width"] == ARM_WIDTH
+    assert control_settings["exit_arm"] is False
+    assert exit_settings["exit_arm"] is True
+    exit_settings["exit_arm"] = False
+    assert exit_settings == control_settings
+
+    # What the two records say.
+    exit_only = {}
+    for key in exit_config:
+        if key not in control_config:
+            exit_only[key] = exit_config[key]
+        elif key not in ("arm", "base_run"):
+            assert exit_config[key] == control_config[key], key
+    assert exit_only == {
+        "exit_arm": True,
+        "exit_max_unseen": 25,
+        "exit_close_gap": 0.098,
+        "exit_top_moves": 3,
+        "exit_play_out_chance": 0.11,
+    }
+
+
+def test_script_refuses_an_exit_arm_unlike_its_control(monkeypatch, tmp_path):
+    # catches: a mistyped setting let through because its flag is on the command line, which is
+    # enough for every other arm; a start net with neither --best-response-of nor --arm, which
+    # is most likely a best response with a flag forgotten.
+    script_run(
+        monkeypatch, tmp_path, "start-net", ["--seed", str(DEV_SEED), "--width", str(ARM_WIDTH)]
+    )
+    pair_flags = exit_pair_flags()
+    script_run(
+        monkeypatch, tmp_path, "control",
+        pair_flags + ["--arm", "exit-control", "--base-run", "start-net"],
+    )
+
+    # The last --ramp-updates on the line is the one argparse keeps.
+    with pytest.raises(SystemExit) as refusal:
+        script_run(
+            monkeypatch, tmp_path, "exit",
+            pair_flags + ["--exit-arm", "--arm", "exit", "--base-run", "control"]
+            + ["--ramp-updates", str(SCRIPT_RAMP_UPDATES + 1)],
+        )
+    assert "ramp_updates" in str(refusal.value)
+
+    with pytest.raises(SystemExit) as refusal:
+        script_run(monkeypatch, tmp_path, "no-tag", pair_flags)
+    assert "--arm" in str(refusal.value)
 
 
 def test_reuse_pool_keeps_the_newest_samples():

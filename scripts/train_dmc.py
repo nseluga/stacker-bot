@@ -40,6 +40,15 @@ names the frozen policy (heuristic, random, greedy, or a checkpoint path); --sta
 checkpoint the net starts from. The net's sizes, window and head come from that checkpoint's
 config.json, so the net flags are refused with it; today's actor only, so --fast-actor is too:
     ... --best-response-of <ckpt> --start-from <ckpt> --optimizer adam --lr 3e-4 --epsilon 0.01
+Self-play that carries on from a saved net (stage plan specialist_arms, step 2): --start-from
+without --best-response-of. It needs --arm, so a best response with its --best-response-of
+forgotten is refused. --ramp-updates grows the learning rate from 10% to full over that many
+updates, because the optimizer starts with no memory of the earlier run:
+    ... --start-from <ckpt> --ramp-updates 750 --arm exit-control --base-run <the start net's run>
+The ExIt arm is the same run plus --exit-arm, which also trains on the other top moves of some
+close late choices. Its base run is its control, and it is refused unless every setting but
+ExIt's own and those in EXIT_FREE_KEYS matches, named by a flag or not:
+    ... --start-from <ckpt> --ramp-updates 750 --exit-arm --arm exit --base-run <the control>
 A run for another milestone names its slug (default specialist_explore, M3); an M4 run:
     ... --slug specialist
 Output, under runs/<slug>/<run-name>/ (gitignored):
@@ -48,7 +57,7 @@ Output, under runs/<slug>/<run-name>/ (gitignored):
                   returns, gradient norm, wait and learner seconds, samples/s
     checkpoint_<updates done>.pt   the learner's weights (a QNet state_dict, held on the CPU);
                   checkpoint_000000.pt is the net before any update: random weights,
-                  or the --start-from weights for a best response
+                  or the --start-from weights
 The default run name is <config>_dmc_<machine>_a<actors>_u<updates>_seed<seed>, with _shuffled
 at the end for the label-shuffle control, _fast for a fast-actor run, _br for a best response
 and _<arm> at the end of an arm. A name given with
@@ -74,6 +83,10 @@ from stacker.dmc import (
     CONTROL_OPTIMIZER,
     CONTROL_REUSE_UPDATES,
     EPSILON,
+    EXIT_CLOSE_GAP,
+    EXIT_MAX_UNSEEN,
+    EXIT_PLAY_OUT_CHANCE,
+    EXIT_TOP_MOVES,
     FAST_ACTOR_HANDS,
     FIXED_POLICY_HEURISTIC,
     FIXED_POLICY_GREEDY,
@@ -82,6 +95,7 @@ from stacker.dmc import (
     MAX_GRAD_NORM,
     NUM_PLAYERS,
     QUEUE_MAX_HANDS,
+    RAMP_START_SHARE,
     RMSPROP_ALPHA,
     RMSPROP_EPS,
     RMSPROP_MOMENTUM,
@@ -133,8 +147,12 @@ DEFAULT_ACTOR_DEVICES = "cpu"
 # The config.json keys a fast-actor run adds. Writing --fast-actor names all three for the base
 # run check, so the defaults of the other two are not refused as unnamed differences.
 FAST_ACTOR_KEYS = ("fast_actor", "actor_hands", "actor_devices")
-# The flags that set the net's shape. A best response takes its shape from --start-from's run,
-# so naming one of these with it is refused: the run would mix two shapes.
+# The config.json keys that may differ between the ExIt arm and its control besides ExIt's own.
+# updates: the control may train longer, to match ExIt's hours. device: which GPU the learner
+# is on, so the two can run side by side.
+EXIT_FREE_KEYS = ("arm", "base_run", "updates", "device")
+# The flags that set the net's shape. A run with --start-from takes its shape from that net's
+# run, so naming one of these with it is refused: the run would mix two shapes.
 NET_SHAPE_FLAGS = ("--width", "--layers", "--history-hidden", "--history-window", "--head")
 # The frozen policies --best-response-of takes by name; any other value is a checkpoint path.
 NAMED_FIXED_POLICIES = (FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM, FIXED_POLICY_GREEDY)
@@ -299,7 +317,20 @@ def main():
         " path",
     )
     parser.add_argument(
-        "--start-from", help="checkpoint a best response starts from; sets the net's shape"
+        "--start-from",
+        help="checkpoint the net starts from, for a best response or for more self-play (needs"
+        " --arm); sets the net's shape",
+    )
+    parser.add_argument(
+        "--ramp-updates",
+        type=int,
+        default=0,
+        help="updates over which the learning rate climbs to its full value (0 = no ramp)",
+    )
+    parser.add_argument(
+        "--exit-arm",
+        action="store_true",
+        help="ExIt arm: also train on the other top moves of some close late choices",
     )
     parser.add_argument(
         "--oracle-group",
@@ -352,19 +383,24 @@ def main():
         raise SystemExit("--reuse-pool-samples needs --reuse-updates")
     if args.heuristic_chair and args.fast_actor:
         raise SystemExit("--heuristic-chair runs on today's actor only; drop --fast-actor")
-    # A best response: both flags or neither, never with the fast actor or the chair, and
-    # its net's shape read from the start checkpoint's run (stage plan specialist, stage 2).
-    if (args.best_response_of is None) != (args.start_from is None):
-        raise SystemExit("--best-response-of and --start-from go together")
-    if args.best_response_of is not None:
+    # A best response attacks a policy it starts from, so it needs a start net.
+    if args.best_response_of is not None and args.start_from is None:
+        raise SystemExit("--best-response-of needs --start-from")
+    # A start net alone is self-play that carries on from it. A forgotten --best-response-of
+    # looks the same, so self-play must say what it is with an arm tag.
+    if args.start_from is not None and args.best_response_of is None and args.arm is None:
+        raise SystemExit("--start-from without --best-response-of is self-play: name it with --arm")
+    # A run from a saved net: never with the fast actor or the chair, and the net's shape is
+    # read from the start checkpoint's run.
+    if args.start_from is not None:
         if args.fast_actor:
-            raise SystemExit("--best-response-of runs on today's actor only; drop --fast-actor")
+            raise SystemExit("--start-from runs on today's actor only; drop --fast-actor")
         if args.heuristic_chair:
-            raise SystemExit("--best-response-of and --heuristic-chair are separate arms")
+            raise SystemExit("--start-from and --heuristic-chair are separate arms")
         for word in sys.argv[1:]:
             for flag in NET_SHAPE_FLAGS:
                 if word == flag or word.startswith(flag + "="):
-                    raise SystemExit(f"{flag}: a best response takes its shape from --start-from")
+                    raise SystemExit(f"{flag}: the net's shape comes from --start-from")
         start_config_path = Path(args.start_from).parent / "config.json"
         if not start_config_path.exists():
             raise SystemExit(f"--start-from {args.start_from}: no {start_config_path}")
@@ -380,8 +416,14 @@ def main():
     # The oracle block is built on plain self-play only (dmc.train refuses the rest too, but only
     # after the run's directory and config exist).
     if args.oracle_group is not None:
-        if args.fast_actor or args.heuristic_chair or args.best_response_of is not None:
+        if args.fast_actor or args.heuristic_chair or args.start_from is not None:
             raise SystemExit("--oracle-group runs on plain self-play only")
+    # ExIt's extra rows are made on plain self-play only (dmc.train refuses the rest too).
+    if args.exit_arm:
+        if args.fast_actor or args.heuristic_chair or args.best_response_of is not None:
+            raise SystemExit("--exit-arm runs on plain self-play only")
+        if args.oracle_group is not None:
+            raise SystemExit("--exit-arm and --oracle-group are separate arms")
     if fast_actor_settings_use_cuda(fast_entries) and not torch.cuda.is_available():
         raise SystemExit(
             "--actor-devices names a GPU: torch finds no CUDA GPU on this machine"
@@ -477,10 +519,11 @@ def main():
     # the base runs made before it existed.
     if args.confirm:
         config["confirm"] = True
-    # Only a best response has these keys. Paths are recorded whole, so the record names the
-    # files used wherever the run was started from.
-    if args.best_response_of is not None:
+    # Only a run from a saved net has start_from, and only a best response best_response_of.
+    # Paths are recorded whole, so the record names the files used wherever the run was started.
+    if args.start_from is not None:
         config["start_from"] = str(Path(args.start_from).resolve())
+    if args.best_response_of is not None:
         if args.best_response_of in NAMED_FIXED_POLICIES:
             config["best_response_of"] = args.best_response_of
         else:
@@ -502,6 +545,25 @@ def main():
         if args.reuse_pool_samples is not None:
             config["reuse_pool_samples"] = args.reuse_pool_samples
         reuse_named_keys = {"reuse_updates", "reuse_pool_samples"}
+    # Only a run with a ramp has these keys. Where the ramp starts is part of what
+    # --ramp-updates names.
+    ramp_named_keys = set()
+    if args.ramp_updates > 0:
+        config["ramp_updates"] = args.ramp_updates
+        config["ramp_start_share"] = RAMP_START_SHARE
+        ramp_named_keys = {"ramp_updates", "ramp_start_share"}
+    # Only an ExIt run has these keys: the switch, and the rule it trains with, so the record
+    # still says which choices were played out if dmc.py's constants change later.
+    exit_entries = {}
+    if args.exit_arm:
+        exit_entries = {
+            "exit_arm": True,
+            "exit_max_unseen": EXIT_MAX_UNSEEN,
+            "exit_close_gap": EXIT_CLOSE_GAP,
+            "exit_top_moves": EXIT_TOP_MOVES,
+            "exit_play_out_chance": EXIT_PLAY_OUT_CHANCE,
+        }
+    config.update(exit_entries)
     if args.base_run is not None:
         base_config_path = slug_runs_dir(args.slug) / args.base_run / "config.json"
         if not base_config_path.exists():
@@ -518,6 +580,12 @@ def main():
                         named_keys.add(CONFIG_KEY_OF_FLAG.get(action.dest, action.dest))
         named_keys |= fast_named_keys
         named_keys |= reuse_named_keys
+        named_keys |= ramp_named_keys
+        # The ExIt arm must type most of its settings (seed, start net, rate), and a typed flag
+        # is allowed to differ. That would let a mistyped one through, so for this arm only
+        # ExIt's own keys and the few free ones may differ from the control.
+        if args.exit_arm:
+            named_keys = set(EXIT_FREE_KEYS) | set(exit_entries)
         check_against_base(config, base_config, named_keys)
 
     # Made only now, so a refused run leaves no directory behind.
@@ -562,6 +630,9 @@ def main():
         # Only a best response's config has the keys; without them the run is self-play.
         fixed_policy=config.get("best_response_of"),
         start_checkpoint=config.get("start_from"),
+        # Only a run with a ramp, and only an ExIt run, have these keys.
+        ramp_updates=config.get("ramp_updates", 0),
+        exit_arm=config.get("exit_arm", False),
         # Only an oracle arm's config has the key; without it no block is built.
         oracle_ranks=oracle_ranks_of(config),
     )
