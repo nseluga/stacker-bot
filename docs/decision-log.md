@@ -1814,3 +1814,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Agarwal et al. 2021 §3: "Statistical concerns cannot be satisfactorily addressed with few runs" (library `agarwal-2021-rl-statistical-precipice.md`). The −0.02 bar is this project's choice.
 - **Open, for pre-registration:** whether sealed deals used in the first confirm may be used again.
 - **Revisit if:** the features-off check fails, since the existing nets are then no longer valid controls.
+
+## 2026-12-24 — ExIt arm: every close late choice gets the same 11% chance of a play-out (amends "ExIt arm: play out close late choices on the true deal")
+- **Decision (Nate):** each close choice with ≤ 25 unseen cards has an 11% chance of being played out, drawn separately for each choice. This replaces one random close choice per hand. "Close" means a top-two gap of at most 0.098 points, from the remaining-mistakes check. Everything else in the amended entry stands.
+- **Alternatives:** one pick per hand (the old rule); one pick per hand, with each row weighted by the hand's number of close choices (fair on average, but a few rows would carry most of the weight); play out every close choice (about 300 moves per hand instead of about 72).
+- **Rationale:** hands hold different numbers of close choices, from 0 to about 29. One pick per hand gives a choice in a short hand a larger chance than one in a long hand, so the training mix is not the real one. An equal chance per choice keeps the real mix. The percentage sets only the cost, and 11% averages about one played-out choice per hand.
+- **Reference:** none — judgment call. The mix argument is arithmetic, and the play-out method is sourced in the amended entry. The 11%, the hand counts and the move counts come from a laptop count of the 300M net's self-play that has no saved script, so they are approximate.
+- **Cost:** ExIt takes up to about 1.6–1.7 times as long as plain training. The arm and its same-hours control need about 12–15 h, not 7.3 h.
+- **Revisit if:** the teapot probe shows a larger slowdown. Lowering the percentage then cuts the added time and keeps the mix real.

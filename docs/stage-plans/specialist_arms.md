@@ -17,7 +17,7 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 | Step | Status |
 |---|---|
 | 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
-| 2. ExIt arm: 1 arm + 1 control, from the 300M net | planned 2026-12-23 |
+| 2. ExIt arm: 1 arm + 1 control, from the 300M net | spec agreed 2026-12-24; building |
 | 3. Match-aware arm: 4 small mix arms, then 1 full arm from scratch | planned 2026-12-23 |
 | 4. Bomb recheck on the new nets | planned 2026-12-23 |
 | 5. Joint run, only if both arms pass | planned 2026-12-23 |
@@ -47,12 +47,18 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 
 ## Step 2 · ExIt arm
 
-**Change (data only).** In each self-play hand, pick one random close choice with ≤ 25 unseen cards. Play the other two of the top 3 moves to the end on the same true deal, with the current net in every seat. Each gives one extra training row: that move and the score it led to.
+**Change (data only).** Every close late choice in self-play has the same 11% chance of being played out. When it is, the other two of the net's top 3 moves (one if only two are legal) are each played to the end on the same true deal, with the current net in every seat and the usual 1% random moves. Each gives one extra training row: that move and the score it led to.
+
+- **Close late choice:** at least 2 legal moves, not a random exploring move, ≤ 25 unseen cards, and a top-two gap of at most 0.098 (from step 1).
+- **Why every choice has the same chance:** hands hold 0 to about 29 close choices. Picking one per hand would play out a choice from a short hand far more often than one from a long hand, so the net would learn from an unreal mix. With the choice as the unit, the mix stays real at any percentage. The percentage only sets the cost; 11% averages one per hand.
+- **Rows:** about 1.8 extra per hand, 4% of all rows. They count toward the 120M and are logged separately.
 
 - **Why the true deal is fair:** the choice is picked only from what the player can see (cards unseen, net scores). One deal's result is partly luck, and it averages out over many hands. Check A's re-deals are far too slow for this: 42 choices an hour.
 - **Why ≤ 25:** about 85% of search's measured value sits there (+0.090 of +0.108, older 120M net), and play-outs are short.
 - Only the branched move is stored. Later moves in a play-out are thrown away, because rivals would learn wrong reads of a player who made an unusual move.
-- Same loss (MSE), same weight per row.
+- The chance is drawn from its own random stream, so the main hand is the same with or without play-outs.
+- Same net, same loss (MSE), same weight per row. An extra row has the same five parts and shapes as a plain one.
+- Plain CPU actor only, as in the 300M run. ExIt is refused with the fast actor, the heuristic chair, best-response training and the oracle input.
 
 **Start and control.** Both start from the 300M net and train 120M more. The control is plain self-play. Both use training seed 24, because reusing seed 20 would replay the same deals. Adam's memory was not saved, so both ramp the learning rate from 10% to full over the first 750 updates (PureTD, a preprint in another game, reports this helps).
 
@@ -67,12 +73,13 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 
 | # | Piece | Planned test catches |
 |---|---|---|
-| 1 | Pick the close choice for a hand | using hidden cards; choosing outside ≤ 25 |
-| 2 | Play one other move out from that point | main hand changed by the play-out; wrong seat's score |
-| 3 | Add the extra rows in `self_play_hand` | off-switch not identical to today; play-out rows leaking in |
-| 4 | Allow a self-play run to start from a checkpoint (`train` refuses it today) | silently starting from random weights |
-| 5 | Learning-rate ramp | ramp never reaching full rate |
-| 6 | Flags in `scripts/train_dmc.py`, config record | arm and control differing in anything else |
+| 1 | The close-choice rule: which moves, if any, to play out | wrong side of 25 or of 0.098; gap taken between the wrong two moves |
+| 2 | Add the extra rows in `self_play_hand`, using `replay_moves` (`src/stacker/decision_table.py`, already tested) | main hand changed by play-outs; wrong seat's score; later play-out moves stored; off-switch not identical to today |
+| 3 | Allow a self-play run to start from a checkpoint (`train` refuses it today) | silently starting from random weights |
+| 4 | Learning-rate ramp | ramp never reaching full rate |
+| 5 | Flags in `scripts/train_dmc.py`, config record | arm and control differing in anything else |
+
+**Gates before the run:** shapes; one batch overfits; starting loss 0.21–0.38 (the 300M net ended near 0.29, random weights start near 1.15); same seed gives identical rows, and training deals never overlap test deals; scoring the same data twice is identical; one extra row decoded back to cards; shuffled scores teach nothing.
 
 ## Step 3 · Match-aware arm
 
@@ -137,12 +144,14 @@ If it is built later, two facts carry over: the 300M net already beats the hold 
 
 | Run | Hours |
 |---|---|
-| ExIt arm + control | 7.3, more if play-outs slow it |
+| ExIt arm + control (same hours each) | about 12–15 |
 | Four mix arms | 3.6 (+0.9 if ¾ runs) |
 | Match arm | 3.6 (+3.6 for seed 21) |
-| **Explore, minimum** | **about 14.6** |
-| Joint run + control, if both pass | 7.3 |
-| Final, three seeds: match / ExIt + controls | 27 / 22 |
+| **Explore, minimum** | **about 19–22** |
+| Joint run + control, if both pass | about 12–15 |
+| Final, three seeds: match / ExIt + controls | 27 / about 35–45 |
+
+ExIt rows were raised 2026-12-24: play-outs add about 29 moves to a 43-move hand (a laptop count, no saved script), so ExIt takes up to about 1.6–1.7 times as long, and its control trains for the same hours. The teapot probe replaces these numbers.
 
 Every run first gets a 2-minute training and testing probe on teapot, an ETA in PST and EST, and Nate's yes. Test sizes are set from the spread between control nets, before any arm is read. New dev deals use seeds 50 and up.
 
