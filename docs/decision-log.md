@@ -1822,3 +1822,10 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** none — judgment call. The mix argument is arithmetic, and the play-out method is sourced in the amended entry. The 11%, the hand counts and the move counts come from a laptop count of the 300M net's self-play that has no saved script, so they are approximate.
 - **Cost:** ExIt takes up to about 1.6–1.7 times as long as plain training. The arm and its same-hours control need about 12–15 h, not 7.3 h.
 - **Revisit if:** the teapot probe shows a larger slowdown. Lowering the percentage then cuts the added time and keeps the mix real.
+
+## 2026-12-25 — Self-play may start from a saved net (reopens point 4 of 2026-12-02, "BR gate rules")
+- **Decision (Nate):** `train()` accepts `start_checkpoint` without `fixed_policy`: the run is then self-play that carries on from that net. `scripts/train_dmc.py` takes `--start-from` alone only with `--arm`. Points 1 to 3 of the 2026-12-02 entry stand.
+- **Alternatives:** Keep the refusal and start the ExIt arm from random weights.
+- **Rationale:** The 2026-12-02 entry said warm-started self-play had no use, and named a wanted run as its reason to reopen. The ExIt arm and its control both start from the 300M net. A best response with a forgotten flag is still refused, because it has no arm name.
+- **Reference:** None — judgment call. The start point itself is in 2026-12-23, "Training arms: where each one starts".
+- **Revisit if:** a best response is trained as self-play by mistake.
