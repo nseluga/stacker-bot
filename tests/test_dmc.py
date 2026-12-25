@@ -9,6 +9,8 @@ The close late choices: a choice is played out at 25 unseen cards and a 0.098 ga
 either; the gap is between the two highest scores, and the move the net plays is never named.
 The samples: every decision of a hand is stored, forced ones included; each stored action row is
 the action that was played; each return is the deciding seat's own final score.
+The extra rows (ExIt arm): turning them on leaves the hand and its own samples as they were; each
+one is the tried move with the score its seat gets when the whole hand is played again that way.
 The batch: one action row per sample (K = 1), returns with one axis.
 The update: the loss falls on a fixed batch; one step moves every parameter; a gradient longer
 than MAX_GRAD_NORM is cut to exactly that length; gradients left from an earlier update are
@@ -90,8 +92,16 @@ from stacker.dmc import (
     train,
     train_one_process,
 )
-from stacker.encode import ACTION_DIM, HISTORY_WINDOW, MOVE_DIM, STATE_DIM, encode_action
-from stacker.game import HandState, new_hand, play_out
+from stacker.encode import (
+    ACTION_DIM,
+    HISTORY_WINDOW,
+    MOVE_DIM,
+    STATE_DIM,
+    encode_action,
+    encode_decision,
+    unseen_cards,
+)
+from stacker.game import HandState, apply_action, legal_actions, new_hand, observe, play_out
 from stacker.agents import greedy_agent, random_agent
 from stacker.heuristic import heuristic_agent
 from stacker.net import HEAD_CLASSIFIER, QNet
@@ -110,6 +120,8 @@ LAST_LATE_UNSEEN = 25
 FIRST_EARLY_UNSEEN = 26
 GAP_JUST_CLOSE = 0.0979
 GAP_JUST_CLEAR = 0.0981
+# Names the random stream of the extra rows' draws and play-outs in the tests.
+EXIT_STREAM = "exit-test"
 
 # Lockstep gate: 8 hands of one actor's stream, at the batched gate's epsilon so both explore
 # and greedy picks happen.
@@ -268,6 +280,25 @@ def dealt_hand_samples():
     rng = random.Random(DEV_SEED)
     state = new_hand(NUM_PLAYERS, rng)
     return self_play_hand(state, seeded_net(), EPSILON, rng)
+
+
+def score_after_opening(net, opening_moves, seat):
+    """
+    Plays the dev-seed hand from the deal: opening_moves first, then the net's best move every turn.
+    opening_moves: list of actions, in play order, whoever the seat. seat: int, whose score to give.
+    Returns that seat's final score.
+    """
+
+    def opening_then_net(observation, actions, rng):
+        num_played = len(observation.history)
+        if num_played < len(opening_moves):
+            return opening_moves[num_played]
+        return actions[choose_action(net, encode_decision(observation, actions), 0.0, rng)]
+
+    rng = random.Random(DEV_SEED)
+    state = new_hand(NUM_PLAYERS, rng)
+    _, hand_points = play_out(state, [opening_then_net] * NUM_PLAYERS, rng)
+    return hand_points[seat]
 
 
 class QueueFull(Exception):
@@ -691,6 +722,75 @@ def test_samples_match_the_hand_that_was_played():
     # The hand ends on the play that puts the second seat out, so the last decider scored 1.
     last_seat = trace[-1][0]
     assert returns_by_seat[last_seat] == 1.0
+
+
+def test_extra_rows_leave_the_real_hand_unchanged(monkeypatch):
+    # Every close late choice is played out, so any trace a play-out leaves on the hand shows.
+    monkeypatch.setattr("stacker.dmc.EXIT_PLAY_OUT_CHANCE", 1.0)
+    net = seeded_net()
+    plain_rng = random.Random(DEV_SEED)
+    plain_samples, plain_trace = self_play_hand(
+        new_hand(NUM_PLAYERS, plain_rng), net, BATCHED_EPSILON, plain_rng
+    )
+    exit_hand_rng = random.Random(DEV_SEED)
+    exit_samples, exit_trace = self_play_hand(
+        new_hand(NUM_PLAYERS, exit_hand_rng), net, BATCHED_EPSILON, exit_hand_rng,
+        exit_rng=random.Random(EXIT_STREAM),
+    )
+
+    assert exit_trace == plain_trace
+    assert exit_hand_rng.getstate() == plain_rng.getstate()
+    # The hand's own samples come first, the extra ones after them.
+    assert len(exit_samples) > len(plain_samples)
+    for plain_sample, exit_sample in zip(plain_samples, exit_samples):
+        for plain_part, exit_part in zip(plain_sample, exit_sample):
+            assert np.array_equal(plain_part, exit_part)
+
+
+def test_extra_rows_match_the_hand_played_again(monkeypatch):
+    monkeypatch.setattr("stacker.dmc.EXIT_PLAY_OUT_CHANCE", 1.0)
+    net = seeded_net()
+    # Epsilon 0: the net's play has no luck in it, so a second play-through must give the same score.
+    rng = random.Random(DEV_SEED)
+    samples, trace = self_play_hand(
+        new_hand(NUM_PLAYERS, rng), net, 0.0, rng, exit_rng=random.Random(EXIT_STREAM)
+    )
+    extra_samples = samples[len(trace) :]
+
+    # Walk the real hand again and, at each choice the rule names, play the whole hand from the deal:
+    # the real moves up to there, the tried move, then the net.
+    rng = random.Random(DEV_SEED)
+    state = new_hand(NUM_PLAYERS, rng)
+    num_checked = 0
+    for turn_index in range(len(trace)):
+        seat, played_action = trace[turn_index]
+        observation = observe(state, trace[:turn_index])
+        actions = legal_actions(state)
+        decision = encode_decision(observation, actions)
+        _, q_values = choose_action_with_scores(net, decision, 0.0, rng)
+        other_moves = []
+        if q_values is not None:
+            other_moves = moves_to_play_out(q_values, len(unseen_cards(observation)))
+        for move_index in other_moves:
+            opening_moves = []
+            for _, action in trace[:turn_index]:
+                opening_moves.append(action)
+            opening_moves.append(actions[move_index])
+            expected_score = score_after_opening(net, opening_moves, seat)
+
+            state_vector, history, history_mask, tried_action, score = extra_samples[num_checked]
+            assert np.array_equal(state_vector, samples[turn_index][0])
+            assert np.array_equal(history, samples[turn_index][1])
+            assert np.array_equal(history_mask, samples[turn_index][2])
+            assert tried_action.shape == (1, ACTION_DIM)
+            assert np.array_equal(tried_action[0], encode_action(actions[move_index]))
+            assert score == expected_score
+            num_checked += 1
+        apply_action(state, played_action)
+
+    # Nothing else was stored, such as the moves after the tried one.
+    assert num_checked == len(extra_samples)
+    assert num_checked > 0
 
 
 def test_collate_samples_shapes():

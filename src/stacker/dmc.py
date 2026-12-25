@@ -14,8 +14,10 @@ pieces, in build order:
   one's best legal action; choose_actions_batched adds the exploring picks, drawing from each
   hand's rng exactly as choose_action does, so the fast actor plays the same hands.
 - The close late choices: moves_to_play_out names the other moves worth trying at a choice the net
-  finds close, for the expert iteration (ExIt) arm (stage plan specialist_arms, step 2). No
-  training run uses it yet.
+  finds close, for the expert iteration (ExIt) arm (stage plan specialist_arms, step 2).
+  extra_rows_at_choice plays those moves to the end at a random share of such choices and makes
+  one more sample of each. self_play_hand calls it when it is given exit_rng; no training run
+  gives it one yet.
 - The samples: self_play_hand plays one hand with the net in every seat and records each
   decision. A decision's training target is the score its seat got when the hand ended (the
   Monte-Carlo return), so the targets are filled in only after the hand is over.
@@ -52,7 +54,8 @@ from pathlib import Path
 import torch
 
 from stacker.agents import greedy_agent, random_agent
-from stacker.encode import HISTORY_WINDOW, encode_decision
+from stacker.decision_table import replay_moves
+from stacker.encode import HISTORY_WINDOW, encode_decision, unseen_cards
 from stacker.game import apply_action, legal_actions, new_hand, observe, play_out, points
 from stacker.heuristic import heuristic_agent
 from stacker.oracle import NO_ORACLE, oracle_dim_of, oracle_owner_block, oracle_ranks_of
@@ -85,6 +88,11 @@ EXIT_MAX_UNSEEN = 25
 EXIT_CLOSE_GAP = 0.098
 # How many of the net's best moves are compared: the one it plays and up to two others.
 EXIT_TOP_MOVES = 3
+# Chance that a close late choice is played out. Each choice gets the same chance, so a hand with many
+# of them is not cut to the same number as a hand with few; 0.11 is about one choice per hand.
+EXIT_PLAY_OUT_CHANCE = 0.11
+# Size of the random number that seeds the play-outs of one choice.
+EXIT_SEED_BITS = 64
 
 # RMSprop: step size (--learning_rate), how much of the running average of squared gradients is
 # kept each step (--alpha), and the small number added to its square root so a step never
@@ -405,6 +413,54 @@ def choose_actions_batched(q_net, decisions, epsilon, rngs, device):
     return choices
 
 
+def extra_rows_at_choice(
+    state, observation, actions, decision, q_values, q_net, epsilon, history_window, exit_rng
+):
+    """
+    Makes the ExIt arm's extra samples at one choice: at a close late choice, with chance
+    EXIT_PLAY_OUT_CHANCE, plays the net's other top moves to the end of the hand on the same deal.
+    state: the HandState at the choice, every hand known; not changed.
+    observation, actions: what the seat to act sees, and its K legal actions.
+    decision: encode_decision's (state_vector, history, history_mask, action_matrix) for them.
+    q_values: list of K floats, the net's scores for the actions.
+    q_net, epsilon, history_window: the net that finishes the hand in every seat, its exploration
+      probability and its history length, the same as in the real hand.
+    exit_rng: a random.Random used for nothing else, so the real hand's random numbers stay put.
+    Returns a list of samples in self_play_hand's form, one per move played out, best first: the same
+      view as the real move's sample, the other move, and the score the seat got after it. The list
+      is empty when the choice is not close and late, or not drawn.
+
+    Only the tried move becomes a sample. The moves after it are thrown away: in them the other seats
+    read a player who just made a move the net would not make, which is not how it really plays.
+    """
+    other_moves = moves_to_play_out(q_values, len(unseen_cards(observation)))
+    if len(other_moves) == 0:
+        return []
+    if exit_rng.random() >= EXIT_PLAY_OUT_CHANCE:
+        return []
+
+    def net_agent(playout_observation, playout_actions, agent_rng):
+        playout_decision = encode_decision(playout_observation, playout_actions, history_window)
+        return playout_actions[choose_action(q_net, playout_decision, epsilon, agent_rng)]
+
+    actions_to_try = []
+    for index in other_moves:
+        actions_to_try.append(actions[index])
+    # replay_moves works on copies of the deal, and hands each move the same random numbers. Those
+    # come from their own seed, so they never repeat the numbers of the next draw above.
+    playout_rng = random.Random(exit_rng.getrandbits(EXIT_SEED_BITS))
+    seat_agents = [net_agent] * len(state.hands)
+    scores = replay_moves(state, observation.history, actions_to_try, seat_agents, playout_rng)
+
+    state_vector, history, history_mask, action_matrix = decision
+    extra_samples = []
+    for index, score in zip(other_moves, scores):
+        # The slice keeps a leading axis, [1, ACTION_DIM], as the real move's sample does.
+        tried_action = action_matrix[index : index + 1].copy()
+        extra_samples.append((state_vector, history, history_mask, tried_action, float(score)))
+    return extra_samples
+
+
 def self_play_hand(
     state,
     q_net,
@@ -414,6 +470,7 @@ def self_play_hand(
     fixed_seats=(),
     fixed_agent=None,
     oracle_ranks=NO_ORACLE,
+    exit_rng=None,
 ):
     """
     Plays one dealt hand with q_net in every seat and returns a training sample per decision
@@ -433,12 +490,15 @@ def self_play_hand(
       state also carries the true owners of the unseen cards of those ranks (oracle-input arms,
       decision log 2026-12-10), and state_vector below is STATE_DIM + ORACLE_DIM wide.
       NO_ORACLE, the default, is every other run.
+    exit_rng: a random.Random for the ExIt arm's draws and play-outs, apart from rng; None, the
+      default, makes no extra samples. Only for pure self-play without oracle_ranks.
     Returns (samples, trace).
       samples: list in play order, one per net decision, forced turns included. Each is
         (state_vector [STATE_DIM], history [H, MOVE_DIM], history_mask [H],
         taken_action [1, ACTION_DIM], hand_return): the first three as encode_decision gives
         them, taken_action the one row of the action that was played, hand_return a float, the
         deciding seat's final score (2, 1 or 0).
+        With exit_rng, the extra samples of extra_rows_at_choice follow after all of these.
       trace: the list of (seat, action) from play_out. With no fixed seats, samples[n] is the
         decision behind trace[n]; otherwise the samples follow the trace with the fixed seats'
         turns skipped.
@@ -453,10 +513,15 @@ def self_play_hand(
         raise ValueError("fixed_seats needs a fixed_agent to play them")
     if len(fixed_seats) == 0 and fixed_agent is not None:
         raise ValueError("fixed_agent given but fixed_seats is empty")
+    # The play-outs seat the plain net everywhere, so they would not match these two kinds of hand.
+    if exit_rng is not None and (len(fixed_seats) > 0 or len(oracle_ranks) > 0):
+        raise ValueError("exit_rng is only for self-play with no fixed seats and no oracle ranks")
 
     # Filled by the agent below while the hand is played. The return is not known yet, so each
     # record keeps the seat, to look its score up afterwards.
     records = []
+    # The ExIt arm's samples; their scores are known at once, from the play-outs.
+    extra_samples = []
 
     def recording_agent(observation, actions, agent_rng):
         # The oracle block is read from `state`, the real hand: play_out changes it in place,
@@ -465,8 +530,17 @@ def self_play_hand(
         if len(oracle_ranks) > 0:
             oracle_block = oracle_owner_block(state, observation.seat, oracle_ranks)
         decision = encode_decision(observation, actions, history_window, oracle_block)
-        index = choose_action(q_net, decision, epsilon, agent_rng)
+        index, q_values = choose_action_with_scores(q_net, decision, epsilon, agent_rng)
         state_vector, history, history_mask, action_matrix = decision
+
+        # No scores means a forced or exploring turn: the net made no choice to compare against.
+        if exit_rng is not None and q_values is not None:
+            extra_samples.extend(
+                extra_rows_at_choice(
+                    state, observation, actions, decision, q_values,
+                    q_net, epsilon, history_window, exit_rng,
+                )
+            )
 
         # Only the played action is kept: the loss gives the other K - 1 actions no gradient
         # (equation 5). The slice keeps a leading axis, [1, ACTION_DIM], so the sample still
@@ -489,7 +563,7 @@ def self_play_hand(
             agents.append(recording_agent)
     trace, hand_points = play_out(state, agents, rng)
 
-    return samples_from_records(records, hand_points), trace
+    return samples_from_records(records, hand_points) + extra_samples, trace
 
 
 def samples_from_records(records, hand_points):
