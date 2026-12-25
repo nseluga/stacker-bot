@@ -420,6 +420,9 @@ def main():
             raise SystemExit("--oracle-group runs on plain self-play only")
     # ExIt's extra rows are made on plain self-play only (dmc.train refuses the rest too).
     if args.exit_arm:
+        # An arm tag needs --base-run, and naming the control is what sets off the check against it.
+        if args.arm is None:
+            raise SystemExit("--exit-arm needs --arm")
         if args.fast_actor or args.heuristic_chair or args.best_response_of is not None:
             raise SystemExit("--exit-arm runs on plain self-play only")
         if args.oracle_group is not None:

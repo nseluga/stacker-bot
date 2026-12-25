@@ -2155,7 +2155,8 @@ def test_exit_arm_and_its_control_differ_only_in_exit(monkeypatch, tmp_path):
 def test_script_refuses_an_exit_arm_unlike_its_control(monkeypatch, tmp_path):
     # catches: a mistyped setting let through because its flag is on the command line, which is
     # enough for every other arm; a start net with neither --best-response-of nor --arm, which
-    # is most likely a best response with a flag forgotten.
+    # is most likely a best response with a flag forgotten; an ExIt run with no arm name, which
+    # would never be checked against a control.
     script_run(
         monkeypatch, tmp_path, "start-net", ["--seed", str(DEV_SEED), "--width", str(ARM_WIDTH)]
     )
@@ -2177,6 +2178,11 @@ def test_script_refuses_an_exit_arm_unlike_its_control(monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as refusal:
         script_run(monkeypatch, tmp_path, "no-tag", pair_flags)
     assert "--arm" in str(refusal.value)
+
+    # With no start net the rule above does not apply, so ExIt has its own.
+    with pytest.raises(SystemExit) as refusal:
+        script_run(monkeypatch, tmp_path, "exit-no-tag", ["--seed", str(DEV_SEED), "--exit-arm"])
+    assert "--exit-arm needs --arm" in str(refusal.value)
 
 
 def test_reuse_pool_keeps_the_newest_samples():
