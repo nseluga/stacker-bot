@@ -1342,18 +1342,33 @@ def test_best_response_refuses_to_start_from_random_weights(tmp_path):
         train(DEV_SEED, SMOKE_ACTORS, tmp_path, SMOKE_UPDATES, fixed_policy=FIXED_POLICY_RANDOM)
 
 
-def test_start_checkpoint_without_a_frozen_policy_is_refused(tmp_path):
-    # catches: a forgotten fixed_policy turning a best response into self-play from θ₀, which
-    # would then be scored as if the other seats had been frozen.
-    checkpoint_path, _ = save_start_checkpoint(tmp_path, CONTROL_NET_CONFIG)
-    with pytest.raises(ValueError, match="fixed_policy"):
-        train(
-            DEV_SEED,
-            SMOKE_ACTORS,
-            tmp_path / "run",
-            SMOKE_UPDATES,
-            start_checkpoint=str(checkpoint_path),
-        )
+def test_self_play_from_a_checkpoint_starts_from_its_weights(tmp_path):
+    # catches: self-play given a start checkpoint that silently begins from the seed's random weights,
+    # in the learner's net, the actors' net or the first checkpoint.
+    # Learning rate 0 makes every update a no-op, so all three must still equal the saved net.
+    start_folder = tmp_path / "start"
+    start_folder.mkdir()
+    checkpoint_path, start_net = save_start_checkpoint(start_folder, CONTROL_NET_CONFIG)
+    run_dir = tmp_path / "run"
+    q_net, actor_net = train(
+        DEV_SEED,
+        SMOKE_ACTORS,
+        run_dir,
+        SMOKE_UPDATES,
+        samples_per_update=SMOKE_SAMPLES_PER_UPDATE,
+        checkpoint_every=SMOKE_UPDATES,
+        learning_rate=0.0,
+        optimizer="adam",
+        start_checkpoint=str(checkpoint_path),
+    )
+
+    first_net = QNet()
+    first_net.load_state_dict(
+        torch.load(run_dir / "checkpoint_000000.pt", map_location="cpu", weights_only=True)
+    )
+    assert same_weights(q_net, start_net)
+    assert same_weights(actor_net, start_net)
+    assert same_weights(first_net, start_net)
 
 
 def test_best_response_refuses_a_start_net_read_at_another_window(tmp_path):

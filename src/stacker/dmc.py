@@ -1289,7 +1289,8 @@ def train(
       checkpoint_*.pt whose weights (θ₀) both nets start from; its run's config.json, in the
       same folder, must name the same sizes, window and head as this run (ValueError if not).
       The optimizer is built after the load, so it starts fresh on the loaded weights.
-      Refused without fixed_policy: warm-started self-play is not a run this project makes.
+      Without fixed_policy the run is self-play that carries on from θ₀: the ExIt arm and its
+      control (stage plan specialist_arms, step 2). Refused with fast_actor and heuristic_chair.
     oracle_ranks: NO_ORACLE, or the ranks an oracle-input arm reveals (decision log 2026-12-10):
       every seat's decisions carry the true owners of the unseen cards of those ranks, and both
       nets read the wider state. Only the actor_loop self-play path has it, so it is refused
@@ -1310,10 +1311,10 @@ def train(
         raise ValueError("heuristic_chair and fixed_policy are separate arms: set one of them")
     if fixed_policy is not None and start_checkpoint is None:
         raise ValueError("a best response starts from the policy it attacks: give start_checkpoint")
-    # Warm-started self-play has no use yet (decision 2026-12-02), so a start without a frozen
-    # policy is a forgotten fixed_policy, not a new kind of run.
-    if start_checkpoint is not None and fixed_policy is None:
-        raise ValueError("start_checkpoint is for a best response only: give fixed_policy")
+    # Self-play from a saved net runs on the plain actor only (ExIt arm, decision log 2026-12-24). No
+    # run needs these two with a saved start, so neither is tested with one.
+    if start_checkpoint is not None and (fast_actor or heuristic_chair):
+        raise ValueError("start_checkpoint runs without fast_actor and heuristic_chair")
     # The oracle block is built in self_play_hand only. On any other path the arm would train
     # without it while its config says it had it.
     if len(oracle_ranks) > 0:
@@ -1339,8 +1340,8 @@ def train(
         oracle_dim=oracle_dim,
     )
 
-    # A best response starts from θ₀ instead (stage plan specialist, stage 2). Loaded into the
-    # learner's net before the actors' net copies it, so both start there. A size or head that
+    # A best response (stage plan specialist, stage 2) and the ExIt arm with its control start from
+    # θ₀ instead. Loaded into the learner's net before the actors' net copies it, so both start there. A size or head that
     # does not match makes load_state_dict raise. A window that does not match would not: the
     # LSTM reads any number of rows, and the net would read history it never trained on. So
     # the window is checked by hand.
@@ -1393,7 +1394,7 @@ def train(
     if log_path.exists():
         raise FileExistsError(f"{log_path} exists: an earlier run is in this directory")
 
-    # The net before any update (random weights, or θ₀ for a best response): the starting point every later checkpoint is
+    # The net before any update (random weights, or θ₀ from start_checkpoint): the starting point every later checkpoint is
     # compared with. Checkpoints are saved from the actors' copy because it is on the CPU: a
     # file saved from GPU weights asks for a GPU when it is loaded.
     torch.save(actor_net.state_dict(), run_dir / f"checkpoint_{0:06d}.pt")
