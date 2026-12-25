@@ -17,7 +17,7 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 | Step | Status |
 |---|---|
 | 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
-| 2. ExIt arm: 1 arm + 1 control, from the 300M net | spec agreed 2026-12-24; building |
+| 2. ExIt arm: 1 arm + 1 control, from the 300M net | built, gates passed; control training since 2026-12-25, the arm follows |
 | 3. Match-aware arm: 4 small mix arms, then 1 full arm from scratch | planned 2026-12-23 |
 | 4. Bomb recheck on the new nets | planned 2026-12-23 |
 | 5. Joint run, only if both arms pass | planned 2026-12-23 |
@@ -65,7 +65,9 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 **Fair compute.** If ExIt takes more hours for 120M rows, the control trains on to the same hours. ExIt is read against both.
 
 **Reading.** Points per hand on the heuristic, greedy, styles and nets tables, same deals, 95% CI, plus the step 1 check rerun on the new net. The 300M net is scored as the start line.
-- **Promising:** CI above 0 for the four-table average, and no table clearly worse than −0.02.
+- **Test size (set 2026-12-25, before the arm was read):** 2,000 new dev deals, seed 50. A trained net's score on a deal is the average over its last 3 checkpoints: 35,000, 36,250 and 37,500 updates for ExIt and for the control at equal rows; 53,750, 55,000 and 56,250 for the control at equal hours. The start line is the 300M net's one checkpoint. Expected error bar on the four-table average: ±0.004 (`scripts/exit_test_size.py`).
+- **Promising:** CI above 0 for the four-table average, and no table clearly worse than −0.02, meaning its whole CI is below −0.02.
+- **Greedy alone:** if greedy is the only table that fails, the result is unclear and a second seed runs. Plain nets differ there by up to 0.041 from training luck.
 - Nate looks at the CIs and picks the number of extra seeds. Each extra seed brings its own control.
 - **Limit:** every seed here starts from one net, so this shows ExIt helps *that net*. The final runs test it on three.
 
@@ -159,6 +161,8 @@ If it is built later, two facts carry over: the 300M net already beats the hold 
 | Final, three seeds: match / ExIt + controls | 27 / about 35–45 |
 
 ExIt rows were raised 2026-12-24: play-outs add about 29 moves to a 43-move hand (a laptop count, no saved script), so ExIt takes up to about 1.6–1.7 times as long, and its control trains for the same hours. The teapot probe replaces these numbers.
+
+**Probe, 2026-12-25 (24 actors, 400 updates each):** control 8,153 rows/s, ExIt 5,429. With 6% added for a real run, ExIt's 120M rows take about 6.5 h. The control trains 180M rows (56,250 updates) in the same time, and its 37,500-update checkpoint gives the equal-rows comparison.
 
 Every run first gets a 2-minute training and testing probe on teapot, an ETA in PST and EST, and Nate's yes. Test sizes are set from the spread between control nets, before any arm is read. New dev deals use seeds 50 and up.
 

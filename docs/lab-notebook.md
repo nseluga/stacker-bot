@@ -1229,3 +1229,29 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Limits:** the CI reaches below the 0.025 bar. 41 of the 300M net's picks were never played out and count as 0; at v0.1's full gain the total is +0.040, the same reading. Mistakes only the 300M net makes are not seen.
 - **Open:** a plain `pytest` run still stops at the three `test_report.py` files.
 - **Next:** fix that name clash, then the `/ml-engineer` spec for the ExIt arm.
+
+## 2026-12-25 — ExIt arm: built, gates passed, runs launched (`specialist_arms`, step 2)
+- **Did:**
+  - Built ExIt in nine pieces: the close-choice rule, the 11% draw and extra rows, starting self-play from a saved net, the learning-rate ramp, the flags and the checks. 952 tests pass.
+  - Ran the gates with the 300M net (`scripts/exit_gates.py`, `results/specialist/checks/exit_gates.json`). All three pass: starting loss 0.284 (allowed 0.21–0.38), one extra row decoded back to its real cards, and shuffled scores taught nothing (loss 1.002 of the variance, bar 0.95).
+  - Timed both runs on teapot at `07a2813`, 400 updates each:
+
+    | | Control | ExIt |
+    |---|---|---|
+    | Rows per second, 24 actors | 8,153 | 5,429 |
+    | Rows per second, 36 actors | 8,966 | 6,049 |
+    | Extra rows | 0 | 4.0% |
+
+  - Launched the control at 2:41 AM PST: seed 24, 180M rows, `4p1d_dmc_teapot_a24_u56250_seed24_exit-control`. The ExIt arm (seed 24, 120M rows) starts when it ends.
+  - Worked out the test size from the three plain 120M nets (`scripts/exit_test_size.py`, `results/specialist/checks/exit_test_size.json`).
+- **Why:**
+  - The control gets 180M rows because it can train that many in the hours ExIt needs for 120M. Its 120M checkpoint gives the equal-rows comparison, so one control run covers both.
+  - 24 actors, not 36: 36 is about 10% faster and nearly fills the shared box.
+- **Learned:**
+  - **Draw per choice, not per hand.** Picking one close choice per hand plays out choices from short hands too often. The same 11% chance for every choice keeps the real mix, and the percentage only sets the cost.
+  - The learner waits for the actors about 85% of the time, so ExIt's cost is the play-outs, not the extra rows.
+  - **Averaging a net's last 3 checkpoints cuts the spread per deal by about a third** (0.149 to 0.101 on the four-table average). It narrows the interval as much as about twice the deals would.
+  - Plain nets trained from different seeds agree on the four-table average (all gaps about 0.002 or less) but not table by table: against greedy they differ by up to 0.041 [+0.027, +0.055].
+- **Limits:** the probe losses (control 0.287, ExIt 0.285) say only that neither run collapsed. The three nets behind the test size each started from scratch; the arm and its control share a start and may differ less.
+- **Set before the arm is read:** 2,000 deals at seed 50, last 3 checkpoints averaged, and a greedy-only fail means a second seed (decision log 2026-12-25).
+- **Next:** score the 300M net, the control at 120M and 180M rows, and ExIt on the four tables, then rerun the step 1 check on the new nets.

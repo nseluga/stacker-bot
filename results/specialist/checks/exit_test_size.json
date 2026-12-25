@@ -1,0 +1,466 @@
+{
+  "control_seeds": [
+    20,
+    21,
+    23
+  ],
+  "saved_deals": 1000,
+  "readings": {
+    "last checkpoint": {
+      "checkpoints": [
+        37500
+      ],
+      "tables": {
+        "heuristic": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": -0.01075,
+              "deviation_per_deal": 0.3762825082647691,
+              "ci_low": -0.03407223148803694,
+              "ci_high": 0.012572231488036937
+            },
+            "seed 20 minus seed 23": {
+              "mean": -0.00875,
+              "deviation_per_deal": 0.3697941118854993,
+              "ci_low": -0.03167007651399549,
+              "ci_high": 0.014170076513995485
+            },
+            "seed 21 minus seed 23": {
+              "mean": 0.002,
+              "deviation_per_deal": 0.3773438596139977,
+              "ci_low": -0.021388014726197536,
+              "ci_high": 0.025388014726197533
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.023388014726197538,
+              "smallest_gap_found": 0.03341144960885362
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.016537823811385112,
+              "smallest_gap_found": 0.02362546258769302
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.011694007363098769,
+              "smallest_gap_found": 0.01670572480442681
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.008268911905692556,
+              "smallest_gap_found": 0.01181273129384651
+            }
+          ]
+        },
+        "greedy": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": 0.03,
+              "deviation_per_deal": 0.3210577488211086,
+              "ci_low": 0.010100634564269528,
+              "ci_high": 0.04989936543573047
+            },
+            "seed 20 minus seed 23": {
+              "mean": 0.06,
+              "deviation_per_deal": 0.32365839206600955,
+              "ci_low": 0.03993944502597533,
+              "ci_high": 0.08006055497402467
+            },
+            "seed 21 minus seed 23": {
+              "mean": 0.03,
+              "deviation_per_deal": 0.3231941435955399,
+              "ci_low": 0.009968219444287229,
+              "ci_high": 0.050031780555712765
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.020060554974024668,
+              "smallest_gap_found": 0.028657935677178097
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.014184954456498368,
+              "smallest_gap_found": 0.020264220652140525
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.010030277487012334,
+              "smallest_gap_found": 0.014328967838589049
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.007092477228249184,
+              "smallest_gap_found": 0.010132110326070263
+            }
+          ]
+        },
+        "mixed-styles": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": -0.010500000000000004,
+              "deviation_per_deal": 0.2308167231658624,
+              "ci_low": -0.024806168718309252,
+              "ci_high": 0.003806168718309244
+            },
+            "seed 20 minus seed 23": {
+              "mean": -0.016750000000000004,
+              "deviation_per_deal": 0.21806354907149403,
+              "ci_low": -0.03026571879862601,
+              "ci_high": -0.0032342812013739976
+            },
+            "seed 21 minus seed 23": {
+              "mean": -0.006249999999999999,
+              "deviation_per_deal": 0.2269482287970313,
+              "ci_low": -0.020316396953216825,
+              "ci_high": 0.00781639695321683
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.014306168718309248,
+              "smallest_gap_found": 0.020437383883298927
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.010115988913515329,
+              "smallest_gap_found": 0.014451412733593325
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.007153084359154624,
+              "smallest_gap_found": 0.010218691941649463
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.005057994456757664,
+              "smallest_gap_found": 0.007225706366796663
+            }
+          ]
+        },
+        "mixed-nets": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": -0.006249999999999999,
+              "deviation_per_deal": 0.2201065296268704,
+              "ci_low": -0.01989234404532634,
+              "ci_high": 0.007392344045326342
+            },
+            "seed 20 minus seed 23": {
+              "mean": -0.013749999999999998,
+              "deviation_per_deal": 0.21712393356041376,
+              "ci_low": -0.027207480825885207,
+              "ci_high": -0.0002925191741147918
+            },
+            "seed 21 minus seed 23": {
+              "mean": -0.0075,
+              "deviation_per_deal": 0.2066271475664434,
+              "ci_low": -0.020306883289580108,
+              "ci_high": 0.00530688328958011
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.01364234404532634,
+              "smallest_gap_found": 0.01948906292189477
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.009646593985730171,
+              "smallest_gap_found": 0.0137808485510431
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.00682117202266317,
+              "smallest_gap_found": 0.009744531460947385
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.004823296992865086,
+              "smallest_gap_found": 0.00689042427552155
+            }
+          ]
+        },
+        "four-table average": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": 0.0006249999999999981,
+              "deviation_per_deal": 0.14783955950556416,
+              "ci_low": -0.008538190831746156,
+              "ci_high": 0.009788190831746153
+            },
+            "seed 20 minus seed 23": {
+              "mean": 0.005187499999999999,
+              "deviation_per_deal": 0.14748928591931268,
+              "ci_low": -0.003953980649945853,
+              "ci_high": 0.014328980649945852
+            },
+            "seed 21 minus seed 23": {
+              "mean": 0.0045625000000000015,
+              "deviation_per_deal": 0.14897533873382002,
+              "ci_low": -0.004671087157641931,
+              "ci_high": 0.013796087157641933
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.00923358715764193,
+              "smallest_gap_found": 0.01319083879663133
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.006529132093845628,
+              "smallest_gap_found": 0.009327331562636612
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.004616793578820965,
+              "smallest_gap_found": 0.006595419398315665
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.003264566046922814,
+              "smallest_gap_found": 0.004663665781318306
+            }
+          ]
+        }
+      }
+    },
+    "last 3 checkpoints averaged": {
+      "checkpoints": [
+        35000,
+        36250,
+        37500
+      ],
+      "tables": {
+        "heuristic": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": -0.007916666666666666,
+              "deviation_per_deal": 0.24353467006652935,
+              "ci_low": -0.023011101900572775,
+              "ci_high": 0.007177768567239442
+            },
+            "seed 20 minus seed 23": {
+              "mean": -0.019666666666666666,
+              "deviation_per_deal": 0.2500459306044717,
+              "ci_low": -0.03516467400985073,
+              "ci_high": -0.004168659323482602
+            },
+            "seed 21 minus seed 23": {
+              "mean": -0.01175,
+              "deviation_per_deal": 0.24815971261505645,
+              "ci_low": -0.027131098340985406,
+              "ci_high": 0.003631098340985404
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.015498007343184064,
+              "smallest_gap_found": 0.022140010490262946
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.01095874608724436,
+              "smallest_gap_found": 0.01565535155320623
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.007749003671592032,
+              "smallest_gap_found": 0.011070005245131473
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.00547937304362218,
+              "smallest_gap_found": 0.007827675776603114
+            }
+          ]
+        },
+        "greedy": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": 0.009416666666666663,
+              "deviation_per_deal": 0.2141656263891051,
+              "ci_low": -0.0038574563810955358,
+              "ci_high": 0.022690789714428863
+            },
+            "seed 20 minus seed 23": {
+              "mean": 0.041,
+              "deviation_per_deal": 0.21875320357696776,
+              "ci_low": 0.027441535972270472,
+              "ci_high": 0.05455846402772953
+            },
+            "seed 21 minus seed 23": {
+              "mean": 0.03158333333333334,
+              "deviation_per_deal": 0.20648342848658074,
+              "ci_low": 0.018785357844610787,
+              "ci_high": 0.04438130882205589
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.013558464027729531,
+              "smallest_gap_found": 0.019369234325327903
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.00958728185648142,
+              "smallest_gap_found": 0.0136961169378306
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.006779232013864766,
+              "smallest_gap_found": 0.009684617162663951
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.00479364092824071,
+              "smallest_gap_found": 0.0068480584689153
+            }
+          ]
+        },
+        "mixed-styles": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": -0.003972222222222223,
+              "deviation_per_deal": 0.1522632689934314,
+              "ci_low": -0.013409597408664105,
+              "ci_high": 0.005465152964219657
+            },
+            "seed 20 minus seed 23": {
+              "mean": -0.0059166666666666656,
+              "deviation_per_deal": 0.14495865700480154,
+              "ci_low": -0.014901297311474838,
+              "ci_high": 0.003067963978141507
+            },
+            "seed 21 minus seed 23": {
+              "mean": -0.0019444444444444418,
+              "deviation_per_deal": 0.1544204717706009,
+              "ci_low": -0.011515524444239969,
+              "ci_high": 0.007626635555351086
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.009571079999795527,
+              "smallest_gap_found": 0.013672971428279324
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.006767775571134357,
+              "smallest_gap_found": 0.009668250815906224
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.004785539999897764,
+              "smallest_gap_found": 0.006836485714139662
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.0033838877855671785,
+              "smallest_gap_found": 0.004834125407953112
+            }
+          ]
+        },
+        "mixed-nets": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": -0.005888888888888889,
+              "deviation_per_deal": 0.14704149566827027,
+              "ci_low": -0.015002615211531414,
+              "ci_high": 0.003224837433753636
+            },
+            "seed 20 minus seed 23": {
+              "mean": -0.01625,
+              "deviation_per_deal": 0.15022108455411637,
+              "ci_low": -0.025560799283526246,
+              "ci_high": -0.006939200716473753
+            },
+            "seed 21 minus seed 23": {
+              "mean": -0.010361111111111111,
+              "deviation_per_deal": 0.14329263386823554,
+              "ci_low": -0.019242480572095988,
+              "ci_high": -0.001479741650126232
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.009310799283526247,
+              "smallest_gap_found": 0.013301141833608926
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.0065837293116482575,
+              "smallest_gap_found": 0.009405327588068939
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.004655399641763124,
+              "smallest_gap_found": 0.006650570916804463
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.0032918646558241288,
+              "smallest_gap_found": 0.004702663794034469
+            }
+          ]
+        },
+        "four-table average": {
+          "gaps": {
+            "seed 20 minus seed 21": {
+              "mean": -0.0020902777777777816,
+              "deviation_per_deal": 0.10071808815991368,
+              "ci_low": -0.008332849556971883,
+              "ci_high": 0.004152294001416321
+            },
+            "seed 20 minus seed 23": {
+              "mean": -0.000208333333333333,
+              "deviation_per_deal": 0.09888993295960076,
+              "ci_low": -0.006337594879281739,
+              "ci_high": 0.005920928212615073
+            },
+            "seed 21 minus seed 23": {
+              "mean": 0.0018819444444444485,
+              "deviation_per_deal": 0.0981432785253744,
+              "ci_low": -0.004201038980214452,
+              "ci_high": 0.007964927869103348
+            }
+          },
+          "sizes": [
+            {
+              "deals": 1000,
+              "ci_half_width": 0.006242571779194101,
+              "smallest_gap_found": 0.008917959684563001
+            },
+            {
+              "deals": 2000,
+              "ci_half_width": 0.00441416483711192,
+              "smallest_gap_found": 0.006305949767302743
+            },
+            {
+              "deals": 4000,
+              "ci_half_width": 0.0031212858895970507,
+              "smallest_gap_found": 0.004458979842281501
+            },
+            {
+              "deals": 8000,
+              "ci_half_width": 0.00220708241855596,
+              "smallest_gap_found": 0.0031529748836513715
+            }
+          ]
+        }
+      }
+    }
+  }
+}

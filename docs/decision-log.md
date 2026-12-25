@@ -1829,3 +1829,10 @@ plan §0 and §6, dated 2026-10-22.
 - **Rationale:** The 2026-12-02 entry said warm-started self-play had no use, and named a wanted run as its reason to reopen. The ExIt arm and its control both start from the 300M net. A best response with a forgotten flag is still refused, because it has no arm name.
 - **Reference:** None — judgment call. The start point itself is in 2026-12-23, "Training arms: where each one starts".
 - **Revisit if:** a best response is trained as self-play by mistake.
+
+## 2026-12-25 — ExIt reading: 2,000 deals, last 3 checkpoints, and a greedy-only fail is unclear
+- **Decision (Nate):** The ExIt arm, its control and the 300M net are scored on 2,000 new dev deals (seed 50) at the four tables. A trained net's score is the average over its last 3 checkpoints. A table fails when its whole 95% CI is below −0.02. If greedy is the only table that fails, the result is unclear and a second seed runs. A fail on any other table still counts. Set before any ExIt result was read.
+- **Alternatives:** 1,000 deals (error bar ±0.006 on the four-table average). 4,000 deals (±0.003, twice the testing time). The last checkpoint alone (±0.0065 at 2,000 deals, against ±0.004). Counting a greedy-only fail as a fail.
+- **Rationale:** The spread comes from the three plain 120M nets (seeds 20, 21, 23) on 1,000 saved deals. At 2,000 deals the test finds a true gain of 0.006 points per hand 80% of the time, about a fifth of the 0.032 left in the step 1 check. On greedy, the same plain nets differ by up to 0.041 [+0.027, +0.055], so training luck alone can fail that table. Limit: those nets each started from scratch, and the arm and its control share a start.
+- **Reference:** Own measurement: `scripts/exit_test_size.py`, `results/specialist/checks/exit_test_size.json`. The deals formula is Colas et al. 2018 §4.2, already used by `deals_needed`. The last-3-checkpoint average follows the `specialist_explore` arms.
+- **Revisit if:** the arm and its control spread more per deal than these nets did (0.10 on the four-table average).
