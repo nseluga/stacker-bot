@@ -36,6 +36,8 @@ pieces, in build order:
   the other three with a frozen policy that fixed_policy_agent builds.
   train starts the actors, cuts batches from the queue, updates, and after every update copies
   the new weights into the shared net. It writes a log line per update and saves checkpoints.
+- The learning-rate ramp: ramped_learning_rate gives the step size of one update. A run that
+  starts from a saved net begins with small steps and grows them to full size; train sets it.
 - The fast actor: fast_actor_loop is what one fast actor process runs. It keeps many hands in
   play on its own net (copied from the learner's every update) and queues each finished hand.
 - The weight copy for actors with their own net (the fast actor): make_shared_nets builds one
@@ -108,6 +110,9 @@ CONTROL_OPTIMIZER = "rmsprop"
 # added to the square root so a step never divides by zero. No weight decay.
 ADAM_BETAS = (0.9, 0.999)
 ADAM_EPS = 1e-8
+# The learning-rate ramp's first step, as a share of the full rate (decision log 2026-12-24, ExIt
+# arm; Strehl 2026 restarts from roughly 10%).
+RAMP_START_SHARE = 0.1
 
 # M3 trains a specialist for one config: 4 players, 1 deck.
 NUM_PLAYERS = 4
@@ -829,6 +834,27 @@ def build_optimizer(q_net, optimizer=CONTROL_OPTIMIZER, learning_rate=LEARNING_R
     raise ValueError(f'optimizer must be "rmsprop" or "adam", got {optimizer!r}')
 
 
+def ramped_learning_rate(full_rate, updates_done, ramp_updates):
+    """
+    The learning rate of one update: it climbs in a straight line from RAMP_START_SHARE of the full
+    rate to the full rate, then stays there.
+    full_rate: float, the rate after the ramp.
+    updates_done: int, updates made before this one (0 for the first).
+    ramp_updates: int, updates the climb takes; 0 means no ramp.
+    Returns a float.
+
+    Why ramp: Adam sizes its steps from running averages of past gradients. A run that starts from
+    a saved net has none, so its first averages rest on a few batches and full steps could damage
+    a good net. Small steps give the averages time to fill.
+    """
+    # Also the no-ramp case: with ramp_updates 0 even the first update is past the ramp.
+    if updates_done >= ramp_updates:
+        return full_rate
+    share_climbed = updates_done / ramp_updates
+    share_of_full = RAMP_START_SHARE + (1 - RAMP_START_SHARE) * share_climbed
+    return full_rate * share_of_full
+
+
 def hand_stream_name(seed, actor_id, hand_index):
     """
     The name of the random stream one training hand is dealt and played from.
@@ -1236,6 +1262,7 @@ def train(
     fixed_policy=None,
     start_checkpoint=None,
     oracle_ranks=NO_ORACLE,
+    ramp_updates=0,
 ):
     """
     Runs the training loop with actors in their own processes (spec parts 7-9 and 12).
@@ -1295,6 +1322,10 @@ def train(
       every seat's decisions carry the true owners of the unseen cards of those ranks, and both
       nets read the wider state. Only the actor_loop self-play path has it, so it is refused
       with fast_actor, heuristic_chair and fixed_policy.
+    ramp_updates: updates over which the learning rate climbs from RAMP_START_SHARE of
+      learning_rate to all of it (ramped_learning_rate). 0, the control, uses learning_rate
+      throughout. Extra reuse updates use the rate of their fresh batch. Each log line has the
+      rate used, learning_rate.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1311,8 +1342,8 @@ def train(
         raise ValueError("heuristic_chair and fixed_policy are separate arms: set one of them")
     if fixed_policy is not None and start_checkpoint is None:
         raise ValueError("a best response starts from the policy it attacks: give start_checkpoint")
-    # Self-play from a saved net runs on the plain actor only (ExIt arm, decision log 2026-12-24). No
-    # run needs these two with a saved start, so neither is tested with one.
+    # Self-play from a saved net runs on the plain actor only (ExIt arm, decision log 2026-12-24).
+    # No run needs these two with a saved start, so neither is tested with one.
     if start_checkpoint is not None and (fast_actor or heuristic_chair):
         raise ValueError("start_checkpoint runs without fast_actor and heuristic_chair")
     # The oracle block is built in self_play_hand only. On any other path the arm would train
@@ -1340,11 +1371,11 @@ def train(
         oracle_dim=oracle_dim,
     )
 
-    # A best response (stage plan specialist, stage 2) and the ExIt arm with its control start from
-    # θ₀ instead. Loaded into the learner's net before the actors' net copies it, so both start there. A size or head that
-    # does not match makes load_state_dict raise. A window that does not match would not: the
-    # LSTM reads any number of rows, and the net would read history it never trained on. So
-    # the window is checked by hand.
+    # A best response (stage plan specialist, stage 2) and the ExIt arm with its control start
+    # from θ₀ instead. Loaded into the learner's net before the actors' net copies it, so both
+    # start there. A size or head that does not match makes load_state_dict raise. A window that
+    # does not match would not: the LSTM reads any number of rows, and the net would read history
+    # it never trained on. So the window is checked by hand.
     if start_checkpoint is not None:
         with open(Path(start_checkpoint).parent / "config.json") as config_file:
             start_config = json.load(config_file)
@@ -1394,9 +1425,9 @@ def train(
     if log_path.exists():
         raise FileExistsError(f"{log_path} exists: an earlier run is in this directory")
 
-    # The net before any update (random weights, or θ₀ from start_checkpoint): the starting point every later checkpoint is
-    # compared with. Checkpoints are saved from the actors' copy because it is on the CPU: a
-    # file saved from GPU weights asks for a GPU when it is loaded.
+    # The net before any update (random weights, or θ₀ from start_checkpoint): the starting point
+    # every later checkpoint is compared with. Checkpoints are saved from the actors' copy because
+    # it is on the CPU: a file saved from GPU weights asks for a GPU when it is loaded.
     torch.save(actor_net.state_dict(), run_dir / f"checkpoint_{0:06d}.pt")
 
     sample_queue = context.Queue(maxsize=QUEUE_MAX_HANDS)
@@ -1482,6 +1513,13 @@ def train(
                     batch = shuffle_returns(batch, shuffle_rng)
 
                 learner_start = time.perf_counter()
+                # The optimizer reads its rate from its parameter groups at every step, so
+                # writing the ramp's rate there before the step is all the ramp needs.
+                update_learning_rate = ramped_learning_rate(
+                    learning_rate, update_index, ramp_updates
+                )
+                for parameter_group in run_optimizer.param_groups:
+                    parameter_group["lr"] = update_learning_rate
                 loss, gradient_norm = learner_step(q_net, run_optimizer, batch)
 
                 # Sample reuse: the fresh batch joins the pool first, so from the first update on
@@ -1547,6 +1585,7 @@ def train(
                     "loss": loss,
                     "return_variance": return_variance,
                     "gradient_norm": gradient_norm,
+                    "learning_rate": update_learning_rate,
                     "reuse_loss": reuse_loss_mean,
                     "reuse_gradient_norm": reuse_gradient_norm_mean,
                     "wait_seconds": learner_start - update_start,

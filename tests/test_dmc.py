@@ -19,6 +19,8 @@ The optimizer: build_optimizer gives the optimizer and the rate it was asked for
 spec's other settings (part 17), and refuses a name it does not know.
 The arm arguments: train hands its sizes to both nets, its optimizer name and rate to the
 learner, and its epsilon to every actor.
+The learning-rate ramp: the optimizer holds 10% of the rate at the first update, climbs evenly to
+all of it and stays there; with no ramp it holds the full rate throughout.
 The loop: the same seed gives the same result; another seed does not; no sample is trained on
 twice.
 The streams: a training hand's rng name uses the seed, the actor and the hand number, and is
@@ -220,6 +222,11 @@ CHAIR_COUNT_HIGH = 140
 SMOKE_ACTORS = 2
 SMOKE_UPDATES = 3
 SMOKE_SAMPLES_PER_UPDATE = 256
+# The learning-rate ramp's run: it climbs over 4 updates and goes on for 2 more, at a rate that is
+# not the default one.
+RAMP_TEST_LENGTH = 4
+RAMP_TEST_UPDATES = 6
+RAMP_TEST_RATE = 3e-4
 # train works the variance out in 32-bit floats; the test in Python's 64-bit ones.
 VARIANCE_TOLERANCE = 1e-6
 # The rng stream name train gives the label-shuffle control for this seed (spec part 13).
@@ -1343,8 +1350,8 @@ def test_best_response_refuses_to_start_from_random_weights(tmp_path):
 
 
 def test_self_play_from_a_checkpoint_starts_from_its_weights(tmp_path):
-    # catches: self-play given a start checkpoint that silently begins from the seed's random weights,
-    # in the learner's net, the actors' net or the first checkpoint.
+    # catches: self-play given a start checkpoint that silently begins from the seed's random
+    # weights, in the learner's net, the actors' net or the first checkpoint.
     # Learning rate 0 makes every update a no-op, so all three must still equal the saved net.
     start_folder = tmp_path / "start"
     start_folder.mkdir()
@@ -1369,6 +1376,48 @@ def test_self_play_from_a_checkpoint_starts_from_its_weights(tmp_path):
     assert same_weights(q_net, start_net)
     assert same_weights(actor_net, start_net)
     assert same_weights(first_net, start_net)
+
+
+def test_learning_rate_climbs_to_full_and_stays_there(tmp_path, monkeypatch):
+    # catches: a ramp that never reaches the full rate or goes past it; a rate worked out but never
+    #   given to the optimizer, or given after the step; a log that names another rate.
+    # catches: the ramp leaking into a run that did not ask for one.
+    rates_at_step = []
+
+    def recording_learner_step(q_net, optimizer, samples):
+        rates_at_step.append(optimizer.param_groups[0]["lr"])
+        return learner_step(q_net, optimizer, samples)
+
+    monkeypatch.setattr("stacker.dmc.learner_step", recording_learner_step)
+    # Worked out by hand: 10% plus a quarter of the other 90% per update, for 4 updates.
+    shares_with_ramp = [0.1, 0.325, 0.55, 0.775, 1.0, 1.0]
+    shares_without_ramp = [1.0] * RAMP_TEST_UPDATES
+    for ramp_updates, expected_shares in [
+        (RAMP_TEST_LENGTH, shares_with_ramp),
+        (0, shares_without_ramp),
+    ]:
+        rates_at_step.clear()
+        run_dir = tmp_path / f"ramp_{ramp_updates}"
+        train(
+            DEV_SEED,
+            SMOKE_ACTORS,
+            run_dir,
+            RAMP_TEST_UPDATES,
+            samples_per_update=SMOKE_SAMPLES_PER_UPDATE,
+            checkpoint_every=RAMP_TEST_UPDATES,
+            learning_rate=RAMP_TEST_RATE,
+            optimizer="adam",
+            ramp_updates=ramp_updates,
+        )
+
+        expected_rates = []
+        for share in expected_shares:
+            expected_rates.append(share * RAMP_TEST_RATE)
+        logged_rates = []
+        for line in (run_dir / "log.jsonl").read_text().splitlines():
+            logged_rates.append(json.loads(line)["learning_rate"])
+        assert rates_at_step == pytest.approx(expected_rates)
+        assert logged_rates == pytest.approx(expected_rates)
 
 
 def test_best_response_refuses_a_start_net_read_at_another_window(tmp_path):
