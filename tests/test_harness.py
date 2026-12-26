@@ -10,6 +10,8 @@ without decoding all 50,000 deals per config. One more test hashes the real trac
 decode) so damage to data/sealed-deals/ is caught too.
 Evaluation: with one deterministic agent as both test and field, every paired difference is exactly
 0 in every format; the CI behaves at its two known answers; the same seed replays the same numbers.
+Matches: one agent in every seat wins exactly 1 in 4; a strong bot wins far more; the cards do not
+depend on the play, and every hand is played at the scores the hands before it left.
 Seeds start at 10: seeds 0-2 are kept for confirm runs.
 """
 
@@ -18,15 +20,18 @@ import random
 
 import pytest
 
-from stacker.agents import random_agent
+from stacker.agents import greedy_agent, random_agent
 from stacker.cards import CONFIGS, build_deck, deal_from_order
 from stacker.evaluate import (
     bootstrap_ci,
+    match_table_results,
     mixed_table_agents,
     mixed_table_differences,
     paired_differences,
+    play_match,
 )
-from stacker.game import Observation, new_hand, observe, play_out
+from stacker.game import PASS, Observation, new_hand, observe, play_out
+from stacker.heuristic import heuristic_agent
 from stacker.sealed import (
     CHARS_PER_CARD,
     DEALS_FILE,
@@ -46,6 +51,17 @@ FORMATS = ((0,), (0, 1), (0, 2), (0, 1, 2))
 
 # Deals per (config, format) in the exact-zero test: every rotation of every deal must give 0.
 EXACT_ZERO_DEALS = 5
+
+# Matches per match-level test, on the first dev seed kept for new tests (stage plan specialist_arms).
+MATCH_TEST_MATCHES = 5
+MATCH_TEST_SEED = 50
+# The heuristic bot wins most matches against three random bots; an even result is 0.25.
+STRONG_BOT_WIN_RATE = 0.6
+# The heuristic bot is slow, and two matches (24 plays) already put its win rate far from even.
+STRONG_BOT_MATCHES = 2
+# About 1 match in 18 has a tie at 6 or more that plays on. This range holds three of them with
+# random bots (70, 71 and 76); the test checks that it met one.
+RUNNING_SCORE_MATCHES = range(60, 80)
 
 EXACT_ZERO_CASES = []
 for num_players in CONFIGS:
@@ -213,3 +229,98 @@ def test_mixed_table_same_agent_everywhere_gives_exactly_zero():
     field_agents = [first_legal_agent, first_legal_agent, first_legal_agent]
     differences = mixed_table_differences(deck_orders, 4, first_legal_agent, field_agents, 10)
     assert differences == [0.0] * EXACT_ZERO_DEALS
+
+
+def test_match_table_same_agent_everywhere_wins_one_in_four():
+    # catches: the test agent not moved through every seat, or a win lost or counted twice. One
+    # deterministic agent in every seat plays the same match each time, so over the seatings the
+    # test agent collects exactly one win in four, and the four rating changes sum to 0.
+    field_agents = [first_legal_agent, first_legal_agent, first_legal_agent]
+    results = match_table_results(
+        range(MATCH_TEST_MATCHES), first_legal_agent, field_agents, MATCH_TEST_SEED
+    )
+    assert len(results) == MATCH_TEST_MATCHES
+    for result in results:
+        assert result["wins"] == 0.25
+        assert result["elo"] == pytest.approx(0.0, abs=1e-9)
+        # A hand pays 3 match points in all, so an even share is 0.75 for each hand played.
+        assert result["points"] == 0.75 * result["hands"]
+
+
+def test_match_table_credits_the_strong_bots_wins_to_it():
+    # catches: the win, the rating or the points read from a rival's seat.
+    field_agents = [random_agent, random_agent, random_agent]
+    results = match_table_results(
+        range(STRONG_BOT_MATCHES), heuristic_agent, field_agents, MATCH_TEST_SEED
+    )
+    totals = {"wins": 0.0, "elo": 0.0, "points": 0.0, "hands": 0.0}
+    for result in results:
+        for measure in totals:
+            totals[measure] += result[measure]
+    assert totals["wins"] / STRONG_BOT_MATCHES > STRONG_BOT_WIN_RATE
+    assert totals["elo"] > 0
+    assert totals["points"] > 0.75 * totals["hands"]
+
+
+def recorded_match(agent, match_index):
+    """
+    Plays one match with agent in every seat and writes down what the seats saw.
+    Returns (openings, finishers, final_scores). openings: per hand, the leader's seat, its cards
+    and the match scores it was shown. finishers: per hand, the seats that played their last card,
+    in order.
+    """
+    openings = []
+    finishers = []
+
+    def recording_agent(observation, actions, rng):
+        if len(observation.history) == 0:
+            openings.append((observation.seat, observation.hand, observation.match_scores))
+            finishers.append([])
+        action = agent(observation, actions, rng)
+        if action != PASS and len(action.cards) == len(observation.hand):
+            finishers[-1].append(observation.seat)
+        return action
+
+    agents = [recording_agent, recording_agent, recording_agent, recording_agent]
+    agent_rng = random.Random(MATCH_TEST_SEED)
+    final_scores, _, hands_played = play_match(agents, MATCH_TEST_SEED, match_index, agent_rng)
+    assert hands_played == len(openings)
+    return openings, finishers, final_scores
+
+
+def test_match_cards_do_not_depend_on_the_play():
+    # catches: deals drawn from a stream the agents or the earlier hands also use, one deal
+    # played for a whole match, or every match given the same deals.
+    leader_hands = []
+    for match_index in range(MATCH_TEST_MATCHES):
+        greedy_openings, _, _ = recorded_match(greedy_agent, match_index)
+        random_openings, _, _ = recorded_match(random_agent, match_index)
+        # The two matches can differ in length; every hand that both reach has the same cards.
+        for greedy_opening, random_opening in zip(greedy_openings, random_openings):
+            assert greedy_opening[:2] == random_opening[:2]
+        for opening in greedy_openings:
+            leader_hands.append(opening[1])
+    assert len(set(leader_hands)) == len(leader_hands)
+
+
+def test_match_hands_are_played_at_the_running_scores():
+    # catches: scores not shown to the agents, scores a hand out of date or given to the wrong
+    # seat, or a match that ends too early (a tie at 6 or more included) or too late.
+    ties_played_on = 0
+    for match_index in RUNNING_SCORE_MATCHES:
+        openings, finishers, final_scores = recorded_match(random_agent, match_index)
+        scores = [0, 0, 0, 0]
+        for hand_index in range(len(openings)):
+            # A match that already has a lone leader on 6 or more has no next hand.
+            ranked_scores = sorted(scores, reverse=True)
+            assert ranked_scores[0] < 6 or ranked_scores[0] == ranked_scores[1]
+            if ranked_scores[0] >= 6:
+                ties_played_on += 1
+            assert openings[hand_index][2] == tuple(scores)
+            first_seat, second_seat = finishers[hand_index]
+            scores[first_seat] += 2
+            scores[second_seat] += 1
+        ranked_scores = sorted(scores, reverse=True)
+        assert ranked_scores[0] >= 6 and ranked_scores[0] > ranked_scores[1]
+        assert final_scores == tuple(scores)
+    assert ties_played_on > 0

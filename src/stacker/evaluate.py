@@ -6,13 +6,25 @@ test agent holds its format's seats shifted by r, and the field agent holds the 
 rotations the test agent sits in every seat equally often, so it plays every hand of the deal.
 Luck from the deal (who got the strong hand, who leads) then cancels out of the comparison instead
 of adding noise to it.
+
+Whole matches (stage plan `specialist_arms`, step 3) are tested the same way: every match is played
+once per seating at a mixed table, and hand h of match m is the same deal whoever plays it.
 """
 
 import random
 import statistics
 
 from stacker.cards import CONFIGS, deal_from_order
-from stacker.game import POINTS_BY_PLACE, HandState, play_out
+from stacker.game import POINTS_BY_PLACE, HandState, new_hand, play_out
+from stacker.match_model import (
+    NUM_SEATS,
+    POINTS_TO_WIN,
+    SCORE_CAP,
+    START_SCORES,
+    final_win_shares,
+    scores_after_hand,
+    site_elo_change,
+)
 
 # Every hand pays out the same total (2 for 1st out + 1 for 2nd), whoever wins.
 POINTS_PER_HAND = sum(POINTS_BY_PLACE)
@@ -196,6 +208,74 @@ def mixed_table_differences(deck_orders, num_players, test_agent, field_agents, 
                 games += 1
         differences.append(total_points / games - fair_share)
     return differences
+
+
+def play_match(agents, seed, match_index, agent_rng):
+    """
+    Plays one 4-player match from 0-0-0-0 until a seat wins it (the rules in stacker.match_model).
+    agents: list of 4 agents, agents[seat] acts for that seat in every hand.
+    seed, match_index: name the deals. agent_rng: a random.Random handed to every agent call.
+    Returns (final_scores, win_shares, hands_played): the match points of each seat, each seat's
+    share of the win (1.0 for the winner; seats tied at SCORE_CAP split it), and the hand count.
+    """
+    scores = START_SCORES
+    win_shares = None
+    hands_played = 0
+    while win_shares is None:
+        # Each deal has its own name, so hand h of match m has the same cards whoever plays and
+        # whatever happened in the hands before it. No training stream has a name of this form.
+        deal_rng = random.Random(f"match:{seed}:{match_index}:{hands_played}")
+        state = new_hand(NUM_SEATS, deal_rng)
+        # Agents read the scores from their Observation; a match net's picks depend on them.
+        state.match_scores = list(scores)
+        play_out(state, agents, agent_rng)
+        hands_played += 1
+
+        # The finished hand holds who went out 1st and 2nd. None means the match is still on.
+        scores = scores_after_hand(scores, state.finish_order[0], state.finish_order[1])
+        win_shares = final_win_shares(scores, POINTS_TO_WIN, SCORE_CAP)
+    return scores, win_shares, hands_played
+
+
+def match_table_results(match_indices, test_agent, field_agents, seed):
+    """
+    How the test agent does in whole matches against three rivals. Returns one dict per match, in
+    the order of match_indices, each the test agent's average over the match's 12 seatings:
+      wins: share of the match won (0.25 is an even result). elo: change in site rating.
+      points: match points. hands: hands played, the same for every seat.
+    match_indices: the matches to play, ints; a caller can split a long run into parts by them.
+    test_agent: agent(observation, actions, rng) -> one of actions. field_agents: list of 3 agents.
+    seed: names the deals and the agent rng.
+
+    Each match is played with the test agent in every seat and, for each of those, every shift of
+    mixed_table_agents. The 12 plays share their cards, so they are one result, not 12: a CI must
+    resample matches. Two test agents given the same match_indices and seed meet the same cards, so
+    their results are read as a difference per match. Their scores drift apart after the first
+    hand, so less luck cancels than in mixed_table_differences.
+    """
+    num_shifts = len(field_agents)
+    if num_shifts != NUM_SEATS - 1:
+        raise ValueError(f"a match table needs {NUM_SEATS - 1} field agents, got {num_shifts}")
+
+    results = []
+    for match_index in match_indices:
+        totals = {"wins": 0.0, "elo": 0.0, "points": 0, "hands": 0}
+        for test_seat in range(NUM_SEATS):
+            for shift in range(num_shifts):
+                agents = mixed_table_agents(test_agent, field_agents, test_seat, shift)
+                # Named without the test agent, so every test agent meets the same random draws.
+                agent_rng = random.Random(f"match:{seed}:{match_index}:{test_seat}:mixed{shift}")
+                scores, win_shares, hands_played = play_match(agents, seed, match_index, agent_rng)
+                totals["wins"] += win_shares[test_seat]
+                totals["elo"] += site_elo_change(scores, test_seat)
+                totals["points"] += scores[test_seat]
+                totals["hands"] += hands_played
+
+        averages = {}
+        for measure in totals:
+            averages[measure] = totals[measure] / (NUM_SEATS * num_shifts)
+        results.append(averages)
+    return results
 
 
 def bootstrap_ci(values, rng, quantile_steps=QUANTILE_STEPS):

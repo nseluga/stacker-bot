@@ -177,7 +177,7 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 | 6 | Elo and win targets: `match_targets`, used by `self_play_hand` for match nets | a whole match's targets not adding up to the site's Elo change and the match result (wrong seat, before and after swapped, multipliers swapped or missing); a training row given another seat's targets |
 | 7 | Three-part loss with win's weight as a setting, and the logged "learned nothing" loss per target | an error missing or on the wrong move; the weight on another output; an average where the sum belongs; an output that does not learn; the three targets pooled into one variance |
 | 8 | Match loop in `actor_loop`, for match nets only | scores not carried to the next hand; scores not reset after a win; a tie at 6 or more ending the match; points to the wrong seat |
-| 9 | Match-level test, paired and rotated | same net in all seats not winning 1 in 4 |
+| 9 | Match-level test, paired and rotated: `play_match` and `match_table_results` in `evaluate.py`; wins, site Elo, points and hands per match | tested net not in every seat; a win lost or counted twice; the win credited to a rival's seat; cards that change with the play; scores not shown to the bots, or out of date |
 | 10 | Flags and config record, win's loss weight included | arm and control differing in anything else |
 | 11 | Reading script with the 3a rules, the loss weight test included, written before any arm is tested | an arm passing with one measure clearly worse; 0.7 chosen on an unclear gap |
 
