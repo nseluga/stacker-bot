@@ -128,12 +128,12 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 | E | ⅓ / ⅓ / ⅓ | is an even blend of all three better? |
 | F | 0 / 1 / 0 | does training for Elo raise Elo? |
 
-- **Test:** whole matches from 0–0–0–0, the tested net in every seat, rivals from the nets and styles tables, same deals for every net. Matches are split across the 24M, 28M and 32M checkpoints. A probe sets the number of matches before any arm is read. Reported per match: wins, site Elo, points.
+- **Test:** whole matches from 0–0–0–0, the tested net in every seat, rivals from the nets and styles tables, same deals for every net. Matches take the 24M, 28M and 32M checkpoints in turn, in the same order for every net, so a match always compares nets of the same age. The deals use seed 51. A probe sets the number of matches before any arm is read. Reported per match: wins, site Elo, points.
 - **Promising:** against the control, 95% CI above 0 on match wins or on Elo, and the other one's CI not wholly below 0. All five arms face this same bar; none is the default.
-- **Recheck:** up to two finalists, the promising arms with the most match wins and the most Elo (if that is one arm, the next on wins). Both are replayed on fresh deals and trained again on seed 25, beside a plain seed-25 control.
+- **Recheck:** up to two finalists, the promising arms with the most match wins and the most Elo (if that is one arm, the next on wins). Both are replayed on fresh deals (seed 52) and trained again on seed 25, beside a plain seed-25 control.
 - **Pick:** the finalist with more match wins, averaged over both seeds and measured against each seed's own control.
 - **Stop:** if no arm is promising, or the pick does not clearly beat the control on match wins over both seeds, talk to Nate before 3b, even if Elo is up.
-- **What caused the gain:** the control never sees scores and has one output. So the best arm is also played picking by points only, which separates the blend from the extra inputs and outputs.
+- **What caused the gain:** the control never sees scores and has one output. So the best arm is also played picking by points only (the match runner's `--points-only`), which separates the blend from the extra inputs and outputs.
 
 **Loss weight test, before arms C to F** (decision log 2026-12-25, "Match-aware arm: win's loss weight is tested on arm B first"). Win's targets spread more, so its error is the largest part of the loss and could crowd points out of the shared layers. Arm B is trained twice, with win's loss weight at 1 and at 0.7, and nothing else different.
 - **Measure:** the squared error of the blended guess, (½·o_P + ½·o_W − ½·y_P − ½·y_W)², at the move played. Points error or win error alone would mislead: a smaller win weight should help one and hurt the other.
@@ -180,7 +180,7 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 | 9 | Match-level test, paired and rotated: `play_match` and `match_table_results` in `evaluate.py`; wins, site Elo, points and hands per match | tested net not in every seat; a win lost or counted twice; the win credited to a rival's seat; cards that change with the play; scores not shown to the bots, or out of date |
 | 10 | Flags and config record: `--match-blend` and `--win-loss-weight` in `train_dmc.py`, used by `train` for the learner's net, the workers' net, the start weights, every update and the log | arm and control differing in anything else; a setting saved but not used in training; a mistyped setting, a bad blend, or a win weight with no blend let through; starting from random weights; workers playing another blend; win's weight missing from an update or the log |
 | 11 | Loss weight test: `scripts/match_aware/loss_weight_test.py`, written before either B is read; a dry run on the ExIt net and its control sets the number of matches | blended error on the wrong move, outputs or weights; the nets judged on different decisions, or every hand at 0–0–0–0; 0.7 chosen on an unclear, worse or too small gap; the two B runs swapped, or different in anything but win's weight |
-| 12 | Match runner on many cores: one saved row per match, matches split across the 24M, 28M and 32M checkpoints | a match lost, repeated or given to the wrong checkpoint |
+| 12 | Match runner on many cores: one saved row per match, the 24M, 28M and 32M checkpoints in turn; `--points-only` picks by the points guess alone | a match lost, repeated or given to the wrong checkpoint; the switch ignored; a test seed used or a saved result replaced |
 | 13 | Reading script with the 3a rules, written before any arm is tested | an arm passing with one measure clearly worse |
 
 **Reuse:** the `oracle_dim` pattern in `src/stacker/net.py`; `mixed_table_agents` and `bootstrap_ci` (`evaluate.py`); `arm_verdict` and `paired_seed_gaps` (`arms.py`).
