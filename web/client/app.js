@@ -7,7 +7,7 @@ import { SCRIPTS, TIPS, TOUR } from "./tutorial.js";
 import { onTipAct, showTip } from "./coach.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { BOMB_FX, bombFx } from "./bombfx.js";
-import { refill, spill } from "./milkfx.js";
+import { END as MILK_MS, refill, spill } from "./milkfx.js";
 import { earned, earnedHtml, lockerHtml, peekHtml, showGift, lockerLook, lockerOpen, myBg, myCards, onLocker, onLockerClick, ownedBgs, ownsEmote, lockerSummary, rewardsRow, setBg } from "./locker.js";
 import { BACKGROUNDS } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
@@ -22,6 +22,8 @@ import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, backLink, es
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
 const HOLD_MS = 1600; // the last play of a hand stays on the table this long before the results
+const BOMB_HOLD = { milk: MILK_MS, crack: 3300, nuke: 4200 }; // a bomb that ends the hand stays for its whole show (bombfx.js), which would cover the results
+const holdMs = () => S.final?.hold ?? HOLD_MS;
 const LAND_MS = 700; // a play slides from its seat onto the pile
 const PILE_FX_MS = 2600; // the top play keeps its landing clock this long: a themed 2 animates after it lands (card-art.js)
 const TRAY_MS = 600; // your hand's tray keeps its sliding clock this long (Casino's slides in .5s: skins.css)
@@ -597,7 +599,9 @@ const net = createNet({
       if (again) return render();
       // The hand's last move arrives only here (no state carries it): its slap, and its player going out.
       const fin = m.record.history.slice(S.st?.history.length ?? Infinity).filter((h) => h.action !== "pass").at(-1);
-      if (fin) slap(), out(fin.seat === S.joined?.seat);
+      S.final = S.st ? finalState(S.st, m.record) : null;
+      const bomb = fin && S.final?.table.pattern.kind === BOMB, show = bomb ? bombKind(fin.seat) : null;
+      if (fin) (show === "milk" ? milkSplat : bomb ? boom : slap)(), out(fin.seat === S.joined?.seat);
       // Match over: the results show the XP it gave you and the crate you won (every other hand's XP lands quietly).
       const mine = (list) => list?.find((x) => x.seat === S.joined?.seat), crate = mine(m.crates), xp = mine(m.xp);
       if (m.matchWinner != null) earned(xp, crate);
@@ -606,8 +610,15 @@ const net = createNet({
       if (AppReview && m.matchWinner != null && m.matchWinner === S.joined?.seat && !S.lobby?.tutorial && !S.lobby?.scenario) S.wonNow = net.send({ type: "profile", pid });
       scoreMyHand(m.record);
       S.revealAt = performance.now();
-      S.final = S.st ? finalState(S.st, m.record) : null;
-      if (S.final) { S.landAt = S.revealAt; setTimeout(render, HOLD_MS + 20); }
+      if (S.final) {
+        const { cards } = S.final.table, seat = S.final.tableSeat;
+        if (!S.st.table) (S.pile = []), (S.trick = []), (S.milk = []); // it led a new trick: drop a held one
+        const winning = S.pile.at(-1)?.seat ?? null;
+        S.pile = [...S.pile, { seat, cards, fx: bomb ? "bomb" : "" }]; S.trick = [...S.trick, ...cards];
+        if (bomb) playBomb(cards, winning, seat);
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) S.final.hold = BOMB_HOLD[show];
+        S.landAt = S.revealAt; setTimeout(render, holdMs() + 20);
+      }
     } else if (m.type === "peek") {
       const s = loadSession();
       if (s && m.code === s.code && !S.joined && m.held !== undefined) {
@@ -746,7 +757,7 @@ function askRating(played) {
     if (screenKind() !== "results" || S.reviewing || document.querySelector(".crateview:not([hidden])")) return; // moved on, or opening a crate: the next win asks
     pref.set("rateAsked", String(due));
     AppReview.requestReview().catch(() => {});
-  }, HOLD_MS + RATE_WAIT_MS);
+  }, (S.final?.hold ?? HOLD_MS) + RATE_WAIT_MS);
 }
 let pushAsked = false;
 function askPush() {
@@ -928,7 +939,7 @@ screen.addEventListener("input", (e) => {
 });
 
 // The hand's results are up: they come once its last play has had its moment on the table.
-const resultsUp = () => !!S.over && ["handOver", "matchOver"].includes(S.lobby?.phase) && !(S.final && performance.now() - S.revealAt < HOLD_MS);
+const resultsUp = () => !!S.over && ["handOver", "matchOver"].includes(S.lobby?.phase) && !(S.final && performance.now() - S.revealAt < (S.final.hold ?? HOLD_MS));
 // Which screen render() draws; a change of screen cross-fades instead of cutting.
 function screenKind() {
   const r = route();
@@ -1244,7 +1255,7 @@ function drawScreen() {
       show(lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/t/${lobby.code}`, texts: matchMedia("(pointer: coarse)").matches, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} }));
     } else if (resultsUp()) {
       const open = $("review"), openStr = $("hostr"), bodyTop = screen.querySelector(".overbody")?.scrollTop ?? 0;
-      show(handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, gains: phase === "matchOver" && joined.seat !== null ? earnedHtml() : "", friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? HOLD_MS : 0)) }));
+      show(handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, gains: phase === "matchOver" && joined.seat !== null ? earnedHtml() : "", friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? holdMs() : 0)) }));
       // a results screen opens at the top once (the table's scroll would hide its head under the status-bar mask); redraws keep the user's scroll
       const top = lobby.code + JSON.stringify(over.record.hands);
       const sameHand = S.overTop === top;
@@ -1269,13 +1280,13 @@ function drawScreen() {
       const was = cardSpots();
       slideMarker(() => show(tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), fx: liveFx(), typing: liveTyping(),
         lobby: S.myDeck && joined.seat !== lobby.host ? { ...lobby, deck: myCards() } : lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
-        pile: ending ? [...S.pile, { seat: S.final.tableSeat, cards: S.final.table.cards }].slice(-6) : st.table || performance.now() < S.holdUntil ? S.pile : [], autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
+        pile: ending ? S.pile : st.table || performance.now() < S.holdUntil ? S.pile : [], autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
         sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, pmEl: performance.now() - S.pmAt < 400 ? performance.now() - S.pmAt : null, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView, myDeck: joined.seat === lobby.host ? null : S.myDeck }, holding: S.holdAt === null ? null : performance.now() - S.holdAt, status: S.status, clockLeft: S.turnEnds == null ? null : Math.max(0, S.turnEnds - performance.now()),
         land: performance.now() - S.landAt < PILE_FX_MS ? performance.now() - S.landAt : null,
         // a finished trick held on the table: ms since it ended (render.js marks it .burn, a hook for a scene)
         burn: !ending && !st.table && performance.now() < S.holdUntil ? performance.now() - (S.holdUntil - HOLD_MS) : null,
-        milk: ending || !(st.table || performance.now() < S.holdUntil) ? [] : S.milk,
-        dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null, tray: { up: trayUp, el: trayEl },
+        milk: ending || st.table || performance.now() < S.holdUntil ? S.milk : [],
+        dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal - (holdMs() - HOLD_MS) : null, tray: { up: trayUp, el: trayEl },
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
       })));
       hintCards();

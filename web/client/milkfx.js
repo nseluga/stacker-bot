@@ -11,7 +11,7 @@ import { shake } from "./bombfx.js";
 const INK = "#2e2c33", MILK = "#f6f3ea", TAU = Math.PI * 2;
 export const MILK_PX = 1200; // the pile canvas: its pixels, and the cqw it covers (extras.css .milk canvas)
 const SPAN = 90;
-const HIT = 450, END = 3000; // ms: the carton lands (sfx.js milkSplat and extras.css milkjolt too), and all is still
+const HIT = 450; export const END = 3000; // ms: the carton lands (sfx.js milkSplat and extras.css milkjolt too), and all is still
 const TABLE = [0, 2], RIM = 33.6; // the felt: its middle and radius (the pile sits 2 above the middle of the ring)
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const at = (ms, a, b) => clamp((ms - a) / (b - a)); // progress of ms through [a, b]
