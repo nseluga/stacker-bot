@@ -18,7 +18,7 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 |---|---|
 | 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
 | 2. ExIt arm: 1 arm + 1 control, from the 300M net | done 2026-12-25: not promising, stopped after one seed |
-| 3. Match-aware arm: 4 small mix arms, then 1 full arm from scratch | planned 2026-12-23 |
+| 3. Match-aware arm: 5 small mix arms, then 1 full arm from scratch | in progress: pieces 1–2 done, mix test redesigned 2026-12-25 |
 | 4. Bomb recheck on the new nets | planned 2026-12-23 |
 | 5. Joint run, only if both arms pass | not needed: ExIt did not pass |
 | 6. Final recipe, pre-registered, seeds 0–2 | planned later |
@@ -95,19 +95,43 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 **Change**
 - **Whole matches.** Each worker carries four scores from hand to hand and resets when someone wins (first to 6 alone, ties play on, cap 10). Dealing is unchanged. About 15% of decisions land on tight scores, roughly 17M of 120M.
 - **Input:** all four scores, own seat first, one-hot.
-- **Two heads, trained on every row:** *points* (2/1/0/0, as today) and *match* (change in match-win chance over the hand, from `match_win_table`). Suphx uses the same before-and-after difference as its reward. The match target is multiplied by about 5.6 so both goals spread equally between moves.
-- **Picking a move:** (1 − mix) × points + mix × match.
-- **Assumption:** the table treats players as equal. True in self-play, only roughly true against other bots.
+- **Three outputs, trained on every row:** *points* (2/1/0/0, as today), *Elo* (change in expected site rating over the hand) and *win* (change in match-win chance over the hand). Elo and win come from the tables in `src/stacker/match_model.py`: value after the hand minus value before it. Suphx uses the same before-and-after difference as its reward. Elo is multiplied by 0.497 and win by 5.63, so all three spread equally between moves.
+- **Loss:** the three squared errors on the played move, added with equal weight, the same in every arm.
+- **Picking a move:** a fixed blend of the three outputs. The blend is the only thing that differs between the small arms.
+- **Assumption:** the tables treat players as equal. True in self-play, only roughly true against other bots.
 
-**3a · Small mix test.** Four arms, 30M each, all starting from the 300M net with the same deals (seed 25): **points only, ¼, ½, match only**. New inputs start at zero weight, so points estimates are unchanged at the start. Same learning-rate ramp.
+**3a · Small mix test.** Five arms, 32M rows each, seed 24, from the 300M net, with the ExIt control's learning-rate ramp. Score inputs start at zero weight and the new outputs start as copies of the points output, so points estimates are unchanged at the start.
 
-- Judged by matches won on the same deals.
-- **Pick:** the mix with the most wins. If a mix nearer to points is not clearly worse (paired CI includes 0), take the one nearer to points.
-- **Anything in between?** Normally no: go straight to the full arm, because neighbouring mixes are too close to separate. One exception, set now: if ½ and match only are the top two, run ¾ once (about 0.9 h), since that is the widest gap. Nets can also be *played* at other mixes for free, as a look only.
-- If no mix clearly beats points only, stop and bring it to Nate before the full arm.
-- **Prior from saved play-outs** (match-win gain, pp; exploratory, `results/specialist_analysis/match_aware/mix_pricing.json`): ¼ +0.83, ½ +1.21, ¾ +1.40, match only +1.39 with about 8 times the points loss of ½. It tested picking, not training, so it chooses nothing.
+| Arm | Points / Elo / Win | Question |
+|---|---|---|
+| Control: the ExIt control's 32M checkpoint, already trained | 1 / 0 / 0 | |
+| B | ½ / 0 / ½ | does caring about winning help? |
+| C | 0 / ½ / ½ | is Elo a better partner than points? |
+| D | ¼ / 0 / ¾ | does more weight on winning help? |
+| E | ⅓ / ⅓ / ⅓ | is an even blend of all three better? |
+| F | 0 / 1 / 0 | does training for Elo raise Elo? |
 
-**3b · Full arm.** From scratch, 120M, seed 20, at the chosen mix.
+- **Test:** whole matches from 0–0–0–0, the tested net in every seat, rivals from the nets and styles tables, same deals for every net. Matches are split across the 24M, 28M and 32M checkpoints. A probe sets the number of matches before any arm is read. Reported per match: wins, site Elo, points.
+- **Promising:** against the control, 95% CI above 0 on match wins or on Elo, and the other one's CI not wholly below 0. All five arms face this same bar; none is the default.
+- **Recheck:** up to two finalists, the promising arms with the most match wins and the most Elo (if that is one arm, the next on wins). Both are replayed on fresh deals and trained again on seed 25, beside a plain seed-25 control.
+- **Pick:** the finalist with more match wins, averaged over both seeds and measured against each seed's own control.
+- **Stop:** if no arm is promising, or the pick does not clearly beat the control on match wins over both seeds, talk to Nate before 3b, even if Elo is up.
+- **What caused the gain:** the control never sees scores and has one output. So the best arm is also played picking by points only, which separates the blend from the extra inputs and outputs.
+
+**Tuning the mix.** At most one round of two arms, and only if one finalist's lead over the other (1) is clear on match wins or Elo and not clearly worse on the other, (2) repeats on fresh deals, (3) repeats on seed 25, and (4) comes from training: the other net does not match it when played with the winner's blend. A lone finalist is compared with the next-best arm. One exception: if C and D finish level, the blend between them may run. A tuned mix must pass 1 to 3 against its parent.
+
+| Leader | Next arm (points / Elo / win) |
+|---|---|
+| B | ¾ / 0 / ¼ |
+| C on wins, or C and D level | 0 / ¼ / ¾ |
+| C or F on Elo | 0 / ¾ / ¼ |
+| D | 0 / 0 / 1 |
+| E on wins | ¼ / ¼ / ½ |
+| E on Elo | ½ / ¼ / ¼ |
+
+**Prior from saved play-outs** (exploratory, `results/specialist_analysis/match_aware/mix_pricing.json`; it tested picking, not training, so it chooses nothing). Match-win gain in pp, points / Elo / win: B +1.21, C +1.16, D +1.40, E +0.96, F −0.05. No blend clearly gained Elo.
+
+**3b · Full arm.** From scratch, 120M, seed 20, at the chosen mix, random start as for the plain nets.
 - **Controls:** the three existing plain 120M nets (seeds 20, 21, 23). No new controls.
 - **Primary test:** matches won with the tested net in one seat, rivals from the nets and styles tables, same deals, every seat.
 - **Pass:** 95% CI above 0 against the controls' average, and above all three controls. A pass earns seed 21, which must also pass.
@@ -122,13 +146,14 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 | 1 | Save the mix pricing as a script: `scripts/match_aware/mix_pricing.py` | not reproducing 1.39 pp [0.53, 2.38]; multiplier missing or upside down (match only gives 1.39 either way) |
 | 2 | Move `match_model.py` into `src/stacker/` | training and testing using different rules |
 | 3 | Score input block | own seat not first |
-| 4 | Net: score inputs and second head | default net changing at all; warm start changing points estimates |
-| 5 | Mixed move choice | mix 0 not equal to points-only play |
-| 6 | Match target | wrong seat; before and after swapped |
-| 7 | Two-part loss | match loss missing or on the wrong move |
+| 4 | Net: score inputs and three outputs | default net changing at all; warm start changing points estimates |
+| 5 | Blended move choice | a points-only blend not equal to points-only play |
+| 6 | Elo and win targets | wrong seat; before and after swapped |
+| 7 | Three-part loss | an error missing or on the wrong move |
 | 8 | Match loop in `actor_loop` | scores not reset; ties ending a match |
 | 9 | Match-level test, paired and rotated | same net in all seats not winning 1 in 4 |
 | 10 | Flags and config record | arm and control differing in anything else |
+| 11 | Reading script with the 3a rules, written before any arm is tested | an arm passing with one measure clearly worse |
 
 **Reuse:** the `oracle_dim` pattern in `src/stacker/net.py`; `mixed_table_agents` and `bootstrap_ci` (`evaluate.py`); `arm_verdict` and `paired_seed_gaps` (`arms.py`).
 
@@ -154,9 +179,11 @@ If it is built later, two facts carry over: the 300M net already beats the hold 
 | Run | Hours |
 |---|---|
 | ExIt arm + control (same hours each) | about 12–15 |
-| Four mix arms | 3.6 (+0.9 if ¾ runs) |
+| Five mix arms, 32M each | about 5.5 |
+| Seed-25 recheck: two finalists and a control | about 3.3 |
+| Tuning round, only if earned | about 2.2 per seed |
 | Match arm | 3.6 (+3.6 for seed 21) |
-| **Explore, minimum** | **about 19–22** |
+| **Explore, minimum still to run** | **about 12.4** |
 | Joint run + control, if both pass | about 12–15 |
 | Final, three seeds: match / ExIt + controls | 27 / about 35–45 |
 

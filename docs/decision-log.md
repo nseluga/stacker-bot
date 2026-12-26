@@ -1843,3 +1843,15 @@ plan §0 and §6, dated 2026-10-22.
 - **Rationale:** The rule set before the reading says "not promising": the four-table average is −0.003 [−0.006, +0.001] at equal rows and −0.007 [−0.011, −0.003] at equal hours. No table failed, so the greedy exception does not apply. The arm also kept as many of the flagged mistakes as its control, or more.
 - **Reference:** Own measurement: `scripts/exit_reading.py`, `results/specialist/checks/exit_reading.json`. The rule is in "ExIt reading: 2,000 deals, last 3 checkpoints, and a greedy-only fail is unclear".
 - **Revisit if:** a version with less luck in each example is worth testing, such as training on the difference between two moves on the same deal.
+
+## 2026-12-25 — Match-aware arm: three outputs and five small arms (amends "Match-aware arm: whole matches, two goals, and a small test for the mix")
+- **Decision (Nate):**
+  - The net learns three outputs on every hand: points, change in site Elo, and change in match-win chance. Moves are picked by a fixed blend of the three. The loss is the same in every arm.
+  - The small test has five arms, 32M rows each, from the 300M net (points / Elo / win): B ½/0/½, C 0/½/½, D ¼/0/¾, E ⅓/⅓/⅓, F 0/1/0. The control is the ExIt control's saved 32M checkpoint, so the arms use its seed, 24.
+  - All five arms are judged against the control by the same rule. None is the default. A clear winner can earn one tuning round.
+- **Follows from B being an equal arm (Nate agreed):** up to two finalists are trained again on seed 25 beside a new plain seed-25 control, and the higher average on match wins is chosen. The full rules are in the stage plan, step 3a.
+- **Alternatives:** The four arms of the amended entry (points only, ¼, ½, match only). A win-or-lose or 1st-to-4th classifier. Loss weights equal to the blend, which would change what each arm learns as well as how it picks. B as the default that the others must beat.
+- **Rationale:** The site ranks players by Elo, so Elo is a goal in its own right. The saved play-outs found no blend that clearly gains Elo, but they tested picking and not training. Five arms with two chances each to pass can give a false pass, so a second seed checks the finalists.
+- **Reference:** Li et al. 2020 for the before-and-after target (library `li-2020-suphx-mahjong.md`). van Seijen et al. 2017 for one net with an output per reward part (library `big-two-ai/vanseijen-2017-hybrid-reward-architecture.md`). Own measurement: `scripts/match_aware/mix_pricing.py`, `results/specialist_analysis/match_aware/mix_pricing.json`. The blends and the equal loss weights are this project's choices.
+- **Limits:** Every small arm starts from one net. The control has no score inputs and one output, so an arm's gain is not from the blend alone; a points-only replay of the best arm separates them.
+- **Revisit if:** the probe shows that the test cannot separate the arms in a reasonable time, or the two seeds disagree.
