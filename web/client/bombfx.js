@@ -2,8 +2,7 @@
 // mushroom cloud. "flip": whoever was winning the trick flips the table away and its cards rain onto the ground.
 // "crack": the bomb slams down, the table cracks from the middle (and the BOMB! over it splits along a crack of its own),
 // hangs there a beat, then falls apart out of frame.
-// "milk": the bomber hops, a puddle of milk splashes out under the cards (no bomb drop or "Bomb"), and it stays on the
-// table until the trick clears. It lives in the table itself (render.js milkHtml, app.js playBomb), not this overlay.
+// "milk" is milkfx.js: it leaves a puddle on the table itself.
 // They run in an overlay outside #screen with the Web Animations API, so a re-render of the table mid-way can't cut
 // them short; the real table is only hidden (html.fx-table-gone) while its stand-in is in the air.
 import { cardSvg } from "./cards-svg.js";
@@ -79,7 +78,7 @@ const make = (parent, cls, html = "", style = {}) => {
   parent.append(e);
   return e;
 };
-const shake = (strength, ms) => document.getElementById("screen")?.animate(
+export const shake = (strength, ms) => document.getElementById("screen")?.animate(
   [0, 1, 2, 3, 4, 5, 6].map((k) => ({ translate: k === 6 ? "0 0" : `${(k % 2 ? -1 : 1) * strength * (1 - k / 7)}px ${(k % 3 - 1) * strength * 0.6}px` })),
   { duration: ms, easing: "linear" });
 
@@ -115,7 +114,7 @@ function crackedBang(layer, top) { // top: px, the word's top edge (on the table
 // and cards, every card played this trick.
 export function bombFx(kind, { ring, seatEl = null, cards = [] }) {
   const disc = ring?.querySelector(".disc");
-  if (kind === "milk" || !disc || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!disc || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const r = disc.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   const layer = make(document.body, `bombfx ${kind}`, "", { perspectiveOrigin: `${cx}px ${cy}px` });
   const later = (ms, f) => setTimeout(f, ms);

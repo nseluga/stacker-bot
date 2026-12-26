@@ -7,10 +7,11 @@ import { SCRIPTS, TIPS, TOUR } from "./tutorial.js";
 import { onTipAct, showTip } from "./coach.js";
 import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { BOMB_FX, bombFx } from "./bombfx.js";
+import { refill, spill } from "./milkfx.js";
 import { earned, earnedHtml, lockerHtml, peekHtml, showGift, lockerLook, lockerOpen, myBg, myCards, onLocker, onLockerClick, ownedBgs, ownsEmote, lockerSummary, rewardsRow, setBg } from "./locker.js";
 import { BACKGROUNDS } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
-import { aww, boom, bubble, chime, fanfare, flick, out, passed, press, slap } from "./sfx.js";
+import { aww, boom, bubble, chime, fanfare, flick, milkSplat, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { PLATFORM, clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
 import { offeredBots } from "./bots.js";
@@ -227,17 +228,19 @@ function rareFx(seed) {
 }
 
 const podOf = (seat) => (seat === null ? null : document.querySelector(`.pod[data-pod="${seat}"]`));
-// ?bombfx=milk (or nuke, crack, flip) forces one for every bomb on this page. "milk" is drawn by the table (render.js
-// milkHtml): the bomber hops, then a puddle splashes under the cards.
+// ?bombfx=milk (or nuke, crack, flip) forces one for every bomb on this page.
 const FORCE_BOMB = new URLSearchParams(location.search).get("bombfx");
-function playBomb(bomb, winning, seat) {
+function bombKind(seat, winning = null) {
   const own = S.lobby?.seats?.[seat]?.bomb;
-  const kind = [...BOMB_FX, "flip"].includes(FORCE_BOMB) && !(FORCE_BOMB === "flip" && winning === null) ? FORCE_BOMB : BOMB_FX.includes(own) ? own : "normal";
+  return [...BOMB_FX, "flip"].includes(FORCE_BOMB) && !(FORCE_BOMB === "flip" && winning === null) ? FORCE_BOMB : BOMB_FX.includes(own) ? own : "normal";
+}
+function playBomb(bomb, winning, seat) {
+  const kind = bombKind(seat, winning);
   if (kind === "normal") return; // the pile's own bomb drop (extras.css .fx-bomb) is the show
-  if (kind === "milk") { // no bomb drop, blast or "Bomb" on the pile: the cards slide in plain, the puddle is the show
-    const at = performance.now();
-    S.milk = [...S.milk, { seat, at }]; S.seatFx.set(seat, { kind: "hop", at });
-    S.pile = S.pile.map((p, k) => (k === S.pile.length - 1 ? { ...p, fx: "" } : p));
+  if (kind === "milk") { // no bomb drop or "Bomb" on the pile: the carton is the show (milkfx.js, extras.css .fx-milk)
+    const at = performance.now(), one = { id: Math.round(at), seat, at };
+    S.milk = [...S.milk, one]; spill(one);
+    S.pile = S.pile.map((p, k) => (k === S.pile.length - 1 ? { ...p, fx: "milk" } : p));
     return;
   }
   const trick = S.trick;
@@ -553,7 +556,7 @@ const net = createNet({
         for (const h of m.history.slice(was.history.length)) S.seatFx.set(h.seat, { kind: h.action === "pass" ? "pass" : "play", at: t });
         for (const seat of m.finishOrder.slice(was.finishOrder.length)) S.seatFx.set(seat, { kind: "out", at: t }), out(seat === m.seat);
         const acts = m.history.slice(was.history.length).map((h) => h.action);
-        if (acts.some((a) => a !== "pass")) m.table?.pattern.kind === BOMB ? boom() : slap();
+        if (acts.some((a) => a !== "pass")) m.table?.pattern.kind !== BOMB ? slap() : bombKind(m.tableSeat) === "milk" ? milkSplat() : boom();
         else passed();
       }
       S.st = m; if (route().lobbyCode) S.error = ""; // away from the table, a bot's move must not wipe what that page just said
@@ -1271,13 +1274,14 @@ function drawScreen() {
         land: performance.now() - S.landAt < PILE_FX_MS ? performance.now() - S.landAt : null,
         // a finished trick held on the table: ms since it ended (render.js marks it .burn, a hook for a scene)
         burn: !ending && !st.table && performance.now() < S.holdUntil ? performance.now() - (S.holdUntil - HOLD_MS) : null,
-        milk: ending || !(st.table || performance.now() < S.holdUntil) ? [] : S.milk.map((m) => ({ seat: m.seat, el: performance.now() - m.at })),
+        milk: ending || !(st.table || performance.now() < S.holdUntil) ? [] : S.milk,
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null, tray: { up: trayUp, el: trayEl },
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
       })));
       hintCards();
       slideCards(was);
       spinTable();
+      refill();
     } else show("<p>Loading the table…</p>");
     return;
   }

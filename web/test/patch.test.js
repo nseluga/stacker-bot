@@ -118,6 +118,14 @@ test("an element added while its parent's animation runs gets today's clock, not
   assert.match(two.getAttribute("style"), /--el:600ms/);
 });
 
+// catches: the parent's clock run into the element's own first style ("--tel:902ms--dx:4px"), which loses both.
+test("a clock handed to an added element is a style of its own", () => {
+  const [el, draw] = fresh(`<div class="pile" style="--tel:10ms"></div>`);
+  clock += 50;
+  draw(`<div class="pile" style="--tel:60ms"><p style="--dx:4px"></p></div>`);
+  assert.equal(el.childNodes[0].childNodes[0].getAttribute("style"), "--tel:60ms;--dx:4px");
+});
+
 test("a data-out element stays, out of the way, until it has animated out", () => {
   const sheet = `<div class="wrap" data-out><b>s</b></div>`, [el, draw] = fresh(`<p id="a">A</p>${sheet}<p id="b">B</p>`), [a, old, b] = el.childNodes;
   draw(`<p id="a">A</p><p id="b">B</p>`);

@@ -145,3 +145,19 @@ test("move clock: the drain moves by transform only, and the timer only changes 
   const h = tableHtml({ lobby, st, selected: new Set(), canPlay: true, canPass: false, pile: [], clockLeft: 15000 });
   assert.match(h, /class="turnbar mine run" style="--l0:0\.5000;--rem:15000ms"[^>]*><i><u><\/u><\/i><span class="tk"><b>15<\/b><\/span><\/div>/);
 });
+
+// catches: a spill's canvas losing its key (a redraw would swap in a blank one), two bombs in a trick sharing one, or
+// the carton, the cards' jump and the splat sound drifting apart.
+test("milk bomb: each spill keeps its own canvas under the plays, and picture, jump and sound land together", () => {
+  const n = 4, lobby = { code: "ABCD", phase: "hand", host: 0, numPlayers: n, numDecks: 1, target: 6, moveSecs: 0, botWait: "1", rated: false, scores: Array(n).fill(0), deck: null, seats: Array.from({ length: n }, (_, i) => ({ kind: "human", name: `P${i}`, connected: true, agent: null })) };
+  const st = { seat: 0, turn: 0, hand: [89, 17], hands: null, table: null, tableSeat: null, finishOrder: [], passed: Array(n).fill(false), cardsLeft: [2, 3, 3, 3], history: [], timeLeft: null, numDecks: 1 };
+  const draw = (milk) => tableHtml({ lobby, st, selected: new Set(), canPlay: true, canPass: false, pile: [{ seat: 1, cards: [0], fx: "milk" }], land: 100, milk });
+  const keys = (h) => [...h.matchAll(/<div class="milk"[^>]*data-key="(m\d+)"[^>]*><canvas /g)].map((m) => m[1]);
+  assert.deepEqual(keys(draw([{ id: 41 }, { id: 97 }])), ["m41", "m97"]);
+  assert.deepEqual(keys(draw([])), []);
+  const h = draw([{ id: 41 }]);
+  assert.ok(h.indexOf('class="milk"') < h.indexOf("fx-milk"), "drawn before the plays, so under them");
+  const hit = Number(read("client/milkfx.js").match(/HIT = (\d+)/)[1]) / 1000;
+  assert.equal(Number(read("client/extras.css").match(/\.play\.fx-milk\.land \{.*calc\((\.\d+)s - var\(--el/)[1]), hit);
+  assert.equal(Number(read("client/sfx.js").match(/milkSplat = [\s\S]*?const b = t \+ ([.\d]+)/)[1]), hit);
+});

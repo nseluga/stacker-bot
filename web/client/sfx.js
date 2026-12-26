@@ -230,3 +230,13 @@ export const aww = play((a, t) => {
   brass(a, N(E4), t + 0.96, { len: 1.1, peak: 0.09, muted: true, vib: 0.02 });
   pizz(a, N(C3), t + 0.96, { peak: 0.2, cut: 1000 });
 });
+
+// The milk bomb: a falling whistle, then (.45s, as the carton lands: milkfx.js HIT) a fat wet splat and droplets pattering down.
+export const milkSplat = play((a, t) => {
+  osc(a, "sine", 1900, t, 0.45, voice(a, t, { peak: 0.05, attack: 0.05, len: 0.45, hold: 0.35, rev: 0.4 })).frequency.exponentialRampToValueAtTime(600, t + 0.45);
+  const b = t + 0.45, f = filt(a, "lowpass", 5200, 0.9);
+  f.frequency.setValueAtTime(5200, b); f.frequency.exponentialRampToValueAtTime(280, b + 0.5);
+  noise(a, b, 0.6, f).connect(voice(a, b, { peak: 0.55, attack: 0.002, len: 0.55, rev: 0.5 }));
+  osc(a, "sine", 150, b, 0.3, voice(a, b, { peak: 0.55, len: 0.3, rev: 0.2 })).frequency.exponentialRampToValueAtTime(45, b + 0.28);
+  for (let i = 0; i < 15; i++) drop(a, rnd(500, 1500), b + 0.3 + Math.random() * 0.55, { up: 1.6, len: 0.06, peak: rnd(0.03, 0.09) });
+});
