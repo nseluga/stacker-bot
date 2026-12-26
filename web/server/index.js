@@ -97,6 +97,7 @@ const SEASON = 2;
 export const KEEPSAKES = [{ key: "w-bug", name: "w", items: ["base:bug"], tier: "legendary", title: "A chest for you", message: "a bug for my bug 😘" },
   { key: "burgerboy-milk", name: "burgerboy", items: ["bomb:milk"], tier: "legendary", title: "A gift for you", message: "milk on them" },
   { key: "macarena-casino", name: "macarena extra slowed", items: ["bg:casino"], tier: "legendary", title: "A gift for you", message: "the Casino, on the house" },
+  { key: "macarena-baseball", name: "macarena extra slowed", items: ["deck:cms:2"], tier: "epic", title: "A gift for you", message: "baseball, to go with your track" },
   // Nate's own (Seed 0): the Mudd deck and Myco, keyed to his season name.
   { key: "seed0-mudd", name: "tomwell bagworth", items: ["deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3", "base:myco"], tier: "legendary", title: "Seed 0", message: "four years at mudd, one deck" }];
 const REF_CAP = 10; // invites that pay the inviter a crate, per player code ever

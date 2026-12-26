@@ -105,14 +105,18 @@ test("keepsake list: two entries for the same name give one chest per reply, the
   assert.equal("chest" in (await ask(s, { type: "locker", pid: "kl-pid-b0001" })), false);
 });
 
-// catches: the live list losing macarena extra slowed's Casino, or it not reaching them as a chest they can wear.
-test("keepsake list (live): macarena extra slowed gets the Casino scene as a chest, once, and can wear it", async () => {
+// catches: the live list losing macarena extra slowed's Casino or Baseball suit, or one not reaching them as a chest they can wear.
+test("keepsake list (live): macarena extra slowed gets the Casino scene, then the Baseball suit, each as a chest once", async () => {
   const s = await boot(KEEPSAKES);
   await name(s, "kl-pid-mac01", "macarena extra slowed");
   const l = await ask(s, { type: "locker", pid: "kl-pid-mac01" });
   assert.deepEqual(l.chest?.items, ["bg:casino"]);
   assert.ok(l.owned.includes("bg:casino"));
-  assert.equal("chest" in (await ask(s, { type: "locker", pid: "kl-pid-mac01" })), false, "no second chest");
+  // The next visit brings the second gift, the Sports deck's Baseball suit; after that, nothing more.
+  const l2 = await ask(s, { type: "locker", pid: "kl-pid-mac01" });
+  assert.deepEqual(l2.chest?.items, ["deck:cms:2"]);
+  assert.ok(l2.owned.includes("deck:cms:2"));
+  assert.equal("chest" in (await ask(s, { type: "locker", pid: "kl-pid-mac01" })), false, "no third chest");
   await ask(s, { type: "setLook", pid: "kl-pid-mac01", bg: "casino" });
   assert.equal((await ask(s, { type: "locker", pid: "kl-pid-mac01" })).bg, "casino");
 });
