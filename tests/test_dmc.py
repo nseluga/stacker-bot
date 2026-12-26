@@ -17,7 +17,7 @@ The ExIt command line: the arm and its control reach train with the same setting
 the script refuses the arm if anything else differs, and a start net with no arm tag.
 The match net's play: with a points-only blend it plays the plain net's hand move for move, in
 self-play and as a saved checkpoint; each of its samples holds the scores as that seat sees them and
-that seat's three targets;
+that seat's three targets; an actor with a match net plays whole matches, hand after hand;
 net_q_values gives the plain net's values.
 The match net's update: each of its three outputs moves to its own target, and win's loss weight
 reaches the loss.
@@ -117,7 +117,15 @@ from stacker.encode import (
     encode_decision,
     unseen_cards,
 )
-from stacker.game import HandState, apply_action, legal_actions, new_hand, observe, play_out
+from stacker.game import (
+    HandState,
+    apply_action,
+    legal_actions,
+    new_hand,
+    observe,
+    play_out,
+    points,
+)
 from stacker.agents import greedy_agent, random_agent
 from stacker.heuristic import heuristic_agent
 from stacker.match_model import match_elo_table, match_targets, match_win_table
@@ -223,6 +231,11 @@ STREAM_HAND = 7
 # Actor-stream gate: actors compared, and the hands each plays before the stand-in queue stops it.
 STREAM_GATE_ACTORS = 2
 STREAM_GATE_HANDS = 2
+
+# Match loop gate: this actor's first hands at DEV_SEED hold a tie at 6 or more that plays on, then
+# a won match, then hands of the next match. The test checks that they still do.
+MATCH_LOOP_ACTOR = 2
+MATCH_LOOP_HANDS = 10
 # Heuristic-chair gates: the seat the hand tests give the heuristic (any seat but 0 would do; 0
 # leads more often, so a seat that is not first is the stricter case).
 CHAIR_TEST_SEAT = 2
@@ -1212,6 +1225,49 @@ def test_actor_plays_the_hands_its_stream_names():
     # not play the same deal twice. Without this, training would count one hand many times.
     assert not samples_equal(hands_by_actor[0][0], hands_by_actor[1][0])
     assert not samples_equal(hands_by_actor[0][0], hands_by_actor[0][1])
+
+
+def test_match_actor_carries_the_scores_through_whole_matches():
+    # catches: scores not carried to the next hand, scores not reset after a win, a tie at 6 or
+    # more ending the match, or a hand's points given to the wrong seat.
+    _, match_net = plain_and_match_nets()
+
+    # actor_loop sets torch to one thread; the setting is put back for the tests that follow.
+    threads_before = torch.get_num_threads()
+    sample_queue = StoppingQueue(MATCH_LOOP_HANDS)
+    try:
+        with pytest.raises(QueueFull):
+            actor_loop(MATCH_LOOP_ACTOR, DEV_SEED, match_net, sample_queue, 0.0, HISTORY_WINDOW)
+    finally:
+        torch.set_num_threads(threads_before)
+
+    # Play the same hands again, with the scores kept by the match rule written out here rather
+    # than by match_model's functions.
+    scores = [0] * NUM_PLAYERS
+    ties_played_on = 0
+    matches_won = 0
+    for hand_index in range(MATCH_LOOP_HANDS):
+        if max(scores) >= 6:
+            ties_played_on += 1
+
+        hand_rng = random.Random(hand_stream_name(DEV_SEED, MATCH_LOOP_ACTOR, hand_index))
+        state = new_hand(NUM_PLAYERS, hand_rng)
+        state.match_scores = list(scores)
+        expected_samples, _ = self_play_hand(state, match_net, 0.0, hand_rng)
+        assert samples_equal(sample_queue.items[hand_index][3], expected_samples)
+
+        hand_points = points(state)
+        for seat in range(NUM_PLAYERS):
+            scores[seat] += int(hand_points[seat])
+        # First to 6 with nobody level wins, and the next match starts from nothing.
+        ranked_scores = sorted(scores, reverse=True)
+        if ranked_scores[0] >= 6 and ranked_scores[0] > ranked_scores[1]:
+            matches_won += 1
+            scores = [0] * NUM_PLAYERS
+
+    # Without a tie played on and a won match in the run, the checks above would test neither.
+    assert ties_played_on > 0
+    assert matches_won > 0
 
 
 def test_exit_actor_plays_the_control_hands_and_adds_their_extra_rows(monkeypatch):

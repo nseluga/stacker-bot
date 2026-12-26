@@ -60,7 +60,16 @@ from stacker.decision_table import replay_moves
 from stacker.encode import HISTORY_WINDOW, encode_decision, unseen_cards
 from stacker.game import apply_action, legal_actions, new_hand, observe, play_out, points
 from stacker.heuristic import heuristic_agent
-from stacker.match_model import match_elo_table, match_targets, match_win_table
+from stacker.match_model import (
+    POINTS_TO_WIN,
+    SCORE_CAP,
+    START_SCORES,
+    final_win_shares,
+    match_elo_table,
+    match_targets,
+    match_win_table,
+    scores_after_hand,
+)
 from stacker.oracle import NO_ORACLE, oracle_dim_of, oracle_owner_block, oracle_ranks_of
 from stacker.net import (
     DEFAULT_HIDDEN_LAYERS,
@@ -1152,6 +1161,8 @@ def actor_loop(
     oracle_ranks: passed to self_play_hand; NO_ORACLE except in an oracle-input arm.
     exit_arm: True adds ExIt's extra rows to every hand's samples (extra_rows_at_choice). False,
       the control, plays the same deals and makes none.
+    With a match net the actor plays whole matches: each hand is played at the scores the hand
+    before it left, back to 0-0-0-0 once a seat has won. The deals are the ones a plain net gets.
     Raises ValueError for heuristic_chair together with frozen_agent: they are separate arms.
     """
     if heuristic_chair and frozen_agent is not None:
@@ -1161,11 +1172,18 @@ def actor_loop(
     # core that would be many times more threads than cores, each waiting on the others.
     torch.set_num_threads(1)
 
+    # A match net reads the match scores, so it has to meet hands at every score a match reaches.
+    # A plain net never reads them, and its hands stay as they were, each at 0-0-0-0.
+    plays_matches = actor_net.head == HEAD_MATCH
+    match_scores = START_SCORES
+
     hands_played = 0
     while True:
         # One rng per hand: no two actors of a run, and no two runs, play the same deal.
         hand_rng = random.Random(hand_stream_name(seed, actor_id, hands_played))
         state = new_hand(NUM_PLAYERS, hand_rng)
+        if plays_matches:
+            state.match_scores = list(match_scores)
 
         # The seat is drawn after the deal, so the cards dealt are the control's; only the play
         # that follows differs.
@@ -1213,6 +1231,16 @@ def actor_loop(
         num_extra_rows = 0
         if exit_arm:
             num_extra_rows = len(samples) - len(trace)
+
+        if plays_matches:
+            # self_play_hand played the hand in state itself, so state now holds who went out 1st
+            # and 2nd. The samples already have their targets, so moving the scores on is safe.
+            first_seat = state.finish_order[0]
+            second_seat = state.finish_order[1]
+            match_scores = scores_after_hand(match_scores, first_seat, second_seat)
+            # No win shares means the match is still on, a tie at the top included.
+            if final_win_shares(match_scores, POINTS_TO_WIN, SCORE_CAP) is not None:
+                match_scores = START_SCORES
 
         # put waits while the queue is full. That wait is the brake: actors cannot make
         # samples faster than the learner uses them and fill memory.
