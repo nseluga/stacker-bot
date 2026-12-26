@@ -105,7 +105,7 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 - **Pick:** the mix with the most wins. If a mix nearer to points is not clearly worse (paired CI includes 0), take the one nearer to points.
 - **Anything in between?** Normally no: go straight to the full arm, because neighbouring mixes are too close to separate. One exception, set now: if ½ and match only are the top two, run ¾ once (about 0.9 h), since that is the widest gap. Nets can also be *played* at other mixes for free, as a look only.
 - If no mix clearly beats points only, stop and bring it to Nate before the full arm.
-- **Prior from saved play-outs** (match-win gain, pp; exploratory, no saved script until piece 1): ¼ +0.82, ½ +1.21, ¾ +1.40, match only +1.39 with about 8 times the points loss of ½. It tested picking, not training, so it chooses nothing.
+- **Prior from saved play-outs** (match-win gain, pp; exploratory, `results/specialist_analysis/match_aware/mix_pricing.json`): ¼ +0.83, ½ +1.21, ¾ +1.40, match only +1.39 with about 8 times the points loss of ½. It tested picking, not training, so it chooses nothing.
 
 **3b · Full arm.** From scratch, 120M, seed 20, at the chosen mix.
 - **Controls:** the three existing plain 120M nets (seeds 20, 21, 23). No new controls.
@@ -119,7 +119,7 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 
 | # | Piece | Planned test catches |
 |---|---|---|
-| 1 | Save the mix pricing as a script in `scripts/match_aware/` | not reproducing 1.39 pp |
+| 1 | Save the mix pricing as a script: `scripts/match_aware/mix_pricing.py` | not reproducing 1.39 pp [0.53, 2.38]; multiplier missing or upside down (match only gives 1.39 either way) |
 | 2 | Move `match_model.py` into `src/stacker/` | training and testing using different rules |
 | 3 | Score input block | own seat not first |
 | 4 | Net: score inputs and second head | default net changing at all; warm start changing points estimates |
