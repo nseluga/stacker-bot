@@ -18,7 +18,8 @@ Training: the same seed gives the same losses; eval passes repeat exactly; the n
 Classifier head (set 9, spec part 18): the HL-Gauss labels are the spec's rows; Q is
 2 P(1st) + P(2nd) from the head's own probabilities; the loss reads only the taken action; the
 net fits a batch down to the labels' own entropy, the lowest the loss can go.
-Match head (specialist_arms, step 3): Q is the blend of the three outputs, each with its own weight.
+Match head (specialist_arms, step 3): Q is the blend of the three outputs, each with its own weight;
+a plain net loaded into a match net keeps its predictions at any match score.
 """
 
 import hashlib
@@ -47,6 +48,7 @@ from stacker.net import (
     QNet,
     collate_decisions,
     hl_gauss_labels,
+    load_plain_weights,
     placement_loss,
     q_loss,
 )
@@ -109,6 +111,10 @@ HAND_SET_BLEND = (0.5, 0.2, 0.3)
 # Total parameters of a match net at the arms' width (specialist_arms, step 3 spec, part 2).
 MATCH_NET_WIDTH = 1024
 MATCH_NET_PARAMETER_COUNT = 6_662_659
+# A small shape for the loading gate, (width, hidden_layers, history_hidden).
+LOADING_SHAPE = (64, 3, 32)
+# Points per hand, 2 + 1, shared by 4 seats: how far the Elo and win outputs start below points.
+SPEC_MEAN_POINTS = 0.75
 # How close the classifier must get to the labels' mean entropy in the overfit gate.
 CLASSIFIER_OVERFIT_GAP = 0.02
 # A 3-decision batch with 2 actions each, for the known-value loss gate: made-up logits
@@ -480,6 +486,34 @@ def test_match_q_is_the_blend_of_the_three_outputs():
     real_q = q_values[action_mask]
     assert torch.allclose(real_q, torch.full_like(real_q, expected_q))
     assert (q_values[~action_mask] == 0).all()
+
+
+def test_loaded_match_net_predicts_like_the_plain_net():
+    # catches: points estimates that change with the match scores, action weights left in the
+    # plain net's columns, a layer not copied, or Elo and win not starting 0.75 below points.
+    _, batch, _, _ = fixed_batch()
+    state, history, history_mask, actions, action_mask = batch
+    plain_net = seeded_net(LOADING_SHAPE)
+    width, hidden_layers, history_hidden = LOADING_SHAPE
+    match_net = QNet(
+        width=width,
+        hidden_layers=hidden_layers,
+        history_hidden=history_hidden,
+        head=HEAD_MATCH,
+        match_blend=HAND_SET_BLEND,
+    )
+    load_plain_weights(match_net, plain_net)
+
+    # Random numbers in all 40 score cells: any score weight that is not 0 shows.
+    match_state = torch.cat([state, torch.rand(BATCH_SIZE, MATCH_SCORES_DIM)], dim=1)
+    with torch.no_grad():
+        plain_q = plain_net(*batch)[action_mask]
+        outputs = match_net.head_outputs(match_state, history, history_mask, actions)[action_mask]
+
+    # The plain net does tell actions apart, so equal predictions mean something.
+    assert plain_q.std() > BATCH_TOLERANCE * 100
+    expected = torch.stack([plain_q, plain_q - SPEC_MEAN_POINTS, plain_q - SPEC_MEAN_POINTS], dim=1)
+    assert torch.allclose(outputs, expected, rtol=0, atol=BATCH_TOLERANCE)
 
 
 def test_placement_loss_reads_only_the_taken_action():

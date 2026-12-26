@@ -18,6 +18,8 @@ played. The pieces, in build order:
   expected score of its placement probabilities. Head "match" (the match-aware arm; spec in
   docs/stage-plans/specialist_arms.md, step 3) gives points, Elo and win, and its Q is a fixed
   blend of the three. forward returns one Q per action for every head.
+- The match net's start: load_plain_weights copies a trained plain net into a match net, so the
+  match-aware arms begin with that net's play.
 - The loss: q_loss compares the Q of the action that was played with the score the hand really
   gave (mean squared error; decision log, 2026-11-12). The classifier's loss, placement_loss,
   is the cross-entropy between the taken action's placement probabilities and a smoothed label
@@ -29,6 +31,7 @@ import torch
 from torch import nn
 
 from stacker.encode import ACTION_DIM, MATCH_SCORES_DIM, MOVE_DIM, STATE_DIM
+from stacker.match_model import FIRST_PLACE_POINTS, NUM_SEATS, SECOND_PLACE_POINTS
 
 # The control net's three sizes (decision log, 2026-11-09). They are the defaults of QNet, so
 # QNet() is the control; the exploration arms pass other values (spec part 16).
@@ -57,6 +60,9 @@ OUTPUT_POINTS = 0
 OUTPUT_ELO = 1
 OUTPUT_WIN = 2
 MATCH_OUTPUTS = 3
+# The average points per seat per hand, (2 + 1) / 4 = 0.75. Elo and win changes average 0, because
+# one seat's gain is the others' loss.
+MEAN_POINTS = (FIRST_PLACE_POINTS + SECOND_PLACE_POINTS) / NUM_SEATS
 # Output units of the last layer for each head.
 HEAD_OUTPUTS = {HEAD_MSE: 1, HEAD_CLASSIFIER: PLACEMENT_CLASSES, HEAD_MATCH: MATCH_OUTPUTS}
 # HL-Gauss labels (spec part 18; Farebrother 2024 eq. 3.3). Each class is a bin one point wide,
@@ -271,6 +277,54 @@ class QNet(nn.Module):
                 + CLASS_SECOND * probabilities[..., CLASS_SECOND]
             )  # [B, K]
         return q_values * action_mask
+
+
+def load_plain_weights(match_net, plain_net):
+    """
+    Copies a trained plain net into a match net, in place, so that the match net starts with the
+    plain net's play whatever the match scores are (specialist_arms, step 3 spec, part 5).
+    match_net: QNet with HEAD_MATCH. plain_net: QNet with HEAD_MSE and no oracle input, of the same
+      width, depth and history size.
+    Afterwards, for every action: points output = the plain net's Q; Elo and win outputs = that Q
+    minus MEAN_POINTS.
+    """
+    if match_net.head != HEAD_MATCH or plain_net.head != HEAD_MSE:
+        raise ValueError(f"need a match net and a plain net, got {match_net.head!r} and {plain_net.head!r}")
+    if len(match_net.mlp) != len(plain_net.mlp):
+        raise ValueError("the two nets have different numbers of layers")
+
+    # Only the first and last MLP layers differ in shape. load_state_dict refuses a wrong shape.
+    match_net.history_lstm.load_state_dict(plain_net.history_lstm.state_dict())
+    for layer_index in range(1, len(plain_net.mlp) - 1):
+        match_net.mlp[layer_index].load_state_dict(plain_net.mlp[layer_index].state_dict())
+
+    # The first layer has one weight column per input number:
+    #   plain net: [history summary ; state ; action]
+    #   match net: [history summary ; state ; match scores ; action]
+    # so the action columns move right by MATCH_SCORES_DIM.
+    plain_first = plain_net.mlp[0]
+    match_first = match_net.mlp[0]
+    scores_start = plain_net.history_lstm.hidden_size + STATE_DIM
+    scores_end = scores_start + MATCH_SCORES_DIM
+
+    plain_last = plain_net.mlp[-1]
+    match_last = match_net.mlp[-1]
+    with torch.no_grad():
+        match_first.weight[:, :scores_start] = plain_first.weight[:, :scores_start]
+        # Zero weights: the scores change nothing at the start. Training can still move these
+        # weights, because their gradient depends on the inputs and not on the weights.
+        match_first.weight[:, scores_start:scores_end] = 0.0
+        match_first.weight[:, scores_end:] = plain_first.weight[:, scores_start:]
+        match_first.bias.copy_(plain_first.bias)
+
+        # The last layer has one weight row and one bias per output. A move that is good for points
+        # is usually good for Elo and winning too, so all three start as the points output.
+        for output_index in range(MATCH_OUTPUTS):
+            match_last.weight[output_index] = plain_last.weight[0]
+            match_last.bias[output_index] = plain_last.bias[0]
+        # The same shift for every action: the level becomes right and the ranking stays.
+        match_last.bias[OUTPUT_ELO] -= MEAN_POINTS
+        match_last.bias[OUTPUT_WIN] -= MEAN_POINTS
 
 
 def q_loss(q_values, taken_index, returns):
