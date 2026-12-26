@@ -12,6 +12,9 @@ every one of the 12 finish orders (which seat is 1st, which is 2nd) is equally l
 future hand. P(win the match) from a score vector then follows by recursion over the next hand.
 The expected change in stackerbot.org rating (Elo) follows the same way, from the site's rating rule.
 
+match_targets turns one hand into what the match-aware net learns from: each seat's points, and how
+much the hand changed its expected rating and its win chance.
+
 The match rules live only here. The match-aware check (scripts/match_aware) imports them, and the
 match-aware training arm (stage plan `specialist_arms`, step 3) must too, so that a net is trained
 and tested under the same rules.
@@ -35,6 +38,12 @@ SITE_ELO_K = 16
 EVEN_RESULT = 0.5
 # The result each final place earns, 1st to 4th.
 PLACE_RESULTS = (1.0, 0.5625, 0.25, 0.1875)
+
+# What puts the Elo and win targets on the points scale (stage plan `specialist_arms`, step 3 spec, part 4).
+# Each is how far apart the legal moves of one choice are in points, divided by how far apart they are in
+# Elo or in win chance. Measured on saved play-outs by scripts/match_aware/mix_pricing.py.
+ELO_TARGET_SCALE = 0.497
+WIN_TARGET_SCALE = 5.63
 
 
 def finish_orders():
@@ -221,3 +230,30 @@ def match_elo_table(win_table, points_to_win=POINTS_TO_WIN, score_cap=SCORE_CAP)
                 elo_changes.append(total / len(orders))
         elo_table[scores] = tuple(elo_changes)
     return elo_table
+
+
+def match_targets(scores_before, hand_points, win_table, elo_table):
+    """
+    What one finished hand was worth to each seat, as the match-aware net's three training targets.
+    scores_before: NUM_SEATS ints, the match scores the hand was played at.
+    hand_points: NUM_SEATS numbers, the points the hand paid each seat (2, 1, 0 and 0).
+    win_table, elo_table: match_win_table's and match_elo_table's outputs.
+    Returns a list of NUM_SEATS tuples (points, Elo target, win target), the order of the net's outputs.
+      A seat's Elo target is ELO_TARGET_SCALE x (its expected rating change after the hand - before it).
+      Its win target is WIN_TARGET_SCALE x (its win chance after the hand - before it).
+
+    The tables hold a finished match's real result, so the last hand of a match needs no special case.
+    Scores no match can reach are not in the tables and raise KeyError.
+    """
+    before = tuple(scores_before)
+    scores_after = []
+    for seat in range(NUM_SEATS):
+        scores_after.append(before[seat] + hand_points[seat])
+    after = tuple(scores_after)
+
+    targets = []
+    for seat in range(NUM_SEATS):
+        elo_gain = elo_table[after][seat] - elo_table[before][seat]
+        win_gain = win_table[after][seat] - win_table[before][seat]
+        targets.append((float(hand_points[seat]), ELO_TARGET_SCALE * elo_gain, WIN_TARGET_SCALE * win_gain))
+    return targets

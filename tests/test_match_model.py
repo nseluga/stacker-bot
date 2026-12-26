@@ -4,7 +4,17 @@ import random
 
 import pytest
 
-from stacker.match_model import START_SCORES, match_elo_table, match_win_table, score_visits, site_elo_change
+from stacker.match_model import (
+    ELO_TARGET_SCALE,
+    START_SCORES,
+    WIN_TARGET_SCALE,
+    match_elo_table,
+    match_targets,
+    match_win_table,
+    score_visits,
+    site_elo_change,
+)
+from stacker.net import OUTPUT_ELO, OUTPUT_POINTS, OUTPUT_WIN
 
 # Floating sums of 12-way averages drift by far less than this.
 TOLERANCE = 1e-9
@@ -102,3 +112,37 @@ def test_elo_table_equals_simulated_matches():
     expected_changes = match_elo_table(match_win_table())[UNEVEN_SCORES]
     for seat in range(SEATS):
         assert expected_changes[seat] == pytest.approx(totals[seat] / SIMULATED_MATCHES, abs=ELO_TOLERANCE)
+
+
+# One match, hand by hand: the points each seat got. It ends 6-4-2-0, a finish in SITE_CHANGES.
+MATCH_HANDS = ((2, 1, 0, 0), (0, 2, 1, 0), (2, 1, 0, 0), (2, 0, 1, 0))
+MATCH_FINAL_SCORES = (6, 4, 2, 0)
+# Seat 0 went from an even 1 in 4 chance to a won match, the others from 1 in 4 to a lost one.
+MATCH_WIN_CHANGES = (0.75, -0.25, -0.25, -0.25)
+
+
+# catches: before and after swapped, a seat given another seat's change, a swapped or missing multiplier.
+# Each hand's "after" is the next hand's "before", so over a match only the start and the end are left:
+# the sums are the site's own rating change and the match result.
+def test_targets_of_a_whole_match_add_up_to_its_result():
+    win_table = match_win_table()
+    elo_table = match_elo_table(win_table)
+    scores = START_SCORES
+    point_sums = [0.0] * SEATS
+    elo_sums = [0.0] * SEATS
+    win_sums = [0.0] * SEATS
+    for hand_points in MATCH_HANDS:
+        targets = match_targets(scores, hand_points, win_table, elo_table)
+        next_scores = []
+        for seat in range(SEATS):
+            point_sums[seat] = point_sums[seat] + targets[seat][OUTPUT_POINTS]
+            elo_sums[seat] = elo_sums[seat] + targets[seat][OUTPUT_ELO]
+            win_sums[seat] = win_sums[seat] + targets[seat][OUTPUT_WIN]
+            next_scores.append(scores[seat] + hand_points[seat])
+        scores = tuple(next_scores)
+
+    assert tuple(point_sums) == MATCH_FINAL_SCORES
+    for seat in range(SEATS):
+        elo_change = elo_sums[seat] / ELO_TARGET_SCALE
+        assert elo_change == pytest.approx(SITE_CHANGES[MATCH_FINAL_SCORES][seat], abs=ROUNDED_TO)
+        assert win_sums[seat] / WIN_TARGET_SCALE == pytest.approx(MATCH_WIN_CHANGES[seat], abs=TOLERANCE)

@@ -16,7 +16,8 @@ hand's own stream gives; train hands it to every actor and logs how many extra r
 The ExIt command line: the arm and its control reach train with the same settings but for ExIt;
 the script refuses the arm if anything else differs, and a start net with no arm tag.
 The match net's play: with a points-only blend it plays the plain net's hand move for move, in
-self-play and as a saved checkpoint; each of its samples holds the scores as that seat sees them;
+self-play and as a saved checkpoint; each of its samples holds the scores as that seat sees them and
+that seat's three targets;
 net_q_values gives the plain net's values.
 The batch: one action row per sample (K = 1), returns with one axis.
 The update: the loss falls on a fixed batch; one step moves every parameter; a gradient longer
@@ -117,6 +118,7 @@ from stacker.encode import (
 from stacker.game import HandState, apply_action, legal_actions, new_hand, observe, play_out
 from stacker.agents import greedy_agent, random_agent
 from stacker.heuristic import heuristic_agent
+from stacker.match_model import match_elo_table, match_targets, match_win_table
 from stacker.net import HEAD_CLASSIFIER, HEAD_MATCH, HEAD_MSE, QNet, load_plain_weights
 
 # Batched-pick gate: copies of one dev hand's decisions, each copy with its own rngs, so the
@@ -139,7 +141,8 @@ EXIT_STREAM = "exit-test"
 EXIT_COUNTS = (3, 5)
 EXIT_RUNNING_TOTALS = [3, 8]
 # The match net's hand: every seat has another score, so a score read for the wrong seat shows.
-UNEVEN_MATCH_SCORES = (5, 0, 3, 2)
+# A hand pays 3 points in all, so a real match's scores always add up to a multiple of 3.
+UNEVEN_MATCH_SCORES = (5, 0, 3, 1)
 # All weight on the points output: Q is then the points estimate alone.
 POINTS_ONLY_BLEND = (1.0, 0.0, 0.0)
 # The wider input sums in another order, so Q moves by float32 rounding, about 1e-7.
@@ -834,9 +837,10 @@ def plain_and_match_nets():
     return plain_net, match_net
 
 
-def test_match_net_self_play_samples_hold_each_seats_scores():
+def test_match_net_self_play_samples_hold_each_seats_scores_and_targets():
     # catches: the scores left out of the samples or put in the wrong place, a seat given another
-    # seat's view of them, or a move that differs from the plain net's.
+    # seat's view of them, a move that differs from the plain net's, or a sample given another
+    # seat's targets, or targets for a hand played at 0-0-0-0.
     plain_net, match_net = plain_and_match_nets()
 
     # The same deal and random numbers for both nets, with a match under way for the match net.
@@ -861,6 +865,16 @@ def test_match_net_self_play_samples_hold_each_seats_scores():
             score = UNEVEN_MATCH_SCORES[(seat + places_after) % NUM_PLAYERS]
             expected_scores[places_after * MATCH_SCORE_BITS + score] = 1.0
         assert np.array_equal(state_vector[STATE_DIM:], expected_scores)
+
+    # The plain net's return is the seat's points, so together they give the hand's points per seat.
+    hand_points = [0] * NUM_PLAYERS
+    for index in range(len(plain_samples)):
+        hand_points[plain_trace[index][0]] = int(plain_samples[index][4])
+    win_table = match_win_table()
+    elo_table = match_elo_table(win_table)
+    expected_targets = match_targets(UNEVEN_MATCH_SCORES, hand_points, win_table, elo_table)
+    for index in range(len(match_samples)):
+        assert match_samples[index][4] == expected_targets[match_trace[index][0]]
 
 
 def test_saved_match_net_plays_and_scores_like_the_plain_net(tmp_path):

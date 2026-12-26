@@ -60,6 +60,7 @@ from stacker.decision_table import replay_moves
 from stacker.encode import HISTORY_WINDOW, encode_decision, unseen_cards
 from stacker.game import apply_action, legal_actions, new_hand, observe, play_out, points
 from stacker.heuristic import heuristic_agent
+from stacker.match_model import match_elo_table, match_targets, match_win_table
 from stacker.oracle import NO_ORACLE, oracle_dim_of, oracle_owner_block, oracle_ranks_of
 from stacker.net import (
     DEFAULT_HIDDEN_LAYERS,
@@ -114,6 +115,11 @@ ADAM_EPS = 1e-8
 # The learning-rate ramp's first step, as a share of the full rate (decision log 2026-12-24, ExIt
 # arm; Strehl 2026 restarts from roughly 10%).
 RAMP_START_SHARE = 0.1
+
+# The match net's targets are looked up here: each seat's win chance and expected rating change at every
+# score a match can reach. Built once per process, in about 10 ms.
+MATCH_WIN_TABLE = match_win_table()
+MATCH_ELO_TABLE = match_elo_table(MATCH_WIN_TABLE)
 
 # M3 trains a specialist for one config: 4 players, 1 deck.
 NUM_PLAYERS = 4
@@ -511,7 +517,8 @@ def self_play_hand(
         (state_vector [STATE_DIM], history [H, MOVE_DIM], history_mask [H],
         taken_action [1, ACTION_DIM], hand_return): the first three as encode_decision gives
         them, taken_action the one row of the action that was played, hand_return a float, the
-        deciding seat's final score (2, 1 or 0).
+        deciding seat's final score (2, 1 or 0). For a net with the match head, hand_return is the
+        deciding seat's three targets instead, (points, Elo, win), as match_targets gives them.
         With exit_rng, the extra samples of extra_rows_at_choice follow after all of these.
       trace: the list of (seat, action) from play_out. With no fixed seats, samples[n] is the
         decision behind trace[n]; otherwise the samples follow the trace with the fixed seats'
@@ -582,23 +589,36 @@ def self_play_hand(
             agents.append(recording_agent)
     trace, hand_points = play_out(state, agents, rng)
 
-    return samples_from_records(records, hand_points) + extra_samples, trace
+    # A match net learns what the hand did to the match, which depends on the scores before it.
+    if with_match_scores:
+        samples = samples_from_records(records, hand_points, state.match_scores)
+    else:
+        samples = samples_from_records(records, hand_points)
+    return samples + extra_samples, trace
 
 
-def samples_from_records(records, hand_points):
+def samples_from_records(records, hand_points, match_scores=None):
     """
     Turns one finished hand's decision records into training samples (spec part 8, equation 8).
     records: list in play order of (seat, state_vector, history, history_mask, taken_action).
     hand_points: list, the hand's final score per seat, as play_out or points gives it.
+    match_scores: None, or for a match net the four match scores the hand was played at.
     Returns a list of (state_vector, history, history_mask, taken_action, hand_return), one per
-      record, in the same order.
+      record, in the same order. hand_return is the seat's final score, a float; with match_scores
+      it is the seat's (points, Elo, win) targets.
     """
-    # Equation 8: every decision a seat made gets that seat's final score as its target. There
+    if match_scores is None:
+        seat_returns = []
+        for seat_points in hand_points:
+            seat_returns.append(float(seat_points))
+    else:
+        seat_returns = match_targets(match_scores, hand_points, MATCH_WIN_TABLE, MATCH_ELO_TABLE)
+
+    # Equation 8: every decision a seat made gets that seat's final result as its target. There
     # is no discount and no reward before the end, so early and late decisions get the same one.
     samples = []
     for seat, state_vector, history, history_mask, taken_action in records:
-        hand_return = float(hand_points[seat])
-        samples.append((state_vector, history, history_mask, taken_action, hand_return))
+        samples.append((state_vector, history, history_mask, taken_action, seat_returns[seat]))
     return samples
 
 
@@ -687,7 +707,8 @@ def collate_samples(samples):
       net_inputs: (state [B, STATE_DIM], history [B, H, MOVE_DIM], history_mask [B, H],
         actions [B, 1, ACTION_DIM], action_mask [B, 1]), in QNet.forward's argument order. Each
         sample has one action row, so K = 1, nothing is padded and action_mask is all True.
-      taken_index: int64 [B], all 0. returns: float32 [B].
+      taken_index: int64 [B], all 0. returns: float32 [B], or [B, 3] for a match net's samples,
+        whose hand_return is three targets.
     """
     # A sample without its return has the same four parts as an encode_decision result with one
     # legal action, so collate_decisions can stack it unchanged.
