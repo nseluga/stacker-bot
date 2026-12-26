@@ -37,6 +37,8 @@ class HandState:
     passed: one bool per seat, True once that seat passes this round. Reset at each new round.
     finish_order: seats that have played their last card, first out first.
     opening_card: the card the hand's first play must include; None once that play is made.
+    match_scores: each seat's match points before this hand. Starts at 0 for every seat, so a hand
+      played alone is the first hand of a match; a match loop sets it before the first move.
     """
 
     def __init__(self, hands, num_decks, leader_seat, opening_card, aside):
@@ -53,6 +55,7 @@ class HandState:
             self.passed.append(False)
         self.finish_order = []
         self.opening_card = opening_card
+        self.match_scores = [0] * len(hands)
 
 
 def new_hand(num_players, rng):
@@ -167,6 +170,8 @@ class Observation(NamedTuple):
     passed: one bool per seat. cards_left: one count per seat (public: everyone can count cards).
     finish_order: seats already out, first out first.
     history: every (seat, action) so far this hand, in play order.
+    match_scores: each seat's match points before this hand. observe always fills it; it is empty
+      only in an Observation built by hand, and encode_match_scores refuses an empty one.
     """
     seat: int
     hand: tuple
@@ -178,6 +183,7 @@ class Observation(NamedTuple):
     finish_order: tuple
     opening_card: object
     history: tuple
+    match_scores: tuple = ()
 
 
 def observe(state, history):
@@ -202,6 +208,7 @@ def observe(state, history):
         finish_order=tuple(state.finish_order),
         opening_card=state.opening_card,
         history=tuple(history),
+        match_scores=tuple(state.match_scores),
     )
 
 

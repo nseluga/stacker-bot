@@ -7,6 +7,7 @@ Action vector: card grid, pass flag, then kind / group size / span one-hots.
 History: last H moves, oldest first, padded at the front, mask True for real moves.
 Card sets: played per seat, and unseen = deck minus own hand minus everything played.
 State: every named block holds the right bits; slots past the table size stay 0.
+Match scores: the hand's scores reach the block, own seat first.
 Decision: the bundle equals the single encoders, one action row per legal action, in order.
 """
 
@@ -26,6 +27,8 @@ from stacker.encode import (
     CARDS_LEFT_BITS,
     HISTORY_WINDOW,
     LAST_MOVE_SIZE,
+    MATCH_PLAYERS,
+    MATCH_SCORE_BITS,
     MAX_PLAYERS,
     MOVE_CARDS,
     MOVE_DIM,
@@ -51,12 +54,13 @@ from stacker.encode import (
     encode_action,
     encode_decision,
     encode_history,
+    encode_match_scores,
     encode_state,
     played_by_seat,
     relative_slot,
     unseen_cards,
 )
-from stacker.game import PASS, Observation, legal_actions, new_hand, play_out
+from stacker.game import PASS, Observation, legal_actions, new_hand, observe, play_out
 from stacker.moves import Play
 from stacker.patterns import BOMB, RUN, SET, classify
 
@@ -523,3 +527,15 @@ def test_decision_shapes_in_every_config_and_long_window():
         play_out(state, agents, rng)
 
     assert sorted(set(checked_configs)) == sorted(CONFIGS)
+
+
+def test_match_scores_reach_the_block_own_seat_first():
+    # Seat 2 acts at scores 3, 0, 9, 1, so it reads its own 9, then seats 3, 0 and 1.
+    # Catches: rows in seat order, rows counted backwards, scores not copied from the hand.
+    state = new_hand(MATCH_PLAYERS, random.Random(DEV_SEED))
+    state.turn = 2
+    state.match_scores = [3, 0, 9, 1]
+
+    score_rows = encode_match_scores(observe(state, [])).reshape(MATCH_PLAYERS, MATCH_SCORE_BITS)
+    assert score_rows.sum(axis=1).tolist() == [1.0, 1.0, 1.0, 1.0]
+    assert score_rows.argmax(axis=1).tolist() == [9, 1, 3, 0]

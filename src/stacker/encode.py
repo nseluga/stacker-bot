@@ -21,6 +21,8 @@ table. The pieces, in build order:
 - The state vector: everything the seat can see packed into one [STATE_DIM] vector, every block
   named. Per-seat blocks are in relative slot order and padded to 8 slots (7 opponents), so a
   4-player game leaves slots 4–7 at 0 and the shape never changes.
+- The match scores: a separate block for match-aware nets only, one one-hot row per seat, my own
+  score first. It is not part of the state vector, so nets that ignore the match are unchanged.
 - The decision: encode_decision bundles state, history, mask and one row per legal action. It is
   the one call actors and the learner use, so the encoding has a single entry point.
 
@@ -31,6 +33,7 @@ import numpy as np
 
 from stacker.cards import BAD_DECK, CONFIGS, GOOD_DECK, RANK_NAMES, SUIT_SYMBOLS, build_deck
 from stacker.game import PASS
+from stacker.match_model import NUM_SEATS, SCORE_CAP
 from stacker.patterns import BOMB, RUN, SET
 
 # Grid axis sizes: deck copy (good, bad) × suit × rank.
@@ -329,6 +332,33 @@ def encode_state(observation):
             bombs_played += 1
     state[STATE_BOMBS.start + min(bombs_played, BOMB_CAP)] = 1.0
     return state
+
+
+# Match-aware nets play the 4-player game only: the match tables they learn from are 4-player.
+MATCH_PLAYERS = NUM_SEATS
+
+# A match is over once a seat reaches SCORE_CAP, so a score seen during a hand is 0 to SCORE_CAP − 1.
+MATCH_SCORE_BITS = SCORE_CAP
+MATCH_SCORES_DIM = MATCH_PLAYERS * MATCH_SCORE_BITS
+
+
+def encode_match_scores(observation):
+    """
+    Encodes the match scores before this hand, from the acting seat's point of view.
+    observation: an Observation of a 4-player hand, with match_scores filled.
+    Returns float32 [MATCH_SCORES_DIM]: MATCH_PLAYERS rows of MATCH_SCORE_BITS, laid end to end.
+      Row k is the seat k places after me (row 0 = me), with a 1 in the cell of that seat's score.
+    Each score gets its own cell because points are not worth the same everywhere: 5 to 6 can win
+    the match, 1 to 2 hardly matters. One number per score would push the net toward a straight line.
+    """
+    match_scores = observation.match_scores
+    assert len(match_scores) == MATCH_PLAYERS, f"need {MATCH_PLAYERS} match scores, got {match_scores}"
+
+    score_rows = np.zeros((MATCH_PLAYERS, MATCH_SCORE_BITS), dtype=np.float32)
+    for seat in range(MATCH_PLAYERS):
+        slot = relative_slot(seat, observation.seat, MATCH_PLAYERS)
+        score_rows[slot, match_scores[seat]] = 1.0
+    return score_rows.reshape(-1)
 
 
 def encode_decision(observation, actions, window=HISTORY_WINDOW, oracle_block=None):
