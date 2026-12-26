@@ -19,7 +19,9 @@ Classifier head (set 9, spec part 18): the HL-Gauss labels are the spec's rows; 
 2 P(1st) + P(2nd) from the head's own probabilities; the loss reads only the taken action; the
 net fits a batch down to the labels' own entropy, the lowest the loss can go.
 Match head (specialist_arms, step 3): Q is the blend of the three outputs, each with its own weight;
-a plain net loaded into a match net keeps its predictions at any match score.
+a plain net loaded into a match net keeps its predictions at any match score; the loss adds the
+three errors of the taken action, with win's weight on win alone; the loss to beat keeps the three
+targets apart.
 """
 
 import hashlib
@@ -49,6 +51,8 @@ from stacker.net import (
     collate_decisions,
     hl_gauss_labels,
     load_plain_weights,
+    match_loss,
+    no_learning_loss,
     placement_loss,
     q_loss,
 )
@@ -131,6 +135,14 @@ KNOWN_RETURNS = (0.0, 1.0, 2.0)
 SPEC_EDGES = (-0.5, 0.5, 1.5, 2.5)
 SPEC_SIGMA = 0.75
 KNOWN_LOSS_TOLERANCE = 1e-5
+# A 2-decision batch with 2 actions each for the match loss: made-up outputs [2, 2, 3] in the order
+# points, Elo, win. The played action's three errors are 1, 2, 3 and then 2, 0, 1.
+MATCH_KNOWN_OUTPUTS = (
+    ((9.0, 9.0, 9.0), (2.0, 1.0, 4.0)),
+    ((2.0, 0.5, -1.0), (7.0, 7.0, 7.0)),
+)
+MATCH_KNOWN_TAKEN = (1, 0)
+MATCH_KNOWN_TARGETS = ((1.0, -1.0, 1.0), (0.0, 0.5, 0.0))
 
 
 def real_decisions(num_players):
@@ -583,3 +595,29 @@ def test_placement_loss_matches_a_hand_worked_value():
 
     loss = placement_loss(logits, taken_index, returns).item()
     assert abs(loss - expected) < KNOWN_LOSS_TOLERANCE
+
+
+def test_match_loss_matches_a_hand_worked_value():
+    # catches: one of the three errors missing, another move's outputs read, two outputs swapped,
+    # the errors averaged instead of added, or win's weight on another output.
+    outputs = torch.tensor(MATCH_KNOWN_OUTPUTS)
+    taken_index = torch.tensor(MATCH_KNOWN_TAKEN)
+    targets = torch.tensor(MATCH_KNOWN_TARGETS)
+
+    # Decision 1 is off by 1 on points, 2 on Elo and 3 on win: 1 + 4 + 0.7 * 9 = 11.3.
+    # Decision 2 is off by 2, 0 and 1: 4 + 0 + 0.7 * 1 = 4.7. Their average is 8.
+    loss = match_loss(outputs, taken_index, targets, win_loss_weight=0.7).item()
+    assert abs(loss - 8.0) < KNOWN_LOSS_TOLERANCE
+
+    # With no weight given, win counts 1: (1 + 4 + 9) and (4 + 0 + 1) average 9.5.
+    default_loss = match_loss(outputs, taken_index, targets).item()
+    assert abs(default_loss - 9.5) < KNOWN_LOSS_TOLERANCE
+
+
+def test_no_learning_loss_keeps_the_three_targets_apart():
+    # catches: the three targets pooled into one variance, or win's weight left out. Pooled, the
+    # gaps between the targets' averages would count as something to learn.
+    # Two hands: points 0 and 2 (variance 1), Elo -3 and 3 (variance 9), win 10 and 14 (variance
+    # 4). With win at 0.7: 1 + 9 + 2.8 = 12.8.
+    targets = torch.tensor(((0.0, -3.0, 10.0), (2.0, 3.0, 14.0)))
+    assert abs(no_learning_loss(targets, win_loss_weight=0.7) - 12.8) < KNOWN_LOSS_TOLERANCE

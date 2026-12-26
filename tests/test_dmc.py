@@ -19,6 +19,8 @@ The match net's play: with a points-only blend it plays the plain net's hand mov
 self-play and as a saved checkpoint; each of its samples holds the scores as that seat sees them and
 that seat's three targets;
 net_q_values gives the plain net's values.
+The match net's update: each of its three outputs moves to its own target, and win's loss weight
+reaches the loss.
 The batch: one action row per sample (K = 1), returns with one axis.
 The update: the loss falls on a fixed batch; one step moves every parameter; a gradient longer
 than MAX_GRAD_NORM is cut to exactly that length; gradients left from an earlier update are
@@ -143,6 +145,8 @@ EXIT_RUNNING_TOTALS = [3, 8]
 # The match net's hand: every seat has another score, so a score read for the wrong seat shows.
 # A hand pays 3 points in all, so a real match's scores always add up to a multiple of 3.
 UNEVEN_MATCH_SCORES = (5, 0, 3, 1)
+# Win's loss weight in the match net's update test: not 1, so a weight that gets lost shows.
+TEST_WIN_LOSS_WEIGHT = 0.7
 # All weight on the points output: Q is then the points estimate alone.
 POINTS_ONLY_BLEND = (1.0, 0.0, 0.0)
 # The wider input sums in another order, so Q moves by float32 rounding, about 1e-7.
@@ -944,6 +948,45 @@ def test_loss_falls_on_a_fixed_batch():
         loss, _ = learner_step(net, optimizer, samples)
         losses.append(loss)
     assert losses[-1] < FIXED_BATCH_LOSS_FRACTION * losses[0]
+
+
+def match_net_errors(match_net, samples):
+    """The mean squared error of each output, (points, Elo, win), at the actions samples played."""
+    net_inputs, _, targets = collate_samples(samples)
+    state, history, history_mask, actions, _ = net_inputs
+    with torch.no_grad():
+        outputs = match_net.head_outputs(state, history, history_mask, actions)  # [B, 1, 3]
+    return ((outputs[:, 0] - targets) ** 2).mean(dim=0).tolist()
+
+
+def test_every_match_output_learns_on_a_fixed_hand():
+    # catches: an output cut off from learning, learner_step using another head's loss for a match
+    # net, or win's loss weight not handed on.
+    # A fresh net, not one loaded from a plain net. There the three outputs start as copies, so the
+    # layers they share would carry a cut-off output along with the other two.
+    torch.manual_seed(DEV_SEED)
+    match_net = QNet(head=HEAD_MATCH, match_blend=POINTS_ONLY_BLEND)
+    # A match's first hand, 0-0-0-0: all three targets differ about as much between the seats. At
+    # uneven scores win's can be nearly the same for every seat, which leaves little to learn.
+    rng = random.Random(DEV_SEED)
+    samples, _ = self_play_hand(new_hand(NUM_PLAYERS, rng), match_net, EPSILON, rng)
+    start_errors = match_net_errors(match_net, samples)
+
+    optimizer = control_optimizer(match_net)
+    losses = []
+    for _ in range(FIXED_BATCH_UPDATES):
+        loss, _ = learner_step(match_net, optimizer, samples, win_loss_weight=TEST_WIN_LOSS_WEIGHT)
+        losses.append(loss)
+
+    # The first loss is measured before any update, so it is the three starting errors added.
+    points_error, elo_error, win_error = start_errors
+    expected_loss = points_error + elo_error + TEST_WIN_LOSS_WEIGHT * win_error
+    assert losses[0] == pytest.approx(expected_loss, rel=1e-5)
+
+    # Each output is checked alone: a sum can fall while one of the three stays where it was.
+    end_errors = match_net_errors(match_net, samples)
+    for start_error, end_error in zip(start_errors, end_errors):
+        assert end_error < FIXED_BATCH_LOSS_FRACTION * start_error
 
 
 def test_untrained_classifier_loss_is_ln3():

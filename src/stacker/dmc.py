@@ -66,11 +66,14 @@ from stacker.net import (
     DEFAULT_HIDDEN_LAYERS,
     DEFAULT_HISTORY_HIDDEN,
     DEFAULT_MLP_WIDTH,
+    DEFAULT_WIN_LOSS_WEIGHT,
     HEAD_CLASSIFIER,
     HEAD_MATCH,
     HEAD_MSE,
     QNet,
     collate_decisions,
+    match_loss,
+    no_learning_loss,
     placement_loss,
     q_loss,
 )
@@ -790,16 +793,17 @@ class ReusePool:
         return rng.choices(self.samples, k=batch_size)
 
 
-def learner_step(q_net, optimizer, samples):
+def learner_step(q_net, optimizer, samples, win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT):
     """
     Updates q_net once from one batch of samples (spec part 9, equations 10-11).
     q_net: a QNet; its weights are changed in place.
     optimizer: a torch optimizer built over q_net.parameters(). Passed in, so the caller picks
       the optimizer and its settings.
     samples: list of B samples from self_play_hand.
+    win_loss_weight: float, how much a match net's win error counts; other heads ignore it.
     Returns (loss, gradient_norm), both floats: the loss on this batch before the update (the
-      mean squared error for an mse head, the cross-entropy for a classifier head), and the
-      length of the gradient before clipping.
+      mean squared error for an mse head, the cross-entropy for a classifier head, the three
+      squared errors added for a match head), and the length of the gradient before clipping.
     The update runs on the device q_net's weights are on (spec part 12, equation 13).
     """
     net_inputs, taken_index, returns = collate_samples(samples)
@@ -829,6 +833,12 @@ def learner_step(q_net, optimizer, samples):
         state, history, history_mask, actions, _ = net_inputs
         logits = q_net.head_outputs(state, history, history_mask, actions)  # [B, 1, 3]
         loss = placement_loss(logits, taken_index, returns)  # scalar
+    elif q_net.head == HEAD_MATCH:
+        # The same holds for a match net: Q is its three outputs blended, and an error on the blend
+        # would not say which output was wrong. returns holds the three targets, [B, 3].
+        state, history, history_mask, actions, _ = net_inputs
+        outputs = q_net.head_outputs(state, history, history_mask, actions)  # [B, 1, 3]
+        loss = match_loss(outputs, taken_index, returns, win_loss_weight)  # scalar
     else:
         q_values = q_net(*net_inputs)  # [B, 1]
         loss = q_loss(q_values, taken_index, returns)  # scalar
@@ -1618,15 +1628,13 @@ def train(
                     actor_net.load_state_dict(q_net.state_dict())
                 update_end = time.perf_counter()
 
-                # The loss of a net that has learned nothing: it can do no better than answer
-                # the batch's mean return for every sample, and the mean squared error of that
-                # answer is the variance of the batch's returns (spec part 13). Dividing by B,
-                # not B - 1 (correction=0), is what makes the two equal. Worked out after the
-                # timers stop, so it is in neither wait_seconds nor learner_seconds.
+                # The loss of a net that has learned nothing, to read the real loss against.
+                # Worked out after the timers stop, so it is in neither wait_seconds nor
+                # learner_seconds.
                 batch_returns = []
                 for _, _, _, _, hand_return in batch:
                     batch_returns.append(hand_return)
-                return_variance = float(torch.tensor(batch_returns).var(correction=0))
+                return_variance = no_learning_loss(torch.tensor(batch_returns))
 
                 # None when the run makes no extra updates.
                 reuse_loss_mean = None

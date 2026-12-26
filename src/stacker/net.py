@@ -23,7 +23,9 @@ played. The pieces, in build order:
 - The loss: q_loss compares the Q of the action that was played with the score the hand really
   gave (mean squared error; decision log, 2026-11-12). The classifier's loss, placement_loss,
   is the cross-entropy between the taken action's placement probabilities and a smoothed label
-  built from the return by hl_gauss_labels.
+  built from the return by hl_gauss_labels. The match head's loss, match_loss, adds the squared
+  errors of its three outputs, each against its own target.
+- The loss to beat: no_learning_loss is what a net scores if it only knows each target's average.
 """
 
 import numpy as np
@@ -60,6 +62,9 @@ OUTPUT_POINTS = 0
 OUTPUT_ELO = 1
 OUTPUT_WIN = 2
 MATCH_OUTPUTS = 3
+# How much the win output's squared error counts in match_loss; points and Elo always count 1. The
+# loss weight test also trains one net at 0.7 (specialist_arms, step 3a).
+DEFAULT_WIN_LOSS_WEIGHT = 1.0
 # The average points per seat per hand, (2 + 1) / 4 = 0.75. Elo and win changes average 0, because
 # one seat's gain is the others' loss.
 MEAN_POINTS = (FIRST_PLACE_POINTS + SECOND_PLACE_POINTS) / NUM_SEATS
@@ -389,3 +394,48 @@ def placement_loss(logits, taken_index, returns):
     # taken action's logits enter, so the other K - 1 actions get no gradient (as in eq. 5).
     labels = hl_gauss_labels(returns)
     return nn.functional.cross_entropy(taken_logits, labels)
+
+
+def match_loss(outputs, taken_index, targets, win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT):
+    """
+    The match head's loss: the squared errors of its three outputs at the played action, added
+    (specialist_arms, step 3, spec part 4).
+    outputs: float32 [B, K, MATCH_OUTPUTS] from QNet.head_outputs on a match net.
+    taken_index: int64 [B], the column of the action each decision played (a real action).
+    targets: float32 [B, MATCH_OUTPUTS], what the hand really gave the seat that decided: its
+      points, its Elo change and its win change, in the order of the outputs.
+    win_loss_weight: float, how much the win error counts; points and Elo count 1.
+    Returns a scalar tensor: the weighted sum of the three errors, averaged over the B decisions.
+    """
+    # The same column is read from all three outputs, as in placement_loss: [B] becomes [B, 1, 3]
+    # for gather, and the result [B, 1, 3] goes back to [B, 3].
+    index = taken_index.view(-1, 1, 1).expand(-1, 1, MATCH_OUTPUTS)
+    taken_outputs = outputs.gather(1, index).squeeze(1)
+
+    # The weight scales how hard win's error pulls on the layers the outputs share. It does not
+    # change what the win output is asked to predict. The blend that picks moves is not used here.
+    output_weights = torch.ones(MATCH_OUTPUTS, dtype=targets.dtype, device=targets.device)
+    output_weights[OUTPUT_WIN] = win_loss_weight
+
+    # Added over the outputs, then averaged over the batch. mse_loss would average over the
+    # outputs too, which makes every update a third as strong.
+    squared_errors = (taken_outputs - targets) ** 2  # [B, 3]
+    return (squared_errors * output_weights).sum(dim=1).mean()
+
+
+def no_learning_loss(returns, win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT):
+    """
+    The squared-error loss of a net that has learned nothing about single hands (spec part 13).
+    returns: float32 [B] for a net with one target, or [B, MATCH_OUTPUTS] for a match net.
+    win_loss_weight: float, the same weight match_loss used; not read for [B] returns.
+    Returns a float.
+    """
+    # Such a net can do no better than answer the batch's mean every time, and the mean squared
+    # error of that answer is the variance. Dividing by B, not B - 1 (correction=0), is what makes
+    # the two equal. dim=0 keeps a match net's three targets apart: each has its own mean.
+    variances = returns.var(dim=0, correction=0)  # scalar, or [3] for a match net
+
+    # A match net's loss adds its three errors, so its three variances are weighted and added.
+    if returns.dim() == 2:
+        variances[OUTPUT_WIN] = win_loss_weight * variances[OUTPUT_WIN]
+    return float(variances.sum())

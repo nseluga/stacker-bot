@@ -96,7 +96,7 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 - **Whole matches.** Each worker carries four scores from hand to hand and resets when someone wins (first to 6 alone, ties play on, cap 10). Dealing is unchanged. About 15% of decisions land on tight scores, roughly 17M of 120M.
 - **Input:** all four scores, own seat first, one-hot.
 - **Three outputs, trained on every row:** *points* (2/1/0/0, as today), *Elo* (change in expected site rating over the hand) and *win* (change in match-win chance over the hand). Elo and win come from the tables in `src/stacker/match_model.py`: value after the hand minus value before it. Suphx uses the same before-and-after difference as its reward. Elo is multiplied by 0.497 and win by 5.63, so all three spread equally between moves.
-- **Loss:** the three squared errors on the played move, added with equal weight, the same in every arm.
+- **Loss:** the three squared errors on the played move, added, the same in every arm. Points and Elo have weight 1. Win's weight is 1 unless the loss weight test (3a) picks 0.7.
 - **Picking a move:** a fixed blend of the three outputs. The blend is the only thing that differs between the small arms.
 - **Assumption:** the tables treat players as equal. True in self-play, only roughly true against other bots.
 
@@ -111,7 +111,8 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
    - y_P = the hand's points: 2, 1, 0 or 0
    - y_E = 0.497 × (EloTable[S′] − EloTable[S])
    - y_W = 5.63 × (WinTable[S′] − WinTable[S])
-   - L = the average over the batch of (o_P − y_P)² + (o_E − y_E)² + (o_W − y_W)², read at the played move only. The blend does not enter the loss.
+   - L = the average over the batch of (o_P − y_P)² + (o_E − y_E)² + v·(o_W − y_W)², read at the played move only. v is win's loss weight, 1 by default and one number for the whole run. The blend does not enter the loss.
+   - The logged "learned nothing" loss is Var(y_P) + Var(y_E) + v·Var(y_W) over the batch: the loss of a net that answers each target's average every time.
    - The tables hold a finished match's real result, so the last hand of a match needs no special case. Every decision of a hand gets the same three targets.
 5. **Start from the 300M net.** All weights are copied. The first layer gets 40 new columns between the state and the move, all zero. The points output is copied into all three outputs, and 0.75 is subtracted from the Elo and win biases. Points average 0.75 per seat per hand (3 points, 4 seats), but Elo and win changes average 0. A plain copy would start 0.75 too high, and training would have to correct that through layers the points output shares. The shift is the same for every move, so the picks do not change.
 6. **Refused with the match head:** the classifier head, the oracle input, ExIt, the fast actor, the heuristic chair and best-response training.
@@ -133,6 +134,14 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 - **Pick:** the finalist with more match wins, averaged over both seeds and measured against each seed's own control.
 - **Stop:** if no arm is promising, or the pick does not clearly beat the control on match wins over both seeds, talk to Nate before 3b, even if Elo is up.
 - **What caused the gain:** the control never sees scores and has one output. So the best arm is also played picking by points only, which separates the blend from the extra inputs and outputs.
+
+**Loss weight test, before arms C to F** (decision log 2026-12-25, "Match-aware arm: win's loss weight is tested on arm B first"). Win's targets spread more, so its error is the largest part of the loss and could crowd points out of the shared layers. Arm B is trained twice, with win's loss weight at 1 and at 0.7, and nothing else different.
+- **Measure:** the squared error of the blended guess, (½·o_P + ½·o_W − ½·y_P − ½·y_W)², at the move played. Points error or win error alone would mislead: a smaller win weight should help one and hurt the other.
+- **Hands:** new dev matches played by the 300M net in all four seats, so neither net made them. Both nets read the same decisions. Each net's error is averaged over its 24M, 28M and 32M checkpoints. The number of matches is set before either net is read.
+- **Rule:** use 0.7 only if its error is clearly lower (95% CI of 0.7 minus 1 wholly below 0, resampling whole matches). Otherwise use 1. The chosen weight goes into arms C to F, the seed-25 runs and 3b.
+- **The other B is dropped.** It is not a sixth arm, and neither B is scored on match wins before the weight is chosen.
+- **Limits:** one seed per weight, and two runs of one recipe also differ by chance. Lower error does not promise more match wins. The answer from B is assumed to hold for the other blends.
+- **Also reported, not judged:** each output's own error for every arm, and the points error against the control's on the same hands. If an arm's points error is clearly worse, tell Nate.
 
 **Tuning the mix.** At most one round of two arms, and only if one finalist's lead over the other (1) is clear on match wins or Elo and not clearly worse on the other, (2) repeats on fresh deals, (3) repeats on seed 25, and (4) comes from training: the other net does not match it when played with the winner's blend. A lone finalist is compared with the next-best arm. One exception: if C and D finish level, the blend between them may run. A tuned mix must pass 1 to 3 against its parent.
 
@@ -166,11 +175,11 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 | 4b | Load the 300M net into it (spec, part 5) | points estimates changing at any score; move inputs in the wrong columns; the 0.75 shift missing |
 | 5 | Self-play, testing and `net_q_values` give the scores to match nets; a saved net's blend is read from its run config | scores missing, misplaced or from another seat's view; a points-only blend not playing exactly like the plain net it was loaded from; blend not read from the config |
 | 6 | Elo and win targets: `match_targets`, used by `self_play_hand` for match nets | a whole match's targets not adding up to the site's Elo change and the match result (wrong seat, before and after swapped, multipliers swapped or missing); a training row given another seat's targets |
-| 7 | Three-part loss | an error missing or on the wrong move |
+| 7 | Three-part loss with win's weight as a setting, and the logged "learned nothing" loss per target | an error missing or on the wrong move; the weight on another output; an average where the sum belongs; an output that does not learn; the three targets pooled into one variance |
 | 8 | Match loop in `actor_loop` | scores not reset; ties ending a match |
 | 9 | Match-level test, paired and rotated | same net in all seats not winning 1 in 4 |
-| 10 | Flags and config record | arm and control differing in anything else |
-| 11 | Reading script with the 3a rules, written before any arm is tested | an arm passing with one measure clearly worse |
+| 10 | Flags and config record, win's loss weight included | arm and control differing in anything else |
+| 11 | Reading script with the 3a rules, the loss weight test included, written before any arm is tested | an arm passing with one measure clearly worse; 0.7 chosen on an unclear gap |
 
 **Reuse:** the `oracle_dim` pattern in `src/stacker/net.py`; `mixed_table_agents` and `bootstrap_ci` (`evaluate.py`); `arm_verdict` and `paired_seed_gaps` (`arms.py`).
 
@@ -197,10 +206,11 @@ If it is built later, two facts carry over: the 300M net already beats the hold 
 |---|---|
 | ExIt arm + control (same hours each) | about 12–15 |
 | Five mix arms, 32M each | about 5.5 |
+| Arm B's second run, for the loss weight test | about 1.1 |
 | Seed-25 recheck: two finalists and a control | about 3.3 |
 | Tuning round, only if earned | about 2.2 per seed |
 | Match arm | 3.6 (+3.6 for seed 21) |
-| **Explore, minimum still to run** | **about 12.4** |
+| **Explore, minimum still to run** | **about 13.5** |
 | Joint run + control, if both pass | about 12–15 |
 | Final, three seeds: match / ExIt + controls | 27 / about 35–45 |
 
