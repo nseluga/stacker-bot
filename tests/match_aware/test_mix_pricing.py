@@ -5,9 +5,10 @@ from pathlib import Path
 
 import pytest
 from match_aware.compare import PERCENT, match_win_chance
-from match_aware.match_model import START_SCORES, match_win_table, score_visits
 from match_aware.mix_pricing import price_mixes
 from match_aware.report import counter_of
+
+from stacker.match_model import START_SCORES, match_win_table, score_visits
 
 RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "specialist_analysis" / "match_aware"
 ROLLOUTS_NAME = "match_aware_rollouts_dev_n200_r512_every16_seed22"

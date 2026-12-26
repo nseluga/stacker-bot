@@ -4,7 +4,8 @@ import random
 from collections import Counter
 
 from match_aware.compare import compare_picks
-from match_aware.match_model import final_win_shares, match_win_table, POINTS_TO_WIN, SCORE_CAP
+
+from stacker.match_model import final_win_shares, match_win_table, POINTS_TO_WIN, SCORE_CAP
 
 NET_SEAT = 0
 # Net at 4, nobody else above 3: 1st place (+2) ends the match at 6 alone.

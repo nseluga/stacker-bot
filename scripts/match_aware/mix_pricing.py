@@ -29,9 +29,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state
 from match_aware.compare import PERCENT, expected_points, match_win_chance
-from match_aware.match_model import NUM_SEATS, match_win_table, score_visits
 from match_aware.report import BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, counter_of
 
+from stacker.match_model import NUM_SEATS, match_win_table, score_visits
 from stacker.style_profiles import CI_HIGH_PERCENT, CI_LOW_PERCENT
 
 # The share of the pick that follows match wins; the rest follows points. 1 is match wins only.

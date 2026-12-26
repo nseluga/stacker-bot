@@ -1,9 +1,10 @@
-"""Tests for scripts/match_aware/match_model.py (stage plan `specialist_levers`, stage 1)."""
+"""Tests for src/stacker/match_model.py (stage plan `specialist_levers`, stage 1)."""
 
 import random
 
 import pytest
-from match_aware.match_model import START_SCORES, match_win_table, score_visits
+
+from stacker.match_model import START_SCORES, match_win_table, score_visits
 
 # Floating sums of 12-way averages drift by far less than this.
 TOLERANCE = 1e-9

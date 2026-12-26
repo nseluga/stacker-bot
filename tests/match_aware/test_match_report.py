@@ -2,9 +2,10 @@
 
 import pytest
 from match_aware.compare import compare_picks
-from match_aware.match_model import match_win_table
 from match_aware.report import (GO, INCONCLUSIVE, PARK, bracket_verdict, counter_of, match_cost_summary,
                                  pooled_rows)
+
+from stacker.match_model import match_win_table
 
 NET_SEAT = 0
 TWO_POINTS_WIN = (4, 3, 1, 1)

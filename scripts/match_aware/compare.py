@@ -11,7 +11,7 @@ them. Choosing and scoring on the same noisy counts would make the match pick lo
 is (it would be picked partly for its lucky rollouts), and would count noise as disagreement.
 """
 
-from match_aware.match_model import FIRST_PLACE_POINTS, SECOND_PLACE_POINTS, scores_after_hand
+from stacker.match_model import FIRST_PLACE_POINTS, SECOND_PLACE_POINTS, scores_after_hand
 
 # Costs are reported in percentage points of match-win chance.
 PERCENT = 100.0

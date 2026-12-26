@@ -10,6 +10,10 @@ The net is trained to maximize hand points and never sees the match score. To pr
 outcome in match wins instead, this module models the rest of the match with equal-skill players:
 every one of the 12 finish orders (which seat is 1st, which is 2nd) is equally likely in every
 future hand. P(win the match) from a score vector then follows by recursion over the next hand.
+
+The match rules live only here. The match-aware check (scripts/match_aware) imports them, and the
+match-aware training arm (stage plan `specialist_arms`, step 3) must too, so that a net is trained
+and tested under the same rules.
 """
 
 # Four seats; a hand pays the 1st seat 2 points and the 2nd seat 1 point.

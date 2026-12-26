@@ -40,8 +40,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluate_agents import git_state
 from match_aware.compare import compare_picks
-from match_aware.match_model import NUM_SEATS, POINTS_TO_WIN, match_win_table, score_visits
 
+from stacker.match_model import NUM_SEATS, POINTS_TO_WIN, match_win_table, score_visits
 from stacker.style_profiles import CI_HIGH_PERCENT, CI_LOW_PERCENT
 
 # A close spot: someone is this near the win, and the net is at most CLOSE_GAP behind the leader.
