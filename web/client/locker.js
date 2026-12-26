@@ -371,9 +371,9 @@ function drawLook() { paint(lookView.firstChild, lockerHtml(true), "look"); glid
 // The one-time gift (PROTOCOL.md, "Locker"): its message and crates, with a way to open them. app.js calls this
 // whenever the coach is idle; it shows a gift that is waiting, once. played: they have finished a match (the follow
 // popup waits for that, so a first visit is not a row of popups).
-export function showGift(played) {
+export function showGift(played, fix = null) {
   const g = L.gift;
-  if (!g) return showChest() ?? (played && showFollow());
+  if (!g) return showChest() ?? showFix(fix) ?? (played && showFollow());
   L.gift = null;
   giftView ??= layer("giftview", (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
@@ -402,6 +402,27 @@ function showChest() {
   v.firstChild.innerHTML = `<span class="kick">${esc(c.title)}</span><h2 class="gfmsg">${esc(c.message)}</h2>
 <div class="gfcrates"><span class="r-${c.tier}"><span class="lkbox" aria-hidden="true">${crateArt(c.tier)}</span></span></div>
 <div class="actions"><button type="button" class="btn" data-act="chOpen">Open it</button><button type="button" class="btn ghost" data-act="chClose">Later</button></div>`;
+  bring(v);
+  return true;
+}
+
+// The one-time apology for the quits added to this season's ratings: yours, and what they did to you. fix: your own
+// profile's (PROTOCOL.md, `profile`), null for anyone not on the board then. Once per browser; phones also get a push.
+export function fixHtml({ quits, before, after }) {
+  const row = (name, a, b) => `<div><b>${a === null ? "" : `${a} → `}${b}</b><span>${name}</span></div>`;
+  return `<span class="kick">Our mistake</span><h2 class="gfmsg">We're sorry, we got the ratings wrong</h2>
+<p class="flsay">If you quit a ranked match against 3 bots after the first game, it should have counted as last place. Because of a bug it didn't count at all, and our own help page told you so.</p>
+<p class="flsay"><b>${quits === 0 ? "You never did this." : `You did this ${quits === 1 ? "once" : `${quits} times`} this season.`}</b> ${quits ? "We've now added those matches, which changed your rating:" : "Your rating is the same, but adding other people's could move your place:"}</p>
+<div class="pstats two">${row("Rating", before && before.rating, after.rating)}${row("Leaderboard place", before && `#${before.rank}`, `#${after.rank}`)}</div>
+<p class="flsay">It's fixed from now on. Leaving before the first game ends still costs nothing. We're sorry for the mistake, and for changing ratings partway through the season.</p>
+<div class="actions"><button type="button" class="btn" data-act="fxClose">Got it</button></div>`;
+}
+function showFix(fix) {
+  if (!fix || !L.data || pref.get("fixSeen") === "solo-quit" || location.hash.startsWith("#lobby=") || document.querySelector(".crateview:not([hidden])")) return; // as showFollow
+  pref.set("fixSeen", "solo-quit");
+  const v = layer("fixview", (e) => { if (e.target.closest("[data-act='fxClose']")) shut(v); });
+  v.firstChild.className = "cvbox gfbox";
+  v.firstChild.innerHTML = fixHtml(fix);
   bring(v);
   return true;
 }

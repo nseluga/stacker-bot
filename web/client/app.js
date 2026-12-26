@@ -1792,7 +1792,7 @@ function updateCoach() {
   // A waiting gift popup (locker.js) shows on home only, once the tutorial and the tour are over: never over a table or
   // a friend's invite.
   if (!c && S.tour === null && !S.quick && !S.gate && !S.joined && !S.pending && route().home && location.hash !== "#tutorial") {
-    if (!S.store) showGift(!!S.profile?.played);
+    if (!S.store) showGift(!!S.profile?.played, S.profile?.fix);
     // A newer app is out (storeCheck, below). The gate draws over these popups, so it waits for the first redraw after they close.
     else if (!document.querySelector(".crateview:not([hidden]), #cardinspect:not([hidden])")) (S.gate = { kind: "store", version: S.store }), (S.store = null), drawGate();
   }

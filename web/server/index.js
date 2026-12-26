@@ -48,7 +48,7 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_LOBBY_MS = 30 * 60 * 1000;
 // A match with nobody connected is frozen, then closed this long after the last person went (refresh-safe).
 const ABANDON_MS = 2 * 60 * 1000;
-// One person and only bots: the match waits for them this long (frozen, no disqualification) before it closes.
+// One person and only bots: the match waits for them this long (frozen, no disqualification) before it closes, as last place for them (quitSolo).
 const SOLO_ABANDON_MS = 5 * 60 * 1000;
 const SAID_KEPT = 5; // typed messages kept per seat for a report
 // Bots whose matches count, as agent → the names its seats play under. Each name is its own leaderboard row,
@@ -105,6 +105,15 @@ const REF_CAP = 10; // invites that pay the inviter a crate, per player code eve
 // same Legendary crate, with no inviter to pay. Reserved as a name so no player can claim it.
 const PROMO = "stack";
 const GIFT = { key: "xmas-s1", crates: ["common", "rare", "epic"], title: "Season 1 early Christmas gift", message: "Grateful for those who stack." };
+
+// The one-time apology for the quits added to season 2 (scripts/backfill-quits.js), to every phone whose player is on the board,
+// in the crate notice's evening hours and in place of that day's (remindCrates). fix: board.fixOf. Home shows the same
+// as a popup (client/locker.js, showFix). ponytail: one hard-coded notice; a new key for the next one.
+export const NOTICE = { key: "solo-quit", title: "We're sorry: we got ratings wrong", body: ({ quits, before, after }) => {
+  const at = (p) => `${p.rating} (#${p.rank})`;
+  const moved = before ? `Your rating went from ${at(before)} to ${at(after)}` : `Your rating is now ${at(after)}`;
+  return `A bug left out matches people quit against 3 bots after the first game. ${quits ? `You quit ${quits}. ${moved}` : `You quit none, so only your place could change: ${before ? `#${before.rank} to ` : ""}#${after.rank}`}. It's fixed now, and we're sorry.`;
+} };
 
 const wire = (action) => (action === PASS ? PASS : action.cards);
 const wireKey = (w) => (w === PASS ? PASS : w.join(","));
@@ -232,7 +241,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, debuts = DEBUTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, debuts = DEBUTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, notice = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, PROMO, ...Object.entries(rankedBots).flat()],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now,
@@ -251,7 +260,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   let reportsFrom = 0, reportsIn = 0;
   seasonTimer.unref?.();
   const seasonMsg = () => ({ season: board.season, seasonEnds: board.seasonEnds });
-  const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), ...seasonMsg() });
+  const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), fix: board.fixOf(pid), ...seasonMsg() }); // your own only
   // One name a season, picked before the first table (PROTOCOL.md, "Season names"). No pid is never rated and needs none.
   const NO_NAME = "pick your season name first";
   const lobbies = new Map();
@@ -295,7 +304,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const playing = () => [...lobbies.values()].filter(midMatch).length;
   // Nobody connected: the match freezes (no bot moves, no clock, no deals) so it can never finish or move a rating.
   const present = (l) => l.seats.some((s) => s.ws);
-  // One person, every other seat a bot: their absence freezes the match and costs them nothing (no away clock).
+  // One person, every other seat a bot: their absence freezes the match (no away clock); it costs them only if the match closes (quitSolo).
   const solo = (l) => l.seats.filter((s) => s.kind === "human").length === 1;
   // Disqualified this match: forfeited, or gone awayLossMs in one go (never at a solo table). Sticky until the match ends.
   const dq = (s) => s.dq || (s.dq = s.kind === "human" && !s.ws && !!s.awayFrom && Date.now() - s.awayFrom >= awayLossMs);
@@ -325,7 +334,28 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     dealBots(l);
     startHand(l, l.scenario);
   }
-  const closeLobby = (l) => ((l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer), lobbies.delete(l.code), pushFriends());
+  // The match in the file: every finished normal one, for profiles; only rated ones move ratings.
+  const recordMatch = (l, lost) => board.record({
+    rated: rated(l),
+    numPlayers: l.numPlayers,
+    target: l.target,
+    players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
+    scores: [...l.scores],
+    ...(lost.length && { lost }),
+  });
+  // Walking out on a ranked solo match is last place, unless no hand has finished (every score still 0): then it is void.
+  // A server restart never comes through here, so it costs nobody anything.
+  const quitSolo = (l) => midMatch(l) && solo(l) && rated(l) && l.scores.some((s) => s > 0);
+  function closeLobby(l) {
+    if (l.dead) return;
+    // A failed write must not take the server down from a timer.
+    try { if (quitSolo(l)) recordMatch(l, [l.seats.findIndex((s) => s.kind === "human")]); } catch (e) { log(e); }
+    l.dead = true;
+    clearTimeout(l.idleTimer);
+    clearTimeout(l.clockTimer);
+    lobbies.delete(l.code);
+    pushFriends();
+  }
   // Which run of the server this is: a deploy restarts it, so a browser that sees a new one reloads for the new client.
   const BUILD = randomUUID();
   const http = createServer((req, res) =>
@@ -418,6 +448,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (!push || hour < 17 || hour >= 21) return;
     for (const pid of board.pushIds()) {
       if (online.has(pid) || !devicesOf(pid).length || locker.toldOn(pid, day)) continue;
+      const fix = notice && !locker.toldNotice(pid, notice.key) && board.fixOf(pid);
+      if (fix) {
+        locker.told(pid, day, null, t);
+        notify(pid, { title: notice.title, body: notice.body(fix) })
+          .then((ok) => ok && !closed && locker.told(pid, day, null, t, notice.key)); // never arrived: again the next day
+        continue;
+      }
       const gifted = gift && !locker.giftDone(pid, gift.key) && !locker.toldGift(pid, gift.key);
       if (!gifted && (locker.dailyDone(pid, day) || !((locker.lastDaily(pid) ?? "") >= dayOf(t - 7 * 24 * 3600_000)))) continue;
       locker.told(pid, day, null, t);
@@ -775,14 +812,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       if (xp.length) l.lastOver.xp = xp;
     }
     if (matchWinner !== null && !l.scenario && l.seats.some((s) => s.kind === "human" && s.pid)) {
-      l.lastOver.ratings = board.record({
-        rated: rated(l),
-        numPlayers: l.numPlayers,
-        target: l.target,
-        players: l.seats.map((s) => (s.kind === "bot" ? { id: "bot:" + s.agent, name: rankedBots[s.agent] ?? s.agent, bot: true } : { id: s.pid, name: s.name, bot: false })),
-        scores: [...l.scores],
-        ...(lost.length && { lost }),
-      });
+      l.lastOver.ratings = recordMatch(l, lost);
     }
     // Perfect hands: once the last moves are graded (or PERFECT_WAIT_MS passes), the results go out.
     const over = l.lastOver;
@@ -1579,6 +1609,6 @@ if (entry === fileURLToPath(import.meta.url) || entry === path.dirname(fileURLTo
   // The live site offers only the served nets; the scripted bots (engine/agents.js) stay for tests.
   const models = readModels();
   const agents = netAgentsFromManifest(models, path.resolve(WEB, ".."));
-  const { port } = await startServer({ port: Number(process.env.PORT) || 8080, agents, models, gift: GIFT, keepsake: KEEPSAKES });
+  const { port } = await startServer({ port: Number(process.env.PORT) || 8080, agents, models, gift: GIFT, notice: NOTICE, keepsake: KEEPSAKES });
   console.log(`Big Two server listening on http://localhost:${port}`);
 }

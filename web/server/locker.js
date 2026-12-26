@@ -7,7 +7,8 @@
 //                                                  what a repeat (anything already held) gave. Older lines carry a single item
 //   { type: "ref", id, by, t }                     id joined with by's invite, once ever per id; its crates are crate
 //                                                  lines with gift "ref" (id's) and "ref:<id>" (by's)
-//   { type: "told", id, day, gift?, t }            a crate notice sent to their phone that day; gift: the gift it was about
+//   { type: "told", id, day, gift?, notice?, t }   a notice sent to their phone that day; gift: the gift it was about;
+//                                                  notice: the key of the one-time notice (server/index.js NOTICE) that arrived
 //   { type: "keepsake", id, gift, items, t }      items given outright (a KEEPSAKE, server/index.js), once ever per gift
 //   { type: "craft", id, item, cost, t }           fragments spent on a missing item (cosmetics.js craftable)
 //   { type: "xp",    id, season, xp, firstWin, t } XP earned in a season; firstWin: the day ("YYYY-MM-DD") whose
@@ -88,6 +89,7 @@ export function openLocker(file, kept = () => false) {
     } else if (line.type === "told") {
       l.toldDay = line.day;
       if (line.gift) l.toldGift = line.gift;
+      if (line.notice) l.toldNotice = line.notice;
     } else if (line.type === "look") {
       const owned = ownedOf(line.id, l);
       l.look = cleanLook(line.look, owned);
@@ -121,7 +123,8 @@ export function openLocker(file, kept = () => false) {
     dailyDone: (id, day) => lockers.get(id)?.dailyDay === day,
     lastDaily: (id) => lockers.get(id)?.dailyDay ?? null,
     // Crate notices sent to a phone: the last day one went out, and the last gift it was about.
-    told: (id, day, gift = null, t = Date.now()) => write({ type: "told", id, day, ...(gift ? { gift } : {}), t }),
+    told: (id, day, gift = null, t = Date.now(), notice = null) => write({ type: "told", id, day, ...(gift ? { gift } : {}), ...(notice ? { notice } : {}), t }),
+    toldNotice: (id, key) => lockers.get(id)?.toldNotice === key,
     toldOn: (id, day) => lockers.get(id)?.toldDay === day,
     toldGift: (id, key) => lockers.get(id)?.toldGift === key,
     giftDone: (id, key) => !!lockers.get(id)?.gifts.has(key),

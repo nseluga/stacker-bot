@@ -436,6 +436,7 @@ body.docked #invites .ivx::before { content: "✕"; font-size: .85rem; color: va
 .gfcrates > span { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 800 .8rem var(--display); text-transform: uppercase; letter-spacing: .06em; color: var(--rc); }
 .gfcrates .lkbox { width: 84px; }
 .flsay { margin: 0 0 14px; line-height: 1.4; }
+.gfbox .pstats.two { grid-template-columns: 1fr 1fr; margin: 0 0 14px; }
 .flsocial { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 16px; }
 .flsocial .btn { text-decoration: none; }
 

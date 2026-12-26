@@ -9,6 +9,8 @@
 //                                                   moves past choices, regraded by agent (none: FIRST_GRADER)
 //   { type: "friend", id, other, on }               id adds (on) or drops (!on) other; friends = both directions on
 //   { type: "bio",   id, bio }                       a person's short bio (masked, ≤ BIO_MAX); "" clears it. Kept across seasons
+//   { type: "fix",   id, quits, before, after }     what scripts/backfill-quits.js did to id this season: quits added, and
+//                                                   its { rating, rank } on each side (before: null with no rated match then)
 //   { type: "season", n, t }                        season n starts: every rating back to START, the board empties,
 //                                                   and every person's name is free again (bot names stay reserved)
 // Every finished normal match is kept for profiles; only rated ones (rated missing = rated) move ratings.
@@ -82,6 +84,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const bios = new Map(); // id → bio
   const finish = new Map(); // id → { place, of, season }: best final place on a finished season's board (5+ rated matches)
   const medals = new Map(); // id → [{ place, season }]: each finished season where they ended top 3 on that board, oldest first
+  const fixes = new Map(); // id → this season's fix line
   const pushTokens = new Map(), MAX_DEVICES = 5;
   const pushOf = (id) => pushTokens.get(id) ?? new Set();
   const androidTokens = new Set(); // every other token is Apple's, including lines saved before platforms were
@@ -152,11 +155,13 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       seasonT = line.t;
       for (const [k, id] of owner) if (!id.startsWith("bot:")) owner.delete(k);
       nameOf.clear();
+      fixes.clear();
       ratings.clear();
       best.clear();
       rows.clear();
       return;
     }
+    if (line.type === "fix") return void fixes.set(line.id, { quits: line.quits, before: line.before, after: line.after });
     if (line.type === "pick") {
       const p = picks.get(line.id) ?? { moves: 0, best: 0 };
       p.moves++;
@@ -328,6 +333,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     },
     pushIds: () => [...pushTokens.keys()].filter((id) => pushOf(id).size),
     pushTokensOf: (id) => [...pushOf(id)].map((token) => ({ token, platform: androidTokens.has(token) ? "android" : "ios" })),
+    fixOf: (id) => fixes.get(id) ?? null,
     setBio(id, bio) {
       if ((bios.get(id) ?? "") !== bio) write({ type: "bio", id, bio });
     },

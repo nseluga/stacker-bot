@@ -228,9 +228,12 @@ const ferr = (err, at) => `<span class="ferr" role="alert">${err.at === at ? esc
 
 // "You have a seat at table X": shown on home, join and the editor while a match is unfinished.
 const tableNow = (lobby) => !lobby ? "" : lobby.phase === "lobby" ? " · waiting to deal" : lobby.phase === "matchOver" ? " · game over" : ` · hand ${lobby.handNumber}, in progress`;
+// What being away from an unfinished match does: with only bots there it waits, else your turns pass (server/index.js quitSolo).
+const awayNote = (lobby) => lobby?.seats?.filter((s) => s.kind === "human").length !== 1 ? "While you're away your turns pass."
+  : lobby.rated && lobby.scores?.some((s) => s > 0) ? "Come back within 5 minutes or it counts as last place." : "The match waits 5 minutes for you.";
 export function seatBanner({ code, here, name, lobby, pending }) {
   const what = tableNow(lobby);
-  return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? (lobby?.phase === "matchOver" ? "Joining another table leaves this one." : "Your game is still going.") : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. ${lobby?.phase === "matchOver" ? "The next match deals once everyone is ready." : "While you're away your turns pass."}`}</span></span>` +
+  return `<div class="seatbanner"><span><b>Table ${esc(code)}</b>${esc(what)}<br><span class="aside">${here ? (lobby?.phase === "matchOver" ? "Joining another table leaves this one." : "Your game is still going.") : `Your seat${name ? ` as ${esc(name)}` : ""} is saved. ${lobby?.phase === "matchOver" ? "The next match deals once everyone is ready." : awayNote(lobby)}`}</span></span>` +
     (here ? `<a class="btn" href="#lobby=${esc(code)}">${lobby?.phase === "matchOver" ? "Back to your table" : "Continue"}</a>` : `<span class="actions">${btn("forfeit", lobby?.phase === "matchOver" ? "Leave" : "Forfeit", { cls: "ghost" })}${btn("rejoin", name ? `Rejoin as ${name}` : "Rejoin", { pending })}</span>`) + `</div>`;
 }
 
@@ -379,7 +382,7 @@ const GEAR = '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="
 function playPane({ name, code, target, numPlayers, numDecks, clock, botWait, pending, dealing, bots, fold, err, seat }) {
   const learn = `<a class="ptile" href="#howto">${icon(TILE_ICON.learn, "pti")}<b>How to play</b><small>${seat ? "The rules" : "Rules and practice"}</small></a>`;
   if (seat) return `${seat.here ? `<a class="btn bigplay" href="#lobby=${esc(seat.code)}">` : `<button type="button" data-act="rejoin" class="btn bigplay"${pending ? " disabled" : ""}>`}<b>Continue</b><small>${seat.lobby?.tutorial ? "Your tutorial" : `Table ${esc(seat.code)}${esc(tableNow(seat.lobby))}`}</small>${seat.here ? "</a>" : "</button>"}
-${seat.here ? "" : `<p class="seatnote"><span>Your turns pass while you're away.</span>${btn("forfeit", "Forfeit", { cls: "ghost" })}</p>`}
+${seat.here ? "" : `<p class="seatnote"><span>${awayNote(seat.lobby)}</span>${btn("forfeit", "Forfeit", { cls: "ghost" })}</p>`}
 ${ferr(err, "create")}<div class="ptiles">${learn}</div>`;
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
   const decks = [1, 2].map((d) => `<label><input type="radio" name="numDecks" value="${d}"${d === numDecks ? " checked" : ""}><span>${d} deck${d > 1 ? "s" : ""}</span></label>`).join("");
@@ -526,7 +529,7 @@ export const RATINGS = [
   ["Place and points", `<p>Half your result is your final place. The other half is your points: against each opponent, your share of the points you two scored. A close loss costs less than a blowout, and a big win pays more than a narrow one.</p><p>A match is worth the same whoever you play. A 6–4–2–0 finish moves:</p>${place([["1st · 6", "about +6"], ["2nd · 4", "+2"], ["3rd · 2", "−2"], ["4th · 0", "−6"]])}<p>The four changes always add up to zero.</p>`],
   ["Ranks", `<p>Your rating puts you in a rank. Each rank but Master has three divisions, III up to I. You are <b>Unranked</b> until you finish 5 ranked matches.</p>${place([["Master", "1500 and up"], ["Diamond", "1300 to 1499"], ["Platinum", "1150 to 1299"], ["Gold", "1050 to 1149"], ["Silver", "950 to 1049"], ["Bronze", "under 950"]])}<p>Everyone starts in Silver II.</p>`],
   ["Seasons", `<p>A season lasts one calendar month. When a new one starts, every rating goes back to 1000 and the leaderboard empties. Your profile keeps your matches and wins from every season.</p><p>You pick your leaderboard name before your first table of a season. It is locked until the season ends. Then every name is free again, first come, first served.</p>`],
-  ["If you leave", `<p>If you leave or disconnect, your turns pass until you rejoin (after 10 seconds, if you just lost connection). Gone a minute or more in one go, and you're disqualified: the match counts as a loss for you, and stackerbot plays for you until you're back. At a table with only bots you're never disqualified: the match just waits for you.</p><p>If everyone leaves, the match pauses. It ends without counting after 2 minutes (5 at a table with only bots).</p>`],
+  ["If you leave", `<p>If you leave or disconnect, your turns pass until you rejoin (after 10 seconds, if you just lost connection). Gone a minute or more in one go, and you're disqualified: the match counts as a loss for you, and stackerbot plays for you until you're back. </p><p>At a table with only bots, the match waits 5 minutes for you. If you're not back by then, a ranked match counts as last place. If the first game hadn't ended yet, it doesn't count at all.</p><p>With other people at the table, if everyone leaves, the match pauses and ends without counting after 2 minutes.</p>`],
 ];
 // Step-by-step guides: kicker, steps, where the first Back goes, and where the last step goes.
 export const GUIDES = {
