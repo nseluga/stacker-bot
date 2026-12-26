@@ -457,3 +457,82 @@ body:has(.rvscreen:not(.out)) header.top, #screen:has(.rvscreen:not(.out)) > .to
   html:root[data-skin]:is([data-skin="beach"], [data-skin="alpine"], [data-skin="rooftop"], [data-skin="pool"]) .tablecol .actions:not(.start) {
     width: auto; margin-inline: 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
 }
+
+/* ---- Casino's table: everyone sits clear of everything ----
+   Its chairs are solid and your hand lies in a tray, so nothing may overlap: no seat on the rail, in the tray,
+   under the top bar, on a neighbour or past the screen's edge. So the table is worked out from the room there is.
+   --hall: the height between the top bar and the tray. --a: an avatar's size, a share of it. Round the middle of its
+   avatar a seat reaches --sup up (its name, --nw wide), --sdn down (the cards it holds; yours, which holds none: --sme) and half an
+   --a to each side. --r, the table's radius, is what a seat above and one below leave of --hall, or what the seats at the
+   sides leave of the width (--rw; then --slack, half the height left over, goes above the table). Each seat then stands just far enough out, at its own angle, for that box to clear the
+   rail by --gp (.pod, --off). The pod is the avatar's box alone; its name, status and cards-left chip hang off it. */
+html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol { --gp: 6px; --bar0: 0px; --nw0: 92px; --rmin: 53px; --rw: calc(50vw - var(--a) - 72px); --hall: calc(100svh - 296px);
+  --a: clamp(44px, var(--hall) * .16, 104px); --sup: calc(var(--a) * .5 + 19px); --sdn: calc(var(--a) * .6 + 7px); --sme: calc(var(--a) * .5 + 6px);
+  --seats: calc(var(--gp) * 2 + var(--sup) * 2 + var(--sdn) + var(--sme));
+  --r: max(var(--rmin), min(var(--rw), (var(--hall) - var(--seats)) / 2)); --slack: max(0px, (var(--hall) - var(--seats) - var(--r) * 2) / 2); }
+html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol .ring { --av: var(--a); --nw: max(var(--av), var(--nw0)); width: calc(var(--r) / .35);
+  margin-top: calc(var(--bar0) + var(--slack) + var(--gp) + var(--sdn) + var(--sup) - var(--r) * .4286); margin-bottom: calc(var(--gp) + var(--sup) + var(--sme) + 20px - var(--r) * .4286); }
+html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol .ring:is([data-n="7"], [data-n="8"]) { --av: calc(var(--a) * .8); }
+html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol .ring .pod.pod { width: var(--av); height: var(--av); translate: none;
+  --off: calc(var(--r) + var(--gp) + max(var(--ux), -1 * var(--ux)) * var(--nw) * .5 + max(var(--uy) * var(--sup), -1 * var(--uy) * var(--sdn)) - 44cqw);
+  margin: calc(var(--uy) * var(--off)) 0 0 calc(var(--ux) * var(--off)); }
+html:root[data-skin="casino"] .tablegrid.tablegrid .ring .pod.pod .av { margin: 0; }
+html:root[data-skin="casino"] .tablegrid.tablegrid .ring .pod.pod .nm { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; width: max-content; max-width: var(--nw); }
+html:root[data-skin="casino"] .tablegrid:not(.lobbygrid) .ring .pod.pod .st { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; z-index: 2; white-space: nowrap; min-height: 0; }
+html:root[data-skin="casino"] .tablegrid.tablegrid .ring .pod.pod .emote { bottom: calc(100% + 18px); }
+html:root[data-skin="casino"] .tablegrid:not(.lobbygrid) .tablecol .play { --cw: min(54px + var(--hk, 0px) * .8, var(--r) * .56); } /* a five-card play fits on the felt */
+@media (min-width: 961px) and (min-height: 501px) {
+  html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol { --bar0: -8px; --rw: 1000px; --hall: calc(100svh - 324px - var(--hk) * 1.85); }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  /* the cards in your hand take what a table as wide as the screen allows leaves; on a short phone they keep their 52px and the table gives way */
+  html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol { --safe: calc(env(safe-area-inset-top) + env(safe-area-inset-bottom)); --rows: 1.4; /* your hand's height in card widths */
+    --a: clamp(40px, min(16vw, (100svh - 160px - 52px * var(--rows) - var(--abh) - var(--safe) - var(--duck) * 1.6) * .15), 68px); --nw0: 60px; --duck: 0px; --bar0: calc(var(--duck) - 30px); --rw: calc(50vw - max(var(--a), var(--nw0)) - var(--gp) - 10px); --half: max(var(--a) * .62, 40px);
+    --hcw: clamp(52px, min((100svh - 160px - var(--abh) - var(--safe) - var(--rw) * 2 - var(--seats) - var(--duck)) / var(--rows), (100vw - 44px) / 4.25), 104px);
+    --hall: calc(100svh - 160px - var(--abh) - var(--safe) - var(--hcw) * var(--rows) - var(--duck)); }
+  html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol:has(> .hand.split) { --rows: 2; } /* 14 cards or more: two rows, the second .6 of a card lower */
+  html:root[data-skin="casino"] .tablegrid.tablegrid .ring .pod.pod .nm { max-width: 80px; } /* the gaps beside it hold "stackerbot #3" whole: the number is what tells the bots apart */
+  html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol .ring .pod.pod { --out: calc(50vw - var(--half) - 2px - 44cqw * max(var(--ux), -1 * var(--ux)));
+    margin-left: clamp(-1 * var(--out), var(--ux) * var(--off), var(--out)); } /* and no seat past the screen's edge: half its width, --half, stays inside */
+  /* no seat in the middle at the top, or many: the one at the top right starts below the last-move chip in the corner */
+  html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol.tablecol:not(:has(> .ring:is([data-n="4"], [data-n="6"]))) { --duck: 33px; }
+  @media (max-width: 350px) {
+    html[data-skin="casino"] .mbar .mlast { max-width: 82px; }
+    html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol.tablecol:not(:has(> .ring:is([data-n="4"], [data-n="6"]))) { --duck: 39px; }
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol { --hall: calc(100svh - 58px - env(safe-area-inset-top)); --a: calc(var(--hall) * .14); --nw0: 80px; --rw: calc(23vw - var(--a)); column-gap: 24px; }
+  html:root[data-skin="casino"] .tablegrid.tablegrid .ring .pod.pod .nm { font-size: .74rem; } /* the phone size, as upright: "stackerbot #3" fits whole */
+  html[data-skin="casino"] .tablecol::after { left: calc(anchor(--tray left) - 12px); } /* the tray is on your side only, beside the table */
+  html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol .ring { margin: 0 calc(var(--gp) + max(var(--a), var(--nw0)) + 4px - var(--r) * .4286); }
+}
+/* the room's own furniture (skins.css), at a table: the roulette table stands above the tray at the left where a wide
+   window has the floor for it, and is left out elsewhere; the lamps reach in only as far as the seats and the scores leave them,
+   and not at all where a seat or the tray would cut it */
+html[data-skin="casino"]:has(.tablegrid) { --wheely: 200vh; --lampl: -21.5vh; --lampr: -40vh; }
+@media (min-width: 961px) and (min-height: 501px) { html[data-skin="casino"]:has(.tablegrid) { --lampl: -13vh; --lampr: min(-13vh, 50vw - 566px - 26.9vh); } }
+@media (min-width: 1280px) and (min-aspect-ratio: 8/5) and (min-height: 501px) {
+  html[data-skin="casino"]:has(.tablegrid) { --wheely: calc(66vh - 262px - 1.85 * clamp(0px, (100svh - 800px) * .17, 46px)); }
+}
+@media (orientation: landscape) and (max-height: 500px) { html[data-skin="casino"]:has(.tablegrid) { --lampl: -40vh; } }
+/* its lobby, the same table: a seat's status and bot picker hang under it, so it reaches further down; the share link and
+   Deal stand where the tray will be. The code is sized to the felt */
+html:root[data-skin="casino"] .tablegrid.lobbygrid .tablecol { --sdn: calc(var(--a) * .5 + 56px); --sme: calc(var(--a) * .5 + 20px); --more: 0px; --rmin: 84px;
+  --hall: calc(100svh - 311px - var(--more) - var(--hk, 0px) * .45); --a: clamp(40px, var(--hall) * .14, 104px); }
+html:root[data-skin="casino"] .tablegrid.lobbygrid .tablecol:not(:has(> .ring[data-n="4"])) { --more: 30px; } /* a line longer: only 4 players can be ranked, and the options say so */
+html:root[data-skin="casino"] .tablegrid.lobbygrid .ring .pod.pod .dd { left: 0; width: max-content; min-width: 0; max-width: 140px; }
+html:root[data-skin="casino"] .tablegrid.lobbygrid .ring .pod.pod .st { max-width: none; flex: none; }
+html[data-skin="casino"] .lobbygrid .ring .code { font-size: min(4.2rem, var(--r) * .4); }
+html[data-skin="casino"] .lobbygrid .ring .center small { font-size: clamp(.62rem, var(--r) * .13, 1rem); }
+@media (max-width: 700px) and (orientation: portrait) {
+  html:root[data-skin="casino"] .tablegrid.lobbygrid .tablecol.tablecol { --nw0: 66px; --half: 45px; --rmin: 53px; --rw: calc(50vw - max(var(--a), var(--nw0)) - var(--gp) - 15px); --hall: calc(100svh - 264px - var(--more) - var(--safe) - var(--duck)); --a: clamp(40px, min(16vw, var(--hall) * .13), 68px); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  html:root[data-skin="casino"] .tablegrid.lobbygrid .tablecol { --nw0: 80px; --rmin: 53px; --hall: calc(100svh - 58px - env(safe-area-inset-top)); --a: calc(var(--hall) * .12); }
+  html:root[data-skin="casino"] .tablegrid.lobbygrid .ring .pod.pod .dd-btn { font-size: .74rem; padding-inline: 10px 8px; } /* a seated bot's whole name, on the screen */
+  html:root[data-skin="casino"] .tablegrid.lobbygrid .ring .pod.pod.left .dd { left: 5px; }
+}
+@media (max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
+  html:root[data-skin="casino"] .tablegrid.lobbygrid .ring[data-n="8"] .pod.pod :is(.dd, select) { margin-top: -6px; } /* 8 on a phone: the picker rests on the chair's foot, off the next seat's name */
+}

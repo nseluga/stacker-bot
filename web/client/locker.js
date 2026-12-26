@@ -7,9 +7,11 @@
 import { avatarSvg } from "./avatars.js";
 import { cardBackSvg, cardSvg, setCardThemes } from "./cards-svg.js";
 import { BACKGROUNDS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_START, DECK_LOOT, DEFAULT_LOOK, ITEMS, LOOT, RANK_WORD, RARITIES, RARITY_NAME, SLOTS, SLOT_NAME, SUIT_NAMES, SUIT_RARITY,
-  SUIT_SYMS, THEMES, XP, bases, canGive, cleanBomb, cleanCards, cleanLook, craftable, deckCards, deckComplete, deckHave, deckId, deckOf, hatAllowed, isTier, owns, partsOf, passFor, reelItems, seasonEndAfter, seeded, WATCHED, WATCH_MS,
+  SUIT_SYMS, THEMES, XP, bases, canGive, cleanBg, cleanBomb, cleanCards, cleanLook, craftable, deckCards, deckComplete, deckHave, deckId, deckOf, hatAllowed, isTier, owns, partsOf, passFor, reelItems, seasonEndAfter, seeded, WATCHED, WATCH_MS,
   SORRY, themeOf, themeSuitName, tierOf } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
+import { tradeBadge } from "./trades.js";
+import { openCrate, showCrate } from "./crate3d.js";
 import { CUSTOM } from "./emote.js";
 import { helpTip } from "./help.js";
 import { glide, replay } from "./motion.js";
@@ -99,7 +101,7 @@ export function lockerHtml(popup = false) {
   const body = { build: buildPane, skins: skinsPane, decks: decksPane, scenes: scenesPane, emotes: emotesPane, bombs: bombsPane, crates: cratesPane }[L.tab]?.() ?? "";
   const have = L.data.owned.filter((id) => ITEMS.has(id) && !ITEMS.get(id).personal).length, all = LOOT.length;
   const links = L.peek ? "" : popup ? `<button type="button" class="btn" data-act="lkPopClose">Done</button>`
-    : `<button type="button" class="btn ghost lkpill" data-act="passPop">Stacker Pass</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="cratePop">Open ${crateCount(n)}</button>` : ""}`;
+    : `<button type="button" class="btn ghost lkpill" data-act="passPop">Stacker Pass</button><button type="button" class="btn ghost lkpill" data-act="tradesPop">Trades${tradeBadge() ? ` <b class="lkbadge" aria-label="${tradeBadge()} waiting on you">${tradeBadge()}</b>` : ""}</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="cratePop">Open ${crateCount(n)}</button>` : ""}`;
   return `${L.peek ? `<div class="lkback">${peekBack(L.peek)}</div>` : ""}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
 <div class="lkmeta"><h2>${L.peek ? `${esc(L.peek)}'s Locker` : popup ? "Your look" : "Locker"}</h2><p class="aside">${have} of ${all} unlocked${L.peek ? " · what they wear is highlighted" : ` · ${L.data.frags} fragment${L.data.frags === 1 ? "" : "s"}${L.data.picked ? "" : " · pick anything to start wearing it"}`}</p>
 <div class="actions start">${links}</div></div></div>
@@ -220,11 +222,17 @@ export function lockerOpen(send, pid) {
   L.send = send;
   L.pid = pid;
   send({ type: "locker" });
+  send({ type: "trades" }); // offers waiting on you (trades.js)
 }
+// For trades.js: your fragments, a message to the server, and the toast.
+export const lockerFrags = () => L.data?.frags ?? 0;
+export const lockerSend = (m) => L.send(m);
+export { bring, layer, note as lockerNote };
 export function onLocker(m) {
   const first = L.data === undefined;
   L.data = m;
   if (first || !L.draft) { L.draft = { ...m.look }; L.bg = m.bg ?? "patio"; }
+  else { const have = new Set(m.owned); L.draft = cleanLook(L.draft, have); L.bg = cleanBg(L.bg, have); } // what you traded away comes off
   if (first || L.bomb === null || !L.pending) L.bomb = cleanBomb(m.bomb, new Set(m.owned));
   // The server's cards, unless a change of yours is still waiting to be sent.
   if (first || !L.cards || !L.pending) L.cards = cleanCards(m.cards, new Set(m.owned));
@@ -664,10 +672,16 @@ function showHaul(got) {
 const TILE = 112, WIN_AT = 44, SPIN_MS = 2800;
 export const LID_MS = 380;
 function overlay() {
-  view ??= layer("crateview", (e) => {
+  if (view) return view;
+  let stray = false; // a phone hands a tap just beside a button to that button: the finger has to be on the crate to spend it
+  addEventListener("pointerdown", (e) => {
+    const r = view.querySelector("[data-act=cvTap]")?.getBoundingClientRect();
+    stray = !!r && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  }, true);
+  view = layer("crateview", (e) => {
     const a = e.target.closest("[data-act]")?.dataset.act;
     if (a === "cvClose" || a === "cvAll" || a === "cvPass") view.hidden = true;
-    if (a === "cvTap") tapCrate();
+    if (a === "cvTap" && !(stray && e.detail)) tapCrate(); // detail 0: the keyboard
     if (a === "cvEquip") { view.hidden = true; wearNow(view.dataset.item); }
     if (a === "cvAgain") openNext();
     if (a === "cvAll") { L.tab = "crates"; location.hash = "#locker"; }
@@ -720,8 +734,9 @@ function spin(tier, chest = null) {
   v.dataset.state = "closed";
   v.dataset.chest = chest?.item ?? "";
   v.firstChild.className = `cvbox opener r-${tier}`;
-  v.firstChild.innerHTML = `<h2>${n > 1 ? `<small>${n} to open</small>` : ""}${esc(chest?.title ?? CRATES[tier].name)}</h2><button type="button" class="cvcrate t-${tier}" data-act="cvTap" aria-label="Tap to open">${crateArt(tier)}</button>
+  v.firstChild.innerHTML = `<h2>${n > 1 ? `<small>${n} to open</small>` : ""}${esc(chest?.title ?? CRATES[tier].name)}</h2><button type="button" class="cvcrate t-${tier}" data-act="cvTap" aria-label="Tap to open"></button>
 <div class="cvreel" hidden><div class="cvstrip"></div><i class="cvline"></i></div><p class="aside cvsub">Tap the crate to open it.</p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="cvClose">Close</button>${!chest && document.getElementById("bpslot") ? `<button type="button" class="btn ghost" data-act="cvAll">All crates and odds</button>` : ""}</div>`;
+  showCrate(v.querySelector(".cvcrate"), tier);
 }
 function tapCrate() {
   const v = overlay();
@@ -752,10 +767,7 @@ function reveal({ tier, items, frags = 0, seed = Math.floor(Math.random() * 2 **
     return;
   }
   v.dataset.state = "open";
-  const box = v.querySelector(".cvcrate");
-  box.classList.remove("shake");
-  box.classList.add("burst");
-  box.innerHTML = crateOpenArt(tier);
+  openCrate(v.querySelector(".cvcrate"), tier);
   pop();
   v.querySelector(".cvwait")?.remove(); // the Close shown while waiting (an error or a dropped socket never reveals)
   const item = Array.isArray(items) ? items.find((id) => ITEMS.has(id)) : null;

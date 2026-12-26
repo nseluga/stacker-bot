@@ -344,3 +344,10 @@ export const SORRY = { key: "solo-quit", tier: "epic", title: "We're sorry, we g
   moves: ({ before, after }) => (after ? [["Rating", before && `${before.rating}`, `${after.rating}`], ["Leaderboard place", before && `#${before.rank}`, `#${after.rank}`]] : []),
   close: "It's fixed from now on. Leaving before the first game ends still costs nothing. We're sorry for the mistake, and for changing ratings partway through the season.",
   crate: "To say sorry, we've put an Epic crate in your locker." };
+
+// ---------- trades ----------
+// Friends trade items a crate can hold (craftable: not free, not season-exclusive, not personal) and fragments. An
+// offer names what each side gives; the other side accepts, declines or counters (which ends it and makes the
+// counter-offer the other way). TRADE_ITEMS: the most items one side can put in.
+export const TRADE_ITEMS = 8;
+export const tradable = (id) => typeof id === "string" && craftable(id);

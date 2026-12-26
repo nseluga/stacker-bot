@@ -12,6 +12,7 @@ import { earned, earnedHtml, lockerHtml, peekHtml, showGift, lockerLook, lockerO
 import { BACKGROUNDS } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, milkSplat, out, passed, press, slap } from "./sfx.js";
+import { onTradeInv, onTradeSent, onTraded, onTrades, openTrades, tradeBadge } from "./trades.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { PLATFORM, clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
 import { offeredBots } from "./bots.js";
@@ -426,6 +427,17 @@ const store = { get: () => { try { return localStorage.getItem("name") ?? ""; } 
 
 // Server errors are short and technical; say what happened and what to do next.
 const FRIENDLY = {
+  "not enough fragments": "You don't have enough fragments for that.",
+  "you can only trade with friends": "You can only trade with your friends.",
+  "that can't be traded": "Free, season-pass and personal items can't be traded.",
+  "you don't have that item": "You don't have one of those items anymore.",
+  "they already have that item": "They already have one of the items you're offering.",
+  "they don't have that item": "They don't have one of the items you asked for anymore.",
+  "you already have that item": "You already have one of the items you asked for.",
+  "a trade needs something in it": "Add an item or some fragments to the trade first.",
+  "too many open offers": "You have 10 offers waiting already. Cancel one first.",
+  "that offer is gone": "That offer isn't there anymore: it was answered or taken back.",
+  "that trade can't go through anymore": "Something in that trade changed hands or was spent, so it can't go through. It's been closed.",
   "no such lobby": "There's no table with that code. Check it with whoever sent it, or start your own table.",
   "the game has already started": "That table has already dealt, so you can't sit down. You can watch it instead.",
   "lobby is full": "That table is full. Ask the host to free a chair, or start your own table.",
@@ -655,7 +667,8 @@ const net = createNet({
       S.quick = null; // the table it got to, if any, shows as it is
       S.error = friendly(m.message);
       S.errAt = S.lastAct === "addFriend" ? "friend" : ["rename", "setCode", "setBio"].includes(S.lastAct) ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
-      if (["not your turn", "illegal move", "bad action", "no hand in progress", "tutorial: play the highlighted cards"].includes(m.message)) moveError(S.error);
+      if (["not your turn", "illegal move", "bad action", "no hand in progress", "tutorial: play the highlighted cards",
+        "that trade can't go through anymore", "that offer is gone", "you can only trade with friends", "you don't have that item", "they already have that item", "they don't have that item", "you already have that item", "too many open offers"].includes(m.message)) moveError(S.error);
       if (S.lastAct === "join") peekAll();
       if (m.message === "the game has already started" && S.joinCode) location.hash = `lobby=${S.joinCode}`;
     } else if (m.type === "friends") {
@@ -685,6 +698,13 @@ const net = createNet({
       if (location.hash === "#tutorial" || S.lobby?.tutorial || (route().lobbyCode && !S.joined)) delete m.daily; // a first lesson or an invite, nothing over it: the Crates tile counts it
       onLocker(m);
       if (m.referred && S.gate?.kind === "invite") inviteDone(); // its popup waits for the tutorial
+      if (m.traded) onTraded(m.traded);
+    } else if (m.type === "trades") {
+      onTrades(m);
+    } else if (m.type === "tradeInv") {
+      onTradeInv(m);
+    } else if (m.type === "tradeSent") {
+      onTradeSent(m);
     } else if (m.type === "profile") {
       if (S.friends && S.friends.name !== m.name) net.send({ type: "friends", pid }); // a new name: friends can find you now
       if (S.profile && S.profile.name !== m.name) lockerOpen((x) => net.send({ ...x, pid }), pid); // a first name can bring kept items (cosmetics.js KEPT)
@@ -1170,8 +1190,8 @@ const seatAsk = (s) => s.lb ?? (s.kind === "bot" ? s.name.replace(/ #\d+$/, "") 
 const titleFit = new ResizeObserver(() => fitTitle(screen));
 document.fonts.addEventListener("loadingdone", () => fitTitle(screen));
 
-// What the bar counts: crates to open, friend requests, friends online.
-const waiting = () => ({ crates: lockerSummary()?.crates ?? 0, asks: S.friends?.incoming.length ?? 0, on: onlineCount(S.friends) });
+// What the bar counts: crates to open, trade offers, friend requests, friends online.
+const waiting = () => ({ crates: lockerSummary()?.crates ?? 0, trades: tradeBadge(), asks: S.friends?.incoming.length ?? 0, on: onlineCount(S.friends) });
 // The screen this is, for paint(): home's tabs are one screen, every other address is its own.
 const show = (html) => paint(screen, html, screenKind() === "home" ? "home" : screenKind() + location.hash);
 // The bar, on the menu's pages apart from home, which has it in its panel. Not on a player's page opened from a table:
@@ -1618,6 +1638,7 @@ screen.addEventListener("click", (e) => {
   let act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
   if (onLockerClick(act, e.target.closest("[data-act]"))) return render();
+  if (act === "tradesPop") return openTrades();
   if (act === "emote") return emotePicker(emotePop.hidden);
   if (act === "seatMenu" || act === "mute" || act === "report") {
     const seat = Number(e.target.closest("[data-seat]").dataset.seat), k = muteKey(seat);

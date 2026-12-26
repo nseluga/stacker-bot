@@ -251,6 +251,9 @@ html:root .cvbox.opener > .actions .btn.ghost { color: var(--ink); background: r
 .cvcrate.burst { animation: cvburst .6s cubic-bezier(.3, 1.6, .5, 1) both; cursor: default; }
 .cvcrate.t-legendary svg, .cvcrate.t-epic svg { filter: drop-shadow(0 0 22px var(--rc, #e4ae39)) drop-shadow(0 10px 18px rgba(0, 0, 0, .5)); }
 .cvcrate.t-epic { --rc: var(--r-epic); } .cvcrate.t-legendary { --rc: var(--r-legendary); } .cvcrate.t-rare { --rc: var(--r-rare); }
+/* the 3D chest (chest3d.js): a square canvas over the flat crate, scaled so the chest is the same size */
+.cvcrate { position: relative; } .cvcrate canvas { position: absolute; left: 50%; top: 50%; width: 132%; height: auto; aspect-ratio: 1; translate: -50% -50%; pointer-events: none; } .cvcrate.in3d { touch-action: none; } .cvcrate.in3d > svg { visibility: hidden; }
+.cvbox:has(> .cvcrate.in3d) > :is(h2, p, .wvwho, .actions) { position: relative; z-index: 1; } /* the words stay in front of the open lid */
 @keyframes cvbob { 50% { transform: translateY(-6px); } }
 @keyframes cvshake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-5deg) translateX(-3px); } 75% { transform: rotate(5deg) translateX(3px); } }
 @keyframes cvburst { 0% { transform: scale(.85); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
@@ -489,3 +492,25 @@ body.docked #invites .ivx::before { content: "✕"; font-size: .85rem; color: va
 
 /* Someone else's Locker (#locker=NAME): read-only, so the how-to lines about your own items go. */
 .lkpeek .lkpane p.aside:not(.lkbombnow) { display: none; }
+
+/* Trades (trades.js): a popup over the Locker. */
+.cvbox.trbox { width: min(620px, 100%); max-height: min(90dvh, 900px); overflow-y: auto; text-align: left; }
+.trhd { display: flex; align-items: center; gap: 10px; } .trhd h2 { flex: 1; margin: 0; } .trhd .backlink { margin: 0; border: 0; cursor: pointer; }
+.trbox h3 { margin: 18px 0 6px; font-size: .95rem; }
+/* what happened to a trade shows over its popup, an error in place of an older note */
+html:root body:has(#tradeview:not([hidden])) :is(#error, .cratenote) { z-index: 110; }
+body:has(#tradeview:not([hidden])):has(#error:not([hidden])) .cratenote { display: none; }
+.trfriends { display: flex; flex-wrap: wrap; gap: 6px; }
+.troffer { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: rgba(0, 0, 0, .25); }
+.trwho { display: block; margin-bottom: 6px; }
+.trside { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 8px; margin: 4px 0; }
+.trminis { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.trmini { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; border-bottom: 3px solid var(--rc); background: rgba(255, 255, 255, .05); }
+.trmini .lkic { width: 36px; height: 36px; } .trmini .lkic > svg:not(.card) { width: 36px; height: 36px; } .trmini .card { --cw: 24px; }
+.trfrags { padding: 3px 8px; border-radius: 99px; background: rgba(228, 174, 57, .18); color: var(--amber); font-weight: 700; font-size: .8rem; }
+.trsum { padding: 8px 12px; border-radius: 8px; background: rgba(0, 0, 0, .25); margin-top: 10px; }
+.trfragrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.trfragrow input { width: 100%; }
+.trtile.on { box-shadow: 0 0 0 3px var(--amber); }
+.trbox .actions { margin-top: 14px; }
+@media (max-width: 480px) { .trfragrow { grid-template-columns: 1fr; } }

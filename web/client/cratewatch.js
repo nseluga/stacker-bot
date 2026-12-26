@@ -4,7 +4,7 @@
 // they see. app.js routes the two messages here and gives the bar its place (bar), above the invites.
 import { avatarSvg } from "./avatars.js";
 import { CRATES, ITEMS, RARITY_NAME } from "./cosmetics.js";
-import { crateArt, crateOpenArt } from "./crate-art.js";
+import { openCrate, showCrate } from "./crate3d.js";
 import { LID_MS, spinReel } from "./locker.js";
 import { pop } from "./sfx.js";
 
@@ -54,18 +54,16 @@ function open(m) {
   W.watching = m;
   v.hidden = false;
   v.firstChild.innerHTML = `<div class="wvwho"><span class="wvav" aria-hidden="true">${avatarSvg(m.look)}</span><span><b>${esc(m.from)}</b><span class="aside">is opening ${m.tier === "epic" ? "an" : "a"} ${esc(CRATES[m.tier].name)}</span></span></div>
-<button type="button" class="cvcrate t-${m.tier} shake" tabindex="-1" aria-hidden="true">${crateArt(m.tier)}</button>
+<button type="button" class="cvcrate t-${m.tier} shake" tabindex="-1" aria-hidden="true"></button>
 <div class="cvreel" hidden><div class="cvstrip"></div><i class="cvline"></i></div><p class="aside cvsub">Starting…</p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="wvClose">Close</button></div>`;
+  showCrate(v.querySelector(".cvcrate"), m.tier);
 }
 
 export function onCrateSpin(m) {
   if (W.offers.delete(m.id)) drawBar();
   const w = W.watching, v = W.view;
   if (!w || w.id !== m.id || !v || v.hidden || !ITEMS.has(m.item)) return;
-  const box = v.querySelector(".cvcrate");
-  box.classList.remove("shake");
-  box.classList.add("burst");
-  box.innerHTML = crateOpenArt(m.tier);
+  openCrate(v.querySelector(".cvcrate"), m.tier);
   pop();
   v.querySelector(".cvsub").textContent = "";
   // The same pause the opener's screen takes for the lid, then the same reel.

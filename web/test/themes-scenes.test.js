@@ -48,9 +48,11 @@ test("Casino's dart: rolled only while you wear Casino; ?playfx=dart forces it t
 
 test("top-down scenes: Moon is centred, not anchored to a horizon at the bottom; Casino is a red carpet, one table, two lamps and a roulette table", () => {
   for (const k of ["moon"]) assert.match(skins, new RegExp(`\\[data-skin="${k}"\\]::after \\{[^}]*background-position: center;`), k);
-  // Casino: the carpet and the lamplight on it on the ::before (z-index -3); the dark over it, the lit places cut out (the
+  // Casino: the carpet and the lamplight on it on the body's ::after (z-index -3; the page's ::before is the loading veil,
+  // motion.css, hidden once the page is up: the room went with it); the dark over it, the lit places cut out (the
   // body's ::before, -2); the lamps, the dust in their light and the turning roulette table on the ::after (-2, later)
-  const room = skins.match(/\[data-skin="casino"\]::before \{([^}]*)\}/)[1];
+  const room = skins.match(/html\[data-skin="casino"\] body::after \{([^}]*)\}/)[1];
+  assert.doesNotMatch(skins, /(^|\n)(html)?\[data-skin="casino"\]::before/, "nothing of the room on the loading veil's layer");
   assert.match(room, /z-index: -3;[^]*casino-glow\.svg\)[^]*casino-glow\.svg\)[^]*casino-carpet\.svg\)[^]*var\(--red\)/);
   // one blend mode per layer: a missing one repeats the list from the top, and a lamp or the carpet would blend
   let depth = 0, layers = 1;
@@ -66,7 +68,7 @@ test("top-down scenes: Moon is centred, not anchored to a horizon at the bottom;
   // the table's light follows the table: off the middle on a desktop, where the scores stand beside it
   assert.match(skins, /@media \(min-width: 961px\) and \(min-height: 501px\) \{ \[data-skin="casino"\] \{ --tablex: [\d.]+%; --tabley: [\d.]+%; \} \}/);
   assert.equal((skins.match(/at var\(--tablex\) var\(--tabley\)/g) ?? []).length, 2, "the table's pool of light and its cut in the dark");
-  assert.match(skins, /\[data-skin="casino"\]::after \{ z-index: -2; background: var\(--lamps\), url\(\/skins\/casino-dust\.svg\)[^;]*url\(\/skins\/casino-dust\.svg\)[^;]*url\(\/skins\/casino-roulette\.svg\) left -[\d.]+vh/);
+  assert.match(skins, /\[data-skin="casino"\]::after \{ z-index: -2; background: var\(--lamps\), url\(\/skins\/casino-dust\.svg\)[^;]*url\(\/skins\/casino-dust\.svg\)[^;]*url\(\/skins\/casino-roulette\.svg\) left var\(--wheelx\)/);
   // where motion is reduced only the still lamps stay: no floating dust, no turning wheel
   assert.match(skins, /@media \(prefers-reduced-motion: reduce\) \{ \[data-skin="casino"\]::after \{ background: var\(--lamps\); \} \}/);
   const casino = skins.slice(skins.indexOf("/* ============ Casino:"), skins.indexOf("/* ============ Moon:"));
@@ -167,6 +169,21 @@ test("Pool: a sunk play never fades out of sight, however deep", () => {
   const to = skins.match(/@keyframes sink \{[\s\S]*?\bto \{[^}]*opacity: calc\(1 - var\(--k\) \* ([.\d]+)\)/);
   assert.ok(to, "the sink keyframes");
   assert.ok(3 * Number(to[1]) <= 0.6, "three steps down (the deepest) keeps at least 40% opacity");
+});
+
+test("Casino, in a game and its lobby: seats are placed by the room there is, clear of the rail and the tray; the furniture stands clear too", () => {
+  const mobile = read("client/mobile.css");
+  const rule = (sel) => { const i = mobile.indexOf(sel + " {"); assert.ok(i >= 0, sel); return mobile.slice(i, mobile.indexOf("}", i)); };
+  const col = 'html:root[data-skin="casino"] .tablegrid.tablegrid .tablecol';
+  // the table is what the seats above and below leave of the height between the top bar and the tray, or of the width
+  assert.match(rule(col), /--seats: calc\(var\(--gp\) \* 2 \+ var\(--sup\) \* 2 \+ var\(--sdn\) \+ var\(--sme\)\);\s*--r: max\(var\(--rmin\), min\(var\(--rw\), \(var\(--hall\) - var\(--seats\)\) \/ 2\)\);/);
+  // the rail is 35% of the ring (style.css .disc inset 15%), a seat's own spot 44% (render.js flat): --off starts there
+  assert.match(rule(`${col} .ring`), /width: calc\(var\(--r\) \/ \.35\);/);
+  assert.match(rule(`${col} .ring .pod.pod`), /--off: calc\(var\(--r\) \+ var\(--gp\) \+ [^;]* - 44cqw\);\s*margin: calc\(var\(--uy\) \* var\(--off\)\) 0 0 calc\(var\(--ux\) \* var\(--off\)\);/);
+  // on a phone on its side the tray is under your hand only: the table stands beside it
+  assert.match(mobile, /html\[data-skin="casino"\] \.tablecol::after \{ left: calc\(anchor\(--tray left\) - \d+px\); \}/);
+  assert.match(rule('html[data-skin="casino"]:has(.tablegrid)'), /--wheely: 200vh;/);
+  assert.match(skins, /casino-roulette\.svg\) left var\(--wheelx\) top var\(--wheely\)/);
 });
 
 test("seats: Casino has a chair behind each player, the seats back from the rail (on a phone up and down only, the side seats centred in their gap); Pool players bob on a phase kept across re-renders", () => {

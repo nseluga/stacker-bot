@@ -135,11 +135,11 @@ const APP_LINKS = JSON.stringify({ applinks: { details: [{ appIDs: ["4HLSMZG9QC.
 
 async function serveStatic(req, res) {
   const send = (code, body = "", type = "text/plain; charset=utf-8") => {
-    res.writeHead(code, { "content-type": type, "x-content-type-options": "nosniff" });
+    res.writeHead(code, { "content-type": type, "x-content-type-options": "nosniff", ...(code === 200 && pathname?.startsWith("/vendor/") && !pathname.includes("..") ? { "cache-control": "public, max-age=31536000, immutable" } : {}) }); // vendor files carry their version in the name
     res.end(req.method === "HEAD" ? undefined : body);
   };
-  if (req.method !== "GET" && req.method !== "HEAD") return send(405, "method not allowed");
   let pathname;
+  if (req.method !== "GET" && req.method !== "HEAD") return send(405, "method not allowed");
   try {
     pathname = decodeURIComponent(new URL(req.url, "http://x").pathname);
   } catch {
@@ -535,6 +535,64 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         .then((ok) => ok || invited.delete(friend.id)); // it never arrived: the next invite may try again
     }
     sendTo(ws, { type: "inviteSent", name: friend.name });
+  }
+
+  // ---- trades between friends (PROTOCOL.md, "Trades") ----
+  // Offers are by name on the wire, like friends; the locker holds them by pid. Every change goes to both sides'
+  // open sockets as a fresh `trades` list; an accepted trade also sends each side its fresh `locker`.
+  const tradeName = (pid) => board.lastNameOf(pid) ?? "Someone";
+  const showOffer = (o) => ({ tid: o.tid, from: tradeName(o.from), to: tradeName(o.to), give: o.give, get: o.get, giveFrags: o.giveFrags, getFrags: o.getFrags, t: o.t });
+  const tradesMsg = (pid) => {
+    const { incoming, outgoing } = locker.offersOf(pid);
+    return { type: "trades", incoming: incoming.map(showOffer), outgoing: outgoing.map(showOffer), friends: board.friendsOf(pid).friends.map((f) => f.name) };
+  };
+  const toPid = (pid, msg) => { for (const w of online.get(pid) ?? []) sendTo(w, msg); };
+  const friendOf = (pid, name) => typeof name === "string" && board.friendsOf(pid).friends.find((f) => f.name.toLowerCase() === name.trim().toLowerCase());
+  // Every table pid sits at gets its look as it is now.
+  const showLook = (pid) => { for (const l of lobbies.values()) if (!l.dead && l.seats.some((s) => s.kind === "human" && s.pid === pid)) sendLobby(l); };
+  function tradeMessage(ws, m) {
+    if (!okPid(m.pid)) return fail(ws, "bad pid");
+    const both = (o, traded = null) => {
+      for (const pid of [o.from, o.to]) {
+        toPid(pid, tradesMsg(pid));
+        if (!online.get(pid)?.has(ws) && pid === m.pid) sendTo(ws, tradesMsg(pid)); // this socket never said who it is
+        if (traded) {
+          const msg = { type: "locker", ...locker.get(pid, seasonOf(now())), traded: { with: tradeName(pid === o.from ? o.to : o.from), got: pid === o.from ? o.get : o.give, gotFrags: pid === o.from ? o.getFrags : o.giveFrags } };
+          toPid(pid, msg);
+          if (pid === m.pid && !online.get(pid)?.has(ws)) sendTo(ws, msg);
+          showLook(pid); // something they wore may have left them
+        }
+      }
+    };
+    if (m.type === "trades") return sendTo(ws, tradesMsg(m.pid));
+    if (m.type === "tradeInv") {
+      const f = friendOf(m.pid, m.name);
+      if (!f) return fail(ws, "you can only trade with friends");
+      return sendTo(ws, { type: "tradeInv", name: f.name, ...locker.tradeInv(m.pid, f.id), frags: locker.get(m.pid).frags });
+    }
+    if (m.type === "offerTrade") {
+      const f = friendOf(m.pid, m.to);
+      if (!f) return fail(ws, "you can only trade with friends");
+      const counter = typeof m.counter === "string" ? m.counter : null;
+      const r = locker.offer(m.pid, f.id, { give: m.give, get: m.get, giveFrags: m.giveFrags ?? 0, getFrags: m.getFrags ?? 0 }, counter, now());
+      if (r.error) return fail(ws, r.error);
+      both({ from: m.pid, to: f.id });
+      sendTo(ws, { type: "tradeSent", tid: r.tid, to: f.name });
+      if (!online.has(f.id)) notify(f.id, { title: `${tradeName(m.pid)} sent you a trade offer`, body: "Tap to see it in your Locker.", data: { open: "#locker" } });
+      return;
+    }
+    const tid = typeof m.tid === "string" ? m.tid : "";
+    if (m.type === "cancelTrade") {
+      const r = locker.cancel(m.pid, tid, now());
+      if (r.error) return fail(ws, r.error);
+      return both(r.done);
+    }
+    // answerTrade: only between friends still.
+    const pending = locker.offersOf(m.pid).incoming.find((o) => o.tid === tid);
+    if (pending && m.accept === true && !board.friendsOf(m.pid).friends.some((f) => f.id === pending.from)) return fail(ws, "you can only trade with friends");
+    const r = locker.answer(m.pid, tid, m.accept === true, now());
+    if (r.done) both(r.done, !r.error && m.accept === true);
+    if (r.error) return fail(ws, r.error);
   }
 
   const stateMsg = (l, seat) => {
@@ -1456,6 +1514,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (sourcesFile) mkdirSync(path.dirname(sourcesFile), { recursive: true }), appendFileSync(sourcesFile, JSON.stringify({ at: now(), pid: m.pid, src: m.src }) + "\n");
           return;
         }
+        if (["trades", "tradeInv", "offerTrade", "answerTrade", "cancelTrade"].includes(m.type)) return tradeMessage(ws, m);
         // Locker (PROTOCOL.md, "Locker"): your crates, unlocks, fragments, pass and look; open a crate; unlock a missing item
         // with fragments; claim a pass tier; wear a look.
         if (m.type === "locker" || m.type === "openCrate" || m.type === "craft" || m.type === "claimTier" || m.type === "setLook") {
@@ -1493,7 +1552,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
             if ((m.look != null && (typeof m.look !== "object" || JSON.stringify(m.look).length > 2000)) || (m.cards != null && (typeof m.cards !== "object" || JSON.stringify(m.cards).length > 500)) || (m.bg != null && typeof m.bg !== "string") || (m.bomb != null && typeof m.bomb !== "string")) return fail(ws, "bad look");
             locker.setLook(m.pid, m.look, m.cards, m.bg, m.bomb);
             // Tables this person sits at show the new look now.
-            for (const l of lobbies.values()) if (!l.dead && l.seats.some((s) => s.kind === "human" && s.pid === m.pid)) sendLobby(l);
+            showLook(m.pid);
           }
           // The day's first locker ask (any page load does one) brings that day's daily crate, quality by DROP_ODDS.
           const extra = {};

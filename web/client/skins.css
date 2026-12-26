@@ -238,15 +238,18 @@ html:root:is([data-skin="light"], [data-skin="dark"]) .ring .pod .nm { text-shad
 [data-skin="casino"] { --bg: #0f1a13; --red: #861521; --oak: #8f4a22; --ink: #f6ecd2; --mute: #cdb99c; --amber: #e0bd6a; --door: var(--red); --door-hi: #a51d2e;
   --panel: rgba(16, 34, 24, .9); --line: rgba(224, 189, 106, .2); --field: rgba(0, 0, 0, .35); --field-line: rgba(224, 189, 106, .32);
   --ghost-line: rgba(246, 236, 210, .5); --focus: #e0bd6a; }
-/* the room, in three layers (skins/casino-*.svg). Under everything, the page's ::before (z-index -3): the carpet
+/* the room, in three layers (skins/casino-*.svg). Under everything, the body's ::after (z-index -3; not the page's
+   ::before, which is the loading veil, hidden once the page is up: motion.css): the carpet
    (casino-carpet.svg, one tile) on its red, and on it the lamplight, overlay blended so the red stays red, only brighter:
    a pool under each lamp (casino-glow.svg) and one round the table; a warm haze in the air under each lamp. Over it, the body's ::before (-2): the dark, deepest
    at the edges, with the lit places cut out of it (a mask: the whole screen less the three pools), so only what the lamps
    reach is bright. Over that, the page's ::after (-2, later in the page): the two lamps (--lamps, casino-lamp.svg: high
    up, near the camera, a touch out of focus; one in from the left edge level with the top seat, one in from the right
    edge above your hand's tray), the dust floating in their light (casino-dust.svg) and the roulette table */
-[data-skin="casino"] { --tablex: 50%; --tabley: 36%; --lamps: url(/skins/casino-lamp.svg) left -11vh top 6.9vh / auto 13vh no-repeat, url(/skins/casino-lamp.svg) right -13vh top 54vh / auto 13vh no-repeat; }
-[data-skin="casino"]::before { content: ""; position: fixed; inset: 0; z-index: -3; pointer-events: none;
+[data-skin="casino"] { --tablex: 50%; --tabley: 36%; --lamps: url(/skins/casino-lamp.svg) left var(--lampl) top max(6.9vh, 53px) / auto 13vh no-repeat, url(/skins/casino-lamp.svg) right var(--lampr) top 54vh / auto 13vh no-repeat; }
+[data-skin="casino"] { --lampl: -11vh; --lampr: -13vh; --wheelx: -7vh; --wheely: 55vh; } /* where the lamps and the roulette table stand; a game moves them (mobile.css) */
+@media (min-width: 861px) and (min-height: 501px) { html[data-skin="casino"]:has(.home) { --lampl: -23vh; --wheelx: -12vh; } } /* home: beside the demo table's seats and the rewards row, not under them */
+html[data-skin="casino"] body::after { content: ""; position: fixed; inset: 0; z-index: -3; pointer-events: none;
   background: radial-gradient(ellipse 24vh 16vh at 3vh 11.9vh, rgba(255, 196, 128, .18), transparent),
     radial-gradient(ellipse 24vh 16vh at calc(100% - 1.5vh) 59vh, rgba(255, 196, 128, .18), transparent),
     url(/skins/casino-glow.svg) left -32vh top -12.1vh / 70vh 48vh no-repeat, url(/skins/casino-glow.svg) right -33.5vh top 35vh / 70vh 48vh no-repeat,
@@ -264,10 +267,11 @@ html[data-skin="casino"] body::before { content: ""; position: fixed; inset: 0; 
   mask: linear-gradient(#000 0 0), var(--lit); mask-composite: subtract, add, add, add; }
 /* the roulette table (casino-roulette.svg: a railed felt table on end, the wheel in its top end, its rotor turning and its
    ball thrown, dropping into a pocket, again and again, on their own; out of the light, so drawn dim), in from the left
-   edge below the left seat, its foot under your hand's tray. A layer of its own so only it repaints; where motion is
+   edge below the left seat (--wheely; in a game mobile.css stands it clear of the tray and the seats, or away where there
+   is no room, and the right lamp too, --lampr). A layer of its own so only it repaints; where motion is
    reduced only the lamps stay (no dust, no wheel) */
 [data-skin="casino"]::after { z-index: -2; background: var(--lamps), url(/skins/casino-dust.svg) left -32vh top -12.1vh / 70vh 48vh no-repeat,
-    url(/skins/casino-dust.svg) right -33.5vh top 35vh / 70vh 48vh no-repeat, url(/skins/casino-roulette.svg) left -7vh top 55vh / auto 34vh no-repeat; will-change: transform; }
+    url(/skins/casino-dust.svg) right -33.5vh top 35vh / 70vh 48vh no-repeat, url(/skins/casino-roulette.svg) left var(--wheelx) top var(--wheely) / auto 34vh no-repeat; will-change: transform; }
 @media (prefers-reduced-motion: reduce) { [data-skin="casino"]::after { background: var(--lamps); } }
 [data-skin="casino"] body { background: #2a060c; }
 [data-skin="casino"] :is(h1, h2, h3, .wordmark, .code, .winner) { font-family: "Fraunces", Georgia, serif; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }

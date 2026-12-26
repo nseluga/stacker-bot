@@ -16,13 +16,20 @@
 //   { type: "claim", id, season, tier, item, crate, frags, t }  a pass tier's reward taken
 //   { type: "look",  id, look, cards, bg, bomb }   the look, deck, background and bomb animation worn (already
 //                                                  checked against what id owned)
+//   { type: "offer", tid, from, to, give, get, giveFrags, getFrags, t }  a trade offer, pending until an offerEnd:
+//                                                  from gives `give` items and giveFrags, and gets `get` and getFrags
+//   { type: "offerEnd", tid, how, t }              it ended: "accepted", "declined", "countered", "cancelled", "void"
+//   { type: "trade", tid, from, to, give, get, giveFrags, getFrags, t }  an accepted offer: the items and fragments move
 // Every roll and check happens here and is written before the client sees it, so the opening animation only shows a
 // result that is already yours. Items that no longer exist are skipped on replay, except pieces of the decks from
 // before the suit pieces: each one held is worth its fragments, once (cosmetics.js oldPieceFrags).
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { CRAFT_COST, CRATES, FRAGMENTS, ITEMS, KEPT, OLD_TIERS, cleanBg, cleanBomb, cleanCards, cleanLook, craftable, isTier, oldPieceFrags, owns, rollCrate, tierOf } from "../client/cosmetics.js";
+import { CRAFT_COST, CRATES, FRAGMENTS, ITEMS, KEPT, OLD_TIERS, TRADE_ITEMS, cleanBg, cleanBomb, cleanCards, cleanLook, craftable, isTier, oldPieceFrags, owns, rollCrate, tierOf, tradable } from "../client/cosmetics.js";
+
+const OPEN_OFFERS = 10; // the most trade offers one person can have waiting on others
+const MAX_FRAGS = 1e7; // a sanity bound on any fragment count in a trade
 
 const QUALITIES = Object.keys(CRATES);
 const noCrates = () => Object.fromEntries(QUALITIES.map((q) => [q, 0]));
@@ -34,6 +41,8 @@ export function openLocker(file, kept = () => false) {
   // firstWinDay, dailyDay, look, cards, bg, bomb }
   const lockers = new Map();
   const keepsakes = new Set(); // keepsake gifts already given to someone
+  const offers = new Map(); // tid → a pending trade offer line
+  let lastTid = 0;
   // A crate tier as written, old names mapped; null for anything else (not "constructor" and the like).
   const tierName = (tier) => (typeof tier !== "string" ? null : Object.hasOwn(CRATES, tier) ? tier : Object.hasOwn(OLD_TIERS, tier) ? OLD_TIERS[tier] : null);
   const of = (id) => {
@@ -56,7 +65,28 @@ export function openLocker(file, kept = () => false) {
     if (ITEMS.has(it)) l.owned.add(it);
     else if (oldPieceFrags(it) && !l.old.has(it)) (l.old.add(it), (l.frags += oldPieceFrags(it)));
   };
+  // A trade's items and fragments move; anything either side wears that left them goes back to the default.
+  const swap = (line) => {
+    const a = of(line.from), b = of(line.to);
+    for (const it of line.give) (a.owned.delete(it), b.owned.add(it));
+    for (const it of line.get) (b.owned.delete(it), a.owned.add(it));
+    a.frags += num(line.getFrags) - num(line.giveFrags);
+    b.frags += num(line.giveFrags) - num(line.getFrags);
+    for (const [id, l] of [[line.from, a], [line.to, b]]) {
+      if (!l.look) continue;
+      const owned = ownedOf(id, l);
+      Object.assign(l, { look: cleanLook(l.look, owned), cards: cleanCards(l.cards, owned), bg: cleanBg(l.bg, owned), bomb: cleanBomb(l.bomb, owned) });
+    }
+  };
+  const tradeLine = (line) => typeof line.tid === "string" && typeof line.from === "string" && typeof line.to === "string" && Array.isArray(line.give) && Array.isArray(line.get);
   function apply(line) {
+    if (line.type === "offer" && tradeLine(line)) {
+      offers.set(line.tid, line);
+      lastTid = Math.max(lastTid, Number(line.tid.slice(1)) || 0);
+      return;
+    }
+    if (line.type === "offerEnd") return void offers.delete(line.tid);
+    if (line.type === "trade" && tradeLine(line)) return void swap(line);
     if (typeof line.id !== "string" || !line.id) return;
     const l = of(line.id);
     const tier = tierName(line.tier);
@@ -113,6 +143,19 @@ export function openLocker(file, kept = () => false) {
     apply(line);
     if (file) appendFileSync(file, JSON.stringify(line) + "\n");
   };
+  // Why a trade (from gives `give` and giveFrags, to gives `get` and getFrags) can't happen now, or null. Each item must
+  // be tradable, held by its giver as an unlock of their own, and missing for the one who gets it.
+  const keeps = (id, it) => KEPT.has(it) && kept(id); // held for good, whatever was pulled or unlocked (KEPT)
+  const check = (from, to, give, get, giveFrags, getFrags) => {
+    const a = of(from), b = of(to), oa = ownedOf(from, a), ob = ownedOf(to, b);
+    for (const it of [...give, ...get]) if (!tradable(it)) return "that can't be traded";
+    if (give.some((it) => keeps(from, it)) || get.some((it) => keeps(to, it))) return "that can't be traded"; // it would stay theirs too
+    for (const it of give) { if (!a.owned.has(it)) return "you don't have that item"; if (ob.has(it)) return "they already have that item"; }
+    for (const it of get) { if (!b.owned.has(it)) return "they don't have that item"; if (oa.has(it)) return "you already have that item"; }
+    if (a.frags < giveFrags) return "not enough fragments";
+    if (b.frags < getFrags) return "they don't have enough fragments";
+    return null;
+  };
   // An item you get: new, or fragments if you already hold it.
   const gain = (owned, item) => ({ item, frags: owned.has(item) ? FRAGMENTS[ITEMS.get(item).rarity] ?? 0 : 0 });
 
@@ -160,6 +203,53 @@ export function openLocker(file, kept = () => false) {
       if (l.frags < cost) return { error: "not enough fragments" };
       write({ type: "craft", id, item, cost, t });
       return { item };
+    },
+    // What two people could trade: a's tradable items b lacks (mine), and b's that a lacks (theirs).
+    tradeInv(a, b) {
+      const la = of(a), lb = of(b), oa = ownedOf(a, la), ob = ownedOf(b, lb);
+      return { mine: [...la.owned].filter((it) => tradable(it) && !keeps(a, it) && !ob.has(it)), theirs: [...lb.owned].filter((it) => tradable(it) && !keeps(b, it) && !oa.has(it)) };
+    },
+    // Offer a trade (from gives `give` and giveFrags, gets `get` and getFrags). counter: the tid of an offer to `from`
+    // that this answers (it ends as "countered"). { tid } or { error }. Whether the two are friends is the server's check.
+    offer(from, to, { give, get, giveFrags = 0, getFrags = 0 } = {}, counter = null, t = Date.now()) {
+      if (from === to) return { error: "you can't trade with yourself" };
+      const list = (x) => Array.isArray(x) && x.length <= TRADE_ITEMS && x.every((it) => typeof it === "string") && new Set(x).size === x.length;
+      const amount = (n) => Number.isInteger(n) && n >= 0 && n <= MAX_FRAGS;
+      if (!list(give) || !list(get) || !amount(giveFrags) || !amount(getFrags)) return { error: "bad trade" };
+      if (!give.length && !get.length && !giveFrags && !getFrags) return { error: "a trade needs something in it" };
+      const old = counter === null ? null : offers.get(counter);
+      if (counter !== null && (!old || old.to !== from || old.from !== to)) return { error: "that offer is gone" };
+      const err = check(from, to, give, get, giveFrags, 0);
+      if (err) return { error: err };
+      if (counter === null && [...offers.values()].filter((o) => o.from === from).length >= OPEN_OFFERS) return { error: "too many open offers" };
+      if (old) write({ type: "offerEnd", tid: old.tid, how: "countered", t });
+      const tid = `t${++lastTid}`;
+      write({ type: "offer", tid, from, to, give, get, giveFrags, getFrags, t });
+      return { tid };
+    },
+    // The recipient answers: { done: offer } or { error }. An offer that can no longer go through (something in it
+    // was traded, unlocked or spent since) ends as "void".
+    answer(by, tid, accept, t = Date.now()) {
+      const o = offers.get(tid);
+      if (!o || o.to !== by) return { error: "that offer is gone" };
+      if (!accept) return write({ type: "offerEnd", tid, how: "declined", t }), { done: o };
+      const err = check(o.from, o.to, o.give, o.get, o.giveFrags, o.getFrags);
+      if (err) return write({ type: "offerEnd", tid, how: "void", t }), { error: "that trade can't go through anymore", done: o };
+      write({ type: "trade", tid, from: o.from, to: o.to, give: o.give, get: o.get, giveFrags: o.giveFrags, getFrags: o.getFrags, t });
+      write({ type: "offerEnd", tid, how: "accepted", t });
+      return { done: o };
+    },
+    // The sender takes an offer back: { done: offer } or { error }.
+    cancel(by, tid, t = Date.now()) {
+      const o = offers.get(tid);
+      if (!o || o.from !== by) return { error: "that offer is gone" };
+      write({ type: "offerEnd", tid, how: "cancelled", t });
+      return { done: o };
+    },
+    // Offers waiting: on id's answer (incoming) and on others' (outgoing). Pids; the server shows names.
+    offersOf(id) {
+      const all = [...offers.values()];
+      return { incoming: all.filter((o) => o.to === id), outgoing: all.filter((o) => o.from === id) };
     },
     // XP for a season. firstWin: the day whose first-win bonus this is (see firstWinDone).
     addXp(id, season, xp, { firstWin = null, t = Date.now() } = {}) {
