@@ -1,6 +1,6 @@
 """
 Plays one net through many whole matches and saves one row per match (stage plan `specialist_arms`,
-step 3, piece 12). It judges nothing: a second script reads the rows and applies the plan's rules.
+step 3, piece 12). It judges nothing: read_arms.py reads the rows and applies the plan's rules.
 
 How it works:
   1. Match m has the same cards for every net, so two nets are later compared match by match.
@@ -229,8 +229,13 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
 
+    config = read_config(run_dir)
     settings = {
         "run": run_dir.name,
+        # What kind of net this is, so the reading can check that each file is the arm it is named as.
+        # A plain net has neither setting, and both are saved as null.
+        "match_blend": config.get("match_blend"),
+        "win_loss_weight": config.get("win_loss_weight"),
         "checkpoints": args.checkpoints,
         "table": args.table,
         "matches": args.matches,
@@ -241,7 +246,7 @@ def main():
         "git_commit": commit,
         "uncommitted_changes": uncommitted_changes,
         # The commit the training run recorded: the code that made the checkpoints.
-        "run_git_commit": read_config(run_dir)["git_commit"],
+        "run_git_commit": config["git_commit"],
     }
     with open(output_path.with_suffix(".json"), "w") as settings_file:
         json.dump(settings, settings_file, indent=2)
