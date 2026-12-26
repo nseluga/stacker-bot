@@ -1,0 +1,62 @@
+{
+  "multiplier": 5.629450348848599,
+  "choices": 373,
+  "deals": 200,
+  "mixes": [
+    {
+      "mix": 0.25,
+      "match_gain_pp_per_match": {
+        "value": 0.8255639243568674,
+        "ci_low": 0.2824416991447621,
+        "ci_high": 1.5288511791509787
+      },
+      "points_change_per_hand": {
+        "value": -0.0015968207276397138,
+        "ci_low": -0.004184706874170394,
+        "ci_high": 0.0013871294578449342
+      }
+    },
+    {
+      "mix": 0.5,
+      "match_gain_pp_per_match": {
+        "value": 1.2069943317392748,
+        "ci_low": 0.49709291157143815,
+        "ci_high": 2.0589420612987213
+      },
+      "points_change_per_hand": {
+        "value": -0.003914524895729377,
+        "ci_low": -0.008214642971977546,
+        "ci_high": 0.0007432385815643458
+      }
+    },
+    {
+      "mix": 0.75,
+      "match_gain_pp_per_match": {
+        "value": 1.3950522551048126,
+        "ci_low": 0.6078057394845249,
+        "ci_high": 2.2951419897411105
+      },
+      "points_change_per_hand": {
+        "value": -0.007493355257185122,
+        "ci_low": -0.013470985857791797,
+        "ci_high": -0.0012838553716023134
+      }
+    },
+    {
+      "mix": 1.0,
+      "match_gain_pp_per_match": {
+        "value": 1.3862285269507124,
+        "ci_low": 0.5315878515366189,
+        "ci_high": 2.3767663171940097
+      },
+      "points_change_per_hand": {
+        "value": -0.03039848698811108,
+        "ci_low": -0.039605306730760466,
+        "ci_high": -0.021354850752138492
+      }
+    }
+  ],
+  "rollouts_file": "match_aware_rollouts_dev_n200_r512_every16_seed22.jsonl",
+  "git_commit": "7e6cc07ff6f30c9b6becdeaf4fc4629413ca4be3",
+  "uncommitted_code": false
+}
