@@ -183,6 +183,19 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 | 11 | Loss weight test: `scripts/match_aware/loss_weight_test.py`, written before either B is read; a dry run on the ExIt net and its control sets the number of matches | blended error on the wrong move, outputs or weights; the nets judged on different decisions, or every hand at 0–0–0–0; 0.7 chosen on an unclear, worse or too small gap; the two B runs swapped, or different in anything but win's weight |
 | 12 | Match runner on many cores: one saved row per match, the 24M, 28M and 32M checkpoints in turn; `--points-only` picks by the points guess alone | a match lost, repeated or given to the wrong checkpoint; the switch ignored; a test seed used or a saved result replaced |
 | 13 | Reading script `scripts/match_aware/read_arms.py`, written before any arm is tested: the gaps to the control, "promising" and the finalists. The match runner also saves each net's blend and win loss weight. The recheck, pick and tuning rules are coded only if an arm is promising, before any seed-25 net is scored | wrong sign, matches paired wrongly, one table counted twice; an arm passing with one measure, or one table's wins, clearly worse; the same arm picked twice, or one that is not promising; nets compared on different cards, or arms mixed up |
+| 14a | Automatic gates, `tests/test_match_gates.py`, on real self-play rows | shapes that let the loss pair rows wrongly; score inputs that never learn; hidden randomness, or scores leaking between runs; a net that changes itself while it plays |
+| 14b | Gates with the 300M net, `scripts/match_gates.py` (its old-code run is `scripts/plain_training_run.py`): old code against new code on a plain net, starting loss, one mid-match row as cards, shuffled targets | the ExIt control no longer being a fair control; the 0.75 shift missing or the net not loaded; scores or targets of another seat; a loss measured wrongly |
+
+**Gate ranges (piece 14b), set 2026-12-25 before the gates ran.** The start loss is read per output on fresh self-play rows from the 300M net. Expected values are its known points error plus the part of each target that points cannot explain (0.04 for Elo, 0.45 for win, from simulated matches with random finishing orders).
+
+| Output | Expected | Allowed | If the 0.75 shift is missing |
+|---|---|---|---|
+| Points | 0.29 | 0.21 to 0.38 | not affected |
+| Elo | 0.33 | 0.25 to 0.45 | about 0.89 |
+| Win | 0.73 | 0.55 to 0.95 | about 1.29 |
+
+- **Old code against new:** commit `07a2813`, which trained the control, and the current code play the same plain hands and make the same updates in one process. Every hand and every final weight must be identical. The timing between training processes is random in both and is not covered.
+- **Shuffled targets:** over the last 50 of 150 updates the loss is at least 0.95 of the "learned nothing" loss.
 
 **Reuse:** the `oracle_dim` pattern in `src/stacker/net.py`; `mixed_table_agents` and `bootstrap_ci` (`evaluate.py`); `arm_verdict` and `paired_seed_gaps` (`arms.py`).
 
