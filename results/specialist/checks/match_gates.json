@@ -1,0 +1,119 @@
+{
+  "gate": "match-aware gates with the 300M net (stage plan specialist_arms, step 3, piece 14b)",
+  "start_checkpoint": "runs/specialist/4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4/checkpoint_093750.pt",
+  "seed": 10,
+  "blend": [
+    0.5,
+    0.0,
+    0.5
+  ],
+  "old_code": {
+    "control_commit": "07a2813",
+    "hands": 303,
+    "updates": 20,
+    "same_hands": true,
+    "same_losses": true,
+    "same_final_weights": true,
+    "weights_moved": true,
+    "passed": true
+  },
+  "start_loss": {
+    "squared_errors": {
+      "points": 0.2728078067302704,
+      "elo": 0.30835744738578796,
+      "win": 0.648118257522583
+    },
+    "ranges": {
+      "points": [
+        0.21,
+        0.38
+      ],
+      "elo": [
+        0.25,
+        0.45
+      ],
+      "win": [
+        0.55,
+        0.95
+      ]
+    },
+    "samples": 12815,
+    "hands": 298,
+    "passed": true
+  },
+  "decoded_row": {
+    "hand_stream": "train:10:0:12",
+    "seat": 3,
+    "turn_index": 30,
+    "from_row": {
+      "hand": "Q♣ K♠ K♣ K♦",
+      "unseen": "4♠ 4♥ 5♣ 5♦ 6♠ 6♣ 6♦ 7♣ 7♥ 8♠ 8♣ 8♦ 8♥ 9♠ 9♦ 10♥ J♦ J♥ Q♦ 2♦",
+      "to_beat": "3♣ 4♦ 5♥",
+      "last_moves": "+3: 2♠, +0: pass, +1: pass, +3: 3♣ 4♦ 5♥",
+      "move": "pass",
+      "scores": [
+        4,
+        3,
+        2,
+        0
+      ],
+      "targets": [
+        1.0,
+        0.29412056572487677,
+        0.8742903784443883
+      ]
+    },
+    "from_game": {
+      "hand": "Q♣ K♠ K♣ K♦",
+      "unseen": "4♠ 4♥ 5♣ 5♦ 6♠ 6♣ 6♦ 7♣ 7♥ 8♠ 8♣ 8♦ 8♥ 9♠ 9♦ 10♥ J♦ J♥ Q♦ 2♦",
+      "to_beat": "3♣ 4♦ 5♥",
+      "last_moves": "+3: 2♠, +0: pass, +1: pass, +3: 3♣ 4♦ 5♥",
+      "move": "pass",
+      "scores": [
+        4,
+        3,
+        2,
+        0
+      ],
+      "targets": [
+        1.0,
+        0.29412056572487677,
+        0.8742903784443883
+      ]
+    },
+    "scores_in_seat_order": {
+      "before": [
+        3,
+        2,
+        0,
+        4
+      ],
+      "after": [
+        3,
+        2,
+        2,
+        5
+      ]
+    },
+    "win_chance": {
+      "before": 0.5970567733190205,
+      "after": 0.7523481371634945
+    },
+    "expected_rating_change": {
+      "before": 3.538999387202343,
+      "after": 4.130791269948574
+    },
+    "passed": true
+  },
+  "shuffled_targets": {
+    "loss_over_no_learning_loss": 1.0005692090367224,
+    "minimum": 0.95,
+    "updates": 150,
+    "judged_updates": 50,
+    "samples": 480000,
+    "passed": true
+  },
+  "passed": true,
+  "git_commit": "adc7ce406fded26c50866b029503feb38127dd98",
+  "uncommitted_changes": false
+}
