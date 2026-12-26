@@ -198,3 +198,5 @@ ExIt minus its control, points per hand, 2,000 deals, 95% CI:
 - **Why it failed (exploratory):** the extra rows did not make the net better at predicting the gaps between moves. Its error minus the control's is +0.0015 [−0.0027, +0.0063].
 - **Limit:** one seed, one starting net, one version of ExIt.
 - `scripts/exit_reading.py` → `results/specialist/checks/exit_reading.json`; `scripts/mistake_replay/exit_followup.py` → `results/mistake_replay/exit_followup.json`; `results/mistake_replay/replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged_remaining_exit.json`
+
+**Side check after step 2, 2026-12-25 (2 minutes on the laptop): longer training teaches the net a little more about the hidden cards.** 480M against 120M rows: +0.0020 [+0.0014, +0.0026] log-loss per hidden card. It changes nothing in this plan. Numbers and limits: lab notebook, 2026-12-25. `scripts/owner_probe/over_training.py` → `results/specialist_analysis/owner_probe/over_training.json`

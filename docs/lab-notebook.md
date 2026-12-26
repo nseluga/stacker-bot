@@ -1262,6 +1262,7 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Scored ExIt, the control at 120M and 180M rows, and the 300M net on 2,000 dev deals (seed 50) at the four tables (`scripts/exit_reading.py`).
   - Reran the step 1 check on the new nets (`scripts/mistake_replay/remaining_mistakes.py`).
   - Ran two exploratory checks of why it failed, on Check A's saved choices (`scripts/mistake_replay/exit_followup.py`).
+  - Card-location check: read the LSTM summary z of one training line before training and at 120M, 300M and 480M rows with the owner probe, on the same 56,496 saved positions (`scripts/owner_probe/over_training.py`, `results/specialist_analysis/owner_probe/over_training.json`, 2 minutes). The recomputed 300M z matches the saved one.
 - **Why:** ExIt was meant to fix wrong close choices late in the hand, by showing the net what its other top moves led to.
 - **Learned:**
   - **ExIt did not help.** Average over the four tables, ExIt minus control: −0.003 [−0.006, +0.001] at equal rows, −0.007 [−0.011, −0.003] at equal hours. The table by table numbers are in the stage plan's Outcomes.
@@ -1277,11 +1278,22 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
     | Mixed nets | +0.039 | +0.012 |
     | Greedy | +0.031 | −0.014 |
 
+  - **Longer training teaches the net a little more about the hidden cards.** 480M against 120M: +0.0020 [+0.0014, +0.0026] log-loss per hidden card, about ten times the largest gap between the 480M run's last three checkpoints. It passes the reading set before the run. Gain over guessing from the card counts alone, linear probe:
+
+    | Net | Gain over the counts |
+    |---|---|
+    | Untrained | +0.0037 [+0.0031, +0.0042] |
+    | 120M | +0.0042 [+0.0035, +0.0049] |
+    | 300M | +0.0054 [+0.0045, +0.0063] |
+    | 480M | +0.0062 [+0.0052, +0.0073] |
+
+  - **Most of that is not learned.** An untrained net's z already holds more than half of what the 480M net's holds, because any memory of the moves carries some of it. The MLP probe agrees on 480M against 120M (+0.0023 [+0.0017, +0.0028]) but cannot separate 480M from 300M (+0.0003 [−0.0000, +0.0006]).
+  - **Little room is left in z.** The same linear probe reading the last 15 moves directly gains +0.0056 [+0.0048, +0.0064] (2026-12-10 readings), about what the 480M net's z already holds. More training on this input is unlikely to add much card knowledge.
 - **Limits:**
   - One seed and one starting net. This is a result about this version of ExIt, not about the idea.
   - A likely reason is that one deal's result is mostly luck, so 4% extra rows carry little signal. Nothing here tests that.
   - The two columns of the last table use different deals (seeds 22 and 50), the first uses single checkpoints with about ±0.02 of noise, and the second includes an optimizer restart. Compare them roughly. The first column comes from the decision log, 2026-12-02 "M4 long run".
+  - The card-location check covers one training line and z only. It does not show that the net uses the knowledge, and the net trained with the true card locations played no better (2026-12-11).
 - **Open:**
   - Would ExIt work if it trained on the difference between two moves on the same deal? The shared luck of the deal would cancel. It needs a literature search first.
-  - Does longer training teach the net where the hidden cards are? The owner probe read only the 300M net.
 - **Next:** the match-aware arm (step 3).
