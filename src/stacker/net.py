@@ -13,9 +13,11 @@ played. The pieces, in build order:
   (decision log, 2026-11-09).
 - The scores: QNet.summarize_history turns a decision's recent moves into one vector, and
   QNet.forward joins it with the state and each action and returns one Q per action.
-- The head: the MLP's last layer gives one number per action (head "mse", the control) or three
-  placement scores (head "classifier", the set 9 arm, spec part 18). The classifier's Q is the
-  expected score of its placement probabilities, so forward returns Q either way.
+- The head: the MLP's last layer gives one number per action (head "mse", the control) or three.
+  Head "classifier" (the set 9 arm, spec part 18) gives placement scores, and its Q is the
+  expected score of its placement probabilities. Head "match" (the match-aware arm; spec in
+  docs/stage-plans/specialist_arms.md, step 3) gives points, Elo and win, and its Q is a fixed
+  blend of the three. forward returns one Q per action for every head.
 - The loss: q_loss compares the Q of the action that was played with the score the hand really
   gave (mean squared error; decision log, 2026-11-12). The classifier's loss, placement_loss,
   is the cross-entropy between the taken action's placement probabilities and a smoothed label
@@ -26,7 +28,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from stacker.encode import ACTION_DIM, MOVE_DIM, STATE_DIM
+from stacker.encode import ACTION_DIM, MATCH_SCORES_DIM, MOVE_DIM, STATE_DIM
 
 # The control net's three sizes (decision log, 2026-11-09). They are the defaults of QNet, so
 # QNet() is the control; the exploration arms pass other values (spec part 16).
@@ -36,18 +38,27 @@ DEFAULT_HISTORY_HIDDEN = 128
 DEFAULT_MLP_WIDTH = 512
 DEFAULT_HIDDEN_LAYERS = 5
 
-# The two heads (spec part 18). "mse" is the control: one output, Q itself. "classifier" gives
-# three placement logits per action, and Q is the expected score they imply.
+# The three heads. "mse" is the control: one output, Q itself. "classifier" gives three placement
+# logits per action, and Q is the expected score they imply (spec part 18). "match" also reads the
+# match scores and gives three predictions per action; Q is their blend (specialist_arms, step 3).
 HEAD_MSE = "mse"
 HEAD_CLASSIFIER = "classifier"
+HEAD_MATCH = "match"
 # The classifier's classes. Each class's index is the score that placement gives (4p1d: 2 points
 # for 1st, 1 for 2nd, 0 otherwise), so the label of a return r is class r.
 CLASS_NEITHER = 0
 CLASS_SECOND = 1
 CLASS_FIRST = 2
 PLACEMENT_CLASSES = 3
+# The match head's outputs, by index: the hand's points, and the change over the hand in expected
+# site rating and in match-win chance (both rescaled to the spread of points). A blend lists its
+# weights in this order too.
+OUTPUT_POINTS = 0
+OUTPUT_ELO = 1
+OUTPUT_WIN = 2
+MATCH_OUTPUTS = 3
 # Output units of the last layer for each head.
-HEAD_OUTPUTS = {HEAD_MSE: 1, HEAD_CLASSIFIER: PLACEMENT_CLASSES}
+HEAD_OUTPUTS = {HEAD_MSE: 1, HEAD_CLASSIFIER: PLACEMENT_CLASSES, HEAD_MATCH: MATCH_OUTPUTS}
 # HL-Gauss labels (spec part 18; Farebrother 2024 eq. 3.3). Each class is a bin one point wide,
 # centred on its score; these are the bins' edges, lowest first. The label spreads a normal curve
 # of this width, centred on the return, over the bins (sigma / bin width 0.75, the source's
@@ -63,7 +74,7 @@ def collate_decisions(decisions):
       encoded with the same history window H. Decision b has K_b actions.
     Returns (state, history, history_mask, actions, action_mask), all torch tensors:
       state float32 [B, S], S the decisions' state width (STATE_DIM, or more for an oracle
-      arm); history float32 [B, H, MOVE_DIM]; history_mask bool [B, H];
+      or match arm); history float32 [B, H, MOVE_DIM]; history_mask bool [B, H];
       actions float32 [B, K, ACTION_DIM] with K = the largest K_b, zero rows after a decision's
       real actions; action_mask bool [B, K], True for real actions.
     Row k of actions[b] is still action k of decision b, so an index into the padded row indexes
@@ -111,18 +122,23 @@ class QNet(nn.Module):
         history_hidden=DEFAULT_HISTORY_HIDDEN,
         head=HEAD_MSE,
         oracle_dim=0,
+        match_blend=None,
     ):
         """
         Creates the two parts and their parameters; nothing is computed here.
         width: units in every hidden MLP layer (W in the spec).
         hidden_layers: number of (Linear, ReLU) layers before the output layer (L).
         history_hidden: size of the history summary z (D).
-        head: HEAD_MSE (one output, Q) or HEAD_CLASSIFIER (three placement logits; spec part 18).
+        head: HEAD_MSE (one output, Q), HEAD_CLASSIFIER (three placement logits; spec part 18) or
+          HEAD_MATCH (points, Elo and win; the state it reads ends with the match scores).
         oracle_dim: extra state numbers an oracle-input arm appends (stacker.oracle.ORACLE_DIM),
           0 for every other run. The state the net reads is then STATE_DIM + oracle_dim wide.
+        match_blend: HEAD_MATCH only, and required there: the three weights of Q, in the order
+          OUTPUT_POINTS, OUTPUT_ELO, OUTPUT_WIN. (0.5, 0.0, 0.5) is half points, half win.
         The defaults are the control net, 2,323,457 parameters.
         history_lstm: reads history rows [B, H, MOVE_DIM] in order, gives [B, H, history_hidden].
-        mlp: reads [..., history_hidden + STATE_DIM + oracle_dim + ACTION_DIM], gives [..., 1] or [..., 3]:
+        mlp: reads [..., history_hidden + state width + ACTION_DIM], gives [..., 1] or [..., 3]. The
+          state width is STATE_DIM + oracle_dim, or STATE_DIM + MATCH_SCORES_DIM for HEAD_MATCH:
           hidden_layers layers of (Linear, ReLU), width wide, then one Linear to the head's
           outputs with no activation.
         """
@@ -133,6 +149,23 @@ class QNet(nn.Module):
             raise ValueError(f"head must be one of {list(HEAD_OUTPUTS)}, got {head!r}")
         self.head = head
 
+        # A blend given to another head would be ignored without a word, and the arm would train as
+        # a plain net. The oracle block and the match scores would both claim the end of the state.
+        if head == HEAD_MATCH:
+            if match_blend is None or len(match_blend) != MATCH_OUTPUTS:
+                raise ValueError(f"the match head needs {MATCH_OUTPUTS} blend weights, got {match_blend!r}")
+            if oracle_dim != 0:
+                raise ValueError("the match head cannot be used with an oracle input")
+            match_scores_dim = MATCH_SCORES_DIM
+            # A buffer moves to the GPU with the net but is not a weight, so training never changes
+            # it. persistent=False keeps it out of the saved weights: the run's config holds it.
+            blend_weights = torch.tensor(match_blend, dtype=torch.float32)  # [3]
+            self.register_buffer("match_blend", blend_weights, persistent=False)
+        else:
+            if match_blend is not None:
+                raise ValueError(f"only the match head takes a blend, got head {head!r}")
+            match_scores_dim = 0
+
         # The parts are created in a fixed order: the LSTM, then the MLP front to back. Each new
         # layer draws its starting weights from torch's one random stream, so a different order
         # would give the control different starting weights under the same seed.
@@ -142,14 +175,16 @@ class QNet(nn.Module):
         # The MLP reads [history summary ; state ; action] joined end to end. Only the first
         # layer reads the joined input; every later layer reads the one before it.
         layers = []
-        # An oracle arm's state carries the oracle block after the plain state; with
-        # oracle_dim 0 the first layer has the control's shape and so its starting weights.
-        layer_input_dim = history_hidden + STATE_DIM + oracle_dim + ACTION_DIM
+        # An oracle arm's state carries the oracle block after the plain state, and a match arm's
+        # carries the match scores there. With both widths 0 the first layer has the control's
+        # shape and so its starting weights.
+        state_width = STATE_DIM + oracle_dim + match_scores_dim
+        layer_input_dim = history_hidden + state_width + ACTION_DIM
         for _ in range(hidden_layers):
             layers.append(nn.Linear(layer_input_dim, width))
             layers.append(nn.ReLU())
             layer_input_dim = width
-        # The last layer is created last for either head, so the layers before it draw the same
+        # The last layer is created last for every head, so the layers before it draw the same
         # starting weights, and QNet() draws exactly the control's.
         layers.append(nn.Linear(width, HEAD_OUTPUTS[head]))
         self.mlp = nn.Sequential(*layers)
@@ -185,12 +220,14 @@ class QNet(nn.Module):
         """
         The MLP's raw output for every candidate action of every decision (spec part 3,
         equations 3-4). forward turns it into Q; the classifier's learner reads it as logits.
-        state: float32 [B, STATE_DIM + oracle_dim] (oracle_dim as given to __init__, usually 0).
+        state: float32 [B, S]: STATE_DIM wide, then the oracle block or the match scores
+          (MATCH_SCORES_DIM) if this net reads one.
         history: float32 [B, H, MOVE_DIM]. history_mask: bool [B, H], True for real moves.
         actions: float32 [B, K, ACTION_DIM], padded at the back.
-        Returns float32 [B, K, 1] for HEAD_MSE, or [B, K, PLACEMENT_CLASSES] for HEAD_CLASSIFIER:
-          the placement logits, in the order CLASS_NEITHER, CLASS_SECOND, CLASS_FIRST. Padded
-          slots hold whatever the MLP gives for a zero action; callers mask them.
+        Returns float32 [B, K, 1] for HEAD_MSE; [B, K, PLACEMENT_CLASSES] for HEAD_CLASSIFIER, the
+          placement logits in the order CLASS_NEITHER, CLASS_SECOND, CLASS_FIRST; or
+          [B, K, MATCH_OUTPUTS] for HEAD_MATCH, in the order OUTPUT_POINTS, OUTPUT_ELO, OUTPUT_WIN.
+          Padded slots hold whatever the MLP gives for a zero action; callers mask them.
         """
         history_summary = self.summarize_history(history, history_mask)  # [B, history_hidden]
 
@@ -209,17 +246,22 @@ class QNet(nn.Module):
 
     def forward(self, state, history, history_mask, actions, action_mask):
         """
-        Scores every candidate action of every decision with Q, for either head.
+        Scores every candidate action of every decision with Q, for any head.
         Takes head_outputs' inputs, plus action_mask: bool [B, K], True for real actions.
         Returns Q, float32 [B, K]. Q[b, k] is the predicted final score if decision b plays its
-        action k. A padded slot holds exactly 0, which is not a score: code that picks the best
-        action must apply action_mask itself.
+        action k; for the match head, the blend of its three predictions. A padded slot holds
+        exactly 0, which is not a score: code that picks the best action must apply action_mask
+        itself.
         """
         outputs = self.head_outputs(state, history, history_mask, actions)
 
         if self.head == HEAD_MSE:
             # The one output is Q itself.
             q_values = outputs.squeeze(-1)  # [B, K, 1] -> [B, K]
+        elif self.head == HEAD_MATCH:
+            # Each prediction times its weight, added up. Blending here means the code that picks
+            # the best action still sees one number per action.
+            q_values = (outputs * self.match_blend).sum(dim=-1)  # [B, K, 3] * [3] -> [B, K]
         else:
             # Spec part 18: softmax turns the three logits into placement probabilities that sum
             # to 1, and Q is the score they imply on average: 2 * P(1st) + 1 * P(2nd) + 0.

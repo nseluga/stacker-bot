@@ -18,6 +18,7 @@ Training: the same seed gives the same losses; eval passes repeat exactly; the n
 Classifier head (set 9, spec part 18): the HL-Gauss labels are the spec's rows; Q is
 2 P(1st) + P(2nd) from the head's own probabilities; the loss reads only the taken action; the
 net fits a batch down to the labels' own entropy, the lowest the loss can go.
+Match head (specialist_arms, step 3): Q is the blend of the three outputs, each with its own weight.
 """
 
 import hashlib
@@ -28,13 +29,21 @@ import pytest
 import torch
 
 from stacker.cards import CONFIGS
-from stacker.encode import ACTION_DIM, HISTORY_WINDOW, MOVE_DIM, STATE_DIM, encode_decision
+from stacker.encode import (
+    ACTION_DIM,
+    HISTORY_WINDOW,
+    MATCH_SCORES_DIM,
+    MOVE_DIM,
+    STATE_DIM,
+    encode_decision,
+)
 from stacker.game import new_hand, play_out
 from stacker.net import (
     DEFAULT_HIDDEN_LAYERS,
     DEFAULT_HISTORY_HIDDEN,
     DEFAULT_MLP_WIDTH,
     HEAD_CLASSIFIER,
+    HEAD_MATCH,
     QNet,
     collate_decisions,
     hl_gauss_labels,
@@ -93,6 +102,13 @@ LABEL_TOLERANCE = 1e-3
 # Made-up logits for the hand-set Q gate, (neither, 2nd, 1st): all three different, so swapping
 # any two classes changes Q.
 HAND_SET_LOGITS = (0.5, -1.0, 1.5)
+# The match head's three outputs (points, Elo, win) and a blend, made up for the hand-set Q gate.
+# All weights differ and all outputs differ, so any weight on the wrong output changes Q.
+HAND_SET_OUTPUTS = (1.0, -2.0, 4.0)
+HAND_SET_BLEND = (0.5, 0.2, 0.3)
+# Total parameters of a match net at the arms' width (specialist_arms, step 3 spec, part 2).
+MATCH_NET_WIDTH = 1024
+MATCH_NET_PARAMETER_COUNT = 6_662_659
 # How close the classifier must get to the labels' mean entropy in the overfit gate.
 CLASSIFIER_OVERFIT_GAP = 0.02
 # A 3-decision batch with 2 actions each, for the known-value loss gate: made-up logits
@@ -430,6 +446,37 @@ def test_classifier_q_from_hand_set_logits():
     expected_q = 2 * exponentials[2] / total + exponentials[1] / total
 
     action_mask = batch[4]
+    real_q = q_values[action_mask]
+    assert torch.allclose(real_q, torch.full_like(real_q, expected_q))
+    assert (q_values[~action_mask] == 0).all()
+
+
+def test_match_q_is_the_blend_of_the_three_outputs():
+    # catches: a blend weight on the wrong output, the action mask dropped, or a net whose size is
+    # not the spec's.
+    _, batch, _, _ = fixed_batch()
+    state, history, history_mask, actions, action_mask = batch
+    # A match net's state ends with the match scores; their values do not matter here.
+    match_state = torch.cat([state, torch.zeros(BATCH_SIZE, MATCH_SCORES_DIM)], dim=1)
+    net = QNet(width=MATCH_NET_WIDTH, head=HEAD_MATCH, match_blend=HAND_SET_BLEND)
+
+    total = 0
+    for parameter in net.parameters():
+        total += parameter.numel()
+    assert total == MATCH_NET_PARAMETER_COUNT
+
+    # With the last layer's weights at 0, every action's outputs are its bias: HAND_SET_OUTPUTS.
+    last_layer = net.mlp[-1]
+    with torch.no_grad():
+        last_layer.weight.zero_()
+        last_layer.bias.copy_(torch.tensor(HAND_SET_OUTPUTS))
+        q_values = net(match_state, history, history_mask, actions, action_mask)
+
+    # 0.5 * 1 + 0.2 * -2 + 0.3 * 4 = 1.3
+    expected_q = 0.0
+    for output_index in range(len(HAND_SET_OUTPUTS)):
+        expected_q += HAND_SET_BLEND[output_index] * HAND_SET_OUTPUTS[output_index]
+
     real_q = q_values[action_mask]
     assert torch.allclose(real_q, torch.full_like(real_q, expected_q))
     assert (q_values[~action_mask] == 0).all()

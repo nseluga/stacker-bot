@@ -18,7 +18,7 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 |---|---|
 | 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
 | 2. ExIt arm: 1 arm + 1 control, from the 300M net | done 2026-12-25: not promising, stopped after one seed |
-| 3. Match-aware arm: 5 small mix arms, then 1 full arm from scratch | in progress: pieces 1–2 done, mix test redesigned 2026-12-25 |
+| 3. Match-aware arm: 5 small mix arms, then 1 full arm from scratch | in progress: pieces 1–3 done, net spec written 2026-12-25 |
 | 4. Bomb recheck on the new nets | planned 2026-12-23 |
 | 5. Joint run, only if both arms pass | not needed: ExIt did not pass |
 | 6. Final recipe, pre-registered, seeds 0–2 | planned later |
@@ -100,7 +100,23 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 - **Picking a move:** a fixed blend of the three outputs. The blend is the only thing that differs between the small arms.
 - **Assumption:** the tables treat players as equal. True in self-play, only roughly true against other bots.
 
-**3a · Small mix test.** Five arms, 32M rows each, seed 24, from the 300M net, with the ExIt control's learning-rate ramp. Score inputs start at zero weight and the new outputs start as copies of the points output, so points estimates are unchanged at the start.
+**Spec: the match net (pieces 4a to 7)**
+
+B decisions in a batch, K legal moves in the longest one. The match head is one switch: it turns on the score inputs and the three outputs together. Every other net is unchanged.
+
+1. **Input.** For move k: x_k = [z ; s ; m ; a_k] = 128 + 1,984 + 40 + 129 = 2,281 numbers. z is the history summary, s the state, m the match scores (`encode_match_scores`), a_k the move. The scores travel at the end of the state, so the batch keeps its five parts and its state is [B, 2024].
+2. **Outputs.** o_k = MLP(x_k), [B, K, 3], in the order points, Elo, win. Each predicts its target below, given everything the player sees and the move played. Hidden layers are unchanged, 5 × 1,024 for these arms. The net has 6,662,659 weights, 43,010 more than the 300M net.
+3. **Pick.** Q_k = c_k × (w_P·o_k,P + w_E·o_k,E + w_W·o_k,W), [B, K]. w is the arm's fixed blend and is never trained. c_k is 1 for a real move and 0 for padding. The player takes the highest Q_k, with the same 1% random moves as today.
+4. **Targets and loss.** For the seat that decided, with match scores S before the hand and S′ after it:
+   - y_P = the hand's points: 2, 1, 0 or 0
+   - y_E = 0.497 × (EloTable[S′] − EloTable[S])
+   - y_W = 5.63 × (WinTable[S′] − WinTable[S])
+   - L = the average over the batch of (o_P − y_P)² + (o_E − y_E)² + (o_W − y_W)², read at the played move only. The blend does not enter the loss.
+   - The tables hold a finished match's real result, so the last hand of a match needs no special case. Every decision of a hand gets the same three targets.
+5. **Start from the 300M net.** All weights are copied. The first layer gets 40 new columns between the state and the move, all zero. The points output is copied into all three outputs, and 0.75 is subtracted from the Elo and win biases. Points average 0.75 per seat per hand (3 points, 4 seats), but Elo and win changes average 0. A plain copy would start 0.75 too high, and training would have to correct that through layers the points output shares. The shift is the same for every move, so the picks do not change.
+6. **Refused with the match head:** the classifier head, the oracle input, ExIt, the fast actor, the heuristic chair and best-response training.
+
+**3a · Small mix test.** Five arms, 32M rows each, seed 24, from the 300M net, with the ExIt control's learning-rate ramp. Score inputs start at zero weight, so points estimates are unchanged at the start. The Elo and win outputs start as copies of the points output minus 0.75, so every blend starts with the 300M net's picks (spec, part 5).
 
 | Arm | Points / Elo / Win | Question |
 |---|---|---|
@@ -146,8 +162,9 @@ Ask the 300M net for its move at the 612 choices Check A flagged for v0.1, and p
 | 1 | Save the mix pricing as a script: `scripts/match_aware/mix_pricing.py` | not reproducing 1.39 pp [0.53, 2.38]; multiplier missing or upside down (match only gives 1.39 either way) |
 | 2 | Move `match_model.py` into `src/stacker/` | training and testing using different rules |
 | 3 | Score input block | own seat not first |
-| 4 | Net: score inputs and three outputs | default net changing at all; warm start changing points estimates |
-| 5 | Blended move choice | a points-only blend not equal to points-only play |
+| 4a | The net: score inputs, three outputs, the blend | blend weights on the wrong outputs; default net changing at all |
+| 4b | Load the 300M net into it (spec, part 5) | points estimates changing at any score; move inputs in the wrong columns; the 0.75 shift missing |
+| 5 | Self-play and testing give the scores to match nets | a points-only blend not playing exactly like the 300M net |
 | 6 | Elo and win targets | wrong seat; before and after swapped |
 | 7 | Three-part loss | an error missing or on the wrong move |
 | 8 | Match loop in `actor_loop` | scores not reset; ties ending a match |
