@@ -8,7 +8,7 @@ const INK = "#2e2c33";
 const O = `stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
 
 // hi/lo: the body's light and dark; m1/m2: the metal's; lining: inside of an open lid; light: the light that bursts out.
-const T = {
+export const T = {
   common: { hi: "#d79a58", lo: "#8f5a2c", m1: "#c3c8d2", m2: "#6a707d", lining: "#5a3a22", light: "#ffe9a8" },
   rare: { hi: "#6a9aea", lo: "#2f56a8", m1: "#e2eefb", m2: "#86a4cc", lining: "#1f3466", light: "#a8ecff" },
   epic: { hi: "#a36cf0", lo: "#5a2fb0", m1: "#fbe7a0", m2: "#d29a2e", lining: "#35196e", light: "#ffb8ee" },

@@ -45,7 +45,7 @@ test("craft: every LOOT item costs exactly CRAFT_COST[rarity]: one fragment shor
     assert.equal(lk.craft(PID, it.id).error, "already yours");
   }
   assert.deepEqual(CRAFT_COST, { common: 20, rare: 40, epic: 100, legendary: 240 });
-  assert.deepEqual(FRAGMENTS, { common: 5, rare: 10, epic: 25, legendary: 60 });
+  assert.deepEqual(FRAGMENTS, { common: 10, rare: 20, epic: 50, legendary: 120 }); // half of CRAFT_COST
 });
 
 test("craft: refusals even with a fortune; junk payloads never throw and never spend", () => {

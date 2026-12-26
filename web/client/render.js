@@ -256,15 +256,16 @@ const TAB_ICON = { locker: LOCKER_ICON, play: '<path d="M8 5.5v13l10-6.5z"/>', f
 export const TAB_LABEL = { locker: "Locker", friends: "Friends", play: "Play", ranks: "Ranks", profile: "Profile" };
 const icon = (paths, cls = "ti") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 // The bar, on every menu page: along the bottom of a phone, a row of tabs elsewhere. A red count is something waiting for
-// you (crates to open, friend requests); a quiet one is friends online. away: not on home, so its buttons open pages
+// you (crates to open and trade offers, friend requests); a quiet one is friends online. away: not on home, so its buttons open pages
 // instead of switching tabs.
-export function navHtml(tab, { crates = 0, asks = 0, on = 0 } = {}, away = tab === "locker") {
+export function navHtml(tab, { crates = 0, trades = 0, asks = 0, on = 0 } = {}, away = tab === "locker") {
   const home = !away;
-  const count = { locker: crates && [crates, "to open", " hot"], friends: asks ? [asks, "asking to be friends", " hot"] : on && [on, "online", ""] };
+  const say = [crates && `${crates} to open`, trades && `${trades} trade offer${trades === 1 ? "" : "s"}`].filter(Boolean).join(", ");
+  const count = { locker: say && [crates + trades, say, " hot"], friends: asks ? [asks, `${asks} asking to be friends`, " hot"] : on && [on, `${on} online`, ""] };
   const item = (t) => {
     const at = !home ? (t === tab ? ' aria-current="page"' : "") : ` role="tab" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}"${t === "locker" ? "" : ` aria-controls="pane-${t}"`}`;
     const n = count[t];
-    return `<button type="button" id="tab-${t}"${at} data-act="tab" data-tab="${t}">${icon(TAB_ICON[t])}<span>${TAB_LABEL[t]}</span>${n ? `<i class="badge${n[2]}" aria-label="${n[0]} ${n[1]}">${n[0]}</i>` : ""}</button>`;
+    return `<button type="button" id="tab-${t}"${at} data-act="tab" data-tab="${t}">${icon(TAB_ICON[t])}<span>${TAB_LABEL[t]}</span>${n ? `<i class="badge${n[2]}" aria-label="${n[1]}">${n[0]}</i>` : ""}</button>`;
   };
   return `<div class="tabs nav" ${home ? 'role="tablist"' : 'role="navigation"'} aria-label="Home" style="--n:${NAV.length}">${NAV.map(item).join("")}</div>`;
 }

@@ -54,3 +54,12 @@ test("watching: a seat's avatar is the button that opens its hand, with no row o
   assert.doesNotMatch(tableHtml({ lobby, st: { ...st, finishOrder: [], hand: [1], cardsLeft: [1, 1, 1, 1] }, selected: new Set(), canPlay: false, canPass: false, watch: null }), /data-act="view"/);
   assert.match(html(null), /data-act="view"/);
 });
+
+// catches: trade offers left out of the Locker's badge, or one word for one offer and for several.
+test("nav: the Locker's badge counts crates to open and trade offers together, and says which", async () => {
+  const { navHtml } = await import("../client/render.js");
+  const badge = (w) => navHtml("play", w).match(/id="tab-locker"[\s\S]*?<\/button>/)[0].match(/<i class="badge hot" aria-label="([^"]*)">(\d+)</)?.slice(1);
+  assert.deepEqual(badge({ crates: 12, trades: 1 }), ["12 to open, 1 trade offer", "13"]);
+  assert.deepEqual(badge({ trades: 2 }), ["2 trade offers", "2"]);
+  assert.equal(badge({}), undefined);
+});

@@ -178,9 +178,11 @@ export const deckCards = (theme) => Object.fromEntries([0, 1, 2, 3].map((s) => [
 // Decks from before the suit pieces (PR 6's Locker): their pieces no longer exist. Each one a player held is
 // replayed as fragments, what a repeat of it was worth (the deck's rarity then), so nothing earned is lost.
 const OLD_DECKS = { garden: "common", pirates: "rare", jungle: "rare", spooky: "epic", space: "epic", royal: "legendary" };
+// What a repeat was worth back then (before FRAGMENTS doubled), so replaying old lines never changes a balance.
+const OLD_FRAGMENTS = { common: 5, rare: 10, epic: 25, legendary: 60 };
 export function oldPieceFrags(id) {
   const m = typeof id === "string" && !ITEMS.has(id) && /^deck:([a-z]+)(?::|$)/.exec(id);
-  return m && Object.hasOwn(OLD_DECKS, m[1]) ? FRAGMENTS[OLD_DECKS[m[1]]] : 0;
+  return m && Object.hasOwn(OLD_DECKS, m[1]) ? OLD_FRAGMENTS[OLD_DECKS[m[1]]] : 0;
 }
 
 export const partsOf = (slot) => PARTS[slot].map(([key]) => ITEMS.get(`${slot}:${key}`));
@@ -238,10 +240,10 @@ export const DECK_LOOT = LOOT.filter((it) => it.kind === "deck");
 export const craftable = (id) => LOOT.includes(ITEMS.get(id));
 
 // Fragments: an item from a crate or the pass that you already hold gives FRAGMENTS[rarity]; unlocking a missing item
-// (anything a crate holds: suits, parts, skins, scenes, emotes, bombs) costs CRAFT_COST[rarity], four repeats' worth.
+// (anything a crate holds: suits, parts, skins, scenes, emotes, bombs) costs CRAFT_COST[rarity], two repeats' worth.
 // Stacker Pass exclusives can't be unlocked this way.
-export const FRAGMENTS = { common: 5, rare: 10, epic: 25, legendary: 60 };
 export const CRAFT_COST = { common: 20, rare: 40, epic: 100, legendary: 240 };
+export const FRAGMENTS = Object.fromEntries(Object.entries(CRAFT_COST).map(([r, c]) => [r, c / 2]));
 
 const pickRarity = (odds, rand) => {
   let x = rand() * 100;
@@ -333,3 +335,24 @@ export function tierOf(season, n) {
   if (n <= tiers.length) return { ...tiers[n - 1], xp: n * XP_PER_TIER };
   return { crate: "common", xp: tiers.length * XP_PER_TIER + (n - tiers.length) * XP_PER_TIER * 2 };
 }
+
+// ---------- fragment roulette ----------
+// The wheel, pocket by pocket clockwise from the top: seven red, seven black, one green, and one skull (Bust) across
+// from the green. A bet is on red, black or green; PAYS is what comes back per fragment staked on a win (red and black
+// double it, green pays 14x). Bust takes every fragment you hold, not just the stake. The server spins
+// (server/locker.js bet); the browser only shows the pocket it landed on.
+export const WHEEL = ["green", "red", "black", "red", "black", "red", "black", "red", "skull", "black", "red", "black", "red", "black", "red", "black"];
+export const PAYS = { red: 2, black: 2, green: 14 };
+// A bet's change to your fragments: on, what you bet on; held, what you had before it.
+export function betChange(pocket, on, stake, held) {
+  const p = WHEEL[pocket];
+  if (p === "skull") return -held;
+  return p === on ? stake * (PAYS[on] - 1) : -stake;
+}
+
+// ---------- trades ----------
+// Friends trade items a crate can hold (craftable: not free, not season-exclusive, not personal) and fragments. An
+// offer names what each side gives; the other side accepts, declines or counters (which ends it and makes the
+// counter-offer the other way). TRADE_ITEMS: the most items one side can put in.
+export const TRADE_ITEMS = 8;
+export const tradable = (id) => typeof id === "string" && craftable(id);

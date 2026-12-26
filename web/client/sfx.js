@@ -230,3 +230,83 @@ export const aww = play((a, t) => {
   brass(a, N(E4), t + 0.96, { len: 1.1, peak: 0.09, muted: true, vib: 0.02 });
   pizz(a, N(C3), t + 0.96, { peak: 0.2, cut: 1000 });
 });
+
+// ---------- the chest (chest3d.js) ----------
+// Dry and close, like the reel's tick: knock is filtered noise with no attack, note one bending oscillator.
+const knock = (a, t, len, { type = "highpass", hz = 2000, q = 1, gain = 0.3 } = {}) => {
+  const g = a.createGain();
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  noise(a, t, len, filt(a, type, hz, q)).connect(g).connect(a.destination);
+};
+const note = (a, t, hz, len, { type = "sine", gain = 0.15, bend = hz } = {}) => osc(a, type, hz, t, len, dryEnv(a, t, gain, len)).frequency.exponentialRampToValueAtTime(bend, t + len);
+// A tap on it (k of n): a wooden knock that climbs with each tap, and splintering that grows toward the break.
+export const crateHit = play((a, t, k, n) => {
+  const f = n > 1 ? (k - 1) / (n - 1) : 1, p = rnd(0.97, 1.03);
+  knock(a, t, 0.09, { type: "lowpass", hz: 450 + 550 * f, gain: 0.55 });
+  note(a, t, (150 + 140 * f) * p, 0.13, { type: "triangle", gain: 0.3, bend: (85 + 70 * f) * p });
+  for (let i = 0, m = 2 + Math.round(5 * f); i < m; i++) knock(a, t + 0.008 + i * 0.013 + rnd(0, 0.01), 0.016, { type: "bandpass", hz: rnd(2400, 6000), q: 2, gain: 0.1 + 0.22 * f });
+  if (k === n) knock(a, t + 0.03, 0.22, { hz: 1800, gain: 0.18 }); // the last one splits it
+});
+// It straining before it bursts: a rumble of deep noise and a buzzing growl (its harmonics are what phone and laptop
+// speakers, which can't play the deep part, carry), a fast wobble, and wood knocking and rattling. set(level 0..1) each
+// frame raises it; stop() fades it out. Null when sound is off.
+export function crateRumble() {
+  const a = on();
+  if (!a) return null;
+  const src = a.createBufferSource(), f = filt(a, "lowpass", 260, 2), g = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
+  const growl = a.createOscillator(), gf = filt(a, "lowpass", 700, 3), gg = a.createGain();
+  let b = 0;
+  src.buffer = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+  src.buffer.getChannelData(0).forEach((_, i, d) => { b = (b + 0.02 * rnd(-1, 1)) / 1.02; d[i] = b * 3.5; }); // brown noise: deep
+  src.loop = true;
+  growl.type = "sawtooth"; growl.frequency.value = 52; lfo.frequency.value = 12;
+  g.gain.value = gg.gain.value = lg.gain.value = 0;
+  lfo.connect(lg).connect(g.gain);
+  src.connect(f).connect(g);
+  growl.connect(gf).connect(gg).connect(g);
+  g.connect(a.destination);
+  for (const n of [src, lfo, growl]) n.start();
+  let rattle = 0, done = false;
+  return {
+    set(level) {
+      if (done) return;
+      const t = a.currentTime, to = (p, v, s) => p.setTargetAtTime(v, t, s);
+      to(f.frequency, 260 + 700 * level, 0.05); to(g.gain, 0.32 + 0.4 * level, 0.04); to(gg.gain, 0.08 + 0.14 * level, 0.04);
+      to(growl.frequency, 52 + 34 * level + rnd(0, 6), 0.03); to(gf.frequency, 700 + 900 * level, 0.05);
+      to(lg.gain, 0.12 + 0.25 * level, 0.05); to(lfo.frequency, 12 + 12 * level, 0.1);
+      if (t - rattle <= 0.04 || Math.random() >= 0.12 + 0.35 * level) return;
+      rattle = t;
+      knock(a, t, 0.025, { type: "bandpass", hz: rnd(900, 3300), q: 2.5, gain: 0.14 + 0.24 * level }); // a rattle
+      if (Math.random() < 0.3) knock(a, t, 0.06, { type: "lowpass", hz: 600, gain: 0.25 + 0.3 * level }); // the box knocking
+    },
+    stop() {
+      if (done) return;
+      done = true;
+      const t = a.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(0, t, 0.03); lg.gain.setTargetAtTime(0, t, 0.03);
+      for (const n of [src, lfo, growl]) n.stop(t + 0.25);
+    },
+  };
+}
+// The lid thrown open: the latch, then the crate's burst; Epic and Legendary get a deeper boom under it.
+export const crateFling = play((a, t, tier) => {
+  knock(a, t, 0.12, { type: "lowpass", hz: 380, gain: 0.5 });
+  knock(a, t + 0.05, 0.025, { hz: 3200, gain: 0.25 });
+  pop();
+  if (tier === "epic" || tier === "legendary") note(a, t, 70, 1.3, { gain: 0.3, bend: 32 });
+});
+
+// ---------- roulette (roulette.js) ----------
+// A miss slides down two notes; a Bust is a crash and a long fall, so losing everything sounds like it.
+export const rouletteLose = play((a, t) => {
+  note(a, t, 330, 0.22, { type: "triangle", gain: 0.14, bend: 300 });
+  note(a, t + 0.2, 262, 0.45, { type: "triangle", gain: 0.14, bend: 200 });
+});
+export const rouletteBust = play((a, t) => {
+  knock(a, t, 0.7, { type: "lowpass", hz: 900, gain: 0.6 });
+  knock(a, t, 0.25, { hz: 3000, gain: 0.25 });
+  note(a, t, 180, 1.4, { type: "sawtooth", gain: 0.12, bend: 40 });
+  note(a, t, 90, 1.2, { gain: 0.35, bend: 30 });
+});

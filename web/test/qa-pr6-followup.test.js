@@ -187,7 +187,7 @@ test("review.js: Starting hands is a 4-column header (Player, Strength, Expects,
 
 test("locker client: the crate overlay carries a Close until it opens, dropped on reveal", () => {
   const js = read("locker.js");
-  assert.match(js, /Tap the crate to open it.<\/p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="cvClose">Close<\/button>/);
+  assert.match(js, /Tap the chest to open it\."\}<\/p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="cvClose">Close<\/button>/);
   assert.match(js, /querySelector\("\.cvwait"\)\?\.remove\(\)/);
   // the reveal removes it before anything else, so an error/no-item reply never leaves two Close buttons
   assert.ok(js.indexOf('.cvwait")?.remove()') < js.indexOf("You already own everything"));

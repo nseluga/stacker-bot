@@ -200,11 +200,10 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .opener h2 { margin: 0; font: 900 2.1rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, .45); text-wrap: balance; transition: color .45s; }
 .opener h2 small { display: block; transition: opacity .3s; margin-bottom: 6px; font: 800 .85rem/1 var(--ui); letter-spacing: .04em; text-transform: none; color: color-mix(in srgb, var(--stage) 60%, #fff); }
 .opener > * { grid-column: 1; }
-.opener > :is(.cvcrate, .cvreel, .cvprize) { grid-row: 2; align-self: center; margin: 0; }
+.opener > :is(.cvcrate, .cvstage, .cvprize) { grid-row: 2; align-self: center; margin: 0; }
+.opener > .cvstage { width: 100%; }
 .opener .cvcrate { width: min(270px, 68vw, 40dvh); }
-.cvcrate[hidden] { display: none; } .opener .cvcrate[hidden] { display: block; visibility: hidden; opacity: 0; transition: opacity .2s, visibility .2s; } /* gone once the reel is in; the prize stands alone */
-.opener .cvreel { width: 100%; animation: cvreelin var(--mid) var(--ease) both; } @keyframes cvreelin { from { opacity: 0; transform: scaleY(.6); } }
-.opener.won .cvreel { animation: cvreelout .2s .25s both; } @keyframes cvreelout { to { opacity: 0; } } /* the prize grows out of it as it goes, then its name and the buttons */
+.opener.won :is(.cvreel, .cvchest) { animation: cvreelout .2s .25s both; pointer-events: none; } @keyframes cvreelout { to { opacity: 0; } } /* the prize grows out of it as it goes, then its name and the buttons */
 .opener.won > .cvwon { animation-delay: .5s; } .opener.won > .actions { animation: fadein var(--mid) var(--ease) .6s both; }
 .opener > :is(.cvsub, .cvwon) { grid-row: 3; align-self: end; min-height: 104px; margin: 0; } /* a long line grows up towards the prize, never down under the buttons */
 .opener .cvsub { font-size: 1rem; color: var(--ink); }
@@ -236,24 +235,84 @@ html:root .cvbox.opener > .actions .btn.ghost { color: var(--ink); background: r
 @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the crate on the left, words and buttons on the right */
   .cvbox.opener { width: min(720px, 100%); grid-template: auto minmax(0, 1fr) auto / 1fr 1fr; column-gap: 20px; }
   .opener::after { left: 25%; top: 50%; } .opener h2 { grid-area: 1 / 2; align-self: end; }
-  .opener > :is(.cvcrate, .cvreel, .cvprize) { grid-area: 1 / 1 / 4 / 2; } .opener > :is(.cvcrate, .cvprize) { max-width: 56dvh; }
+  .opener > :is(.cvcrate, .cvstage, .cvprize) { grid-area: 1 / 1 / 4 / 2; } .opener > :is(.cvcrate, .cvprize) { max-width: 56dvh; }
   .opener > :is(.cvsub, .cvwon, .cvhow) { grid-area: 2 / 2; align-self: center; min-height: 0; margin: 0; } .opener > .actions { grid-area: 3 / 2; }
   .cvhow { gap: 4px; } .cvhow li { padding: 5px 12px; font-size: .75rem; } .cvhow b { font-size: .85rem; }
   .passcard .bpside { display: none; } .passcard { gap: 8px; } /* home's narrow left column */
   .cvbox.opener.haul { grid-template: auto minmax(0, 1fr) auto / 1fr; } .opener.haul > :is(h2, .hvlist, .actions) { grid-column: 1; } .opener.haul .hvlist { grid-row: 2; padding: 6px; } .opener.haul::after { left: 50%; }
 }
 
-/* Tap-to-open crate: shakes while the server rolls, bursts when it answers. */
-.cvcrate { display: block; width: min(220px, 60vw); margin: 18px auto 6px; padding: 0; border: 0; background: none; cursor: pointer; }
+/* The flat crate: only on the "none waiting" screen; an opening has the 3D chest. */
+.cvcrate { display: block; }
 .cvcrate svg { width: 100%; display: block; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .5)); }
-.cvcrate:not(.shake):not(.burst) { animation: cvbob 2.4s ease-in-out infinite; }
-.cvcrate.shake { animation: cvshake .35s linear infinite; }
-.cvcrate.burst { animation: cvburst .6s cubic-bezier(.3, 1.6, .5, 1) both; cursor: default; }
-.cvcrate.t-legendary svg, .cvcrate.t-epic svg { filter: drop-shadow(0 0 22px var(--rc, #e4ae39)) drop-shadow(0 10px 18px rgba(0, 0, 0, .5)); }
-.cvcrate.t-epic { --rc: var(--r-epic); } .cvcrate.t-legendary { --rc: var(--r-legendary); } .cvcrate.t-rare { --rc: var(--r-rare); }
-@keyframes cvbob { 50% { transform: translateY(-6px); } }
-@keyframes cvshake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-5deg) translateX(-3px); } 75% { transform: rotate(5deg) translateX(3px); } }
-@keyframes cvburst { 0% { transform: scale(.85); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+/* Tap-to-break chest (chest3d.js): a CSS-3D box in the tier's colours (--hi/--lo wood, --m1/--m2 metal, --lin inside,
+   --lit its light, --gem the lock's stone, set on .cvstage). --lv (0..1, set each frame) is how much light is coming
+   out: cracks, inside walls and the glow behind brighten with it. The reel sits over the stage and rises once it opens. */
+.cvstage { position: relative; height: 360px; margin: 4px -6px 0; touch-action: manipulation; --lv: 0; }
+.cvstage .cvreel { position: absolute; left: 0; right: 0; top: 0; margin: 0; z-index: 3; }
+.cvreel.rise { animation: cvrise .55s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes cvrise { from { transform: translateY(170px) scale(.15); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
+.cvptr { position: absolute; left: 50%; top: 0; width: 0; height: 0; margin-left: -11px; border: 11px solid transparent; border-top: 16px solid var(--amber); border-bottom: 0; transform-origin: 50% 0; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); z-index: 2; }
+.cvchest { position: absolute; left: 50%; top: 60px; width: 260px; height: 230px; margin: 0 0 0 -130px; padding: 0; border: 0; background: none; cursor: pointer; perspective: 760px; perspective-origin: 50% 25%;
+  transform-origin: 50% 85%; transition: transform .8s cubic-bezier(.3, 1.25, .5, 1); -webkit-tap-highlight-color: transparent; touch-action: manipulation; outline-offset: -20px; }
+.cvstage.open .cvchest { transform: translateY(58px) scale(.72); cursor: default; }
+#watchview .cvchest { cursor: default; }
+.c3 { position: absolute; left: 50%; top: 100px; width: 0; height: 0; transform-style: preserve-3d; transform: translateY(20px) rotateX(-15deg) rotateY(-24deg) translateY(-20px); }
+.c3lid { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+.c3f { position: absolute; left: 0; top: 0; box-sizing: border-box; display: block; }
+.c3front, .c3back { border: 2.5px solid #2e2c33;
+  background: linear-gradient(var(--m1), var(--m2)) 0 0 / 100% 11px no-repeat,
+    linear-gradient(90deg, transparent 17%, var(--m2) 17% 18.5%, var(--m1) 18.5% 22%, var(--m2) 22% 23.5%, transparent 23.5% 76.5%, var(--m2) 76.5% 78%, var(--m1) 78% 81.5%, var(--m2) 81.5% 83%, transparent 83%),
+    repeating-linear-gradient(180deg, transparent 0 28px, rgba(0, 0, 0, .28) 28px 30px), linear-gradient(var(--hi), var(--lo)); }
+.c3back { filter: brightness(.7); }
+.c3side { border: 2.5px solid #2e2c33;
+  background: linear-gradient(90deg, var(--m2) 0 8%, transparent 8% 92%, var(--m2) 92%), linear-gradient(var(--m1), var(--m2)) 0 0 / 100% 11px no-repeat,
+    linear-gradient(rgba(0, 0, 0, .22), rgba(0, 0, 0, .22)), repeating-linear-gradient(180deg, transparent 0 28px, rgba(0, 0, 0, .28) 28px 30px), linear-gradient(var(--hi), var(--lo)); }
+.c3bottom { background: var(--lo); filter: brightness(.5); }
+.c3in { background: linear-gradient(0deg, color-mix(in srgb, var(--lit) calc(var(--lv) * 85%), var(--lin)), var(--lin)); }
+.c3floor { background: radial-gradient(color-mix(in srgb, #fff 50%, var(--lit)), var(--lit) 45%, color-mix(in srgb, var(--lit) calc(var(--lv) * 100%), var(--lin))); }
+.c3rim { border: 7px solid var(--m2); outline: 2px solid #2e2c33; outline-offset: -1px; }
+.c3slat { border: 2.5px solid #2e2c33; border-width: 1px 2.5px;
+  background: linear-gradient(90deg, transparent 17%, var(--m2) 17% 18.5%, var(--m1) 18.5% 22%, var(--m2) 22% 23.5%, transparent 23.5% 76.5%, var(--m2) 76.5% 78%, var(--m1) 78% 81.5%, var(--m2) 81.5% 83%, transparent 83%),
+    linear-gradient(rgba(0, 0, 0, var(--sh)), rgba(0, 0, 0, var(--sh))), linear-gradient(var(--hi), color-mix(in srgb, var(--hi) 55%, var(--lo))); }
+.c3cap { border: 2.5px solid #2e2c33; border-bottom: 0; border-radius: 999px 999px 0 0; box-shadow: inset 0 0 0 4px var(--m2);
+  background: linear-gradient(rgba(0, 0, 0, .25), rgba(0, 0, 0, .25)), repeating-linear-gradient(180deg, transparent 0 14px, rgba(0, 0, 0, .25) 14px 16px), linear-gradient(var(--hi), var(--lo)); }
+.c3lining { background: repeating-linear-gradient(90deg, transparent 0 28px, rgba(0, 0, 0, .3) 28px 30px), var(--lin); }
+.c3lock { position: absolute; left: 50%; top: 3px; width: 30px; height: 36px; margin-left: -15px; border-radius: 6px; border: 2.5px solid #2e2c33; background: linear-gradient(var(--m1), var(--m2)); z-index: 1; }
+.c3lock::after { content: ""; position: absolute; left: 50%; top: 9px; width: 11px; height: 13px; margin-left: -5.5px; background: var(--gem); border: 1.5px solid #2e2c33; clip-path: polygon(50% 0, 100% 40%, 50% 100%, 0 40%); }
+.c3gem { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--gem); border: 2px solid #2e2c33; display: none; }
+.t-epic .c3gem, .t-legendary .c3gem { display: block; }
+.c3ck { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 calc(1px + var(--lv) * 5px) var(--lit)); }
+.c3ck .ck { opacity: 0; transition: opacity .08s; }
+.c3ck .ck.on { opacity: 1; }
+.c3ck path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.c3ck path:first-child { stroke: #2e2c33; stroke-width: 3.4; }
+.c3ck path:last-child { stroke: var(--lit); stroke-width: 1.3; opacity: calc(.35 + var(--lv) * .65); }
+.cvaura { position: absolute; left: 50%; top: 110px; width: 340px; height: 340px; margin: -170px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--lit), color-mix(in srgb, var(--lit) 40%, transparent) 35%, transparent 68%); opacity: calc(var(--lv) * .85); }
+.cvstage.t-legendary .cvaura { opacity: calc(.3 + var(--lv) * .6); }
+.cvbeam { position: absolute; left: 50%; bottom: 130px; width: 190px; height: 320px; margin-left: -95px; pointer-events: none; transform-origin: 50% 100%; transform: scaleY(0); opacity: 0;
+  background: linear-gradient(0deg, color-mix(in srgb, #fff 55%, var(--beam, var(--lit))), var(--beam, var(--lit)) 30%, transparent);
+  clip-path: polygon(38% 100%, 62% 100%, 100% 0, 0 0); -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+  transition: background .4s; }
+.cvstage.open .cvbeam { animation: cvbeam .7s cubic-bezier(.2, 1.4, .5, 1) both, cvbeamglow 1.6s .7s ease-in-out infinite; }
+@keyframes cvbeam { from { transform: scaleY(0) scaleX(.4); opacity: 0; } to { transform: none; opacity: .8; } }
+@keyframes cvbeamglow { 0%, 100% { opacity: .8; transform: none; } 50% { opacity: .55; transform: scaleX(.92); } }
+.cvflash { position: absolute; inset: -60px -20px; pointer-events: none; opacity: 0; z-index: 4; background: radial-gradient(circle at 50% 46%, #fff, var(--lit) 22%, transparent 62%); }
+.cvstage.flash .cvflash { animation: cvflash .85s ease-out both; }
+@keyframes cvflash { 0% { opacity: 0; } 8% { opacity: 1; } 100% { opacity: 0; } }
+.cvp { position: absolute; z-index: 5; pointer-events: none; border-radius: 1px; box-shadow: 0 0 0 1px rgba(46, 44, 51, .5); }
+.cvp.star { border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+.cvsub .cvpips { display: inline-flex; gap: 6px; margin-left: 8px; vertical-align: -1px; }
+.cvpips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--amber); box-sizing: border-box; transition: background .1s, transform .15s; }
+.cvpips i.on { background: var(--amber); transform: scale(1.25); }
+@media (max-width: 420px) { .cvstage { height: 330px; } .cvchest { top: 44px; } .cvstage.open .cvchest { transform: translateY(54px) scale(.66); } }
+@media (prefers-reduced-motion: reduce) { .cvchest, .cvreel.rise, .cvstage.open .cvbeam, .cvstage.flash .cvflash { transition: none; animation: none; } .cvstage.open .cvbeam { transform: none; opacity: .7; } }
+/* The opener gives the stage what is left of a short window: the chest and reel shrink together about their middle. */
+@media (max-height: 640px) { .opener > .cvstage { scale: .86; } }
+@media (max-height: 560px) { .opener > .cvstage { scale: .74; } }
+@media (max-height: 400px) { .opener > .cvstage { scale: .8; margin-block: -30px; } }
 
 /* Look popup (from a lobby): the Locker in a box. */
 .lkpop { --askfoot: 12px; height: min(46rem, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; text-align: left; padding: 0; }
@@ -369,7 +428,7 @@ body:has(.tablecol) .cratenote { bottom: auto; top: calc(62px + env(safe-area-in
 .cratenote .lkbox { width: 48px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cvtile.won, .cvwon, .cvprize, .hvlist li, .opener::after, .cratenote, .cvcrate, .lkcrate.flash, .lkask, .bpbar .fill { animation: none !important; }
+  .cvtile.won, .cvwon, .cvprize, .hvlist li, .opener::after, .cratenote, .lkcrate.flash, .lkask, .bpbar .fill { animation: none !important; }
 }
 
 /* Home's rewards row above the logo (locker.js rewardsRow): the Stacker Pass (your tier, the bar, the next reward, days
@@ -456,7 +515,6 @@ body.docked #invites .ivx::before { content: "✕"; font-size: .85rem; color: va
 .wvwho b { display: block; font: 900 1.6rem var(--display); text-transform: uppercase; letter-spacing: .03em; }
 .wvav { width: 72px; height: 72px; flex: none; } .wvav svg { width: 100%; height: 100%; display: block; }
 #watchview { z-index: 2100; } /* over the tutorial's tips too */
-#watchview .cvcrate { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .wibar { animation: none; } }
 /* Card inspect (locker.js inspect): a card you hold, large on a dimmed backdrop. Pressed or dragged across, it tilts
    away from the touch (--rx/--ry, set from the pointer) about its centre under perspective, and eases back flat when
@@ -487,3 +545,49 @@ body.docked #invites .ivx::before { content: "✕"; font-size: .85rem; color: va
 
 /* Someone else's Locker (#locker=NAME): read-only, so the how-to lines about your own items go. */
 .lkpeek .lkpane p.aside:not(.lkbombnow) { display: none; }
+
+/* Fragment roulette (#roulette, roulette.js): the wheel turns under a fixed pointer; the spin is an animation a
+   reopened page can resume (roulette.js sets --from, --to and a negative delay). */
+.roulette .panel { text-align: center; }
+.rlbal { margin: 0 0 6px; } .rlbal b { font: 900 2.2rem var(--display); color: var(--amber); }
+.rlstage { position: relative; width: min(300px, 78vw); aspect-ratio: 1; margin: 22px auto 6px; }
+.rlwheel { width: 100%; height: 100%; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .55)); }
+.rlwheel.spinning { animation: rlspin var(--ms) cubic-bezier(.12, .7, .15, 1) forwards; }
+.rlwheel svg { display: block; width: 100%; height: 100%; }
+@keyframes rlspin { from { transform: rotate(var(--from)); } to { transform: rotate(var(--to)); } }
+.rlptr { position: absolute; left: 50%; top: -10px; z-index: 1; width: 0; height: 0; margin-left: -13px; border: 13px solid transparent; border-top: 24px solid var(--amber); border-bottom: 0; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
+.rlres { min-height: 1.6em; margin: 6px 0 4px; font-size: 1.05rem; }
+.rlres.win b { color: #4fd18b; } .rlres.lose b { color: var(--mute); }
+.rlres.bust { color: #ff5a6a; animation: rlbust .5s ease-out; } .rlres.bust b { font: 900 1.4rem var(--display); margin-right: 6px; }
+@keyframes rlbust { 0%, 100% { transform: none; } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+.rlhist { display: flex; justify-content: center; gap: 4px; min-height: 14px; margin-bottom: 10px; }
+.rlhist i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(228, 174, 57, .6); }
+.rlhist .rl-red { background: #c8343e; } .rlhist .rl-black { background: #211f27; } .rlhist .rl-green { background: #1f9d55; } .rlhist .rl-skull { background: #4a1f6e; }
+.rlstake { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-bottom: 10px; }
+.rlstake > b { min-width: 3.5ch; font: 900 1.6rem var(--display); }
+.rlbets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rlbet { display: grid; gap: 2px; padding: 12px 6px; color: #fff; border: 2px solid rgba(255, 255, 255, .15); }
+.rlbet b { font: 900 1.2rem var(--display); text-transform: uppercase; } .rlbet span { font-size: .75rem; opacity: .85; }
+.rlbet.rl-red { background: #c8343e; } .rlbet.rl-black { background: #211f27; } .rlbet.rl-green { background: #1f9d55; }
+.rlbet:disabled { opacity: .45; }
+.rlrules { margin: 12px 0 0; }
+@media (prefers-reduced-motion: reduce) { .rlwheel.spinning { animation: none !important; transform: rotate(var(--to)); } .rlres.bust { animation: none; } }
+
+/* Trades (trades.js): a popup over the Locker. */
+.cvbox.trbox { width: min(620px, 100%); max-height: min(90dvh, 900px); overflow-y: auto; text-align: left; }
+.trhd { display: flex; align-items: center; gap: 10px; } .trhd h2 { flex: 1; margin: 0; } .trhd .backlink { background: none; border: 0; padding: 0; cursor: pointer; }
+.trbox h3 { margin: 18px 0 6px; font-size: .95rem; }
+.trfriends { display: flex; flex-wrap: wrap; gap: 6px; }
+.troffer { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: rgba(0, 0, 0, .25); }
+.trwho { display: block; margin-bottom: 6px; }
+.trside { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 8px; margin: 4px 0; }
+.trminis { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.trmini { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; border-bottom: 3px solid var(--rc); background: rgba(255, 255, 255, .05); }
+.trmini .lkic { width: 36px; height: 36px; } .trmini .lkic > svg:not(.card) { width: 36px; height: 36px; } .trmini .card { --cw: 24px; }
+.trfrags { padding: 3px 8px; border-radius: 99px; background: rgba(228, 174, 57, .18); color: var(--amber); font-weight: 700; font-size: .8rem; }
+.trsum { padding: 8px 12px; border-radius: 8px; background: rgba(0, 0, 0, .25); margin-top: 10px; }
+.trfragrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.trfragrow input { width: 100%; }
+.trtile.on { box-shadow: 0 0 0 3px var(--amber); }
+.trbox .actions { margin-top: 14px; }
+@media (max-width: 480px) { .trfragrow { grid-template-columns: 1fr; } }
