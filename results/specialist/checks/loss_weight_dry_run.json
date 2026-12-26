@@ -1,0 +1,44 @@
+{
+  "full_weight_run": "4p1d_dmc_teapot_a24_u56250_seed24_exit-control",
+  "lower_weight_run": "4p1d_dmc_teapot_a24_u37500_seed24_exit",
+  "checkpoints": [
+    35000,
+    36250,
+    37500
+  ],
+  "matches": 2000,
+  "match_seed": 50,
+  "decisions": 443805,
+  "comparisons": {
+    "blended": {
+      "full_weight": 0.38779063247051077,
+      "lower_weight": 0.38686176563971664,
+      "gap": -0.0009288668307940094,
+      "low": -0.001425398080132104,
+      "high": -0.00044228511786851486
+    },
+    "points": {
+      "full_weight": 0.2873487626557217,
+      "lower_weight": 0.286102822097127,
+      "gap": -0.0012459405585951962,
+      "low": -0.0016753187568437262,
+      "high": -0.0008095578070438257
+    },
+    "elo": {
+      "full_weight": 0.32395921225314733,
+      "lower_weight": 0.3227113101516981,
+      "gap": -0.0012479021014490286,
+      "low": -0.001697954332602938,
+      "high": -0.000798864726402325
+    },
+    "win": {
+      "full_weight": 0.704776183601634,
+      "lower_weight": 0.7041643910580582,
+      "gap": -0.0006117925435732286,
+      "low": -0.0012400652182255178,
+      "high": 2.2453155762117075e-05
+    }
+  },
+  "git_commit": "842524eb320ad6baf2778851c838f656db423bd9",
+  "uncommitted_changes": false
+}
