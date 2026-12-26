@@ -670,8 +670,8 @@ export function roundStarts(history, cardsLeft) {
 }
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
-// ending: ms since the hand ended (its last play is on the table), else null.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premoves = [], passAll = false, pending, sheet = null, prefs = {}, holding = null, status = "", clockLeft = null, sheetEl = 0, pmEl = null, pile = [], land = null, burn = null, milk = [], history = 5, dealt = null, ending = null, watch = null, emotes = {}, menu = null, fx = {}, typing = new Set(), tray = { up: true, el: null } }) {
+// ending: ms since the hand ended (its last play is on the table), else null. hold: ms a bomb's show keeps it there past the usual.
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premoves = [], passAll = false, pending, sheet = null, prefs = {}, holding = null, status = "", clockLeft = null, sheetEl = 0, pmEl = null, pile = [], land = null, burn = null, milk = [], history = 5, dealt = null, ending = null, hold = 0, watch = null, emotes = {}, menu = null, fx = {}, typing = new Set(), tray = { up: true, el: null } }) {
   // watch (spectate): { view: the seat drawn at the bottom with its hand open, you: your own seat or null }.
   // tray: your hand's tray (a scene draws it: Casino's), up (you hold a hand or watch one) or down (you're out); el: ms
   // since it started to slide there, null once it has (the column is marked trayin / trayout, settled down trayaway)
@@ -783,7 +783,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     : sheet === "settings" ? quickSettingsHtml({ prefs, autoPass, watch }) : "";
   const sheetHtml = sheetBody ? `<div class="sheetwrap" data-out data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet ${sheet}" role="dialog" aria-modal="true" aria-label="${sheet === "stats" ? "Game stats" : "Settings"}" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
-  return `${mbar}${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms"` : ""}>
+  return `${mbar}${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms;--hold:${hold}ms"` : ""}>
 <div class="tablecol${tray.el === null ? (tray.up ? "" : " trayaway") : tray.up ? " trayin" : " trayout"}"${tray.el === null ? "" : ` style="--tel:${Math.round(tray.el)}ms"`}>${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, me, n))}
 <p class="note" role="status">${esc(note)}</p>
 <div class="handtop">${turnbar}${pmRow}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div><div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${youOut || hand}</div>

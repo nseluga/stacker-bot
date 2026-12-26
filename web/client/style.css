@@ -278,7 +278,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .tablecol .hand { padding-top: 26px; min-height: 120px; }
 
 /* end of hand: the last play lands and holds, the table dims, then the results come in as a page does (motion.js arrive) */
-.tablegrid.ending { animation: tableout .35s ease-in calc(1250ms - var(--el)) forwards; }
+.tablegrid.ending { animation: tableout .35s ease-in calc(1250ms + var(--hold, 0ms) - var(--el)) forwards; }
 @keyframes tableout { to { opacity: 0; transform: translateY(-10px) scale(.985); } }
 .overgrid.reveal .standings tbody tr { animation: rowin .4s ease-out calc(var(--d) - var(--el)) backwards; }
 @keyframes rowin { from { opacity: 0; transform: translateX(-10px); } }

@@ -539,7 +539,10 @@ const net = createNet({
     } else if (m.type === "lobby") {
       if (m.phase === "hand" && matchDone(S.lobby)) S.handScores.clear(); // Play again: a new match, a new average
       S.lobby = m;
-      if (m.phase === "hand" || m.phase === "lobby") { S.over = null; S.final = null; S.reviewing = false; }
+      if (m.phase === "hand" || m.phase === "lobby") {
+        if (S.final) (S.pile = []), (S.trick = []), (S.milk = []); // the finished hand's: a set-up position deals onto a table that isn't empty
+        S.over = null; S.final = null; S.reviewing = false;
+      }
       if (m.phase === "lobby") (S.st = null), S.handScores.clear(), (S.passAll = false);
       if (m.phase === "matchOver") S.passAll = false; // "pass every turn" lasts one match
       if (route().lobbyCode) S.error = "";
@@ -1286,7 +1289,7 @@ function drawScreen() {
         // a finished trick held on the table: ms since it ended (render.js marks it .burn, a hook for a scene)
         burn: !ending && !st.table && performance.now() < S.holdUntil ? performance.now() - (S.holdUntil - HOLD_MS) : null,
         milk: ending || st.table || performance.now() < S.holdUntil ? S.milk : [],
-        dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal - (holdMs() - HOLD_MS) : null, tray: { up: trayUp, el: trayEl },
+        dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null, hold: holdMs() - HOLD_MS, tray: { up: trayUp, el: trayEl },
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,
       })));
       hintCards();
