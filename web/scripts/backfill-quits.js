@@ -84,7 +84,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const f of [...fixes].sort((a, b) => b.quits - a.quits).slice(0, 12)) console.log(`  ${f.quits} quits: ${show(f.before)} -> ${show(f.after)}`);
   console.log(`${fixes.length} people to tell, ${fixes.filter((f) => f.quits).length} with quits`);
   const lockerFile = path.join(dir, "lockers.jsonl"), lockers = read(lockerFile);
-  const crates = crateLines(lockers.map((s) => JSON.parse(s)), texts.map((s) => JSON.parse(s)));
+  const crates = crateLines(lockers.map((s) => JSON.parse(s)), merged.map((s) => JSON.parse(s)));
   console.log(`${crates.length} epic crates`);
   if (process.argv.includes("--write")) {
     // Lockers first: if this stops in between, a second run skips the crates already given and still adds the quits.

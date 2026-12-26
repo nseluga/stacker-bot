@@ -132,7 +132,9 @@ test("the apology: each person's own count, before and after, in their profile a
   const sent = [];
   const s = await startServer({ models: [], rulers: {}, resultsFile: file, gamesFile: null, lockerFile: join(dir, "l.jsonl"), sourcesFile: null, debuts: {}, now, notice: NOTICE, push: async (token, m) => (sent.push([token.slice(0, 2), m.title, m.body]), "ok") });
   servers.push(s);
-  s.remindCrates(); await sleep(30); s.remindCrates(); await sleep(30);
+  s.remindCrates();
+  for (let i = 0; i < 400 && sent.length < 3; i++) await sleep(5);
+  await sleep(100); s.remindCrates(); await sleep(100); // once each
   assert.equal(sent.length, 3);
   const body = (tok) => sent.find((x) => x[0] === tok)[2], q = of(Q);
   assert.ok(body("ab").includes(`You did this 2 times this season. We've now added those matches, which changed your rating:\nRating: ${q.before.rating} → ${q.after.rating}\nLeaderboard place: #${q.before.rank} → #${q.after.rank}`), body("ab"));

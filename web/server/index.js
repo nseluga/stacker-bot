@@ -257,8 +257,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   let reportsFrom = 0, reportsIn = 0;
   seasonTimer.unref?.();
   const seasonMsg = () => ({ season: board.season, seasonEnds: board.seasonEnds });
-  // Who the apology is for: everyone given its crate, with what it did to them this season if they were on the board.
-  const fixOf = (pid) => (locker.giftDone(pid, SORRY.key) ? board.fixOf(pid) ?? {} : null);
+  // Who the apology is for, while its season runs: everyone given its crate, with what it did to them this season if they were on the board.
+  const fixOf = (pid) => (board.season === NOTICE.season && locker.giftDone(pid, SORRY.key) ? board.fixOf(pid) ?? {} : null);
   const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), fix: fixOf(pid), ...seasonMsg() }); // your own only
   // One name a season, picked before the first table (PROTOCOL.md, "Season names"). No pid is never rated and needs none.
   const NO_NAME = "pick your season name first";
@@ -447,7 +447,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (!push || hour < 17 || hour >= 21) return;
     for (const pid of board.pushIds()) {
       if (online.has(pid) || !devicesOf(pid).length || locker.toldOn(pid, day)) continue;
-      const fix = notice && board.season === notice.season && !locker.toldNotice(pid, notice.key) && fixOf(pid);
+      const fix = notice && !locker.toldNotice(pid, notice.key) && fixOf(pid);
       if (fix) {
         locker.told(pid, day, null, t);
         notify(pid, { title: notice.title, body: notice.body(fix) })
