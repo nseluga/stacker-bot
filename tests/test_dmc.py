@@ -43,9 +43,9 @@ Many processes: two actors both deliver samples, the actors' net ends equal to t
 the last checkpoint holds the learner's weights, and a used run directory is refused.
 The split: the training code never names the sealed deals; the script refuses seeds 0-2.
 The device: on a machine with no CUDA GPU the script refuses --device cuda before it makes a run.
-On a machine with one (teapot): an update on the GPU gives the CPU's loss; after a GPU run the
-learner is on the GPU, the actors' net is on the CPU in shared memory with the same weights, and
-every checkpoint is held on the CPU.
+On a machine with one (teapot): an update on the GPU gives the CPU's loss, for a plain net and for a
+match net, whose blended values also match; after a GPU run the learner is on the GPU, the actors'
+net is on the CPU in shared memory with the same weights, and every checkpoint is held on the CPU.
 Seeds start at 10: seeds 0-2 are kept for confirm runs.
 """
 
@@ -286,9 +286,9 @@ TRAINING_CODE_FILES = ("src/stacker/dmc.py", "scripts/train_dmc.py")
 # A test seed (rule 2: 0-2 are for confirm runs) and the run name the refused run would take.
 REFUSED_SEED = 2
 REFUSED_RUN_NAME = "gate_refused_test_seed"
-# The largest gap allowed between one update's loss on the GPU and on the CPU. The two do the
-# same 32-bit sums in a different order, so the last digits differ; a wrong batch or a wrong
-# net gives a gap thousands of times larger.
+# The largest gap allowed between one update's loss, or a match net's value of a move, on the GPU and
+# on the CPU. The two do the same 32-bit sums in a different order, so the last digits differ; a
+# wrong batch or a wrong net gives a gap thousands of times larger.
 DEVICE_LOSS_TOLERANCE = 1e-5
 # Marks a gate that needs a GPU. Checked when pytest collects the file.
 needs_cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="no CUDA GPU here")
@@ -2194,6 +2194,44 @@ def test_gpu_update_gives_the_cpu_loss():
     # The update happened on the GPU: the net was not pulled back to the CPU to match the batch.
     for name, parameter in gpu_net.named_parameters():
         assert parameter.device.type == "cuda", name
+
+
+@needs_cuda
+def test_gpu_match_net_gives_the_cpu_values_and_loss():
+    # catches: the blend or win's loss weight left on the CPU when the net moves to the GPU, or a GPU
+    # loss that is not the CPU's. The plain net's gate above has neither a blend nor a loss weight.
+    # The blend is uneven and the weight is not 1, so a setting lost on the way to the GPU shows.
+    torch.manual_seed(DEV_SEED)
+    cpu_net = QNet(head=HEAD_MATCH, match_blend=MATCH_ARM_BLEND)
+    gpu_net = QNet(head=HEAD_MATCH, match_blend=MATCH_ARM_BLEND)
+    gpu_net.load_state_dict(cpu_net.state_dict())
+    # Moved before the optimizer is built, as train does.
+    gpu_net.to("cuda")
+
+    # One hand in the middle of a match, so the score inputs and all three targets are in use.
+    rng = random.Random(DEV_SEED)
+    state = new_hand(NUM_PLAYERS, rng)
+    state.match_scores = list(UNEVEN_MATCH_SCORES)
+    samples, _ = self_play_hand(state, cpu_net, EPSILON, rng)
+
+    # The blended values the moves are picked by. The loss does not read the blend, so it cannot
+    # show a wrong one. Read before the updates, while both nets still hold the same weights.
+    net_inputs, _, _ = collate_samples(samples)
+    gpu_inputs = []
+    for tensor in net_inputs:
+        gpu_inputs.append(tensor.to("cuda"))
+    with torch.no_grad():
+        cpu_values = cpu_net(*net_inputs)  # [B, 1]
+        gpu_values = gpu_net(*gpu_inputs)
+    assert torch.allclose(gpu_values.cpu(), cpu_values, rtol=0.0, atol=DEVICE_LOSS_TOLERANCE)
+
+    cpu_loss, _ = learner_step(
+        cpu_net, control_optimizer(cpu_net), samples, win_loss_weight=TEST_WIN_LOSS_WEIGHT
+    )
+    gpu_loss, _ = learner_step(
+        gpu_net, control_optimizer(gpu_net), samples, win_loss_weight=TEST_WIN_LOSS_WEIGHT
+    )
+    assert abs(gpu_loss - cpu_loss) <= DEVICE_LOSS_TOLERANCE
 
 
 @needs_cuda
