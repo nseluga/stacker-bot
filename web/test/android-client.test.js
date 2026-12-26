@@ -21,8 +21,8 @@ test("store popups: Google Play on Android, the App Store on iOS, a reload in a 
 
 test("platform branches: the ios class and the App Store version check are iOS only; the updater reports in on both", () => {
   const block = cut(app, 'if (PLATFORM === "ios") document', "const ota = ");
-  const check = cut(app, 'if (PLATFORM === "ios") Promise.all', "catch(() => {});");
-  assert.match(check, /itunes\.apple\.com/);
+  assert.match(cut(app, "const storeCheck = ", "catch(() => {});"), /itunes\.apple\.com/);
+  assert.deepEqual(app.match(/^.*storeCheck\(\).*$/gm).map((l) => l.startsWith('if (PLATFORM === "ios") ')), [true]);
   assert.equal(app.match(/itunes\.apple\.com/g).length, 1);
   for (const [platform, ios, ready] of [["ios", true, 1], ["android", false, 1], ["web", false, 0]]) {
     const classes = new Set();

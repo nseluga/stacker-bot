@@ -37,6 +37,7 @@ const S = {
   muted: new Set((() => { try { return JSON.parse(pref.get("muted")) ?? []; } catch { return []; } })()), // leaderboard (else table) names whose messages you hide
   menu: null, // the seat whose name menu (Mute / Report) is open
   reported: new Set(), // "CODE:seat" you reported, so the button says so
+  store: null, // a newer App Store version whose popup is waiting for a calm home screen
   gate: null, // a blocking screen: { kind: "update" } or { kind: "name", retry, name, err, pending }
   retry: null, // the last create / join sent, replayed once this season's name is picked
   agents: [], models: [], handScores: new Map(), // your dealt hands' strength this match: hand key → score 0-100
@@ -1758,9 +1759,15 @@ const TARGETS = { cards: ".hand button.hint", play: '[data-act="play"]', pass: '
 const targets = (at) => (at ? [...document.querySelectorAll(at.startsWith("seat") ? `.pod[data-seat="${at.slice(4)}"]` : TARGETS[at] ?? at)] : []);
 function updateCoach() {
   const c = coachNow();
+  // A table link or notification tapped under the new-version popup: it goes back to waiting for home.
+  if (S.gate?.kind === "store" && !route().home) (S.store = S.gate.version), (S.gate = null), drawGate();
   // A waiting gift popup (locker.js) shows on home only, once the tutorial and the tour are over: never over a table or
   // a friend's invite.
-  if (!c && S.tour === null && !S.quick && !S.gate && !S.joined && !S.pending && route().home && location.hash !== "#tutorial") showGift(!!S.profile?.played);
+  if (!c && S.tour === null && !S.quick && !S.gate && !S.joined && !S.pending && route().home && location.hash !== "#tutorial") {
+    if (!S.store) showGift(!!S.profile?.played);
+    // A newer app is out (storeCheck, below). The gate draws over these popups, so it waits for the first redraw after they close.
+    else if (!document.querySelector(".crateview:not([hidden]), #cardinspect:not([hidden])")) (S.gate = { kind: "store", version: S.store }), (S.store = null), drawGate();
+  }
   if (!c) return showTip(null);
   if (c.key !== S.tipKey) (S.tipKey = c.key), (S.tipI = 0);
   const i = Math.min(S.tipI, c.tips.length - 1), last = i === c.tips.length - 1;
@@ -1914,9 +1921,13 @@ const otaReady = (b) => { if (b?.id && (b.status === "pending" || b.status === "
 ota?.addListener?.("updateAvailable", (e) => otaReady(e?.bundle));
 ota?.getNextBundle?.().then(otaReady).catch(() => {}); // downloaded before this listener existed
 addEventListener("hashchange", otaApply);
-// iOS app: a newer shell on the App Store gets a popup on launch (over-the-air updates cannot change the shell).
+// iOS app: a newer shell on the App Store gets a popup (over-the-air updates cannot change the shell), once per version
+// per launch. Checked on launch and on every return to the app, which iOS can keep in memory for days; updateCoach
+// shows it once home is calm. t= makes each URL new: Apple lets phones and its own caches keep an answer for a day.
 // Not on Android: the App Store's version number says nothing about the one on Google Play.
-if (PLATFORM === "ios") Promise.all([
+let storeSeen = null;
+const storeCheck = () => Promise.all([
   window.Capacitor.Plugins?.CapacitorUpdater?.getBuiltinVersion?.().then((r) => r?.version),
-  fetch("https://itunes.apple.com/lookup?bundleId=org.stackerbot.app&country=us").then((r) => r.json()).then((d) => d.results?.[0]?.version),
-]).then(([mine, store]) => { if (mine && store && newerVersion(store, mine) && !S.gate) { S.gate = { kind: "store", version: store }; render(); } }).catch(() => {});
+  fetch(`https://itunes.apple.com/lookup?bundleId=org.stackerbot.app&country=us&t=${Date.now()}`).then((r) => r.json()).then((d) => d.results?.[0]?.version),
+]).then(([mine, store]) => { if (mine && store && store !== storeSeen && newerVersion(store, mine)) { S.store = storeSeen = store; updateCoach(); } }).catch(() => {});
+if (PLATFORM === "ios") storeCheck(), document.addEventListener("visibilitychange", () => { if (!document.hidden) storeCheck(); });
