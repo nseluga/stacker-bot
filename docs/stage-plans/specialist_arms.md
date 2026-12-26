@@ -236,6 +236,8 @@ ExIt rows were raised 2026-12-24: play-outs add about 29 moves to a 43-move hand
 
 **Probe, 2026-12-25 (24 actors, 400 updates each):** control 8,153 rows/s, ExIt 5,429. With 6% added for a real run, ExIt's 120M rows take about 6.5 h. The control trains 180M rows (56,250 updates) in the same time, and its 37,500-update checkpoint gives the equal-rows comparison.
 
+**Match arms probe, 2026-12-26 (teapot, commit `89afa96`):** arm B trains at 8,147 rows/s with 24 actors, the control's speed (8,153), so one 32M arm takes about 67 minutes. With 36 workers, 360 matches took 228 s at the nets table and 123 s at the styles table; the match net plays as fast as the control. 4,000 matches at both tables take about 65 minutes per net, so the control plus five arms need about 6.5 hours, under the 8-hour limit: 4,000 stands. The loss weight test takes about 4 minutes.
+
 Every run first gets a 2-minute training and testing probe on teapot, an ETA in PST and EST, and Nate's yes. Test sizes are set from the spread between control nets, before any arm is read. New dev deals use seeds 50 and up.
 
 ## Outcomes
