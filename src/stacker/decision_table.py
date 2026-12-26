@@ -16,7 +16,7 @@ import torch
 from stacker.cards import CONFIGS, Card, deal_from_order
 from stacker.encode import encode_decision
 from stacker.game import PASS, HandState, apply_action, legal_actions, observe, play_out, points
-from stacker.net import collate_decisions
+from stacker.net import HEAD_MATCH, collate_decisions
 from stacker.style_profiles import pattern_label
 
 # The pattern kind written for a pass, so every row has a kind and passes can be counted with plays.
@@ -40,7 +40,7 @@ def action_text(action):
 def net_q_values(net, history_window, observation, actions):
     """
     The net's Q for every legal action of one decision: its predicted final points for the
-    acting seat if that action is played.
+    acting seat if that action is played. For a net with the match head, the blend of its outputs.
     net, history_window: as dmc.load_checkpoint_net returns them.
     observation, actions: as play_out passes them to an agent.
     Returns a list of K floats, entry i scoring actions[i].
@@ -48,7 +48,11 @@ def net_q_values(net, history_window, observation, actions):
     that agent plays. Unlike that agent, a forced turn (K = 1) is scored too, so the table
     has the net's value estimate at every position.
     """
-    decision = encode_decision(observation, actions, history_window)
+    # A net with the match head also reads the match scores, as it does when it plays.
+    with_match_scores = net.head == HEAD_MATCH
+    decision = encode_decision(
+        observation, actions, history_window, with_match_scores=with_match_scores
+    )
     # A batch of one decision has no padded action rows, so every output is a real action's Q.
     batch = collate_decisions([decision])
     # no_grad: scoring never trains, so torch keeps no record for gradients.

@@ -22,7 +22,8 @@ table. The pieces, in build order:
   named. Per-seat blocks are in relative slot order and padded to 8 slots (7 opponents), so a
   4-player game leaves slots 4–7 at 0 and the shape never changes.
 - The match scores: a separate block for match-aware nets only, one one-hot row per seat, my own
-  score first. It is not part of the state vector, so nets that ignore the match are unchanged.
+  score first. encode_decision puts it after the state vector when asked, so nets that ignore the
+  match are unchanged.
 - The decision: encode_decision bundles state, history, mask and one row per legal action. It is
   the one call actors and the learner use, so the encoding has a single entry point.
 
@@ -361,7 +362,9 @@ def encode_match_scores(observation):
     return score_rows.reshape(-1)
 
 
-def encode_decision(observation, actions, window=HISTORY_WINDOW, oracle_block=None):
+def encode_decision(
+    observation, actions, window=HISTORY_WINDOW, oracle_block=None, with_match_scores=False
+):
     """
     Encodes one decision: what the seat sees, plus every action it may take.
     observation: an Observation. actions: the legal actions, as from legal_actions (K of them).
@@ -369,9 +372,11 @@ def encode_decision(observation, actions, window=HISTORY_WINDOW, oracle_block=No
     oracle_block: None, or float32 [CARD_GRID_SIZE, MAX_PLAYERS] from oracle.oracle_owner_block,
       the true owners of some unseen cards (oracle-input arms only). The caller builds it, since
       only the caller can see the real deal.
+    with_match_scores: True for a net with the match head, which reads the match scores too.
     Returns (state, history, mask, action_matrix):
       state float32 [STATE_DIM], or [STATE_DIM + CARD_GRID_SIZE * MAX_PLAYERS] with an oracle
-      block; history float32 [window, MOVE_DIM]; mask bool [window];
+      block, or [STATE_DIM + MATCH_SCORES_DIM] with match scores;
+      history float32 [window, MOVE_DIM]; mask bool [window];
       action_matrix float32 [K, ACTION_DIM], row i = actions[i], so an argmax over the K
       Q values indexes straight back into actions.
     K is not padded here: padding a batch to its longest K belongs to the learner.
@@ -384,6 +389,9 @@ def encode_decision(observation, actions, window=HISTORY_WINDOW, oracle_block=No
     if oracle_block is not None:
         assert oracle_block.shape == (CARD_GRID_SIZE, MAX_PLAYERS)
         state = np.concatenate([state, oracle_block.reshape(-1)])
+    # The match scores go in the same place. No net reads both blocks: QNet refuses that.
+    if with_match_scores:
+        state = np.concatenate([state, encode_match_scores(observation)])
 
     action_matrix = np.zeros((len(actions), ACTION_DIM), dtype=np.float32)
     for index, action in enumerate(actions):

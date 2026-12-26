@@ -66,6 +66,7 @@ from stacker.net import (
     DEFAULT_HISTORY_HIDDEN,
     DEFAULT_MLP_WIDTH,
     HEAD_CLASSIFIER,
+    HEAD_MATCH,
     HEAD_MSE,
     QNet,
     collate_decisions,
@@ -282,13 +283,15 @@ def load_checkpoint_net(path, config):
     # other run, older ones included, is an mse net. A wrong head also fails loudly, since the
     # last layer's size (1 or 3 outputs) would not match the saved weights. The oracle width is
     # read the same way: only an oracle arm's config has oracle_ranks, and a wrong width fails
-    # on the first layer's size.
+    # on the first layer's size. The blend is only in a match net's config. It is not in the saved
+    # weights, so it must come from here; QNet refuses a match head without one.
     net = QNet(
         width=net_config["width"],
         hidden_layers=net_config["hidden_layers"],
         history_hidden=net_config["history_hidden"],
         head=config.get("head", HEAD_MSE),
         oracle_dim=oracle_dim_of(oracle_ranks_of(config)),
+        match_blend=config.get("match_blend"),
     )
     # map_location: a checkpoint is saved from the CPU copy, but loading must not depend on it.
     # weights_only: the file holds tensors only, so torch refuses to run any code stored in it.
@@ -307,8 +310,12 @@ def checkpoint_agent(net, history_window, observation, actions, rng):
     observation, actions, rng: as play_out passes them. Returns one of actions.
     A forced turn (one legal action) returns it without calling the net; equal scores go to the
     lowest index; no gradients are recorded. All three are choose_action's own behaviour.
+    A net with the match head also gets the match scores the seat sees.
     """
-    decision = encode_decision(observation, actions, history_window)
+    with_match_scores = net.head == HEAD_MATCH
+    decision = encode_decision(
+        observation, actions, history_window, with_match_scores=with_match_scores
+    )
     # With epsilon 0 choose_action still draws one number from rng on a turn with a choice, and
     # then never takes the random branch. The draw is the same on every replay of a deal.
     index = choose_action(net, decision, EVAL_EPSILON, rng)
@@ -484,7 +491,9 @@ def self_play_hand(
     heuristic-chair arm; three fixed seats with a frozen policy is best-response training
     (Stage 2, model page module `fixed`).
     state: a HandState, already dealt (changed in place, as play_out does).
-    q_net: a QNet. epsilon: exploration probability, passed to choose_action.
+    q_net: a QNet. With the match head, each net decision's state also carries state.match_scores as
+      its seat sees them, and state_vector below is STATE_DIM + MATCH_SCORES_DIM wide.
+    epsilon: exploration probability, passed to choose_action.
     rng: a random.Random; drives every random pick in the hand.
     history_window: int, moves of history each decision is encoded with (H below).
     fixed_seats: tuple of int seats in range(len(state.hands)); empty means every seat is the
@@ -522,6 +531,9 @@ def self_play_hand(
     if exit_rng is not None and (len(fixed_seats) > 0 or len(oracle_ranks) > 0):
         raise ValueError("exit_rng is only for self-play with no fixed seats and no oracle ranks")
 
+    # The net's own head decides, so a match net cannot be run without its scores by mistake.
+    with_match_scores = q_net.head == HEAD_MATCH
+
     # Filled by the agent below while the hand is played. The return is not known yet, so each
     # record keeps the seat, to look its score up afterwards.
     records = []
@@ -534,7 +546,9 @@ def self_play_hand(
         oracle_block = None
         if len(oracle_ranks) > 0:
             oracle_block = oracle_owner_block(state, observation.seat, oracle_ranks)
-        decision = encode_decision(observation, actions, history_window, oracle_block)
+        decision = encode_decision(
+            observation, actions, history_window, oracle_block, with_match_scores
+        )
         index, q_values = choose_action_with_scores(q_net, decision, epsilon, agent_rng)
         state_vector, history, history_mask, action_matrix = decision
 

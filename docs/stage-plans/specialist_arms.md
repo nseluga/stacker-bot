@@ -164,7 +164,7 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 | 3 | Score input block | own seat not first |
 | 4a | The net: score inputs, three outputs, the blend | blend weights on the wrong outputs; default net changing at all |
 | 4b | Load the 300M net into it (spec, part 5) | points estimates changing at any score; move inputs in the wrong columns; the 0.75 shift missing |
-| 5 | Self-play and testing give the scores to match nets | a points-only blend not playing exactly like the 300M net |
+| 5 | Self-play, testing and `net_q_values` give the scores to match nets; a saved net's blend is read from its run config | scores missing, misplaced or from another seat's view; a points-only blend not playing exactly like the plain net it was loaded from; blend not read from the config |
 | 6 | Elo and win targets | wrong seat; before and after swapped |
 | 7 | Three-part loss | an error missing or on the wrong move |
 | 8 | Match loop in `actor_loop` | scores not reset; ties ending a match |

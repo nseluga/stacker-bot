@@ -15,6 +15,9 @@ The ExIt switch: with it on, an actor plays the control's hands and adds the ext
 hand's own stream gives; train hands it to every actor and logs how many extra rows came in.
 The ExIt command line: the arm and its control reach train with the same settings but for ExIt;
 the script refuses the arm if anything else differs, and a start net with no arm tag.
+The match net's play: with a points-only blend it plays the plain net's hand move for move, in
+self-play and as a saved checkpoint; each of its samples holds the scores as that seat sees them;
+net_q_values gives the plain net's values.
 The batch: one action row per sample (K = 1), returns with one axis.
 The update: the loss falls on a fixed batch; one step moves every parameter; a gradient longer
 than MAX_GRAD_NORM is cut to exactly that length; gradients left from an earlier update are
@@ -63,6 +66,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import br_loss_scale  # noqa: E402
 import train_dmc  # noqa: E402
 
+from stacker.decision_table import net_q_values
 from stacker.dmc import (
     CONTROL_NET_CONFIG,
     EPSILON,
@@ -102,6 +106,8 @@ from stacker.dmc import (
 from stacker.encode import (
     ACTION_DIM,
     HISTORY_WINDOW,
+    MATCH_SCORE_BITS,
+    MATCH_SCORES_DIM,
     MOVE_DIM,
     STATE_DIM,
     encode_action,
@@ -111,7 +117,7 @@ from stacker.encode import (
 from stacker.game import HandState, apply_action, legal_actions, new_hand, observe, play_out
 from stacker.agents import greedy_agent, random_agent
 from stacker.heuristic import heuristic_agent
-from stacker.net import HEAD_CLASSIFIER, QNet
+from stacker.net import HEAD_CLASSIFIER, HEAD_MATCH, HEAD_MSE, QNet, load_plain_weights
 
 # Batched-pick gate: copies of one dev hand's decisions, each copy with its own rngs, so the
 # pool is large enough that both explore and greedy picks happen at epsilon 0.3. Pairs of
@@ -132,6 +138,12 @@ EXIT_STREAM = "exit-test"
 # The extra-row counts two hands report to train, and the running totals its log should show.
 EXIT_COUNTS = (3, 5)
 EXIT_RUNNING_TOTALS = [3, 8]
+# The match net's hand: every seat has another score, so a score read for the wrong seat shows.
+UNEVEN_MATCH_SCORES = (5, 0, 3, 2)
+# All weight on the points output: Q is then the points estimate alone.
+POINTS_ONLY_BLEND = (1.0, 0.0, 0.0)
+# The wider input sums in another order, so Q moves by float32 rounding, about 1e-7.
+MATCH_Q_TOLERANCE = 1e-5
 
 # Lockstep gate: 8 hands of one actor's stream, at the batched gate's epsilon so both explore
 # and greedy picks happen.
@@ -261,6 +273,10 @@ NO_GPU_RUN_NAME = "gate_refused_no_gpu"
 def raising_net(*net_inputs):
     """Stands in for a QNet on turns where the net must not be called: fails the test if it is."""
     raise AssertionError("the net was called")
+
+
+# self_play_hand reads the head to know whether the net wants the match scores; this one does not.
+raising_net.head = HEAD_MSE
 
 
 def fixed_q_net(q_row):
@@ -808,6 +824,75 @@ def test_extra_rows_match_the_hand_played_again(monkeypatch):
     # Nothing else was stored, such as the moves after the tried one.
     assert num_checked == len(extra_samples)
     assert num_checked > 0
+
+
+def plain_and_match_nets():
+    """A plain net, and a match net loaded from it that picks moves by its points output alone."""
+    plain_net = seeded_net()
+    match_net = QNet(head=HEAD_MATCH, match_blend=POINTS_ONLY_BLEND)
+    load_plain_weights(match_net, plain_net)
+    return plain_net, match_net
+
+
+def test_match_net_self_play_samples_hold_each_seats_scores():
+    # catches: the scores left out of the samples or put in the wrong place, a seat given another
+    # seat's view of them, or a move that differs from the plain net's.
+    plain_net, match_net = plain_and_match_nets()
+
+    # The same deal and random numbers for both nets, with a match under way for the match net.
+    plain_rng = random.Random(DEV_SEED)
+    plain_state = new_hand(NUM_PLAYERS, plain_rng)
+    plain_samples, plain_trace = self_play_hand(plain_state, plain_net, EPSILON, plain_rng)
+    match_rng = random.Random(DEV_SEED)
+    match_state = new_hand(NUM_PLAYERS, match_rng)
+    match_state.match_scores = list(UNEVEN_MATCH_SCORES)
+    match_samples, match_trace = self_play_hand(match_state, match_net, EPSILON, match_rng)
+    assert match_trace == plain_trace
+
+    # The moves alone cannot show a wrong score: the score weights are still zero. So the score
+    # cells of every sample are checked against cells worked out here.
+    for index in range(len(match_samples)):
+        state_vector = match_samples[index][0]
+        assert np.array_equal(state_vector[:STATE_DIM], plain_samples[index][0])
+        # Row k is the seat k places after the one that decided, with its score's cell lit.
+        seat = match_trace[index][0]
+        expected_scores = np.zeros(MATCH_SCORES_DIM)
+        for places_after in range(NUM_PLAYERS):
+            score = UNEVEN_MATCH_SCORES[(seat + places_after) % NUM_PLAYERS]
+            expected_scores[places_after * MATCH_SCORE_BITS + score] = 1.0
+        assert np.array_equal(state_vector[STATE_DIM:], expected_scores)
+
+
+def test_saved_match_net_plays_and_scores_like_the_plain_net(tmp_path):
+    # catches: a blend not read from the run's config, or the scores missing when a saved net plays
+    # or when net_q_values reads its values.
+    plain_net, match_net = plain_and_match_nets()
+    checkpoint_path = tmp_path / "checkpoint_000000.pt"
+    torch.save(match_net.state_dict(), checkpoint_path)
+    config = dict(CONTROL_NET_CONFIG)
+    config["head"] = HEAD_MATCH
+    config["match_blend"] = list(POINTS_ONLY_BLEND)
+    loaded_net, window = load_checkpoint_net(checkpoint_path, config)
+
+    # Each net plays all four seats of the same deal, in the middle of a match.
+    traces = []
+    for net in (plain_net, loaded_net):
+        rng = random.Random(DEV_SEED)
+        state = new_hand(NUM_PLAYERS, rng)
+        state.match_scores = list(UNEVEN_MATCH_SCORES)
+        agent = functools.partial(checkpoint_agent, net, window)
+        trace, _ = play_out(state, [agent] * NUM_PLAYERS, rng)
+        traces.append(trace)
+    assert traces[0] == traces[1]
+
+    # The first turn of that deal, read through net_q_values.
+    state = new_hand(NUM_PLAYERS, random.Random(DEV_SEED))
+    state.match_scores = list(UNEVEN_MATCH_SCORES)
+    observation = observe(state, [])
+    actions = legal_actions(state)
+    plain_values = net_q_values(plain_net, window, observation, actions)
+    match_values = net_q_values(loaded_net, window, observation, actions)
+    assert match_values == pytest.approx(plain_values, abs=MATCH_Q_TOLERANCE)
 
 
 def test_collate_samples_shapes():
