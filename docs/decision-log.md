@@ -1836,3 +1836,10 @@ plan §0 and §6, dated 2026-10-22.
 - **Rationale:** The spread comes from the three plain 120M nets (seeds 20, 21, 23) on 1,000 saved deals. At 2,000 deals the test finds a true gain of 0.006 points per hand 80% of the time, about a fifth of the 0.032 left in the step 1 check. On greedy, the same plain nets differ by up to 0.041 [+0.027, +0.055], so training luck alone can fail that table. Limit: those nets each started from scratch, and the arm and its control share a start.
 - **Reference:** Own measurement: `scripts/exit_test_size.py`, `results/specialist/checks/exit_test_size.json`. The deals formula is Colas et al. 2018 §4.2, already used by `deals_needed`. The last-3-checkpoint average follows the `specialist_explore` arms.
 - **Revisit if:** the arm and its control spread more per deal than these nets did (0.10 on the four-table average).
+
+## 2026-12-25 — ExIt arm stopped after one seed
+- **Decision (Nate):** This version of ExIt stops. No second seed runs, and it does not go into the final recipe or a joint run. The match-aware arm is next.
+- **Alternatives:** A second seed with its control (about 12 h of training and 70 minutes of scoring). Another version of ExIt now.
+- **Rationale:** The rule set before the reading says "not promising": the four-table average is −0.003 [−0.006, +0.001] at equal rows and −0.007 [−0.011, −0.003] at equal hours. No table failed, so the greedy exception does not apply. The arm also kept as many of the flagged mistakes as its control, or more.
+- **Reference:** Own measurement: `scripts/exit_reading.py`, `results/specialist/checks/exit_reading.json`. The rule is in "ExIt reading: 2,000 deals, last 3 checkpoints, and a greedy-only fail is unclear".
+- **Revisit if:** a version with less luck in each example is worth testing, such as training on the difference between two moves on the same deal.

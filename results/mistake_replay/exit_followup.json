@@ -1,0 +1,127 @@
+{
+  "run": "replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged",
+  "groups": {
+    "exit": [
+      "4p1d_dmc_teapot_a24_u37500_seed24_exit",
+      [
+        35000,
+        36250,
+        37500
+      ]
+    ],
+    "control equal rows": [
+      "4p1d_dmc_teapot_a24_u56250_seed24_exit-control",
+      [
+        35000,
+        36250,
+        37500
+      ]
+    ],
+    "control equal hours": [
+      "4p1d_dmc_teapot_a24_u56250_seed24_exit-control",
+      [
+        53750,
+        55000,
+        56250
+      ]
+    ]
+  },
+  "wobble": {
+    "checkpoint 35000, minus control equal rows": {
+      "mean": -0.002411207684147496,
+      "low": -0.01246482300610527,
+      "high": 0.007532673425480939,
+      "choices": 509
+    },
+    "checkpoint 36250, minus control equal rows": {
+      "mean": -0.001558410088226748,
+      "low": -0.013360958388728592,
+      "high": 0.01006436531335695,
+      "choices": 510
+    },
+    "checkpoint 37500, minus control equal rows": {
+      "mean": -0.01181296476349005,
+      "low": -0.02691720489484778,
+      "high": 0.001094516530012544,
+      "choices": 507
+    },
+    "3-checkpoint average, minus control equal rows": {
+      "mean": -0.005532718737088026,
+      "low": -0.013700036075478395,
+      "high": 0.0015307967201129093,
+      "choices": 479
+    },
+    "3-checkpoint average, minus control equal hours": {
+      "mean": -0.003729504118902881,
+      "low": -0.010981435561058385,
+      "high": 0.002800838785704381,
+      "choices": 479
+    }
+  },
+  "learning": {
+    "control equal rows": {
+      "all": {
+        "mean": 0.0015408132250609038,
+        "low": -0.0027193107196832817,
+        "high": 0.006259436945229045,
+        "choices": 577
+      },
+      "late": {
+        "mean": 0.001810988596777669,
+        "low": -0.0019154033774620883,
+        "high": 0.006092498700164309,
+        "choices": 204
+      },
+      "early": {
+        "mean": -0.0002701753717167656,
+        "low": -0.0025297923741432276,
+        "high": 0.0016846403336344626,
+        "choices": 373
+      },
+      "home-self": {
+        "mean": 0.0009480810129955662,
+        "low": -0.005586590608120469,
+        "high": 0.008797880320075337,
+        "choices": 254
+      },
+      "home-styles": {
+        "mean": 0.002133545437126241,
+        "low": -0.0029298934222380113,
+        "high": 0.007262227923988509,
+        "choices": 323
+      }
+    },
+    "control equal hours": {
+      "all": {
+        "mean": 0.00249314934641956,
+        "low": -0.004681642276451944,
+        "high": 0.00954900548024006,
+        "choices": 577
+      },
+      "late": {
+        "mean": 6.166650758999327e-05,
+        "low": -0.006768576577999397,
+        "high": 0.006687738317740384,
+        "choices": 204
+      },
+      "early": {
+        "mean": 0.002431482838829567,
+        "low": 0.0005560323448588554,
+        "high": 0.004717835341205654,
+        "choices": 373
+      },
+      "home-self": {
+        "mean": 0.0010342872149009784,
+        "low": -0.01186928617706439,
+        "high": 0.01425705602656321,
+        "choices": 254
+      },
+      "home-styles": {
+        "mean": 0.003952011477938142,
+        "low": -0.0016713160068905814,
+        "high": 0.0090353615520882,
+        "choices": 323
+      }
+    }
+  }
+}

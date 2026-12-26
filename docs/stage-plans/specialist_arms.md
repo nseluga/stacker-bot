@@ -17,10 +17,10 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 | Step | Status |
 |---|---|
 | 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
-| 2. ExIt arm: 1 arm + 1 control, from the 300M net | built, gates passed; control training since 2026-12-25, the arm follows |
+| 2. ExIt arm: 1 arm + 1 control, from the 300M net | done 2026-12-25: not promising, stopped after one seed |
 | 3. Match-aware arm: 4 small mix arms, then 1 full arm from scratch | planned 2026-12-23 |
 | 4. Bomb recheck on the new nets | planned 2026-12-23 |
-| 5. Joint run, only if both arms pass | planned 2026-12-23 |
+| 5. Joint run, only if both arms pass | not needed: ExIt did not pass |
 | 6. Final recipe, pre-registered, seeds 0–2 | planned later |
 
 ## Rules for all steps
@@ -181,3 +181,20 @@ Filled as each step closes: pass or fail, result path, real hours.
 - **ExIt's "close" cutoff:** a top-two gap of at most 0.098 points. It rests on few choices, so it is rough.
 - **The fall from v0.1 is not all skill.** The siblings fall to about 0.048 without extra training, because the choices were kept for being v0.1's misses.
 - `results/mistake_replay/replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged_remaining.json`
+
+**Step 2, 2026-12-25 (6.2 h training for the control, 6.1 h for ExIt, 70 min scoring on teapot, commit `07a2813`): not promising.** ExIt is no better than its control on the four-table average, at equal rows or at equal hours. No table fails the −0.02 limit, so the greedy exception does not apply. No second seed.
+
+ExIt minus its control, points per hand, 2,000 deals, 95% CI:
+
+| Table | Equal rows (120M each) | Equal hours (control 180M) |
+|---|---|---|
+| Heuristic | −0.004 [−0.014, +0.005] | −0.011 [−0.021, −0.001] |
+| Greedy | −0.010 [−0.018, −0.002] | −0.004 [−0.012, +0.005] |
+| Mixed styles | −0.004 [−0.010, +0.002] | −0.012 [−0.017, −0.006] |
+| Mixed nets | +0.008 [+0.002, +0.013] | −0.001 [−0.007, +0.005] |
+| **Average** | **−0.003 [−0.006, +0.001]** | **−0.007 [−0.011, −0.003]** |
+
+- **Step 1 check on the new nets, points still to gain:** ExIt +0.047 [+0.028, +0.070], control at equal rows +0.032 [+0.018, +0.049], 300M net +0.032 [+0.016, +0.052]. ExIt did not fix the mistakes it was built for.
+- **Why it failed (exploratory):** the extra rows did not make the net better at predicting the gaps between moves. Its error minus the control's is +0.0015 [−0.0027, +0.0063].
+- **Limit:** one seed, one starting net, one version of ExIt.
+- `scripts/exit_reading.py` → `results/specialist/checks/exit_reading.json`; `scripts/mistake_replay/exit_followup.py` → `results/mistake_replay/exit_followup.json`; `results/mistake_replay/replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged_remaining_exit.json`

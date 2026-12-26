@@ -1,0 +1,184 @@
+{
+  "run": "replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged",
+  "reading": null,
+  "remaining_bar": 0.025,
+  "nets": {
+    "v0.1": {
+      "remaining": {
+        "mean": 0.073511900658039,
+        "low": 0.046585404200013766,
+        "high": 0.10476516596423584,
+        "sd": 0.2247550635404529
+      },
+      "remaining_late": {
+        "mean": 0.056807269857544376,
+        "low": 0.03200770758480251,
+        "high": 0.08625259843667372,
+        "sd": 0.21076120822092512
+      },
+      "remaining_if_unpriced_unfixed": {
+        "mean": 0.073511900658039,
+        "low": 0.046585404200013766,
+        "high": 0.10476516596423584,
+        "sd": 0.2247550635404529
+      },
+      "choices": 612,
+      "priced": 612,
+      "priced_and_readable": 394,
+      "close_cutoff": 0.1244732141494751
+    },
+    "4p1d_dmc_teapot_a24_u37500_seed20_width1024-adam-lr3e-4": {
+      "remaining": {
+        "mean": 0.045093493059418864,
+        "low": 0.0276123554253704,
+        "high": 0.06465636869817988,
+        "sd": 0.1421547586946476
+      },
+      "remaining_late": {
+        "mean": 0.037745537438899614,
+        "low": 0.021232076210526894,
+        "high": 0.056157891392566404,
+        "sd": 0.13361677026747654
+      },
+      "remaining_if_unpriced_unfixed": {
+        "mean": 0.053434690380107515,
+        "low": 0.033927632804881834,
+        "high": 0.07520318452403715,
+        "sd": 0.1585086212978631
+      },
+      "choices": 612,
+      "priced": 568,
+      "priced_and_readable": 366,
+      "close_cutoff": 0.15160031616687775
+    },
+    "4p1d_dmc_teapot_a24_u37500_seed21_width1024-adam-lr3e-4": {
+      "remaining": {
+        "mean": 0.05072418565710755,
+        "low": 0.03150503259207293,
+        "high": 0.07205748496988487,
+        "sd": 0.1564308153238983
+      },
+      "remaining_late": {
+        "mean": 0.038400845931684906,
+        "low": 0.020807952254137764,
+        "high": 0.05823652807554451,
+        "sd": 0.14508440084832006
+      },
+      "remaining_if_unpriced_unfixed": {
+        "mean": 0.059289460292376375,
+        "low": 0.036922364539723466,
+        "high": 0.08425571495669412,
+        "sd": 0.18187220883734295
+      },
+      "choices": 612,
+      "priced": 565,
+      "priced_and_readable": 361,
+      "close_cutoff": 0.16005170345306396
+    },
+    "300M": {
+      "remaining": {
+        "mean": 0.032238634638492164,
+        "low": 0.016108120518686944,
+        "high": 0.05169933229264939,
+        "sd": 0.13879633842408182
+      },
+      "remaining_late": {
+        "mean": 0.028196526641171463,
+        "low": 0.01343458785978154,
+        "high": 0.04673552258698686,
+        "sd": 0.13115416474042452
+      },
+      "remaining_if_unpriced_unfixed": {
+        "mean": 0.03966000795236463,
+        "low": 0.020519173707639567,
+        "high": 0.06376124378515072,
+        "sd": 0.1683038904690075
+      },
+      "choices": 612,
+      "priced": 571,
+      "priced_and_readable": 375,
+      "close_cutoff": 0.0978059470653534
+    },
+    "exit": {
+      "remaining": {
+        "mean": 0.04687251312162547,
+        "low": 0.027769658415185843,
+        "high": 0.06995340566566031,
+        "sd": 0.16348860543305566
+      },
+      "remaining_late": {
+        "mean": 0.03808726615013408,
+        "low": 0.019728510201416728,
+        "high": 0.06083927421988109,
+        "sd": 0.15700151940034202
+      },
+      "remaining_if_unpriced_unfixed": {
+        "mean": 0.05040819338158931,
+        "low": 0.030626615997578037,
+        "high": 0.07384350262522725,
+        "sd": 0.16703754243148286
+      },
+      "choices": 612,
+      "priced": 553,
+      "priced_and_readable": 363,
+      "close_cutoff": 0.049356162548065186
+    },
+    "control-equal-rows": {
+      "remaining": {
+        "mean": 0.03231260182054498,
+        "low": 0.01778657941173792,
+        "high": 0.048488709096515405,
+        "sd": 0.11997671931952959
+      },
+      "remaining_late": {
+        "mean": 0.02403519229928643,
+        "low": 0.011558925975849446,
+        "high": 0.03869793141707866,
+        "sd": 0.10536466490675676
+      },
+      "remaining_if_unpriced_unfixed": {
+        "mean": 0.03665281677263207,
+        "low": 0.021054361922884336,
+        "high": 0.05378925351242707,
+        "sd": 0.12795125774729688
+      },
+      "choices": 612,
+      "priced": 560,
+      "priced_and_readable": 361,
+      "close_cutoff": 0.06501221656799316
+    },
+    "control-final": {
+      "remaining": {
+        "mean": 0.0352687790824241,
+        "low": 0.01860047466301404,
+        "high": 0.05379722999663807,
+        "sd": 0.13590056510935344
+      },
+      "remaining_late": {
+        "mean": 0.030946404940456727,
+        "low": 0.015212528367222977,
+        "high": 0.04956082734209126,
+        "sd": 0.13261995607665605
+      },
+      "remaining_if_unpriced_unfixed": {
+        "mean": 0.04185272569064363,
+        "low": 0.02409464497408808,
+        "high": 0.06168768097525731,
+        "sd": 0.14443621132541917
+      },
+      "choices": 612,
+      "priced": 561,
+      "priced_and_readable": 370,
+      "close_cutoff": 0.06330113112926483
+    }
+  },
+  "new_net_checkpoint": "runs/specialist/4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4/checkpoint_093750.pt",
+  "added_checkpoints": {
+    "exit": "runs/specialist/4p1d_dmc_teapot_a24_u37500_seed24_exit/checkpoint_037500.pt",
+    "control-equal-rows": "runs/specialist/4p1d_dmc_teapot_a24_u56250_seed24_exit-control/checkpoint_037500.pt",
+    "control-final": "runs/specialist/4p1d_dmc_teapot_a24_u56250_seed24_exit-control/checkpoint_056250.pt"
+  },
+  "deals": 228,
+  "git_commit": "79c1a4d42e913e75aba96d43f1339f0618e6327f",
+  "uncommitted_code": false
+}

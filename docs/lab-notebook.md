@@ -1255,3 +1255,33 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Limits:** the probe losses (control 0.287, ExIt 0.285) say only that neither run collapsed. The three nets behind the test size each started from scratch; the arm and its control share a start and may differ less.
 - **Set before the arm is read:** 2,000 deals at seed 50, last 3 checkpoints averaged, and a greedy-only fail means a second seed (decision log 2026-12-25).
 - **Next:** score the 300M net, the control at 120M and 180M rows, and ExIt on the four tables, then rerun the step 1 check on the new nets.
+
+## 2026-12-25 — ExIt arm read: not promising, stopped (`specialist_arms`, step 2)
+- **Did:**
+  - Trained both runs on teapot at `07a2813`: the control (180M rows, 6.2 h) and ExIt (120M rows, 6.1 h).
+  - Scored ExIt, the control at 120M and 180M rows, and the 300M net on 2,000 dev deals (seed 50) at the four tables (`scripts/exit_reading.py`).
+  - Reran the step 1 check on the new nets (`scripts/mistake_replay/remaining_mistakes.py`).
+  - Ran two exploratory checks of why it failed, on Check A's saved choices (`scripts/mistake_replay/exit_followup.py`).
+- **Why:** ExIt was meant to fix wrong close choices late in the hand, by showing the net what its other top moves led to.
+- **Learned:**
+  - **ExIt did not help.** Average over the four tables, ExIt minus control: −0.003 [−0.006, +0.001] at equal rows, −0.007 [−0.011, −0.003] at equal hours. The table by table numbers are in the stage plan's Outcomes.
+  - **It did not fix the flagged mistakes.** Points still to gain: ExIt +0.047 [+0.028, +0.070], control at equal rows +0.032 [+0.018, +0.049].
+  - **That gap between the two may be checkpoint wobble.** ExIt's picks minus the control's are −0.002, −0.002 and −0.012 points per hand at the three checkpoints, and −0.006 [−0.014, +0.002] averaged. All four intervals include 0.
+  - **The extra rows did not teach the gaps between moves.** ExIt's error minus the control's is +0.0015 [−0.0027, +0.0063] on all choices and +0.0018 [−0.0019, +0.0061] on late ones, where below 0 would mean ExIt is better.
+  - **Plain training still helps, but more slowly.** Points per hand gained per extra 100M rows, seed 20's line:
+
+    | Table | 120M to 300M | 300M to 480M |
+    |---|---|---|
+    | Heuristic | +0.040 | +0.018 |
+    | Mixed styles | +0.037 | +0.009 |
+    | Mixed nets | +0.039 | +0.012 |
+    | Greedy | +0.031 | −0.014 |
+
+- **Limits:**
+  - One seed and one starting net. This is a result about this version of ExIt, not about the idea.
+  - A likely reason is that one deal's result is mostly luck, so 4% extra rows carry little signal. Nothing here tests that.
+  - The two columns of the last table use different deals (seeds 22 and 50), the first uses single checkpoints with about ±0.02 of noise, and the second includes an optimizer restart. Compare them roughly. The first column comes from the decision log, 2026-12-02 "M4 long run".
+- **Open:**
+  - Would ExIt work if it trained on the difference between two moves on the same deal? The shared luck of the deal would cancel. It needs a literature search first.
+  - Does longer training teach the net where the hidden cards are? The owner probe read only the 300M net.
+- **Next:** the match-aware arm (step 3).
