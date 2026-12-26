@@ -333,3 +333,14 @@ export function tierOf(season, n) {
   if (n <= tiers.length) return { ...tiers[n - 1], xp: n * XP_PER_TIER };
   return { crate: "common", xp: tiers.length * XP_PER_TIER + (n - tiers.length) * XP_PER_TIER * 2 };
 }
+
+// The one-time apology for season 2's uncounted solo quits (scripts/backfill-quits.js gives the crate): the same words in
+// the popup (client/locker.js, showFix) and on phones (server/index.js, NOTICE). fix: { quits, before, after }, each side
+// { rating, rank }, before null with no rated match then; or {} for someone who was not on the season's board.
+export const SORRY = { key: "solo-quit", tier: "epic", title: "We're sorry, we got the ratings wrong",
+  bug: "If you quit a ranked match against 3 bots after the first game, it should have counted as last place. Because of a bug it didn't count at all, and our own help page told you so.",
+  count: ({ quits }) => (quits === undefined ? "" : quits === 0 ? "You never did this." : `You did this ${quits === 1 ? "once" : `${quits} times`} this season.`),
+  effect: ({ quits }) => (quits === undefined ? "We've now added those matches to this season's ratings." : quits ? "We've now added those matches, which changed your rating:" : "Your rating is the same, but adding other people's could move your place:"),
+  moves: ({ before, after }) => (after ? [["Rating", before && `${before.rating}`, `${after.rating}`], ["Leaderboard place", before && `#${before.rank}`, `#${after.rank}`]] : []),
+  close: "It's fixed from now on. Leaving before the first game ends still costs nothing. We're sorry for the mistake, and for changing ratings partway through the season.",
+  crate: "To say sorry, we've put an Epic crate in your locker." };

@@ -1,6 +1,7 @@
 // One-off: adds this season's quit ranked solo matches (one person, three ranked bots) to results.jsonl as last place
 // for the person who left, as the server does by itself from now on (server/index.js quitSolo). Run it with the server STOPPED:
 //   node scripts/backfill-quits.js <state dir> <restarts file> [--write]
+// It also puts the apology's Epic crate in every existing player's locker (lockers.jsonl).
 // restarts file: one unix time in seconds per line, each server start or stop up to the deploy of quitSolo; matches after the
 // last one are left to the server, which records them itself. Without --write it only reports.
 // The game log has every finished hand but not the move time, so what can't be told is left out, in the player's favour:
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { SORRY } from "../client/cosmetics.js";
 import { openLeaderboard } from "../server/leaderboard.js";
 
 const CUT_MS = 15 * 60_000;
@@ -64,6 +66,13 @@ export function fixLines(before, after, quits) {
   return [...ids].filter((id) => at(b, id)).map((id) => ({ type: "fix", id, quits: count.get(id) ?? 0, before: at(a, id), after: at(b, id) }));
 }
 
+// The apology's crate, once each, for everyone with a locker or a match: lines to add to lockers.jsonl.
+export function crateLines(lockers, results, t = Date.now()) {
+  const ids = new Set([...lockers.map((x) => x.id), ...results.filter((x) => x.type === "match").flatMap((x) => x.players.filter((p) => !p.bot).map((p) => p.id))]);
+  const done = new Set(lockers.filter((x) => x.gift === SORRY.key).map((x) => x.id));
+  return [...ids].filter((id) => typeof id === "string" && !id.startsWith("deleted:") && !done.has(id)).map((id) => ({ type: "crate", id, tier: SORRY.tier, gift: SORRY.key, t }));
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [dir, restartsFile] = process.argv.slice(2), file = path.join(dir, "results.jsonl");
   const read = (f) => readFileSync(f, "utf8").split("\n").filter(Boolean);
@@ -74,11 +83,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const show = (p) => (p ? `${p.rating} #${p.rank}` : "none");
   for (const f of [...fixes].sort((a, b) => b.quits - a.quits).slice(0, 12)) console.log(`  ${f.quits} quits: ${show(f.before)} -> ${show(f.after)}`);
   console.log(`${fixes.length} people to tell, ${fixes.filter((f) => f.quits).length} with quits`);
+  const lockerFile = path.join(dir, "lockers.jsonl"), lockers = read(lockerFile);
+  const crates = crateLines(lockers.map((s) => JSON.parse(s)), texts.map((s) => JSON.parse(s)));
+  console.log(`${crates.length} epic crates`);
   if (process.argv.includes("--write")) {
-    const backup = `${file}.bak-prequits-${Date.now()}`;
-    copyFileSync(file, backup);
-    writeFileSync(file + ".tmp", [...merged, ...fixes.map((f) => JSON.stringify(f))].join("\n") + "\n");
-    renameSync(file + ".tmp", file);
-    console.log("written; backup:", backup);
+    // Lockers first: if this stops in between, a second run skips the crates already given and still adds the quits.
+    for (const [f, lines] of [[lockerFile, [...lockers, ...crates.map((x) => JSON.stringify(x))]], [file, [...merged, ...fixes.map((x) => JSON.stringify(x))]]]) {
+      copyFileSync(f, `${f}.bak-prequits-${Date.now()}`);
+      writeFileSync(f + ".tmp", lines.join("\n") + "\n");
+      renameSync(f + ".tmp", f);
+    }
+    console.log("written; backups end in .bak-prequits-<time>");
   }
 }

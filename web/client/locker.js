@@ -8,7 +8,7 @@ import { avatarSvg } from "./avatars.js";
 import { cardBackSvg, cardSvg, setCardThemes } from "./cards-svg.js";
 import { BACKGROUNDS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_START, DECK_LOOT, DEFAULT_LOOK, ITEMS, LOOT, RANK_WORD, RARITIES, RARITY_NAME, SLOTS, SLOT_NAME, SUIT_NAMES, SUIT_RARITY,
   SUIT_SYMS, THEMES, XP, bases, canGive, cleanBomb, cleanCards, cleanLook, craftable, deckCards, deckComplete, deckHave, deckId, deckOf, hatAllowed, isTier, owns, partsOf, passFor, reelItems, seasonEndAfter, seeded, WATCHED, WATCH_MS,
-  themeOf, themeSuitName, tierOf } from "./cosmetics.js";
+  SORRY, themeOf, themeSuitName, tierOf } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
 import { CUSTOM } from "./emote.js";
 import { helpTip } from "./help.js";
@@ -406,21 +406,27 @@ function showChest() {
   return true;
 }
 
-// The one-time apology for the quits added to this season's ratings: yours, and what they did to you. fix: your own
-// profile's (PROTOCOL.md, `profile`), null for anyone not on the board then. Once per browser; phones also get a push.
-export function fixHtml({ quits, before, after }) {
-  const row = (name, a, b) => `<div><b>${a === null ? "" : `${a} → `}${b}</b><span>${name}</span></div>`;
-  return `<span class="kick">Our mistake</span><h2 class="gfmsg">We're sorry, we got the ratings wrong</h2>
-<p class="flsay">If you quit a ranked match against 3 bots after the first game, it should have counted as last place. Because of a bug it didn't count at all, and our own help page told you so.</p>
-<p class="flsay"><b>${quits === 0 ? "You never did this." : `You did this ${quits === 1 ? "once" : `${quits} times`} this season.`}</b> ${quits ? "We've now added those matches, which changed your rating:" : "Your rating is the same, but adding other people's could move your place:"}</p>
-<div class="pstats two">${row("Rating", before && before.rating, after.rating)}${row("Leaderboard place", before && `#${before.rank}`, `#${after.rank}`)}</div>
-<p class="flsay">It's fixed from now on. Leaving before the first game ends still costs nothing. We're sorry for the mistake, and for changing ratings partway through the season.</p>
-<div class="actions"><button type="button" class="btn" data-act="fxClose">Got it</button></div>`;
+// The one-time apology (cosmetics.js SORRY) and its crate. fix: your own profile's (PROTOCOL.md, `profile`), null for
+// anyone it is not for. Once per browser; phones also get a push.
+export function fixHtml(fix) {
+  const moves = SORRY.moves(fix), count = SORRY.count(fix);
+  return `<span class="kick">Our mistake</span><h2 class="gfmsg">${SORRY.title}</h2>
+<p class="flsay">${SORRY.bug}</p>
+<p class="flsay">${count && `<b>${count}</b> `}${SORRY.effect(fix)}</p>
+${moves.length ? `<div class="pstats two">${moves.map(([name, a, b]) => `<div><b>${a ? `${a} → ` : ""}${b}</b><span>${name}</span></div>`).join("")}</div>` : ""}
+<p class="flsay">${SORRY.close}</p>
+<p class="flsay"><b>${SORRY.crate}</b></p>
+<div class="gfcrates"><span class="r-${SORRY.tier}"><span class="lkbox" aria-hidden="true">${crateArt(SORRY.tier)}</span>${CRATES[SORRY.tier].name}</span></div>
+<div class="actions"><button type="button" class="btn" data-act="fxOpen">Open it</button><button type="button" class="btn ghost" data-act="fxClose">Later</button></div>`;
 }
 function showFix(fix) {
-  if (!fix || !L.data || pref.get("fixSeen") === "solo-quit" || location.hash.startsWith("#lobby=") || document.querySelector(".crateview:not([hidden])")) return; // as showFollow
-  pref.set("fixSeen", "solo-quit");
-  const v = layer("fixview", (e) => { if (e.target.closest("[data-act='fxClose']")) shut(v); });
+  if (!fix || !L.data || pref.get("fixSeen") === SORRY.key || location.hash.startsWith("#lobby=") || document.querySelector(".crateview:not([hidden])")) return; // as showFollow
+  pref.set("fixSeen", SORRY.key);
+  const v = layer("fixview", (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (act === "fxClose" || act === "fxOpen") shut(v);
+    if (act === "fxOpen") openCrates();
+  });
   v.firstChild.className = "cvbox gfbox";
   v.firstChild.innerHTML = fixHtml(fix);
   bring(v);

@@ -19,7 +19,7 @@ import { isEmote, isPhrase, isCustom, isText, NUTS, RENAMED } from "../client/em
 import { openGames } from "./games.js";
 import { ahead, openLeaderboard } from "./leaderboard.js";
 import { openLocker } from "./locker.js";
-import { KEEP_SEASON, WATCHED, WATCH_MS, XP, dayOf, hourOf, rollDrop, seasonOf } from "../client/cosmetics.js";
+import { KEEP_SEASON, SORRY, WATCHED, WATCH_MS, XP, dayOf, hourOf, rollDrop, seasonOf } from "../client/cosmetics.js";
 import { makePusher } from "./push.js";
 import { unsafeName, maskText } from "./names.js";
 import { netAgentsFromManifest } from "./netBot.js";
@@ -106,14 +106,11 @@ const REF_CAP = 10; // invites that pay the inviter a crate, per player code eve
 const PROMO = "stack";
 const GIFT = { key: "xmas-s1", crates: ["common", "rare", "epic"], title: "Season 1 early Christmas gift", message: "Grateful for those who stack." };
 
-// The one-time apology for the quits added to season 2 (scripts/backfill-quits.js), to every phone whose player is on the board,
-// in the crate notice's evening hours and in place of that day's (remindCrates). fix: board.fixOf. Home shows the same
-// as a popup (client/locker.js, showFix). ponytail: one hard-coded notice; a new key for the next one.
-export const NOTICE = { key: "solo-quit", title: "We're sorry: we got ratings wrong", body: ({ quits, before, after }) => {
-  const at = (p) => `${p.rating} (#${p.rank})`;
-  const moved = before ? `Your rating went from ${at(before)} to ${at(after)}` : `Your rating is now ${at(after)}`;
-  return `A bug left out matches people quit against 3 bots after the first game. ${quits ? `You quit ${quits}. ${moved}` : `You quit none, so only your place could change: ${before ? `#${before.rank} to ` : ""}#${after.rank}`}. It's fixed now, and we're sorry.`;
-} };
+// The one-time apology (cosmetics.js SORRY) to every phone, in the crate notice's evening hours and in place of that day's
+// (remindCrates), while its season runs. Home shows the same as a popup (client/locker.js, showFix).
+export const NOTICE = { key: SORRY.key, season: 2, title: SORRY.title, body: (fix) => [SORRY.bug,
+  [SORRY.count(fix), SORRY.effect(fix)].filter(Boolean).join(" ") + SORRY.moves(fix).map(([name, a, b]) => `\n${name}: ${a ? `${a} → ` : ""}${b}`).join(""),
+  SORRY.close, SORRY.crate].join("\n\n") };
 
 const wire = (action) => (action === PASS ? PASS : action.cards);
 const wireKey = (w) => (w === PASS ? PASS : w.join(","));
@@ -260,7 +257,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   let reportsFrom = 0, reportsIn = 0;
   seasonTimer.unref?.();
   const seasonMsg = () => ({ season: board.season, seasonEnds: board.seasonEnds });
-  const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), fix: board.fixOf(pid), ...seasonMsg() }); // your own only
+  // Who the apology is for: everyone given its crate, with what it did to them this season if they were on the board.
+  const fixOf = (pid) => (locker.giftDone(pid, SORRY.key) ? board.fixOf(pid) ?? {} : null);
+  const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), fix: fixOf(pid), ...seasonMsg() }); // your own only
   // One name a season, picked before the first table (PROTOCOL.md, "Season names"). No pid is never rated and needs none.
   const NO_NAME = "pick your season name first";
   const lobbies = new Map();
@@ -448,7 +447,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (!push || hour < 17 || hour >= 21) return;
     for (const pid of board.pushIds()) {
       if (online.has(pid) || !devicesOf(pid).length || locker.toldOn(pid, day)) continue;
-      const fix = notice && !locker.toldNotice(pid, notice.key) && board.fixOf(pid);
+      const fix = notice && board.season === notice.season && !locker.toldNotice(pid, notice.key) && fixOf(pid);
       if (fix) {
         locker.told(pid, day, null, t);
         notify(pid, { title: notice.title, body: notice.body(fix) })
@@ -1058,7 +1057,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       if (m.pid && !mine) board.setCode(m.pid, (mine = freeCode()));
       // Your own stale table at your code (nobody else connected) closes so the new one gets the code.
       const old = mine && lobbies.get(mine);
-      if (old && old.seats.every((s) => !s.ws || s.pid === m.pid)) {
+      // Not if it is someone else's match against the bots, still waiting for them: closing would cost them last place.
+      if (old && old.seats.every((s) => !s.ws || s.pid === m.pid) && !(quitSolo(old) && !old.seats.some((s) => s.kind === "human" && s.pid === m.pid))) {
         old.seats.forEach((s) => s.ws && ((s.ws.binding = null), sendTo(s.ws, { type: "replaced", code: old.code })));
         old.watchers.forEach((w) => (w.watching = null));
         closeLobby(old);

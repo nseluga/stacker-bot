@@ -8,7 +8,7 @@ import WebSocket from "ws";
 
 import { AGENTS } from "../engine/agents.js";
 import { PASS, legalActions } from "../engine/game.js";
-import { findQuits, fixLines, merge } from "../scripts/backfill-quits.js";
+import { crateLines, findQuits, fixLines, merge } from "../scripts/backfill-quits.js";
 import { openLeaderboard } from "../server/leaderboard.js";
 import { NOTICE, startServer } from "../server/index.js";
 
@@ -123,18 +123,29 @@ test("the apology: each person's own count, before and after, in their profile a
   assert.ok(of(Q).after.rating < of(Q).before.rating && of(Q).after.rank > of(Q).before.rank);
   assert.deepEqual([of(N).quits, of(N).after.rating], [0, of(N).before.rating]);
   writeFileSync(file, [...merged, ...fixes.map((f) => JSON.stringify(f))].join("\n") + "\n");
+  const G = "guest-pid-000001"; // a locker, never a match
+  const old = [{ type: "crate", id: G, tier: "common", t: 1 }, { type: "crate", id: Q, tier: "common", t: 1 }], crates = crateLines(old, texts.map((x) => JSON.parse(x)));
+  assert.deepEqual(crates.map((x) => x.id).sort(), [G, N, Q]);
+  assert.deepEqual(crateLines([...old, ...crates], texts.map((x) => JSON.parse(x))), []); // once each
+  writeFileSync(join(dir, "l.jsonl"), [...old, ...crates].map((x) => JSON.stringify(x)).join("\n") + "\n");
+  writeFileSync(file, readFileSync(file, "utf8") + JSON.stringify({ type: "push", id: G, token: "ef".repeat(32), on: true, t: 1 }) + "\n");
   const sent = [];
   const s = await startServer({ models: [], rulers: {}, resultsFile: file, gamesFile: null, lockerFile: join(dir, "l.jsonl"), sourcesFile: null, debuts: {}, now, notice: NOTICE, push: async (token, m) => (sent.push([token.slice(0, 2), m.title, m.body]), "ok") });
   servers.push(s);
   s.remindCrates(); await sleep(30); s.remindCrates(); await sleep(30);
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 3);
   const body = (tok) => sent.find((x) => x[0] === tok)[2], q = of(Q);
-  assert.ok(body("ab").includes(`You quit 2. Your rating went from ${q.before.rating} (#${q.before.rank}) to ${q.after.rating} (#${q.after.rank})`), body("ab"));
-  assert.match(body("cd"), /You quit none.*#2 to #1/);
-  assert.match(body("ab"), /sorry/);
+  assert.ok(body("ab").includes(`You did this 2 times this season. We've now added those matches, which changed your rating:\nRating: ${q.before.rating} → ${q.after.rating}\nLeaderboard place: #${q.before.rank} → #${q.after.rank}`), body("ab"));
+  assert.match(body("cd"), /You never did this[^]*#2 → #1/);
+  assert.ok(!/undefined|null|You did|→/.test(body("ef")), body("ef"));
+  for (const tok of ["ab", "cd", "ef"]) assert.match(body(tok), /sorry[^]*Epic crate/);
   const c = await client(s.port);
   c.send({ type: "profile", pid: Q });
   assert.deepEqual((await c.until((m) => m.type === "profile")).fix, { quits: 2, before: q.before, after: q.after });
+  c.send({ type: "locker", pid: Q });
+  assert.equal((await c.until((m) => m.type === "locker")).crates.epic, 1);
+  c.send({ type: "profile", pid: "brand-new-pid-01" }); // came after: no apology, no crate
+  assert.equal((await c.until((m) => m.type === "profile" && m.name === null)).fix, null);
   const over = join(dir, "next.jsonl");
   writeFileSync(over, readFileSync(file, "utf8") + JSON.stringify({ type: "season", n: 3, t: Date.UTC(2027, 0, 1, 8) }) + "\n");
   assert.equal(openLeaderboard(over).fixOf(Q), null);
