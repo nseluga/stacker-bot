@@ -7,6 +7,7 @@
 //                                                  what a repeat (anything already held) gave. Older lines carry a single item
 //   { type: "ref", id, by, t }                     id joined with by's invite, once ever per id; its crates are crate
 //                                                  lines with gift "ref" (id's) and "ref:<id>" (by's)
+//   { type: "told", id, day, gift?, t }            a crate notice sent to their phone that day; gift: the gift it was about
 //   { type: "keepsake", id, gift, items, t }      items given outright (a KEEPSAKE, server/index.js), once ever per gift
 //   { type: "craft", id, item, cost, t }           fragments spent on a missing item (cosmetics.js craftable)
 //   { type: "xp",    id, season, xp, firstWin, t } XP earned in a season; firstWin: the day ("YYYY-MM-DD") whose
@@ -84,6 +85,9 @@ export function openLocker(file, kept = () => false) {
       const q = tierName(line.crate);
       if (q) l.crates[q]++;
       l.frags += num(line.frags);
+    } else if (line.type === "told") {
+      l.toldDay = line.day;
+      if (line.gift) l.toldGift = line.gift;
     } else if (line.type === "look") {
       const owned = ownedOf(line.id, l);
       l.look = cleanLook(line.look, owned);
@@ -115,6 +119,11 @@ export function openLocker(file, kept = () => false) {
     grant: (id, tier, t = Date.now(), daily = null, gift = null) => isTier(tier) &&
       write({ type: "crate", id, tier, ...(daily ? { daily } : {}), ...(gift ? { gift } : {}), t }),
     dailyDone: (id, day) => lockers.get(id)?.dailyDay === day,
+    lastDaily: (id) => lockers.get(id)?.dailyDay ?? null,
+    // Crate notices sent to a phone: the last day one went out, and the last gift it was about.
+    told: (id, day, gift = null, t = Date.now()) => write({ type: "told", id, day, ...(gift ? { gift } : {}), t }),
+    toldOn: (id, day) => lockers.get(id)?.toldDay === day,
+    toldGift: (id, key) => lockers.get(id)?.toldGift === key,
     giftDone: (id, key) => !!lockers.get(id)?.gifts.has(key),
     referredBy: (id) => lockers.get(id)?.refBy ?? null,
     // id joined with by's invite: a Legendary crate for id, and one for by while by has had fewer than cap paid.

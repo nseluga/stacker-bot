@@ -49,7 +49,7 @@ test("token limits per platform; a dead Android token is forgotten, a failed sen
   const file = join(dir, "results.jsonl");
   let reply = "fail";
   const sent = [];
-  const s = await startServer({ botDelayMs: 0, resultsFile: file, gamesFile: null, models: [], rulers: {}, awayMs: 60_000, push: async (...a) => (sent.push(a), reply) });
+  const s = await startServer({ botDelayMs: 0, resultsFile: file, gamesFile: null, models: [], rulers: {}, push: async (...a) => (sent.push(a), reply) });
   closing.push(s);
   const A = "aaaaaaaa-edge-a", B = "bbbbbbbb-edge-b";
   const a = await connect(s), b = await connect(s);

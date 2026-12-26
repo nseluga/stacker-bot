@@ -499,7 +499,7 @@ ${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}`;
   const invite = `<h3 class="kick">Invite a friend</h3><p class="aside">Someone new who opens your link, or types your name when Stacker asks who invited them, gets a Legendary crate, and so do you.</p>
 ${p.name ? `<div class="linkrow"><input id="reflink" readonly value="${esc(`${site}/#ref=${encodeURIComponent(p.name)}`)}" class="link" aria-label="Your invite link" onfocus="this.select()"><button type="button" data-act="copy" data-src="reflink" class="btn ghost">Copy</button></div>` : `<div class="actions start">${btn("pickName", "Pick a name to get your link")}</div>`}`;
   return `<div class="pyou">${head}${doors}${p.played || p.value?.moves ? box(`<h3 class="kick">Stats</h3>${statsHtml(p)}`) + box(recentHtml(p)) : box(blank(TAB_ICON.ranks, "No matches yet", "Finish a match and your wins, rank and best streak show up here."))}${box(invite)}${box(edit)}${box(`<h3 class="kick">Sound</h3>${tog("soundpref", "Game sounds", sound)}`)}${box(code)}
-<p class="aside plinks"><a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
+<p class="aside plinks"><a href="/how-to-play.html">Rules</a> · <a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
 }
 
 // Past games: pick one of your recent matches or type a table code, then a hand; the review stepper mounts in #review.

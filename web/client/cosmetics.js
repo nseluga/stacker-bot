@@ -303,6 +303,7 @@ export const XP = { hand: 10, place: [40, 20, 10], firstWin: 100 };
 export const XP_PER_TIER = 250;
 const TZ = "America/Los_Angeles";
 export const dayOf = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: TZ }); // "YYYY-MM-DD"
+export const hourOf = (t) => Number(new Date(t).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" })); // 0 to 23
 export const seasonOf = (t) => dayOf(t).slice(0, 7);
 // When the season holding time t ends: midnight Pacific on the 1st of the next month.
 export function seasonEndAfter(t) {

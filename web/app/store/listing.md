@@ -8,8 +8,8 @@ All of `6.3/` shows the new look (made-up players, local server); `1-home` was r
 
 | Field | Value |
 |---|---|
-| Name (30 max) | Stacker: Big Two Card Table |
-| Subtitle (30 max) | Play friends, learn from a bot |
+| Name (30 max) | Stacker: By Patio |
+| Subtitle (30 max) | Big Two with friends and bots |
 | Bundle ID | org.stackerbot.app |
 | SKU | stacker-ios |
 | Primary language | English (U.S.) |
@@ -21,8 +21,6 @@ All of `6.3/` shows the new look (made-up players, local server); `1-home` was r
 | Support URL | https://stackerbot.org/support.html |
 | Marketing URL | https://stackerbot.org |
 | Copyright | 2026 Patio |
-
-If "Stacker: Big Two Card Table" is taken, fall back to "Stacker by Patio".
 
 ## Promotional text (170 max)
 
@@ -39,7 +37,7 @@ PLAY TOGETHER
 • Play to the score you choose, with a move clock that keeps the game moving
 • Add friends by their leaderboard name, see who is online, and invite them to your table
 • React at the table with emotes, quick phrases or a short message
-• Optional notifications when a friend invites you to a table or comes online
+• Optional notifications when a friend invites you to a table or a crate is ready
 • Watch a table as a spectator
 • Drop out by accident? Open the app and take your seat back, even from another device
 
@@ -50,7 +48,7 @@ GET BETTER
 • Rules and a guide to every combination are built in
 
 KEEP SCORE
-• Two-week seasons with a fresh leaderboard, ranks from Bronze to Master
+• Monthly seasons with a fresh leaderboard, ranks from Bronze to Master
 • Your past games, wins, win rate, best season finish and best win streak on your profile
 
 NO ACCOUNT NEEDED
@@ -60,7 +58,93 @@ No ads. No purchases. No tracking.
 
 ## Keywords (100 max, comma separated)
 
-big two,big 2,deuces,pusoy dos,choi dai di,card game,multiplayer,friends,climbing,cards,bot,tien len
+2,tien,len,thirteen,13,deuces,pusoy,dos,choi,dai,di,climbing,multiplayer,online,shedding,learn
+
+Nothing here repeats the name or subtitle: Apple searches those too, so a repeat wastes space.
+
+## Vietnamese and Traditional Chinese listings
+
+**Not checked by a fluent reader yet. Do not submit either one until someone has.** Same name and screenshots as English.
+In App Store Connect, add the language on the version page, then paste. Vietnamese shows in Vietnam; Traditional Chinese
+shows in Taiwan, Hong Kong and Macau. The app itself stays in English, and both descriptions say so.
+
+### Vietnamese
+
+Subtitle (30 max):
+
+Bài kiểu Tiến lên với bạn bè
+
+Keywords (100 max):
+
+tien,len,miền,nam,đánh,lá,chặt,heo,sảnh,tứ,quý,big,two,thirteen,13,nhiều,người,chơi,online,bot
+
+Promotional text (170 max):
+
+Mở bàn, gửi liên kết cho bạn bè và cùng chơi trên điện thoại hoặc trình duyệt. Luật gần giống Tiến lên. Ứng dụng dùng tiếng Anh.
+
+Description:
+
+Stacker là trò chơi bài trực tuyến theo kiểu Big Two, rất gần với Tiến lên. Ai hết bài trước thì thắng.
+
+Lưu ý: ứng dụng hiện chỉ có tiếng Anh.
+
+LUẬT CHƠI KHÁC TIẾN LÊN Ở ĐIỂM NÀO?
+• Tứ quý chặt được mọi bài thường, không chỉ chặt heo
+• Ba đôi thông không phải là bài chặt, chỉ là một kiểu sảnh đôi
+• Sảnh có thể kết thúc bằng heo, ví dụ K-A-2
+• Người đi đầu vòng có thể đánh 6-7 như một sảnh
+• Không có tới trắng
+
+CHƠI CÙNG BẠN BÈ
+• Bàn từ 3 đến 8 người, dùng một hoặc hai bộ bài
+• Gửi liên kết để mời bạn, chơi trong ứng dụng hoặc tại stackerbot.org
+• Thiếu người thì thêm bot vào bàn
+• Gửi biểu cảm và tin nhắn ngắn trong ván
+
+CHƠI GIỎI HƠN
+• Xem lại từng nước đi sau mỗi ván
+• Xem bot sẽ đánh gì ở mỗi lượt
+
+Mùa giải hằng tháng với bảng xếp hạng mới. Không cần đăng ký tài khoản. Không quảng cáo, không mua hàng, không chơi ăn tiền.
+
+### Traditional Chinese
+
+Subtitle (30 max):
+
+類似大老二的紙牌遊戲，和朋友一起玩
+
+Keywords (100 max):
+
+鋤大弟,鋤大D,大二,撲克牌,順子,炸彈,多人,連線,對戰,線上,好友,電腦,big,two,big2,deuces,thirteen
+
+Promotional text (170 max):
+
+開一桌，把連結傳給朋友，用手機或瀏覽器一起玩。規則類似大老二，但沒有同花和葫蘆。App 介面為英文。
+
+Description:
+
+Stacker 是類似大老二（鋤大弟）的線上紙牌遊戲，最先出完手牌的人獲勝。
+
+請注意：App 介面目前只有英文。
+
+規則和一般大老二有什麼不同？
+• 沒有同花、葫蘆和同花順
+• 三張以上連續的牌就是順子，不限五張
+• 可以出連續的對子或三條，例如 7-7-8-8-9-9
+• 四條就是炸彈，不用另外帶一張牌，可以壓過任何普通牌型
+• 花色由小到大：黑桃、梅花、方塊、紅心
+
+和朋友一起玩
+• 3 到 8 人同桌，使用一副或兩副牌
+• 傳送連結邀請朋友，用 App 或 stackerbot.org 都能加入
+• 人數不夠時可以加入電腦玩家
+• 牌局中可以傳送表情和短訊息
+
+提升牌技
+• 每局結束後逐步回顧每一手牌
+• 查看電腦玩家在每一回合會怎麼出
+
+每月新賽季，排行榜重新開始。不需要註冊帳號。沒有廣告，沒有內購，也沒有真錢賭博。
 
 ## What's New
 
@@ -86,8 +170,8 @@ How to test:
    Browser players and app players share the same tables. The table's Text link button sends a link
    (https://stackerbot.org/t/CODE) that opens the app at that table (associated domains).
 4. Friends: on the Friends tab, add another player by their leaderboard name. Friends can invite each other to a table.
-5. Notifications: the app asks for permission the first time the player has a friend, never at launch. They are
-   only sent for a table invite from a friend, or when a friend comes online after a while away, and the app works fully if the answer is Don't Allow.
+5. Notifications: the app asks for permission once the player has a friend or has finished a match, never when the app first opens. They are
+   only sent for a table invite from a friend, or when a free daily or gift crate is waiting (at most one reminder a day, plus a notice when someone the player invited joins), and the app works fully if the answer is Don't Allow.
 
 User-generated content: the only content players create is a short display name. Names pass a filter for abusive words
 on our server before they are accepted. Players can ignore a friend request or remove a friend, which cuts the link

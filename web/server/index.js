@@ -19,7 +19,7 @@ import { isEmote, isPhrase, isCustom, isText, NUTS, RENAMED } from "../client/em
 import { openGames } from "./games.js";
 import { ahead, openLeaderboard } from "./leaderboard.js";
 import { openLocker } from "./locker.js";
-import { KEEP_SEASON, WATCHED, WATCH_MS, XP, dayOf, rollDrop, seasonOf } from "../client/cosmetics.js";
+import { KEEP_SEASON, WATCHED, WATCH_MS, XP, dayOf, hourOf, rollDrop, seasonOf } from "../client/cosmetics.js";
 import { makePusher } from "./push.js";
 import { unsafeName, maskText } from "./names.js";
 import { netAgentsFromManifest } from "./netBot.js";
@@ -35,10 +35,13 @@ const TYPES = {
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".webp": "image/webp",
   ".png": "image/png",
   ".woff2": "font/woff2",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+  ".jpg": "image/jpeg",
   ".zip": "application/zip",
 };
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -195,9 +198,6 @@ function readModels() {
 // ---- server ----
 const MAX_LOBBIES = 500;
 const FRIENDS_PUSH_MS = 1000;
-// Push "X is on" only after X was away this long, and at most once per friend per gap. Server start counts as
-// "just seen", so a restart (everyone reconnecting) sends nothing.
-const AWAY_MS = 10 * 60_000, ONLINE_PUSH_GAP_MS = 60 * 60_000;
 // An agent that never answers must not freeze a lobby: after this long the bot plays its first
 // legal action (and a rank query answers "no list").
 const AGENT_TIMEOUT_MS = 60_000;
@@ -231,7 +231,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, debuts = DEBUTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), awayMs = AWAY_MS, now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, debuts = DEBUTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, PROMO, ...Object.entries(rankedBots).flat()],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now,
@@ -242,7 +242,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const locker = openLocker(lockerFile !== undefined ? lockerFile : resultsFile ? path.join(path.dirname(resultsFile), "lockers.jsonl") : null,
     (id) => board.namedBy(id, KEEP_SEASON));
   // A failed write here must not take the server (and every live table) down.
-  const seasonTimer = setInterval(() => { try { board.roll(); } catch (e) { console.error("season roll failed:", e); } }, 3600000);
+  const seasonTimer = setInterval(() => { try { board.roll(); } catch (e) { console.error("season roll failed:", e); } try { remindCrates(); } catch (e) { console.error("crate notices failed:", e); } }, 3600000);
   // First-touch sources (PROTOCOL.md, `source`): one line per new player, read over ssh, never served.
   const sourced = new Set();
   if (sourcesFile && existsSync(sourcesFile)) for (const x of readFileSync(sourcesFile, "utf8").split("\n")) try { if (x) sourced.add(JSON.parse(x).pid); } catch { /* a torn line */ }
@@ -342,6 +342,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (ws.alive === false) {
       const b = ws.binding;
       console.log(`ws dropped: no pong${b ? ` (table ${b.l.code} seat ${b.seat})` : ""}`);
+      // It likely never saw an invite sent just before: let the next one reach the phone.
+      if (ws.pid) for (const l of lobbies.values()) l.invited?.delete(ws.pid);
       return ws.terminate();
     }
     ws.alive = false;
@@ -400,19 +402,27 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (online.has(pid)) return { status: "online" };
     return devicesOf(pid).length ? { status: "offline", push: true } : { status: "offline" };
   };
-  // ---- Phone push: invites to a friend whose app is closed, and "X is on" to friends who are away ----
-  const lastSeen = new Map(), pushedAt = new Map(), startedAt = Date.now(); // pushedAt: "to>from" → time
-  const notify = (pid, msg) => {
-    for (const { token, platform } of devicesOf(pid)) push(token, msg, platform).then((r) => r === "gone" && !closed && board.setPushToken(pid, token, false));
-  };
-  function cameOnline(pid) {
-    const name = board.lastNameOf(pid);
-    if (!push || !name || Date.now() - (lastSeen.get(pid) ?? startedAt) < awayMs) return;
-    for (const { id } of board.friendsOf(pid).friends) {
-      const k = `${id}>${pid}`;
-      if (online.has(id) || Date.now() - (pushedAt.get(k) ?? -Infinity) < ONLINE_PUSH_GAP_MS) continue;
-      pushedAt.set(k, Date.now());
-      notify(id, { title: `${name} is on Stacker`, body: "Tap to see if they're at a table.", data: { open: "#friends" } });
+  // ---- Phone push: invites to a friend whose app is closed, and crates waiting ----
+  // Resolves to whether any device got it.
+  const notify = async (pid, msg) => (await Promise.all(devicesOf(pid).map(async ({ token, platform }) => {
+    const r = await push(token, msg, platform);
+    if (r === "gone" && !closed) board.setPushToken(pid, token, false);
+    return r === "ok";
+  }))).includes(true);
+  // The day's crate notice, at most one a day per player and only from 5 to 9 pm Pacific (US evening, morning in East
+  // Asia). A gift not collected yet takes the daily crate's place, once. Nobody hears about a daily crate they already
+  // have, or after a week away. ponytail: one hour for everyone; store each phone's time zone if other regions grow.
+  function remindCrates() {
+    const t = now(), day = dayOf(t), hour = hourOf(t);
+    if (!push || hour < 17 || hour >= 21) return;
+    for (const pid of board.pushIds()) {
+      if (online.has(pid) || !devicesOf(pid).length || locker.toldOn(pid, day)) continue;
+      const gifted = gift && !locker.giftDone(pid, gift.key) && !locker.toldGift(pid, gift.key);
+      if (!gifted && (locker.dailyDone(pid, day) || !((locker.lastDaily(pid) ?? "") >= dayOf(t - 7 * 24 * 3600_000)))) continue;
+      locker.told(pid, day, null, t);
+      notify(pid, gifted ? { title: "You have gift crates", body: `${gift.title}. Tap to open them.`, data: { open: "#locker" } }
+        : { title: "Your daily crate is ready", body: "Tap to open it.", data: { open: "#locker" } })
+        .then((ok) => ok && gifted && !closed && locker.told(pid, day, gift.key, t)); // a gift notice that never arrived tries again the next day
     }
   }
   // Friends are shown by name only: a pid is a login and never leaves the server.
@@ -439,7 +449,6 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (ws.pid !== pid) {
       forget(ws);
       ws.pid = pid;
-      if (!online.has(pid)) cameOnline(pid);
       online.set(pid, (online.get(pid) ?? new Set()).add(ws));
       pushFriends();
     }
@@ -450,7 +459,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const set = ws.pid && online.get(ws.pid);
     if (!set) return;
     set.delete(ws);
-    if (!set.size) online.delete(ws.pid), lastSeen.set(ws.pid, Date.now());
+    if (!set.size) online.delete(ws.pid);
     pushFriends();
   }
   // Friend messages, answered with your fresh list. Errors are short; the client words them.
@@ -479,9 +488,15 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     const friend = board.friendsOf(m.pid).friends.find((f) => f.name.toLowerCase() === m.name.trim().toLowerCase());
     if (!friend) return fail(ws, "you can only invite friends");
     const from = board.lastNameOf(m.pid), code = b.l.code;
-    if (online.has(friend.id)) for (const w of online.get(friend.id)) sendTo(w, { type: "invited", from, code });
-    else if (devicesOf(friend.id).length) notify(friend.id, { title: `${from} invited you to a game`, body: `Tap to join table ${code}.`, data: { open: `#lobby=${code}`, code } });
-    else return fail(ws, "they're not online");
+    if (!online.has(friend.id) && !devicesOf(friend.id).length) return fail(ws, "they're not online");
+    // One invite per person per lobby, whoever sends it: later ones answer as sent and stay quiet.
+    const invited = (b.l.invited ??= new Set());
+    if (!invited.has(friend.id)) {
+      invited.add(friend.id);
+      if (online.has(friend.id)) for (const w of online.get(friend.id)) sendTo(w, { type: "invited", from, code });
+      else notify(friend.id, { title: "Let's stack", body: `${from} invited you to table ${code}.`, data: { open: `#lobby=${code}`, code } })
+        .then((ok) => ok || invited.delete(friend.id)); // it never arrived: the next invite may try again
+    }
     sendTo(ws, { type: "inviteSent", name: friend.name });
   }
 
@@ -1398,6 +1413,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (locker.referredBy(m.pid) || board.profile(m.pid).played) return fail(ws, "invites are for new players");
           const paid = locker.refer(m.pid, by, promo ? 0 : REF_CAP, now()), season = seasonOf(now()), name = promo ? "" : board.lastNameOf(by) ?? m.name.trim();
           sendTo(ws, { type: "locker", ...locker.get(m.pid, season), referred: true, gift: { title: "Welcome to Stacker", message: promo ? `Code ${PROMO.toUpperCase()} worked. Here's a Legendary crate.` : `${name} invited you. Here's a Legendary crate.`, crates: ["legendary"] } });
+          if (paid && !online.has(by)) notify(by, { title: "You have a gift crate", body: "A new player joined with your link. Tap to open your Legendary crate.", data: { open: "#locker" } });
           if (paid) for (const s of online.get(by) ?? []) sendTo(s, { type: "locker", ...locker.get(by, season), gift: { title: "Your invite worked", message: "A new player joined with your link. Here's a Legendary crate.", crates: ["legendary"] } });
           return;
         }
@@ -1544,6 +1560,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   });
   return {
     port: http.address().port,
+    remindCrates, // the hourly check, for tests
     close() {
       closed = true;
       clearInterval(seasonTimer);

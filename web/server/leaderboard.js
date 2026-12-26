@@ -326,6 +326,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       if (on) for (const [other, set] of pushTokens) if (other !== id && set.has(token)) write({ type: "push", id: other, token, on: false });
       if (pushOf(id).has(token) !== on) write({ type: "push", id, token, on, ...(on && platform === "android" && { platform }) });
     },
+    pushIds: () => [...pushTokens.keys()].filter((id) => pushOf(id).size),
     pushTokensOf: (id) => [...pushOf(id)].map((token) => ({ token, platform: androidTokens.has(token) ? "android" : "ios" })),
     setBio(id, bio) {
       if ((bios.get(id) ?? "") !== bio) write({ type: "bio", id, bio });

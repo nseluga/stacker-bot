@@ -29,7 +29,7 @@ PLAY TOGETHER
 • Play to the score you choose, with a move clock that keeps the game moving
 • Add friends by their leaderboard name, see who is online, and invite them to your table
 • React at the table with emotes, quick phrases or a short message
-• Optional notifications when a friend invites you to a table or comes online
+• Optional notifications when a friend invites you to a table or a crate is ready
 • Watch a table as a spectator
 • Drop out by accident? Open the app and take your seat back, even from another device
 
@@ -40,7 +40,7 @@ GET BETTER
 • Rules and a guide to every combination are built in
 
 KEEP SCORE
-• Two-week seasons with a fresh leaderboard, ranks from Bronze to Master
+• Monthly seasons with a fresh leaderboard, ranks from Bronze to Master
 • Your past games, wins, win rate, best season finish and best win streak on your profile
 
 NO ACCOUNT NEEDED

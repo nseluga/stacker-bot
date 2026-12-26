@@ -99,7 +99,7 @@ async function connect(s) {
 async function boot(resultsFile, sends) {
   const sent = [];
   const push = Object.assign(async (...a) => (sent.push(a), "ok"), sends && { sends });
-  const s = await startServer({ botDelayMs: 0, resultsFile, gamesFile: null, models: [], rulers: {}, awayMs: 60_000, push });
+  const s = await startServer({ botDelayMs: 0, resultsFile, gamesFile: null, models: [], rulers: {}, push });
   closing.push(s);
   return { s, sent, a: await connect(s) };
 }

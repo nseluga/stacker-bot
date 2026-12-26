@@ -1,5 +1,9 @@
-// iOS push: invites reach a friend whose app is closed, "X is on" reaches away friends once, dead tokens drop.
+// Phone push: invites reach a friend whose app is closed, once per lobby; nothing for friends coming online; crate
+// notices once a day; dead tokens drop.
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import WebSocket from "ws";
 
@@ -9,8 +13,8 @@ const servers = [];
 after(() => Promise.all(servers.map((s) => s.close())));
 const sent = []; // [token, msg]
 let reply = "ok";
-const boot = async (awayMs) => {
-  const s = await startServer({ botDelayMs: 0, resultsFile: null, gamesFile: null, models: [], rulers: {}, awayMs,
+const boot = async (opts = {}) => {
+  const s = await startServer({ botDelayMs: 0, resultsFile: null, gamesFile: null, models: [], rulers: {}, ...opts,
     push: async (token, msg) => (sent.push([token, msg]), reply) });
   servers.push(s);
   return s;
@@ -31,10 +35,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const A = "aaaaaaaa-push-alice", B = "bbbbbbbb-push-bob", C = "cccccccc-push-carol";
 const TOK = "ab".repeat(32), TOK2 = "cd".repeat(32);
 
-// catches: invite to a closed app refused or not pushed, online pushes on every reconnect or to people already on,
+// catches: invite to a closed app refused or not pushed, a second notice for the same lobby, any push for a friend coming on,
 // a dead token kept forever, one phone getting two players' pushes.
-test("push: invites to a closed app, friend-online once per gap, dead tokens dropped", async () => {
-  const s = await boot(0);
+test("push: invites to a closed app once per lobby, friends coming on are silent, dead tokens dropped", async () => {
+  const s = await boot();
   const [a, b, c] = await Promise.all([connect(s), connect(s), connect(s)]);
   for (const [ws, pid, name] of [[a, A, "Alice"], [b, B, "Bob"], [c, C, "Carol"]]) await ws.ask({ type: "rename", pid, name }, "profile");
   await a.ask({ type: "addFriend", pid: A, name: "Bob" });
@@ -56,21 +60,20 @@ test("push: invites to a closed app, friend-online once per gap, dead tokens dro
   const code = a.msgs.findLast((m) => m.type === "lobby").code;
   sent.length = 0;
   assert.equal((await a.ask({ type: "invite", pid: A, name: "Bob" }, "inviteSent")).name, "Bob");
-  assert.deepEqual(sent, [[TOK, { title: "Alice invited you to a game", body: `Tap to join table ${code}.`, data: { open: `#lobby=${code}`, code } }]]);
+  assert.deepEqual(sent, [[TOK, { title: "Let's stack", body: `Alice invited you to table ${code}.`, data: { open: `#lobby=${code}`, code } }]]);
   assert.equal((await a.ask({ type: "invite", pid: A, name: "Carol" }, "inviteSent")).message, "they're not online");
 
-  // Alice leaves and comes back: Bob (away, has the app) hears once; a quick second return within the gap is quiet.
+  // Same lobby again: Alice is told it went, Bob's phone stays quiet.
+  assert.equal((await a.ask({ type: "invite", pid: A, name: "Bob" }, "inviteSent")).name, "Bob");
+  assert.equal(sent.length, 1);
+
+  // Alice leaves and comes back: Bob hears nothing.
   sent.length = 0;
   a.close();
   await wait(100);
-  const a2 = await connect(s);
-  await a2.ask({ type: "friends", pid: A });
-  assert.deepEqual(sent.map(([t, m]) => [t, m.title, m.data.open]), [[TOK, "Alice is on Stacker", "#friends"]]);
-  a2.close();
-  await wait(100);
   const a3 = await connect(s);
   await a3.ask({ type: "friends", pid: A });
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 0);
 
   // Apple says the token is dead: it's dropped, and Bob is no longer invitable while away.
   reply = "gone";
@@ -92,19 +95,113 @@ test("push: invites to a closed app, friend-online once per gap, dead tokens dro
   [a3, c2].forEach((w) => w.close());
 });
 
-test("push: nothing right after a restart, nothing to friends already online", async () => {
-  const s = await boot(60_000); // the real away window: everyone counts as just seen at start
+// catches: three friends at one table each setting off a notice, on the phone or on screen; a failed send using up the
+// lobby's one invite; a new lobby staying quiet because of an old one.
+test("push: one invite per person per lobby, whoever sends it", async () => {
+  const s = await boot();
+  const [a, b, c] = await Promise.all([connect(s), connect(s), connect(s)]);
+  for (const [ws, pid, name] of [[a, A, "Alice"], [b, B, "Bob"], [c, C, "Carol"]]) await ws.ask({ type: "rename", pid, name }, "profile");
+  for (const [ws, pid] of [[a, A], [c, C]]) await ws.ask({ type: "addFriend", pid, name: "Bob" });
+  for (const name of ["Alice", "Carol"]) await b.ask({ type: "addFriend", pid: B, name });
+  await b.ask({ type: "pushToken", pid: B, token: TOK });
+  const { code } = await a.ask({ type: "create", name: "Alice", pid: A, numPlayers: 4 }, "lobby");
+  await c.ask({ type: "join", code, name: "Carol", pid: C }, "joined");
+  const invite = (ws, pid) => ws.ask({ type: "invite", pid, name: "Bob" }, "inviteSent");
+
+  // Bob has the game open: one banner.
+  for (const [ws, pid] of [[a, A], [c, C], [a, A]]) assert.equal((await invite(ws, pid)).name, "Bob");
+  await wait(50);
+  assert.equal(b.msgs.filter((m) => m.type === "invited").length, 1);
+  // He closes it: still the same lobby, so his phone stays quiet too.
+  b.close();
+  await wait(100);
+  sent.length = 0;
+  await invite(c, C);
+  assert.equal(sent.length, 0);
+
+  // A new lobby may invite him again. The first send fails, so the next one gets through, and only that one.
+  c.ask({ type: "leave" });
+  await c.ask({ type: "create", name: "Carol", pid: C, numPlayers: 3 }, "joined");
+  reply = "fail";
+  await invite(c, C);
+  reply = "ok";
+  await wait(50);
+  await invite(c, C);
+  await wait(50);
+  await invite(c, C);
+  assert.deepEqual(sent.map(([, m]) => m.body.slice(0, 27)), ["Carol invited you to table ", "Carol invited you to table "]);
+  [a, c].forEach((w) => w.close());
+});
+
+// catches: a notice at night, twice in a day, to someone who has today's crate, to someone playing, or to someone long
+// gone; a gift nagging daily or adding a second notice; the once-a-day memory lost on a restart.
+test("push: crate notices", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "push-crates-"));
+  const files = { resultsFile: join(dir, "results.jsonl"), lockerFile: join(dir, "lockers.jsonl") };
+  const day = (d, h) => Date.UTC(2026, 6, d, h + 7); // July: Pacific is UTC-7
+  let t = day(1, 12);
+  const now = () => t;
+  let s = await boot({ now, ...files });
+  const b = await connect(s);
+  await b.ask({ type: "pushToken", pid: B, token: TOK });
+  await b.ask({ type: "locker", pid: B }, "locker"); // today's crate
+  sent.length = 0;
+  const at = async (d, h) => { t = day(d, h); s.remindCrates(); await wait(20); return sent.splice(0).map(([, m]) => [m.title, m.data.open]); };
+  const daily = [["Your daily crate is ready", "#locker"]];
+  assert.deepEqual(await at(2, 18), [], "the game is open");
+  b.close();
+  await wait(100);
+  assert.deepEqual(await at(1, 18), [], "already has today's");
+  assert.deepEqual(await at(2, 16), [], "too early");
+  assert.deepEqual(await at(2, 21), [], "too late");
+  assert.deepEqual(await at(2, 17), daily);
+  assert.deepEqual(await at(2, 18), [], "once a day");
+  await s.close();
+  s = await boot({ now, ...files });
+  assert.deepEqual(await at(2, 19), [], "once a day, across a restart");
+  assert.deepEqual(await at(8, 17), daily);
+  assert.deepEqual(await at(9, 17), [], "over a week away");
+  await s.close();
+  s = await boot({ now, ...files, gift: { key: "g1", crates: ["epic"], title: "A gift", message: "hi" } });
+  reply = "fail";
+  assert.equal((await at(10, 17)).length, 1);
+  reply = "ok";
+  assert.deepEqual(await at(10, 18), [], "a failed gift notice waits for the next day");
+  assert.deepEqual(await at(11, 16), []);
+  assert.deepEqual(await at(11, 17), [["You have gift crates", "#locker"]]);
+  assert.deepEqual(await at(12, 17), [], "the gift is told once");
+  // Back in the game: gift and crate collected, so the next day is an ordinary daily, with no second notice that evening.
+  const b2 = await connect(s);
+  assert.deepEqual((await b2.ask({ type: "locker", pid: B }, "locker")).gift?.crates, ["epic"]);
+  b2.close();
+  await wait(100);
+  assert.deepEqual([await at(12, 18), await at(13, 17), await at(13, 18)], [[], daily, []]);
+
+  // An invite that worked: the inviter's crate is announced at once when the game is closed.
+  const c = await connect(s), b3 = await connect(s);
+  await b3.ask({ type: "rename", pid: B, name: "Bob" }, "profile");
+  b3.close();
+  await wait(100);
+  await c.ask({ type: "refer", pid: C, name: "Bob" }, "locker");
+  assert.deepEqual(sent.splice(0).map(([, m]) => [m.title, m.data.open]), [["You have a gift crate", "#locker"]]);
+  c.close();
+});
+
+// catches: an invite sent to a phone that just went to sleep (its socket not dropped yet) using up the lobby's one invite.
+test("push: a socket dropped by the heartbeat frees its invite", async () => {
+  const s = await boot({ heartbeatMs: 150 });
   const [a, b] = await Promise.all([connect(s), connect(s)]);
   for (const [ws, pid, name] of [[a, A, "Alice"], [b, B, "Bob"]]) await ws.ask({ type: "rename", pid, name }, "profile");
   await a.ask({ type: "addFriend", pid: A, name: "Bob" });
   await b.ask({ type: "addFriend", pid: B, name: "Alice" });
   await b.ask({ type: "pushToken", pid: B, token: TOK });
-  b.close();
+  await a.ask({ type: "create", name: "Alice", pid: A, numPlayers: 3 }, "lobby");
   sent.length = 0;
-  a.close();
-  await wait(100);
-  const a2 = await connect(s);
-  await a2.ask({ type: "friends", pid: A });
+  b._socket.pause(); // asleep: no pongs, and no close either
+  await a.ask({ type: "invite", pid: A, name: "Bob" }, "inviteSent");
   assert.equal(sent.length, 0);
-  a2.close();
+  await wait(500);
+  await a.ask({ type: "invite", pid: A, name: "Bob" }, "inviteSent");
+  assert.equal(sent.length, 1);
+  [a, b].forEach((w) => w.terminate());
 });

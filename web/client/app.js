@@ -115,10 +115,17 @@ else if (location.hash.startsWith("#ref=")) {
   history.replaceState(null, "", location.pathname + location.search);
 }
 if (!pref.get("pid") && !location.hash) history.replaceState(null, "", "#tutorial");
+// A first visit from a tagged link (?src=TAG: our videos, bios and web pages) skips the invite screen below, now and later.
+// The videos promise the code STACK, so a video's or a bio's visitor is sent it for them, the way an invite link sends a name.
+const srcTag = (new URLSearchParams(location.search).get("src") ?? "").toLowerCase().slice(0, 32);
+if (!pref.get("pid") && srcTag) {
+  pref.set("invAsked", "1");
+  if (/^v\d{1,4}$|-bio$/.test(srcTag) && !pref.get("ref")) pref.set("ref", "STACK");
+}
 // A first visit headed for the tutorial, not from an invite link: ask first whether a friend invited you.
-if (!pref.get("pid") && !pref.get("ref") && location.hash === "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
+if (!pref.get("pid") && !pref.get("ref") && !srcTag && location.hash === "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
 // A new player's first-touch source (PROTOCOL.md, `source`): ?src=TAG from a video link, else ios-app, android-app or direct. Sent once on hello.
-if (!pref.get("pid")) pref.set("src", (new URLSearchParams(location.search).get("src") ?? "").toLowerCase().slice(0, 32) || (inApp() ? `${PLATFORM}-app` : "direct"));
+if (!pref.get("pid")) pref.set("src", srcTag || (inApp() ? `${PLATFORM}-app` : "direct"));
 let pid = pref.get("pid") || (() => { const id = crypto.randomUUID(); pref.set("pid", id); return id; })();
 const fetchLocker = () => lockerOpen((x) => net.send({ ...x, pid }), pid);
 const screen = $("screen");
@@ -591,6 +598,8 @@ const net = createNet({
       const mine = (list) => list?.find((x) => x.seat === S.joined?.seat), crate = mine(m.crates), xp = mine(m.xp);
       if (m.matchWinner != null) earned(xp, crate);
       if (m.matchWinner != null && S.joined) (m.matchWinner === S.joined.seat ? fanfare : aww)();
+      // You won a real match: a fresh profile says how many you have finished, and so whether to ask for a rating.
+      if (AppReview && m.matchWinner != null && m.matchWinner === S.joined?.seat && !S.lobby?.tutorial && !S.lobby?.scenario) S.wonNow = net.send({ type: "profile", pid });
       scoreMyHand(m.record);
       S.revealAt = performance.now();
       S.final = S.st ? finalState(S.st, m.record) : null;
@@ -662,6 +671,8 @@ const net = createNet({
       if (S.friends && S.friends.name !== m.name) net.send({ type: "friends", pid }); // a new name: friends can find you now
       if (S.profile && S.profile.name !== m.name) lockerOpen((x) => net.send({ ...x, pid }), pid); // a first name can bring kept items (cosmetics.js KEPT)
       S.profile = m;
+      if (S.wonNow) { S.wonNow = false; askRating(m.played); }
+      else if (m.played) askPush(); // past the first match: crates and invites are worth hearing about
       if (["rename", "setCode", "setBio"].includes(S.lastAct)) { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
       // The invite screen once more for a pid that never finished a match and was never asked on this device: an App Store
       // install's first launch runs the store build's built-in copy, which may predate the screen, and that launch makes the pid.
@@ -703,14 +714,14 @@ function shareText(text, url, button) {
   if (matchMedia("(pointer: coarse)").matches) return void (location.href = `sms:?&body=${encodeURIComponent(`${text} ${url}`)}`);
   navigator.clipboard?.writeText(`${text} ${url}`).then(() => { const was = button.textContent; button.textContent = "Copied, paste it in a text"; setTimeout(() => (button.textContent = was), 2000); });
 }
-// Apps only (no-op on the web): notifications for invites and friends coming on. The device token goes to the
-// server, which pushes through Apple or Google. The Android app has no plugin until Firebase is set up (app/sync.sh). Tapping a notification opens what it points at (#lobby=CODE or #friends).
+// Apps only (no-op on the web): notifications for invites and crates. The device token goes to the
+// server, which pushes through Apple or Google. The Android app has no plugin until Firebase is set up (app/sync.sh). Tapping a notification opens what it points at (#lobby=CODE or #locker).
 const Push = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.PushNotifications;
 if (Push) {
   Push.addListener("registration", ({ value }) => { S.pushToken = value; net.send({ type: "pushToken", pid, token: value, platform: PLATFORM }); });
   Push.addListener("pushNotificationActionPerformed", ({ notification }) => {
     const to = notification.data?.open;
-    if (typeof to === "string" && /^#(lobby=[A-Za-z0-9]+|friends)$/.test(to)) location.hash = to;
+    if (typeof to === "string" && /^#(lobby=[A-Za-z0-9]+|friends|locker)$/.test(to)) location.hash = to;
   });
   Push.checkPermissions().then((p) => p.receive === "granted" && Push.register()); // already allowed: refresh the token
 }
@@ -720,6 +731,19 @@ if (window.Capacitor?.isPluginAvailable?.("App")) window.Capacitor.Plugins.App.a
   const code = /^https:\/\/(?:www\.)?stackerbot\.org\/t\/([A-Za-z0-9]{3,8})\/?(?:[?#]|$)/.exec(url)?.[1];
   if (code) location.hash = `#lobby=${code.toUpperCase()}`;
 });
+// Apps only: the phone's own rating prompt, on the first match win past 3 finished matches and the first past 20. Apple and
+// Google decide whether it really shows and never say. Shells older than the plugin have none, so nothing happens there.
+const AppReview = window.Capacitor?.isPluginAvailable?.("AppReview") && window.Capacitor.Plugins.AppReview;
+const RATE_AFTER = [3, 20], RATE_WAIT_MS = 2000; // the wait: your results are read before anything covers them
+function askRating(played) {
+  const due = RATE_AFTER.filter((n) => played > n).at(-1);
+  if (!due || Number(pref.get("rateAsked")) >= due) return;
+  setTimeout(() => {
+    if (screenKind() !== "results" || S.reviewing || document.querySelector(".crateview:not([hidden])")) return; // moved on, or opening a crate: the next win asks
+    pref.set("rateAsked", String(due));
+    AppReview.requestReview().catch(() => {});
+  }, HOLD_MS + RATE_WAIT_MS);
+}
 let pushAsked = false;
 function askPush() {
   if (!Push || pushAsked) return;

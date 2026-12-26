@@ -101,6 +101,8 @@ const boot = async (opts = {}) => {
   servers.push(s);
   return s;
 };
+// A fresh table, since each lobby invites a person once.
+const newTable = async (ws) => { ws.send(JSON.stringify({ type: "leave" })); await ws.ask({ type: "create", name: "Alice", pid: P.a, numPlayers: 3 }, "joined"); };
 async function trio(s, { tokenFor = [] } = {}) {
   const w = { a: await connect(s), b: await connect(s), c: await connect(s) };
   for (const [k, n] of [["a", "Alice"], ["b", "Bob"], ["c", "Carol"]]) await w[k].ask({ type: "rename", pid: P[k], name: n }, "profile");
@@ -145,6 +147,7 @@ test("push: bad tokens refused, on:false removes, token owned by one pid, upperc
   const b2 = await connect(s);
   await b2.ask({ type: "pushToken", pid: P.b, token: T(2).toUpperCase(), on: false });
   b2.close(); await wait(100);
+  await newTable(w.a);
   sent.length = 0;
   await w.a.ask({ type: "invite", pid: P.a, name: "Bob" }, "inviteSent");
   assert.equal(sent.some(([t]) => t === T(2)), false);
@@ -155,6 +158,7 @@ test("push: bad tokens refused, on:false removes, token owned by one pid, upperc
   // ...but registering it moves it
   await c2.ask({ type: "pushToken", pid: P.c, token: T(3) });
   c2.close(); w.c.close(); await wait(1200);
+  await newTable(w.a);
   sent.length = 0;
   await w.a.ask({ type: "invite", pid: P.a, name: "Bob" }, "inviteSent");
   assert.equal(sent.some(([t]) => t === T(3)), false);
@@ -169,9 +173,9 @@ test("push: bad tokens refused, on:false removes, token owned by one pid, upperc
   w.a.close();
 });
 
-test("push: friend online / at a table gets the normal invite and no push; away < window no push; no token no push; invite needs a table", async () => {
+test("push: friend online / at a table gets the normal invite and no push; coming and going no push; invite needs a table", async () => {
   const push = async (t, m) => (sent.push([t, m]), "ok");
-  const s = await boot({ push, awayMs: 400 });
+  const s = await boot({ push });
   const w = await trio(s);
   await w.b.ask({ type: "pushToken", pid: P.b, token: T(7) });
   await w.a.ask({ type: "create", name: "Alice", pid: P.a, numPlayers: 3 }, "lobby");
@@ -183,16 +187,10 @@ test("push: friend online / at a table gets the normal invite and no push; away 
   assert.equal(inv.from, "Alice");
   assert.equal(JSON.stringify(inv).includes(P.a), false);
   assert.equal(sent.length, 0);
-  // Bob quickly leaves and returns (< awayMs): Carol (no token) and Alice (online) get nothing; sent stays empty
+  // Coming and going pushes nothing to anyone.
   w.b.close(); await wait(100);
-  const b2 = await connect(s); await b2.ask({ type: "friends", pid: P.b });
-  assert.equal(sent.length, 0);
-  // Alice (online, no token) goes away > awayMs and comes back: Bob is online -> no push even though he has a token
-  w.a.close(); await wait(500);
+  w.a.close(); await wait(100);
   const a2 = await connect(s); await a2.ask({ type: "friends", pid: P.a });
-  assert.equal(sent.length, 0, "Bob is online");
-  // Bob goes away > awayMs, Alice stays: when Bob returns Alice is online -> no push to her; Carol has no token
-  b2.close(); await wait(600);
   const b3 = await connect(s); await b3.ask({ type: "friends", pid: P.b });
   assert.equal(sent.length, 0);
   // invite without a table
@@ -200,24 +198,6 @@ test("push: friend online / at a table gets the normal invite and no push; away 
   assert.ok((await a2.ask({ type: "invite", pid: P.a, name: "Zed" }, "inviteSent")).message);
   // non-friend token holder can't be invited
   [a2, b3, cx, w.c].forEach((x) => x.close());
-});
-
-test("push: away friend with token gets 'is on' once per hour even across several returns; two tokens both pushed; body/title/open", async () => {
-  const push = async (t, m) => (sent.push([t, m]), "ok");
-  const s = await boot({ push, awayMs: 150 });
-  const w = await trio(s);
-  await w.b.ask({ type: "pushToken", pid: P.b, token: T(8) });
-  await w.b.ask({ type: "pushToken", pid: P.b, token: T(9) });
-  await w.c.ask({ type: "pushToken", pid: P.c, token: T("c") });
-  w.b.close(); w.c.close(); w.a.close(); await wait(300);
-  sent.length = 0;
-  const a2 = await connect(s); await a2.ask({ type: "friends", pid: P.a });
-  assert.deepEqual(sent.map(([t, m]) => [t, m.title, m.data.open]).sort(), [[T(8), "Alice is on Stacker", "#friends"], [T(9), "Alice is on Stacker", "#friends"], [T("c"), "Alice is on Stacker", "#friends"]].sort());
-  a2.close(); await wait(300);
-  const a3 = await connect(s); await a3.ask({ type: "friends", pid: P.a });
-  assert.equal(sent.length, 3, "second return within the hour is quiet");
-  // a name-less player never pushes
-  a3.close();
 });
 
 test("push: tokens persist across a restart; a dead token is dropped for good; a token moved to a new pid survives replay", async () => {
@@ -242,6 +222,7 @@ test("push: tokens persist across a restart; a dead token is dropped for good; a
   assert.deepEqual(sent.map(([t]) => t), [T(4)]);
   reply = "gone";
   sent.length = 0;
+  await newTable(a);
   await a.ask({ type: "invite", pid: P.a, name: "Bob" }, "inviteSent");
   await wait(50);
   reply = "ok";

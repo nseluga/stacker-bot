@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, cpSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -84,7 +84,7 @@ test("bundle.sh: zip is index.html at root + engine/, identical to the sync.sh w
   cpSync(path.join(dir, "engine"), path.join(www, "engine"), { recursive: true });
   execFileSync("diff", ["-r", www, unz]); // throws on any difference
   assert.ok(existsSync(path.join(unz, "index.html")) && existsSync(path.join(unz, "engine/game.js")));
-  assert.equal(createHash("sha256").update(execFileSync("cat", [path.join(dir, "bundle", `${a.version}.zip`)])).digest("hex"), a.checksum);
+  assert.equal(createHash("sha256").update(readFileSync(path.join(dir, "bundle", `${a.version}.zip`))).digest("hex"), a.checksum);
   assert.equal(a.url, `${site}/app/${a.version}.zip`);
   assert.equal(build().version, a.version, "rebuild, same files");
   execFileSync("touch", [path.join(dir, "client/app.js")]);
