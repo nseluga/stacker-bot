@@ -15,6 +15,10 @@ The ExIt switch: with it on, an actor plays the control's hands and adds the ext
 hand's own stream gives; train hands it to every actor and logs how many extra rows came in.
 The ExIt command line: the arm and its control reach train with the same settings but for ExIt;
 the script refuses the arm if anything else differs, and a start net with no arm tag.
+The match command line: a match arm and its control reach train with the same settings but for the
+match ones; a mistyped setting, a bad blend or a win weight with no blend is refused.
+The match run: train starts from the plain net's weights, hands the blend to the workers' net, and
+uses win's loss weight in every update and in the log.
 The match net's play: with a points-only blend it plays the plain net's hand move for move, in
 self-play and as a saved checkpoint; each of its samples holds the scores as that seat sees them and
 that seat's three targets; an actor with a match net plays whole matches, hand after hand;
@@ -157,6 +161,8 @@ UNEVEN_MATCH_SCORES = (5, 0, 3, 1)
 TEST_WIN_LOSS_WEIGHT = 0.7
 # All weight on the points output: Q is then the points estimate alone.
 POINTS_ONLY_BLEND = (1.0, 0.0, 0.0)
+# Another blend, points and win at a quarter and three quarters; exact as 32-bit floats.
+MATCH_ARM_BLEND = (0.25, 0.0, 0.75)
 # The wider input sums in another order, so Q moves by float32 rounding, about 1e-7.
 MATCH_Q_TOLERANCE = 1e-5
 
@@ -418,7 +424,7 @@ def recorded_train(monkeypatch, run_dir, shuffle_control):
         shuffle_calls.append((samples, shuffled))
         return shuffled
 
-    def recording_learner_step(q_net, optimizer, samples):
+    def recording_learner_step(q_net, optimizer, samples, win_loss_weight):
         learner_batches.append(samples)
         return 0.0, 0.0
 
@@ -1636,7 +1642,7 @@ def test_learning_rate_climbs_to_full_and_stays_there(tmp_path, monkeypatch):
     # catches: the ramp leaking into a run that did not ask for one.
     rates_at_step = []
 
-    def recording_learner_step(q_net, optimizer, samples):
+    def recording_learner_step(q_net, optimizer, samples, win_loss_weight):
         rates_at_step.append(optimizer.param_groups[0]["lr"])
         return learner_step(q_net, optimizer, samples)
 
@@ -1718,7 +1724,7 @@ def test_train_passes_the_arm_settings_on(tmp_path, monkeypatch):
     def recording_get_context(method):
         return RecordingContext()
 
-    def recording_learner_step(q_net, optimizer, samples):
+    def recording_learner_step(q_net, optimizer, samples, win_loss_weight):
         learner_optimizers.append(optimizer)
         learner_batches.append(samples)
         learner_heads.append(q_net.head)
@@ -1770,25 +1776,24 @@ def test_train_passes_the_arm_settings_on(tmp_path, monkeypatch):
             assert history.shape == (ARM_HISTORY_WINDOW, MOVE_DIM)
 
 
-def test_train_turns_exit_on_in_every_actor_and_counts_its_rows(tmp_path, monkeypatch):
-    # catches: an "ExIt" run whose actors never got the switch, which is the control under the
-    # arm's name; the log's count restarting at each update instead of running on.
-    samples, _ = dealt_hand_samples()
-    actor_settings = []
+def context_with_ready_hands(ready_hands, actor_settings):
+    """
+    A stand-in for the "spawn" context: training runs with no worker processes.
+    ready_hands: list of the queue items the workers would send, handed out in order.
+    actor_settings: list; each worker train makes adds a dict of the settings it was given, by name.
+    """
 
     class FilledQueue:
-        """Holds one ready hand per update, in place of the hands the actors would send."""
+        """Holds the ready hands."""
 
         def __init__(self, maxsize):
-            self.items = []
-            for hand_index in range(len(EXIT_COUNTS)):
-                self.items.append((0, hand_index, None, samples, EXIT_COUNTS[hand_index]))
+            self.items = list(ready_hands)
 
         def get(self, timeout):
             return self.items.pop(0)
 
     class ActorNeverStarted:
-        """Keeps the settings an actor was given, by name, and starts no process."""
+        """Keeps the settings an actor was given and starts no process."""
 
         def __init__(self, target, args, daemon):
             actor_settings.append(inspect.signature(target).bind(*args).arguments)
@@ -1806,8 +1811,20 @@ def test_train_turns_exit_on_in_every_actor_and_counts_its_rows(tmp_path, monkey
         Queue = FilledQueue
         Process = ActorNeverStarted
 
+    return FakeContext()
+
+
+def test_train_turns_exit_on_in_every_actor_and_counts_its_rows(tmp_path, monkeypatch):
+    # catches: an "ExIt" run whose actors never got the switch, which is the control under the
+    # arm's name; the log's count restarting at each update instead of running on.
+    samples, _ = dealt_hand_samples()
+    ready_hands = []
+    for hand_index in range(len(EXIT_COUNTS)):
+        ready_hands.append((0, hand_index, None, samples, EXIT_COUNTS[hand_index]))
+    actor_settings = []
+
     def fake_get_context(method):
-        return FakeContext()
+        return context_with_ready_hands(ready_hands, actor_settings)
 
     monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
     # One hand fills one batch, so update n trains on hand n.
@@ -1829,6 +1846,68 @@ def test_train_turns_exit_on_in_every_actor_and_counts_its_rows(tmp_path, monkey
         for line in log_file:
             logged_totals.append(json.loads(line)["extra_rows_total"])
     assert logged_totals == EXIT_RUNNING_TOTALS
+
+
+def test_train_runs_a_match_net_with_its_blend_and_win_weight(tmp_path, monkeypatch):
+    # catches: a match run that starts from random weights; workers whose net picks moves by
+    # another blend than the run's; win's loss weight missing from the fresh update, the reuse
+    # update or the log's learned-nothing loss.
+    start_folder = tmp_path / "start"
+    start_folder.mkdir()
+    checkpoint_path, start_net = save_start_checkpoint(start_folder, CONTROL_NET_CONFIG)
+    expected_net = QNet(head=HEAD_MATCH, match_blend=MATCH_ARM_BLEND)
+    load_plain_weights(expected_net, start_net)
+
+    # One hand at 0-0-0-0 fills the one batch of this run.
+    rng = random.Random(DEV_SEED)
+    samples, _ = self_play_hand(new_hand(NUM_PLAYERS, rng), expected_net, EPSILON, rng)
+    actor_settings = []
+    weights_in_updates = []
+
+    def fake_get_context(method):
+        return context_with_ready_hands([(0, 0, None, samples, 0)], actor_settings)
+
+    # Changes no weights, so the nets must still equal the start net after the run.
+    def recording_learner_step(q_net, optimizer, samples, win_loss_weight=None):
+        weights_in_updates.append(win_loss_weight)
+        return 0.0, 0.0
+
+    monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
+    monkeypatch.setattr("stacker.dmc.learner_step", recording_learner_step)
+    run_dir = tmp_path / "run"
+    q_net, _ = train(
+        DEV_SEED,
+        SMOKE_ACTORS,
+        run_dir,
+        1,
+        samples_per_update=len(samples),
+        head=HEAD_MATCH,
+        start_checkpoint=str(checkpoint_path),
+        reuse_updates=1,
+        match_blend=MATCH_ARM_BLEND,
+        win_loss_weight=TEST_WIN_LOSS_WEIGHT,
+    )
+
+    assert same_weights(q_net, expected_net)
+    assert q_net.match_blend.tolist() == list(MATCH_ARM_BLEND)
+    assert len(actor_settings) == SMOKE_ACTORS
+    for settings in actor_settings:
+        assert same_weights(settings["actor_net"], expected_net)
+        assert settings["actor_net"].match_blend.tolist() == list(MATCH_ARM_BLEND)
+
+    # The fresh update, then the reuse update.
+    assert weights_in_updates == [TEST_WIN_LOSS_WEIGHT, TEST_WIN_LOSS_WEIGHT]
+    # A net that has learned nothing misses each target by its variance over the batch.
+    target_columns = ([], [], [])
+    for sample in samples:
+        for column, target in zip(target_columns, sample[4]):
+            column.append(target)
+    points_variance = statistics.pvariance(target_columns[0])
+    elo_variance = statistics.pvariance(target_columns[1])
+    win_variance = statistics.pvariance(target_columns[2])
+    log_line = json.loads((run_dir / "log.jsonl").read_text())
+    expected_loss = points_variance + elo_variance + TEST_WIN_LOSS_WEIGHT * win_variance
+    assert log_line["return_variance"] == pytest.approx(expected_loss, rel=1e-5)
 
 
 def test_two_actors_feed_the_learner(tmp_path):
@@ -2383,6 +2462,95 @@ def test_script_refuses_an_exit_arm_unlike_its_control(monkeypatch, tmp_path):
     assert "--exit-arm needs --arm" in str(refusal.value)
 
 
+def run_start_net_and_control(monkeypatch, tmp_path):
+    """
+    Makes the two runs a match arm needs: a plain start net, and the control that carries on from it.
+    Returns (config, settings, pair_flags): the control's, and the flags its arm must repeat.
+    """
+    script_run(
+        monkeypatch, tmp_path, "start-net", ["--seed", str(DEV_SEED), "--width", str(ARM_WIDTH)]
+    )
+    pair_flags = exit_pair_flags()
+    config, settings = script_run(
+        monkeypatch, tmp_path, "control",
+        pair_flags + ["--arm", "exit-control", "--base-run", "start-net"],
+    )
+    return config, settings, pair_flags
+
+
+def test_match_arm_and_its_control_differ_only_in_the_match_settings(monkeypatch, tmp_path):
+    # catches: the arm and its control differing in anything else; the match head, the blend or
+    # win's weight saved in config.json but not handed to train; a control's config that changed.
+    control_config, control_settings, pair_flags = run_start_net_and_control(monkeypatch, tmp_path)
+    match_flags = pair_flags + ["--match-blend", "1/2", "0", "1/2", "--base-run", "control"]
+    match_config, match_settings = script_run(
+        monkeypatch, tmp_path, "match", match_flags + ["--arm", "match", "--win-loss-weight", "0.7"]
+    )
+
+    # What the two runs train with.
+    match_only = {"head": HEAD_MATCH, "match_blend": [0.5, 0.0, 0.5], "win_loss_weight": 0.7}
+    for name in match_only:
+        assert match_settings[name] == match_only[name]
+        match_settings[name] = control_settings[name]
+    assert match_settings == control_settings
+    assert control_settings["head"] == HEAD_MSE
+    assert control_settings["match_blend"] is None
+
+    # What the two records say. The control's has no match keys at all, like the runs made before
+    # match arms existed.
+    recorded_only = {}
+    for key in match_config:
+        if key not in control_config:
+            recorded_only[key] = match_config[key]
+        elif key not in ("arm", "base_run"):
+            assert match_config[key] == control_config[key], key
+    assert recorded_only == match_only
+
+    # With no --win-loss-weight the record still says which weight was used.
+    default_config, default_settings = script_run(
+        monkeypatch, tmp_path, "match-default", match_flags + ["--arm", "match-default"]
+    )
+    assert default_config["win_loss_weight"] == default_settings["win_loss_weight"] == 1.0
+
+
+def test_script_refuses_a_bad_match_arm(monkeypatch, tmp_path):
+    # catches: a mistyped setting let through because its flag is on the command line; a blend that
+    # is negative or does not add up to 1; a win weight that would do nothing, or stop win from
+    # learning; an arm with no name, which would never be checked against a control; a start net a
+    # match net cannot take over; two arms in one run.
+    _, _, pair_flags = run_start_net_and_control(monkeypatch, tmp_path)
+    # A saved classifier net to start from.
+    script_run(
+        monkeypatch, tmp_path, "classifier-net",
+        ["--seed", str(DEV_SEED), "--width", str(ARM_WIDTH), "--head", "classifier"],
+    )
+    classifier_run_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / "classifier-net"
+    classifier_start = ["--start-from", str(classifier_run_dir / "checkpoint_000001.pt")]
+    arm_flags = pair_flags + ["--arm", "match", "--base-run", "control"]
+    good_blend = ["--match-blend", "1/2", "0", "1/2"]
+
+    # The last flag of a kind on the line is the one argparse keeps.
+    refused_lines = [
+        (arm_flags + good_blend + ["--ramp-updates", str(SCRIPT_RAMP_UPDATES + 1)], "ramp_updates"),
+        (arm_flags + good_blend + ["--samples-per-update", "64"], "samples_per_update"),
+        (arm_flags + ["--match-blend", "1/2", "0", "1/3"], "add up to 1"),
+        (arm_flags + ["--match-blend", "3/2", "-0.5", "0"], "negative"),
+        (arm_flags + ["--win-loss-weight", "0.7"], "needs --match-blend"),
+        (arm_flags + good_blend + ["--win-loss-weight", "0"], "above 0"),
+        (["--seed", str(DEV_SEED)] + good_blend, "--match-blend needs --arm"),
+        (arm_flags + good_blend + classifier_start, "plain net"),
+        (arm_flags + good_blend + ["--exit-arm"], "separate arms"),
+        (arm_flags + good_blend + ["--best-response-of", FIXED_POLICY_GREEDY], "plain self-play"),
+    ]
+    for line_index, (flags, reason) in enumerate(refused_lines):
+        run_name = f"refused-{line_index}"
+        with pytest.raises(SystemExit) as refusal:
+            script_run(monkeypatch, tmp_path, run_name, flags)
+        assert reason in str(refusal.value), flags
+        # Refused before anything starts: no run directory was made.
+        assert not (train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / run_name).exists()
+
+
 def test_reuse_pool_keeps_the_newest_samples():
     # catches: the oldest sample never overwritten once full, or the slot going round wrong.
     pool = ReusePool(capacity=3)
@@ -2409,7 +2577,7 @@ def test_train_reuse_adds_pool_updates_and_counts_fresh_samples(tmp_path, monkey
     #   draws missing batch 1 has odds of 2^-256.
     learner_batches = []
 
-    def recording_learner_step(q_net, optimizer, samples):
+    def recording_learner_step(q_net, optimizer, samples, win_loss_weight):
         learner_batches.append(samples)
         return 1.0, 2.0
 

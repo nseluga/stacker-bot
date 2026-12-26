@@ -47,8 +47,14 @@ updates, because the optimizer starts with no memory of the earlier run:
     ... --start-from <ckpt> --ramp-updates 750 --arm exit-control --base-run <the start net's run>
 The ExIt arm is the same run plus --exit-arm, which also trains on the other top moves of some
 close late choices. Its base run is its control, and it is refused unless every setting but
-ExIt's own and those in EXIT_FREE_KEYS matches, named by a flag or not:
+ExIt's own and those in PAIR_FREE_KEYS matches, named by a flag or not:
     ... --start-from <ckpt> --ramp-updates 750 --exit-arm --arm exit --base-run <the control>
+A match arm (stage plan specialist_arms, step 3): --match-blend gives the weights of points, Elo
+and win in the value that moves are picked by. The net sees the match scores, and the actors play
+whole matches. --win-loss-weight sets how much the win error counts in the loss (1 if not given).
+It is checked against its control the way the ExIt arm is:
+    ... --start-from <plain ckpt> --ramp-updates 750 --match-blend 1/2 0 1/2 --arm match-b
+        --base-run <the control>
 A run for another milestone names its slug (default specialist_explore, M3); an M4 run:
     ... --slug specialist
 Output, under runs/<slug>/<run-name>/ (gitignored):
@@ -71,6 +77,7 @@ import platform
 import re
 import socket
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import torch
@@ -109,8 +116,11 @@ from stacker.net import (
     DEFAULT_HIDDEN_LAYERS,
     DEFAULT_HISTORY_HIDDEN,
     DEFAULT_MLP_WIDTH,
+    DEFAULT_WIN_LOSS_WEIGHT,
     HEAD_CLASSIFIER,
+    HEAD_MATCH,
     HEAD_MSE,
+    MATCH_OUTPUTS,
 )
 from stacker.oracle import ORACLE_GROUPS, oracle_ranks_of
 from stacker.sealed import config_name
@@ -147,10 +157,10 @@ DEFAULT_ACTOR_DEVICES = "cpu"
 # The config.json keys a fast-actor run adds. Writing --fast-actor names all three for the base
 # run check, so the defaults of the other two are not refused as unnamed differences.
 FAST_ACTOR_KEYS = ("fast_actor", "actor_hands", "actor_devices")
-# The config.json keys that may differ between the ExIt arm and its control besides ExIt's own.
-# updates: the control may train longer, to match ExIt's hours. device: which GPU the learner
-# is on, so the two can run side by side.
-EXIT_FREE_KEYS = ("arm", "base_run", "updates", "device")
+# The config.json keys that may differ between an ExIt or match arm and its control, besides the
+# arm's own. updates: one of the two may train longer, and they are compared at equal rows or equal
+# hours. device: which GPU the learner is on, so the two can run side by side.
+PAIR_FREE_KEYS = ("arm", "base_run", "updates", "device")
 # The flags that set the net's shape. A run with --start-from takes its shape from that net's
 # run, so naming one of these with it is refused: the run would mix two shapes.
 NET_SHAPE_FLAGS = ("--width", "--layers", "--history-hidden", "--history-window", "--head")
@@ -232,6 +242,57 @@ def fast_actor_settings_use_cuda(fast_entries):
         if device_name.startswith("cuda"):
             return True
     return False
+
+
+def match_settings(args):
+    """
+    The match part of a run's config, checked before anything starts.
+    args: the parsed command line. match_blend is a list of three Fractions (points, Elo, win) or
+      None, and win_loss_weight a float or None, from --match-blend and --win-loss-weight. head is
+      the head of the net the run starts from, or --head.
+    Returns the config entries: {} for a run without --match-blend, so its config is the same as
+      before match arms existed; else the match head, the blend and the win weight.
+    Raises SystemExit for settings that would give another run than the one asked for.
+    """
+    if args.match_blend is None:
+        # Without a match net there is no win error to weigh, so train would ignore the weight.
+        if args.win_loss_weight is not None:
+            raise SystemExit("--win-loss-weight needs --match-blend")
+        return {}
+
+    # An arm tag needs --base-run, and naming the control is what sets off the check against it.
+    if args.arm is None:
+        raise SystemExit("--match-blend needs --arm")
+    if args.fast_actor or args.heuristic_chair or args.best_response_of is not None:
+        raise SystemExit("--match-blend runs on plain self-play only")
+    if args.exit_arm or args.oracle_group is not None:
+        raise SystemExit("--match-blend, --exit-arm and --oracle-group are separate arms")
+    if args.head != HEAD_MSE:
+        raise SystemExit(f"--match-blend starts from a plain net, not one with head {args.head!r}")
+
+    # Fractions add up exactly: 1/3 three times is 1, with no rounding to allow for.
+    for blend_weight in args.match_blend:
+        if blend_weight < 0:
+            raise SystemExit(f"--match-blend: {blend_weight} is negative")
+    if sum(args.match_blend) != 1:
+        raise SystemExit(f"--match-blend must add up to 1, got {sum(args.match_blend)}")
+
+    win_loss_weight = args.win_loss_weight
+    if win_loss_weight is None:
+        win_loss_weight = DEFAULT_WIN_LOSS_WEIGHT
+    # At 0 or below the win output would not learn, or would learn to be wrong.
+    if win_loss_weight <= 0:
+        raise SystemExit(f"--win-loss-weight must be above 0, got {win_loss_weight}")
+
+    # JSON has no fractions, so the blend is stored as floats.
+    blend_numbers = []
+    for blend_weight in args.match_blend:
+        blend_numbers.append(float(blend_weight))
+    return {
+        "head": HEAD_MATCH,
+        "match_blend": blend_numbers,
+        "win_loss_weight": win_loss_weight,
+    }
 
 
 def main():
@@ -332,6 +393,20 @@ def main():
         action="store_true",
         help="ExIt arm: also train on the other top moves of some close late choices",
     )
+    # Fraction reads "1/2", "0.5" and "0" alike. The weight defaults to None so that one given
+    # without --match-blend can be told apart from no weight, and refused (match_settings).
+    parser.add_argument(
+        "--match-blend",
+        type=Fraction,
+        nargs=MATCH_OUTPUTS,
+        metavar=("POINTS", "ELO", "WIN"),
+        help="match arm: the three weights moves are picked by, adding up to 1, e.g. 1/2 0 1/2",
+    )
+    parser.add_argument(
+        "--win-loss-weight",
+        type=float,
+        help=f"match arm: how much the win error counts (default {DEFAULT_WIN_LOSS_WEIGHT:g})",
+    )
     parser.add_argument(
         "--oracle-group",
         choices=list(ORACLE_GROUPS),
@@ -427,6 +502,12 @@ def main():
             raise SystemExit("--exit-arm runs on plain self-play only")
         if args.oracle_group is not None:
             raise SystemExit("--exit-arm and --oracle-group are separate arms")
+    # Called after the --start-from block, which sets args.head to the start net's head.
+    match_entries = match_settings(args)
+    # A start net that saw rivals' cards reads more inputs than a match net can take over.
+    if args.match_blend is not None and args.start_from is not None:
+        if len(oracle_ranks_of(start_config)) > 0:
+            raise SystemExit("--match-blend starts from a plain net, not an oracle-input one")
     if fast_actor_settings_use_cuda(fast_entries) and not torch.cuda.is_available():
         raise SystemExit(
             "--actor-devices names a GPU: torch finds no CUDA GPU on this machine"
@@ -567,6 +648,8 @@ def main():
             "exit_play_out_chance": EXIT_PLAY_OUT_CHANCE,
         }
     config.update(exit_entries)
+    # Only a match run has these keys (match_settings).
+    config.update(match_entries)
     if args.base_run is not None:
         base_config_path = slug_runs_dir(args.slug) / args.base_run / "config.json"
         if not base_config_path.exists():
@@ -584,11 +667,11 @@ def main():
         named_keys |= fast_named_keys
         named_keys |= reuse_named_keys
         named_keys |= ramp_named_keys
-        # The ExIt arm must type most of its settings (seed, start net, rate), and a typed flag
-        # is allowed to differ. That would let a mistyped one through, so for this arm only
-        # ExIt's own keys and the few free ones may differ from the control.
-        if args.exit_arm:
-            named_keys = set(EXIT_FREE_KEYS) | set(exit_entries)
+        # An ExIt or match arm must type most of its settings (seed, start net, rate), and a typed
+        # flag is allowed to differ. That would let a mistyped one through, so for these arms only
+        # the arm's own keys and the few free ones may differ from the control.
+        if args.exit_arm or args.match_blend is not None:
+            named_keys = set(PAIR_FREE_KEYS) | set(exit_entries) | set(match_entries)
         check_against_base(config, base_config, named_keys)
 
     # Made only now, so a refused run leaves no directory behind.
@@ -636,6 +719,9 @@ def main():
         # Only a run with a ramp, and only an ExIt run, have these keys.
         ramp_updates=config.get("ramp_updates", 0),
         exit_arm=config.get("exit_arm", False),
+        # Only a match run's config has the keys.
+        match_blend=config.get("match_blend"),
+        win_loss_weight=config.get("win_loss_weight", DEFAULT_WIN_LOSS_WEIGHT),
         # Only an oracle arm's config has the key; without it no block is built.
         oracle_ranks=oracle_ranks_of(config),
     )

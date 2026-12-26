@@ -81,6 +81,7 @@ from stacker.net import (
     HEAD_MSE,
     QNet,
     collate_decisions,
+    load_plain_weights,
     match_loss,
     no_learning_loss,
     placement_loss,
@@ -1356,6 +1357,8 @@ def train(
     oracle_ranks=NO_ORACLE,
     ramp_updates=0,
     exit_arm=False,
+    match_blend=None,
+    win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT,
 ):
     """
     Runs the training loop with actors in their own processes (spec parts 7-9 and 12).
@@ -1379,8 +1382,9 @@ def train(
     epsilon: probability that an actor plays a random action on a turn with a choice.
     width, hidden_layers, history_hidden: the net's sizes, passed to QNet for both nets.
     history_window: moves of history the actors encode each decision with (0 = none).
-    head: the net's output head, HEAD_MSE or HEAD_CLASSIFIER (spec part 18), for both nets. The
-      actors' nets are copies of these, so they carry it too; learner_step picks the loss from it.
+    head: the net's output head, HEAD_MSE, HEAD_CLASSIFIER (spec part 18) or HEAD_MATCH, for both
+      nets. The actors' nets are copies of these, so they carry it too; learner_step picks the loss
+      from it.
     fast_actor: False runs actor_loop, which plays on one shared CPU net. True runs
       fast_actor_loop (design C, decision log 2026-11-25): each actor scores with its own net
       on one of actor_devices and keeps actor_hands hands in play; the learner writes its new
@@ -1407,7 +1411,8 @@ def train(
       with heuristic_chair, a separate arm. It needs start_checkpoint.
     start_checkpoint: None starts from the seed's random weights. Otherwise the path of a
       checkpoint_*.pt whose weights (θ₀) both nets start from; its run's config.json, in the
-      same folder, must name the same sizes, window and head as this run (ValueError if not).
+      same folder, must name the same sizes, window and head as this run (ValueError if not). A
+      match run starts from a plain net instead, copied in by load_plain_weights.
       The optimizer is built after the load, so it starts fresh on the loaded weights.
       Without fixed_policy the run is self-play that carries on from θ₀: the ExIt arm and its
       control (stage plan specialist_arms, step 2). Refused with fast_actor and heuristic_chair.
@@ -1425,6 +1430,12 @@ def train(
       path makes them, so it is refused with fast_actor, heuristic_chair, fixed_policy and
       oracle_ranks. Each log line has extra_rows_total: how many extra rows the learner has
       received so far, those still waiting for a batch included. False is the control, always 0.
+    match_blend: HEAD_MATCH only, and required there (stage plan specialist_arms, step 3): the
+      weights of points, Elo and win in the value that moves are picked by, for both nets. The
+      actors then play whole matches. Only the actor_loop self-play path does, so a match run is
+      refused with fast_actor, heuristic_chair, fixed_policy, oracle_ranks and exit_arm.
+    win_loss_weight: how much the win output's error counts in the loss; points and Elo count 1.
+      Used in every update and in the log's return_variance. Not read for the other heads.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1456,6 +1467,13 @@ def train(
     if exit_arm:
         if fast_actor or heuristic_chair or fixed_policy is not None or len(oracle_ranks) > 0:
             raise ValueError("exit_arm runs on plain self-play only (actor_loop)")
+    # Whole matches are played by actor_loop's self-play only. No other arm has been tested with
+    # a match net.
+    if head == HEAD_MATCH:
+        if fast_actor or heuristic_chair or fixed_policy is not None or len(oracle_ranks) > 0:
+            raise ValueError("a match net trains on plain self-play only (actor_loop)")
+        if exit_arm:
+            raise ValueError("exit_arm and the match head are separate arms: set one of them")
     oracle_dim = oracle_dim_of(oracle_ranks)
 
     # Built once here, before any actor starts: a frozen checkpoint that cannot be read fails
@@ -1474,6 +1492,7 @@ def train(
         history_hidden=history_hidden,
         head=head,
         oracle_dim=oracle_dim,
+        match_blend=match_blend,
     )
 
     # A best response (stage plan specialist, stage 2) and the ExIt arm with its control start
@@ -1489,16 +1508,23 @@ def train(
             raise ValueError(
                 f"start checkpoint reads {start_window} history moves; this run {history_window}"
             )
-        q_net.load_state_dict(start_net.state_dict())
+        if head == HEAD_MATCH:
+            # The match net has more inputs and outputs than the plain net it starts from, so the
+            # weights are placed column by column. It then starts with the plain net's points values.
+            load_plain_weights(q_net, start_net)
+        else:
+            q_net.load_state_dict(start_net.state_dict())
 
     # The actors' net: the same sizes and weights as the learner's, moved to memory that every
-    # process can read. Actors get a handle to that memory, not a copy of the weights.
+    # process can read. Actors get a handle to that memory, not a copy of the weights. The blend is
+    # a setting and not a saved weight, so load_state_dict does not copy it: it is given again here.
     actor_net = QNet(
         width=width,
         hidden_layers=hidden_layers,
         history_hidden=history_hidden,
         head=head,
         oracle_dim=oracle_dim,
+        match_blend=match_blend,
     )
     actor_net.load_state_dict(q_net.state_dict())
     actor_net.share_memory()
@@ -1630,7 +1656,9 @@ def train(
                 )
                 for parameter_group in run_optimizer.param_groups:
                     parameter_group["lr"] = update_learning_rate
-                loss, gradient_norm = learner_step(q_net, run_optimizer, batch)
+                loss, gradient_norm = learner_step(
+                    q_net, run_optimizer, batch, win_loss_weight=win_loss_weight
+                )
 
                 # Sample reuse: the fresh batch joins the pool first, so from the first update on
                 # there is something to draw. The extra updates run before the weights are
@@ -1642,7 +1670,7 @@ def train(
                     for _ in range(reuse_updates):
                         reuse_batch = reuse_pool.draw(samples_per_update, reuse_rng)
                         reuse_loss, reuse_gradient_norm = learner_step(
-                            q_net, run_optimizer, reuse_batch
+                            q_net, run_optimizer, reuse_batch, win_loss_weight=win_loss_weight
                         )
                         reuse_losses.append(reuse_loss)
                         reuse_gradient_norms.append(reuse_gradient_norm)
@@ -1656,13 +1684,14 @@ def train(
                     actor_net.load_state_dict(q_net.state_dict())
                 update_end = time.perf_counter()
 
-                # The loss of a net that has learned nothing, to read the real loss against.
+                # The loss of a net that has learned nothing, to read the real loss against. It takes
+                # the same win weight as the real loss, or the two could not be compared.
                 # Worked out after the timers stop, so it is in neither wait_seconds nor
                 # learner_seconds.
                 batch_returns = []
                 for _, _, _, _, hand_return in batch:
                     batch_returns.append(hand_return)
-                return_variance = no_learning_loss(torch.tensor(batch_returns))
+                return_variance = no_learning_loss(torch.tensor(batch_returns), win_loss_weight)
 
                 # None when the run makes no extra updates.
                 reuse_loss_mean = None
