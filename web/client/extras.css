@@ -212,16 +212,14 @@
   background: radial-gradient(circle, rgba(255, 240, 200, .55) 0 18%, rgba(255, 207, 74, .25) 38%, transparent 62%); animation: dartpuff .6s ease-out both; animation-delay: calc(var(--d) + .38s); }
 @keyframes dartpuff { from { scale: .3; opacity: 1; } to { scale: 1.6; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { [data-skin="casino"] .play.fx-dart, [data-skin="casino"] .play.fx-dart::after { animation: none !important; } [data-skin="casino"] .play.fx-dart::before { display: none; } }
-/* Milk bomb (render.js milkHtml): after the bomber's hop (camera.css fx-hop), a puddle splashes out under the pile and
-   throws a few drops. Times count from the bomb (--el); each piece rests where it ends up. */
-.milk { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: -1; rotate: var(--th); pointer-events: none; }
-.milk .puddle { position: absolute; left: 0; top: 0; width: 31cqw; translate: -50% -50%; animation: puddle .8s cubic-bezier(.2,.8,.3,1) calc(750ms - var(--el)) both; }
-.milk .puddle svg { display: block; width: 100%; height: auto; overflow: visible; }
-@keyframes puddle { from { scale: .1; opacity: 0; } 25% { opacity: 1; } }
-.milk .drop { position: absolute; left: -.6cqw; top: -.6cqw; width: 1.2cqw; height: 1.2cqw; border-radius: 50%; background: #fbfaf4;
-  box-shadow: 0 0 0 .5px rgba(46,44,51,.2); transform: rotate(var(--a)) translateX(var(--r)); animation: drop .5s ease-out calc(800ms - var(--el)) both; }
-@keyframes drop { from { transform: rotate(var(--a)) translateX(2cqw) scale(.3); opacity: 0; } 25% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .milk *, .pod.fx-hop .face { animation: none !important; } }
+/* Milk bomb (milkfx.js): the canvas in the pile, under the cards; the one over the page; and the cards, which slide in
+   plain and jump when the carton lands on them (.45s). */
+.milk { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: -1; pointer-events: none; }
+.milk canvas { position: absolute; left: -45cqw; top: -45cqw; width: 90cqw; height: 90cqw; }
+.milkover { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
+.play.fx-milk.land { animation: slidein .34s cubic-bezier(.2,.8,.25,1) both, milkjolt .55s cubic-bezier(.3,.7,.4,1); animation-delay: calc(-1 * var(--el, 0ms)), calc(.45s - var(--el, 0ms)); }
+@keyframes milkjolt { 0% { scale: .84; } 28% { scale: 1.16; translate: 0 -10px; rotate: -3deg; } 60% { scale: .97; translate: 0 2px; rotate: 1.4deg; } 100% { scale: 1; translate: 0 0; rotate: 0deg; } }
+@media (prefers-reduced-motion: reduce) { .play.fx-milk.land { animation: none; } }
 .rv-net .rv-ranked { max-height: min(16rem, 40svh); }
 /* Phone notch and home bar (the iOS app draws edge to edge). env() is 0 everywhere else. */
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }

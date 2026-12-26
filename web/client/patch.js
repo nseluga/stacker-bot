@@ -15,6 +15,7 @@ const screens = new WeakMap(); // painted element -> the key it was last built f
 let drawnAt = 0;
 
 const styleOf = (n) => n.getAttribute("style") ?? "";
+const clocksOf = (css) => (css.match(CLOCK) ?? []).map((c) => c.replace(/\s*;?$/, ";")).join(""); // each ends in ";": they go in front of other styles
 const still = (css) => css.replace(CLOCK, "").replace(/[\s;]+/g, "");
 // The moment each clock's animation began (the turn clock counts down instead: the moment it ends). Looping ones never restart.
 function starts(css, at) {
@@ -56,7 +57,7 @@ function patch(live, fresh, now, run = false, inherited = "") {
   if (live.dataset.word !== undefined && live.dataset.word === fresh.textContent) return; // Casino's reel wrote its own letters
   if (!run && fresh.nodeName === "svg" && live.isEqualNode(fresh)) return; // art, nearly all of a table's elements
 
-  const was = styleOf(live), css = styleOf(fresh), clocks = (css.match(CLOCK) ?? []).join("");
+  const was = styleOf(live), css = styleOf(fresh), clocks = clocksOf(css);
   const before = starts(was, wroteAt.get(live) ?? drawnAt);
   const restart = Object.entries(starts(css, now)).some(([k, t]) => !(Math.abs(t - before[k]) < SAME));
   const top = restart && !run;
@@ -65,7 +66,7 @@ function patch(live, fresh, now, run = false, inherited = "") {
   const keep = (name) => (name === "open" && live.nodeName === "DETAILS") || (name === "style" && !run && !still(was)); // only clocks, given when it was added
   for (const { name } of [...live.attributes]) if (!fresh.hasAttribute(name) && !keep(name)) live.removeAttribute(name);
   for (const { name, value } of fresh.attributes) if (name !== "style" && live.getAttribute(name) !== value) live.setAttribute(name, value);
-  if (css && (run ? was !== css : still(was) !== still(css))) live.setAttribute("style", run ? css : `${css.replace(CLOCK, "")};${(was.match(CLOCK) ?? []).join("")}`);
+  if (css && (run ? was !== css : still(was) !== still(css))) live.setAttribute("style", run ? css : `${css.replace(CLOCK, "")};${clocksOf(was)}`);
 
   if (live.nodeName === "INPUT") {
     if (live.type === "checkbox" || live.type === "radio") live.checked = fresh.checked;

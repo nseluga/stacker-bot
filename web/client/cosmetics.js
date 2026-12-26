@@ -116,13 +116,13 @@ export const EMOTES = [["Keep it calm", "Keep it calm", "free"], ["Lay it down",
   ["drop-sack", "Drop sack", "rare"], ["yes king", "yes king", "epic"]];
 // TODO: more picture emotes (Mic drop, Salty and Big brain were cut; new ones to come).
 
-// Bomb animations: what everyone at the table sees when you play a bomb (client/bombfx.js; milk is drawn by the
-// table itself, render.js milkHtml). [key, name, rarity, blurb]; "normal" is everyone's default: the bomb drops onto
+// Bomb animations: what everyone at the table sees when you play a bomb (client/bombfx.js; milk is
+// client/milkfx.js). [key, name, rarity, blurb]; "normal" is everyone's default: the bomb drops onto
 // the pile with a shake and its Bomb tag (extras.css .fx-bomb), nothing more.
 export const BOMBS = [["normal", "Normal", "free", "The bomb drops onto the pile with a shake and its Bomb tag. Everyone has it."],
   ["crack", "Shatter", "rare", "It slams down and the table cracks apart."],
   ["nuke", "Nuke", "epic", "A drop, a flash and a mushroom cloud."],
-  ["milk", "Milk", "legendary", "You hop and a puddle of milk splashes under the cards."]];
+  ["milk", "Milk", "legendary", "A milk carton falls on the table and bursts, right onto the screen."]];
 
 // Kept from before the Locker: what was free to everyone before it (the four scenes, the phrases, Drop sack, yes king and
 // the Wide eyes, Grin, Blush and Side part) stays

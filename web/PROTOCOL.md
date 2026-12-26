@@ -136,7 +136,7 @@ Cosmetics are data in `client/cosmetics.js` (shared by server and browser), draw
   its colours too). Changed in the Locker or the in-game settings' Theme row. Patio is free.
 - Bomb animations: `BOMBS` in `client/cosmetics.js`. Normal (free, everyone's default: the pile's own bomb drop and
   shake), Shatter `crack` (rare), Nuke `nuke` (epic), Milk `milk` (legendary), the last three from crates. A bomb plays
-  the bomber's own (`lobby` seat `bomb`) on every screen at the table (`client/bombfx.js`; milk is drawn by the table).
+  the bomber's own (`lobby` seat `bomb`) on every screen at the table (`client/bombfx.js`; milk in `client/milkfx.js`).
 - Card backs follow the deck: a deck's back is its faces' background in line work (rings, contours, spots), the
   classic deck's a diamond grid (`client/cards-svg.js` `cardBackSvg`); the colours are your background theme's.
 - Picture emotes: `drop-sack` is free; the others (`CUSTOM` in `client/emote.js`) must be owned (`emote:<token>`), or
