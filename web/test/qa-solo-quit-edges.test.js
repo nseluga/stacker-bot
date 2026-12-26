@@ -368,4 +368,15 @@ test("backfill: someone whose only match is the one they quit, with no locker ye
   run(dir, "--write");
   assert.ok(lines(file).some((x) => x.includes('"type":"fix"') && x.includes(QUITTER)), "their rating and place were changed");
   assert.ok(epics(lockers).includes(`epic ${QUITTER}`), "no crate, and without one profile.fix is null: no popup, no push");
+  // What the server then does with those files: the popup's data, and the push to a phone that signed up.
+  writeFileSync(file, readFileSync(file, "utf8") + jsonl([{ type: "push", id: QUITTER, token: "ab".repeat(32), on: true, t: 1 }]));
+  const sent = [];
+  const { s } = await server({ resultsFile: file, lockerFile: lockers, now: () => day(26, 18), notice: NOTICE, push: async (token, m) => (sent.push(m), "ok") });
+  const c = await client(s.port);
+  c.send({ type: "profile", pid: QUITTER });
+  assert.equal((await c.until((m) => m.type === "profile")).fix?.quits, 1);
+  s.remindCrates();
+  for (let i = 0; i < 400 && !sent.length; i++) await sleep(5);
+  assert.deepEqual(sent.map((m) => m.title), [NOTICE.title]);
+  assert.match(sent[0].body, /Rating:/);
 });
