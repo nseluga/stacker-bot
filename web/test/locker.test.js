@@ -112,10 +112,10 @@ test("decks: Sports, Animals and Places, four suit pieces each, rarity by suit; 
 
 // catches: an old deck piece worth nothing (or something unknown worth fragments), or a new suit read as an old one.
 test("oldPieceFrags: the decks before suit pieces are worth a repeat's fragments by their old rarity", () => {
-  assert.equal(oldPieceFrags("deck:garden"), FRAGMENTS.common);
-  assert.equal(oldPieceFrags("deck:pirates:2"), FRAGMENTS.rare);
-  assert.equal(oldPieceFrags("deck:space:0"), FRAGMENTS.epic);
-  assert.equal(oldPieceFrags("deck:royal:r12"), FRAGMENTS.legendary);
+  assert.equal(oldPieceFrags("deck:garden"), 5); // what a repeat was worth then, not today's FRAGMENTS
+  assert.equal(oldPieceFrags("deck:pirates:2"), 10);
+  assert.equal(oldPieceFrags("deck:space:0"), 25);
+  assert.equal(oldPieceFrags("deck:royal:r12"), 60);
   for (const id of ["deck:cms:0", "deck:nope:1", "card:cms:0:J", "hat:crown", "deck:constructor", null]) assert.equal(oldPieceFrags(id), 0, String(id));
 });
 
@@ -204,10 +204,11 @@ test("openLocker: a repeat gives fragments, and fragments unlock a missing suit 
   lk = openLocker(file);
   assert.equal(lk.get(PID).frags, 4 * FRAGMENTS.common - CRAFT_COST.common);
   assert.ok(lk.get(PID).owned.includes(missing));
-  // A cosmetic: a common hat for four common repeats.
-  for (let i = 0; i < 4; i++) { lk.grant(PID, "common"); lk.open(PID, "common", () => 0); }
+  // A cosmetic: a common hat for two common repeats, so the balance ends where it was.
+  const had = lk.get(PID).frags;
+  for (let i = 0; i < 2; i++) { lk.grant(PID, "common"); lk.open(PID, "common", () => 0); }
   assert.equal(lk.craft(PID, "hat:beanie").error, undefined);
-  assert.equal(lk.get(PID).frags, 0);
+  assert.equal(lk.get(PID).frags, had);
   assert.equal(lk.craft(PID, "hat:beanie").error, "already yours");
   assert.ok(openLocker(file).get(PID).owned.includes("hat:beanie"));
   // An account from before the Locker already holds the kept items: no paying for one.
@@ -424,7 +425,7 @@ test("fragments: kept from old lines, old deck pieces paid once, pass repeats", 
     { type: "open", id: PID, tier: "common", item: "deck:pirates:0", frags: 10 }, { type: "open", id: PID, tier: "rare", item: "deck:garden" },
     { type: "claim", id: PID, season: "2026-12", tier: 99, item: "deck:royal:r3" }, { type: "craft", id: PID, item: "deck:pirates:1", cost: 40 }].map((l) => JSON.stringify(l)).join("\n") + "\n");
   let lk = openLocker(file);
-  const old = FRAGMENTS.rare + 10 + FRAGMENTS.common + FRAGMENTS.legendary - 40 + FRAGMENTS.rare;
+  const old = 10 + 10 + 5 + 60 - 40 + 10; // old pieces pay what a repeat was worth then
   assert.equal(lk.get(PID).frags, old);
   assert.deepEqual(lk.get(PID).owned, []);
   assert.equal(openLocker(file).get(PID).frags, old, "the same on every replay");

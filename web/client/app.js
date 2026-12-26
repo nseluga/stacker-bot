@@ -11,6 +11,8 @@ import { refill, spill } from "./milkfx.js";
 import { earned, earnedHtml, lockerHtml, peekHtml, showGift, lockerLook, lockerOpen, myBg, myCards, onLocker, onLockerClick, ownedBgs, ownsEmote, lockerSummary, rewardsRow, setBg } from "./locker.js";
 import { BACKGROUNDS } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
+import { onBet, onRouletteClick, rouletteHtml } from "./roulette.js";
+import { onTradeInv, onTradeSent, onTraded, onTrades, openTrades, tradeBadge } from "./trades.js";
 import { aww, boom, bubble, chime, fanfare, flick, milkSplat, out, passed, press, slap } from "./sfx.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { PLATFORM, clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
@@ -424,6 +426,17 @@ const store = { get: () => { try { return localStorage.getItem("name") ?? ""; } 
 
 // Server errors are short and technical; say what happened and what to do next.
 const FRIENDLY = {
+  "not enough fragments": "You don't have enough fragments for that.",
+  "you can only trade with friends": "You can only trade with your friends.",
+  "that can't be traded": "Free, season-pass and personal items can't be traded.",
+  "you don't have that item": "You don't have one of those items anymore.",
+  "they already have that item": "They already have one of the items you're offering.",
+  "they don't have that item": "They don't have one of the items you asked for anymore.",
+  "you already have that item": "You already have one of the items you asked for.",
+  "a trade needs something in it": "Add an item or some fragments to the trade first.",
+  "too many open offers": "You have 10 offers waiting already. Cancel one first.",
+  "that offer is gone": "That offer isn't there anymore: it was answered or taken back.",
+  "that trade can't go through anymore": "Something in that trade changed hands or was spent, so it can't go through. It's been closed.",
   "no such lobby": "There's no table with that code. Check it with whoever sent it, or start your own table.",
   "the game has already started": "That table has already dealt, so you can't sit down. You can watch it instead.",
   "lobby is full": "That table is full. Ask the host to free a chair, or start your own table.",
@@ -671,6 +684,14 @@ const net = createNet({
       if (location.hash === "#tutorial" || S.lobby?.tutorial || (route().lobbyCode && !S.joined)) delete m.daily; // a first lesson or an invite, nothing over it: the Crates tile counts it
       onLocker(m);
       if (m.referred && S.gate?.kind === "invite") inviteDone(); // its popup waits for the tutorial
+      if (m.bet) onBet(m);
+      if (m.traded) onTraded(m.traded);
+    } else if (m.type === "trades") {
+      onTrades(m);
+    } else if (m.type === "tradeInv") {
+      onTradeInv(m);
+    } else if (m.type === "tradeSent") {
+      onTradeSent(m);
     } else if (m.type === "profile") {
       if (S.friends && S.friends.name !== m.name) net.send({ type: "friends", pid }); // a new name: friends can find you now
       if (S.profile && S.profile.name !== m.name) lockerOpen((x) => net.send({ ...x, pid }), pid); // a first name can bring kept items (cosmetics.js KEPT)
@@ -777,6 +798,7 @@ const route = () => {
   if (h === "#leaderboard") return { board: true };
   if (h === "#games") return { games: true };
   if (h === "#locker") return { locker: true };
+  if (h === "#roulette") return { roulette: true };
   if (h.startsWith("#locker=")) return { peek: decodeURIComponent(h.slice(8)) };
   if (h.startsWith("#player=")) return { player: decodeURIComponent(h.slice(8)) };
   const lobbyCode = h.startsWith("#lobby=") && !S.quick ? h.slice(7).toUpperCase() : null; // Play: home stays up until its table is dealt
@@ -936,6 +958,7 @@ function screenKind() {
   if (r.howto) return "howto";
   if (r.board) return "board";
   if (r.locker || r.peek) return "locker";
+  if (r.roulette) return "roulette";
   if (r.player) return "player";
   if (r.games) return "games";
   const { lobby } = S, at = S.joined?.code ?? S.watch;
@@ -943,12 +966,12 @@ function screenKind() {
   return S.rejoining ? "wait" : r.lobbyCode ? "join" : "home";
 }
 // How far in from home each screen is: a deeper one opens towards you, going back sinks away (motion.css "Screens").
-const DEPTH = { home: 0, lobby: 2, table: 3, results: 3, player: 2, games: 2 };
+const DEPTH = { home: 0, lobby: 2, table: 3, results: 3, player: 2, games: 2, roulette: 2 };
 const deep = (kind) => DEPTH[/^\w*/.exec(kind)[0]] ?? 1;
 // The menu's pages: home's tabs, a Locker, the leaderboard, a player, your past games, the guides. They all have the bar.
-const isMenu = (kind) => /^(home|locker|board|player|games|howto)\b/.test(kind);
+const isMenu = (kind) => /^(home|locker|roulette|board|player|games|howto)\b/.test(kind);
 // The page lit on the bar: the one you are on, or the one this page was opened from.
-const litTab = () => { const r = route(); return r.locker ? "locker" : r.board || r.howto === "ratings" ? "ranks" : r.games ? "profile" : S.tab; };
+const litTab = () => { const r = route(); return r.locker || r.roulette ? "locker" : r.board || r.howto === "ratings" ? "ranks" : r.games ? "profile" : S.tab; };
 let lastKind = null, lastTab = null, turning = false, landing = false;
 // A page about something the server knows (a player, the leaderboard, your past games, a table) that hasn't been told yet.
 const WAIT_MS = 300;
@@ -1157,7 +1180,7 @@ const titleFit = new ResizeObserver(() => fitTitle(screen));
 document.fonts.addEventListener("loadingdone", () => fitTitle(screen));
 
 // What the bar counts: crates to open, friend requests, friends online.
-const waiting = () => ({ crates: lockerSummary()?.crates ?? 0, asks: S.friends?.incoming.length ?? 0, on: onlineCount(S.friends) });
+const waiting = () => ({ crates: lockerSummary()?.crates ?? 0, trades: tradeBadge(), asks: S.friends?.incoming.length ?? 0, on: onlineCount(S.friends) });
 // The screen this is, for paint(): home's tabs are one screen, every other address is its own.
 const show = (html) => paint(screen, html, screenKind() === "home" ? "home" : screenKind() + location.hash);
 // The bar, on the menu's pages apart from home, which has it in its panel. Not on a player's page opened from a table:
@@ -1181,6 +1204,11 @@ function drawScreen() {
   if (r.locker) {
     shown = null;
     show(menuBar(r) + lockerHtml());
+    return;
+  }
+  if (r.roulette) {
+    shown = null;
+    show(menuBar(r) + rouletteHtml());
     return;
   }
   if (r.peek) {
@@ -1604,6 +1632,8 @@ screen.addEventListener("click", (e) => {
   let act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
   if (onLockerClick(act, e.target.closest("[data-act]"))) return render();
+  if (onRouletteClick(act, e.target.closest("[data-act]"))) return render();
+  if (act === "tradesPop") return openTrades();
   if (act === "emote") return emotePicker(emotePop.hidden);
   if (act === "seatMenu" || act === "mute" || act === "report") {
     const seat = Number(e.target.closest("[data-seat]").dataset.seat), k = muteKey(seat);

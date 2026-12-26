@@ -77,7 +77,7 @@ test("pass claims: duplicate item turns into fragments by rarity; odd tier value
   const f = tmp();
   writeFileSync(f, JSON.stringify({ type: "open", id: B, tier: "common", item: "hat:frostcrown", frags: 0 }) + "\n" + JSON.stringify({ type: "xp", id: B, season: S, xp: 15 * XP_PER_TIER }) + "\n");
   const l2 = openLocker(f);
-  assert.deepEqual(l2.claim(B, S, 15), { item: "hat:frostcrown", frags: FRAGMENTS.legendary }, "owning the exclusive already: 60 fragments, not a second copy");
+  assert.deepEqual(l2.claim(B, S, 15), { item: "hat:frostcrown", frags: FRAGMENTS.legendary }, "owning the exclusive already: 120 fragments, not a second copy");
   assert.equal(l2.get(B, S).owned.filter((x) => x === "hat:frostcrown").length, 1);
   assert.equal(l2.claim(B, "2027-01", 1).error, "not reached yet", "December XP does not carry into January");
   assert.equal(l2.claim(B, 5, 1).error, "no such tier");

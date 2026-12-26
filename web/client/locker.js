@@ -10,12 +10,14 @@ import { BACKGROUNDS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_START, D
   SUIT_SYMS, THEMES, XP, bases, canGive, cleanBomb, cleanCards, cleanLook, craftable, deckCards, deckComplete, deckHave, deckId, deckOf, hatAllowed, isTier, owns, partsOf, passFor, reelItems, seasonEndAfter, seeded, WATCHED, WATCH_MS,
   themeOf, themeSuitName, tierOf } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
+import { chestRig, landChest, shudderFor, stageHtml, tapsFor } from "./chest3d.js";
+import { tradeBadge } from "./trades.js";
 import { CUSTOM } from "./emote.js";
 import { helpTip } from "./help.js";
 import { glide, replay } from "./motion.js";
 import { serverOrigin } from "./net.js";
 import { paint } from "./patch.js";
-import { pop, tick, win } from "./sfx.js";
+import { tick, win } from "./sfx.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
@@ -99,7 +101,7 @@ export function lockerHtml(popup = false) {
   const body = { build: buildPane, skins: skinsPane, decks: decksPane, scenes: scenesPane, emotes: emotesPane, bombs: bombsPane, crates: cratesPane }[L.tab]?.() ?? "";
   const have = L.data.owned.filter((id) => ITEMS.has(id) && !ITEMS.get(id).personal).length, all = LOOT.length;
   const links = L.peek ? "" : popup ? `<button type="button" class="btn" data-act="lkPopClose">Done</button>`
-    : `<button type="button" class="btn ghost lkpill" data-act="passPop">Stacker Pass</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="cratePop">Open ${crateCount(n)}</button>` : ""}`;
+    : `<button type="button" class="btn ghost lkpill" data-act="passPop">Stacker Pass</button><a class="btn ghost lkpill" href="#roulette">Roulette</a><button type="button" class="btn ghost lkpill" data-act="tradesPop">Trades${tradeBadge() ? ` <b class="lkbadge" aria-label="${tradeBadge()} waiting on you">${tradeBadge()}</b>` : ""}</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="cratePop">Open ${crateCount(n)}</button>` : ""}`;
   return `${L.peek ? `<div class="lkback">${peekBack(L.peek)}</div>` : ""}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
 <div class="lkmeta"><h2>${L.peek ? `${esc(L.peek)}'s Locker` : popup ? "Your look" : "Locker"}</h2><p class="aside">${have} of ${all} unlocked${L.peek ? " · what they wear is highlighted" : ` · ${L.data.frags} fragment${L.data.frags === 1 ? "" : "s"}${L.data.picked ? "" : " · pick anything to start wearing it"}`}</p>
 <div class="actions start">${links}</div></div></div>
@@ -220,7 +222,12 @@ export function lockerOpen(send, pid) {
   L.send = send;
   L.pid = pid;
   send({ type: "locker" });
+  send({ type: "trades" }); // offers waiting on you (trades.js)
 }
+// For roulette.js and trades.js: your fragments, a message to the server, and the toast.
+export const lockerFrags = () => L.data?.frags ?? 0;
+export const lockerSend = (m) => L.send(m);
+export { bring, layer, note as lockerNote };
 export function onLocker(m) {
   const first = L.data === undefined;
   L.data = m;
@@ -632,15 +639,18 @@ function showHaul(got) {
 }
 
 // ---------- crate opening ----------
-// Tap the crate: it shakes while the server rolls, bursts open, then a strip of tiles slows to a stop on the prize.
-// SPIN_MS: the reel's run; LID_MS: the pause for the lid to pop before it starts (the watcher's screen takes it too).
-const TILE = 112, WIN_AT = 44, SPIN_MS = 2800;
-export const LID_MS = 380;
+// Tap the chest (chest3d.js) until it breaks; it shudders while the server rolls (at least shudderFor(tier), longer
+// for Epic and Legendary so watchers see it), the lid flings open, then a strip of tiles rises out of it, spins fast
+// with no names showing and slows to a stop on the prize.
+// SPIN_MS: the reel's run; LID_MS: the pause for the lid to fly before it starts (the watcher's screen takes it too).
+const TILE = 112, WIN_AT = 64, SPIN_MS = 4200;
+export const LID_MS = 650;
+let rig = null, shudderEnd = 0; // the open chest's driver; when its shudder has run long enough to burst
 function overlay() {
   view ??= layer("crateview", (e) => {
     const a = e.target.closest("[data-act]")?.dataset.act;
     if (a === "cvClose" || a === "cvAll" || a === "cvPass") view.hidden = true;
-    if (a === "cvTap") tapCrate();
+    if (a === "cvTap") tapCrate(e);
     if (a === "cvEquip") { view.hidden = true; wearNow(view.dataset.item); }
     if (a === "cvAgain") openNext();
     if (a === "cvAll") { L.tab = "crates"; location.hash = "#locker"; }
@@ -667,7 +677,6 @@ function openCrates(tier) {
 <ul class="cvhow"><li><b>Win a match</b>Every win gives you a crate. Bot games count.</li><li><b>Come back tomorrow</b>Your first visit each day gives you one.</li><li><b>Climb the Stacker Pass</b>Many of its tiers hold a crate.</li></ul>
 <div class="actions"><button type="button" class="btn" data-act="cvPass">See the Stacker Pass</button><button type="button" class="btn ghost" data-act="cvClose">Close</button></div>`;
 }
-// Straight to the opening: the player has just asked for it (a claim, "Open next").
 // Open next: the last prize fades off the stage before the new crate fades on.
 let nexting = false;
 function openNext() {
@@ -680,36 +689,51 @@ function openNext() {
     fade([{ opacity: 0 }, {}]);
   }).finally(() => (nexting = false));
 }
+// Straight to the opening: the player has just asked for it (a claim, "Open next"), and that tap is the chest's first.
 function openNow(tier) {
   spin(tier);
   if ([...document.querySelectorAll(".crateview:not([hidden])")].at(-1) !== view) document.body.append(view); // over the pass and the claimed rewards; only then, for a move restarts its fade
   tapCrate();
 }
-// chest: a keepsake ({ item, title }) already yours, so a tap reveals it without asking the server.
+// chest: a keepsake ({ item, title }) already yours, so breaking it reveals it without asking the server.
 function spin(tier, chest = null) {
   const v = overlay(), n = chest ? 0 : unopened();
   bring(v);
   v.dataset.tier = tier;
   v.dataset.state = "closed";
   v.dataset.chest = chest?.item ?? "";
+  rig?.stop();
+  const taps = tapsFor(tier);
   v.firstChild.className = `cvbox opener r-${tier}`;
-  v.firstChild.innerHTML = `<h2>${n > 1 ? `<small>${n} to open</small>` : ""}${esc(chest?.title ?? CRATES[tier].name)}</h2><button type="button" class="cvcrate t-${tier}" data-act="cvTap" aria-label="Tap to open">${crateArt(tier)}</button>
-<div class="cvreel" hidden><div class="cvstrip"></div><i class="cvline"></i></div><p class="aside cvsub">Tap the crate to open it.</p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="cvClose">Close</button>${!chest && document.getElementById("bpslot") ? `<button type="button" class="btn ghost" data-act="cvAll">All crates and odds</button>` : ""}</div>`;
+  v.firstChild.innerHTML = `<h2>${n > 1 ? `<small>${n} to open</small>` : ""}${esc(chest?.title ?? CRATES[tier].name)}</h2>${stageHtml(tier, "cvTap")}
+<p class="aside cvsub">${taps > 1 ? `Tap the chest to break it open <span class="cvpips">${"<i></i>".repeat(taps)}</span>` : "Tap the chest to open it."}</p><div class="actions cvwait"><button type="button" class="btn ghost" data-act="cvClose">Close</button>${!chest && document.getElementById("bpslot") ? `<button type="button" class="btn ghost" data-act="cvAll">All crates and odds</button>` : ""}</div>`;
+  rig = chestRig(v.querySelector(".cvstage"), tier);
 }
-function tapCrate() {
+function tapCrate(e) {
   const v = overlay();
-  if (v.dataset.state !== "closed") return;
+  if (v.dataset.state !== "closed" || !rig) return;
+  let x = 0, y = 0; // where on the stage it was tapped, in the stage's own pixels (a short window scales it); a key press or openNow has no point
+  if (e?.detail) {
+    const st = v.querySelector(".cvstage"), b = st.getBoundingClientRect(), k = st.clientWidth / b.width;
+    x = (e.clientX - b.left) * k; y = (e.clientY - b.top) * k;
+  }
+  const hits = rig.hit(x, y);
+  v.querySelectorAll(".cvpips i").forEach((p, i) => p.classList.toggle("on", i < hits));
+  if (hits < rig.taps) return;
   v.dataset.state = "rolling";
-  v.querySelector(".cvcrate").classList.add("shake");
+  const tier = v.dataset.tier, ms = shudderFor(tier);
+  rig.shudder(ms);
+  shudderEnd = Date.now() + ms;
   const sub = v.querySelector(".cvsub");
-  sub.textContent = "Opening…";
-  if (v.dataset.chest) return void setTimeout(() => reveal({ tier: v.dataset.tier, items: [v.dataset.chest] }), 900);
-  L.send({ type: "openCrate", tier: v.dataset.tier });
-  L.data.crates[v.dataset.tier]--; // the server takes it now, but says so only with the result, seconds later for an Epic
+  sub.textContent = "It's going to burst…";
+  if (v.dataset.chest) return void reveal({ tier, items: [v.dataset.chest] });
+  L.send({ type: "openCrate", tier });
+  L.data.crates[tier]--; // the server takes it now, but says so only with the result, seconds later for an Epic
   dispatchEvent(new Event("lockerchange"));
-  // Epic and Legendary: everyone online gets WATCH_MS to tap Watch before the server sends the result.
-  if (!WATCHED.has(v.dataset.tier)) return;
-  const end = Date.now() + WATCH_MS;
+  // Epic and Legendary: everyone online gets WATCH_MS to tap Watch before the server sends the result; the shudder
+  // runs at least that long.
+  if (!WATCHED.has(tier)) return;
+  const end = Math.max(shudderEnd, Date.now() + WATCH_MS);
   const tick = () => {
     if (v.dataset.state !== "rolling") return;
     sub.textContent = `Everyone online can watch this one · ${Math.max(1, Math.ceil((end - Date.now()) / 1000))}`;
@@ -717,60 +741,74 @@ function tapCrate() {
   };
   tick();
 }
+// Closed while it opened: a toast says what it held.
+function held(tier, items) {
+  const it = ITEMS.get(items?.[0]);
+  if (it) note(`<span class="lkbox r-${it.rarity}">${itemIcon(it.id)}</span><span>Your ${CRATES[tier].name} held <b>${esc(it.name)}</b></span>`, () => { L.tab = "crates"; location.hash = "#locker"; });
+}
+// The server's answer (or the keepsake's item): waits out the rest of the shudder, then the lid flies and the reel rolls.
 function reveal({ tier, items, frags = 0, seed = Math.floor(Math.random() * 2 ** 32) }) {
   const v = overlay();
-  if (v.hidden || v.dataset.tier !== tier || v.dataset.state !== "rolling") { // closed while it opened: say what it held
-    const it = ITEMS.get(items?.[0]);
-    if (it) note(`<span class="lkbox r-${it.rarity}">${itemIcon(it.id)}</span><span>Your ${CRATES[tier].name} held <b>${esc(it.name)}</b></span>`, () => { L.tab = "crates"; location.hash = "#locker"; });
-    return;
-  }
-  v.dataset.state = "open";
-  const box = v.querySelector(".cvcrate");
-  box.classList.remove("shake");
-  box.classList.add("burst");
-  box.innerHTML = crateOpenArt(tier);
-  pop();
-  v.querySelector(".cvwait")?.remove(); // the Close shown while waiting (an error or a dropped socket never reveals)
-  const item = Array.isArray(items) ? items.find((id) => ITEMS.has(id)) : null;
-  if (!item) {
-    v.querySelector(".cvsub").textContent = "You already own everything this crate can hold. Yours keep for when new ones arrive.";
-    v.firstChild.insertAdjacentHTML("beforeend", `<div class="actions"><button type="button" class="btn" data-act="cvClose">Close</button></div>`);
-    return;
-  }
-  setTimeout(() => roll(v, tier, item, frags, seed), reduce() ? 0 : LID_MS); // let the lid pop first
+  if (v.hidden || v.dataset.tier !== tier || v.dataset.state !== "rolling") return held(tier, items);
+  const r = rig;
+  setTimeout(() => {
+    if (rig !== r || v.hidden) return held(tier, items); // closed while it shook, or another crate started
+    v.dataset.state = "open";
+    r.fling();
+    v.querySelector(".cvwait")?.remove(); // the Close shown while waiting (an error or a dropped socket never reveals)
+    v.querySelector(".cvsub").textContent = "";
+    const item = Array.isArray(items) ? items.find((id) => ITEMS.has(id)) : null;
+    if (!item) {
+      v.querySelector(".cvsub").textContent = "You already own everything this crate can hold. Yours keep for when new ones arrive.";
+      v.firstChild.insertAdjacentHTML("beforeend", `<div class="actions"><button type="button" class="btn" data-act="cvClose">Close</button></div>`);
+      return;
+    }
+    setTimeout(() => roll(v, tier, item, frags, seed), reduce() ? 0 : LID_MS); // let the lid fly first
+  }, Math.max(0, shudderEnd - Date.now()));
 }
-// The reel in overlay v (.cvcrate, .cvreel, .cvstrip, .cvsub): hides the crate and slows a strip of tiles to a stop on
-// item, clicking as each tile passes the line. seed picks the filler and where on the winning tile it stops, so a
-// watcher's screen rolls the same reel. No item shows twice: the filler is all different, and never the prize.
+// The reel in overlay v (.cvstage with .cvreel, .cvstrip; .cvsub): rises out of the open chest and slows a strip of
+// tiles (pictures only, no names) to a stop on item, clicking and kicking the pointer as each tile passes the line.
+// seed picks the filler and where on the winning tile it stops, so a watcher's screen rolls the same reel. No item
+// shows twice: the filler is all different, and never the prize.
 export function spinReel(v, tier, item, seed, done) {
   const rand = seeded(seed);
-  v.querySelector(".cvcrate").hidden = true;
   const reel = v.querySelector(".cvreel");
   reel.hidden = false;
+  reel.classList.add("rise");
   const items = reelItems(tier, WIN_AT + 5, rand, item);
   items.splice(WIN_AT, 0, item);
-  const strip = v.querySelector(".cvstrip");
-  strip.innerHTML = items.map((id) => { const it = ITEMS.get(id); return `<div class="cvtile r-${it.rarity}"><span class="lkic">${itemIcon(id)}</span><span class="lkname">${esc(it.name)}</span></div>`; }).join("");
+  const strip = v.querySelector(".cvstrip"), ptr = v.querySelector(".cvptr");
+  strip.innerHTML = items.map((id) => `<div class="cvtile r-${ITEMS.get(id).rarity}"><span class="lkic">${itemIcon(id)}</span></div>`).join("");
   const mid = reel.clientWidth / 2;
   const jitter = (rand() - 0.5) * (TILE * 0.6);
   const end = -(WIN_AT * TILE + TILE / 2 - mid + jitter);
   strip.style.transform = "translateX(0)";
   void strip.offsetWidth;
-  // Fast off the mark, then a firm brake: the last tile ticks past about half a second before it stops (a longer
+  // A blur off the mark, then a firm brake: the last tile ticks past about half a second before it stops (a longer
   // tail crawls inside the winning tile with no clicks).
-  strip.style.transition = reduce() ? "none" : `transform ${SPIN_MS}ms cubic-bezier(.2,.65,.35,1)`;
+  strip.style.transition = reduce() ? "none" : `transform ${SPIN_MS}ms cubic-bezier(.1,.62,.3,1)`;
   strip.style.transform = `translateX(${end}px)`;
-  v.querySelector(".cvsub").textContent = "";
-  // A tick each time a tile edge crosses the line, read off where the strip really is, so they slow with it.
+  // A tick each time a tile edge crosses the line, read off where the strip really is, so they slow with it; the pointer
+  // kicks with each.
   let at = Math.floor(mid / TILE), last = 0, ticking = !reduce();
   const follow = (now) => {
     if (!ticking || v.hidden || !strip.isConnected) return;
     const i = Math.floor((mid - new DOMMatrix(getComputedStyle(strip).transform).m41) / TILE);
-    if (i !== at && now - last > 40) at = i, last = now, tick();
+    if (i !== at && now - last > 40) {
+      at = i; last = now; tick();
+      ptr?.animate([{ transform: "rotate(-22deg)" }, { transform: "rotate(0)" }], { duration: 110, easing: "ease-out" });
+    }
     requestAnimationFrame(follow);
   };
   requestAnimationFrame(follow);
-  const stop = () => { ticking = false; strip.children[WIN_AT].classList.add("won"); win(ITEMS.get(item).rarity); done(); };
+  const stop = () => {
+    ticking = false;
+    strip.children[WIN_AT].classList.add("won");
+    const { rarity } = ITEMS.get(item);
+    if (!v.hidden) win(rarity);
+    landChest(v, rarity);
+    done();
+  };
   if (reduce()) return stop();
   strip.addEventListener("transitionend", stop, { once: true });
   reel.onclick = () => strip.getAnimations().forEach((a) => a.finish()); // a tap on the reel lands it now
