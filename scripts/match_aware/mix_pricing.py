@@ -1,21 +1,25 @@
 """
-Prices picking moves by a mix of points and match wins (stage plan `specialist_arms`, step 3, piece 1).
+Prices picking moves by a blend of points, Elo and match wins (stage plan `specialist_arms`, step 3, piece 1).
 
-The match-aware arm trains two estimates for every move: the hand points it leads to and the match
-wins it leads to. It then picks by (1 - mix) × points + mix × multiplier × match chance. This script
-asks what each mix would do to the 300M net's saved choices (run_check.py's play-outs), with no
-training. It is background for the arm's small mix test, which trains nets and chooses the mix.
+The match-aware arm trains more than one estimate for every move and picks by a weighted sum of them.
+This script asks what each blend would do to the 300M net's saved choices (run_check.py's play-outs),
+with no training. It is background for the arm's small mix test, which trains nets and chooses the blend.
+
+The three goals a move can be valued by:
+  points  the hand's own points, 2 for 1st and 1 for 2nd. The match score does not matter.
+  elo     the expected change in stackerbot.org rating over the whole match.
+  win     the chance of winning the match.
 
 How one choice is priced, at every unfinished match score:
-  1. Half of a move's play-outs give its average points and its chance of winning the match.
-  2. The multiplier puts both on one scale. Points differ between moves by several times as much as
-     match chances do, so without it an even mix would follow points almost alone.
-  3. Each mix picks a move. The other half of the play-outs prices that pick against the points pick,
+  1. Half of a move's play-outs give its average value under each goal.
+  2. A multiplier per goal puts Elo and win on the points scale. Points differ between moves by several
+     times as much as win chances do, so without it an even blend would follow points almost alone.
+  3. Each blend picks a move. The other half of the play-outs prices that pick against the points pick,
      so a move picked for its lucky play-outs gains nothing from that luck.
 
 Choices add up to a match the way report.py does it: weighted by how often a match visits each score,
-× every (one choice in `every` was saved), ÷ 4 (one of the four seats is the match-aware one).
-Mix 1 is the match pick, so it must return report.py's held-out 1.39 pp.
+× every (one choice in `every` was saved), ÷ 4 (one of the four seats picks by the blend).
+Win only is the match pick, so it must return report.py's held-out 1.39 pp.
 """
 
 import argparse
@@ -31,89 +35,111 @@ from evaluate_agents import git_state
 from match_aware.compare import PERCENT, expected_points, match_win_chance
 from match_aware.report import BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, counter_of
 
-from stacker.match_model import NUM_SEATS, match_win_table, score_visits
+from stacker.match_model import NUM_SEATS, match_elo_table, match_win_table, score_visits
 from stacker.style_profiles import CI_HIGH_PERCENT, CI_LOW_PERCENT
 
-# The share of the pick that follows match wins; the rest follows points. 1 is match wins only.
-MIXES = [0.25, 0.5, 0.75, 1.0]
+# Each blend is the weight of (points, elo, win) in the pick. Points only is what every blend is compared with.
+THIRD = 1 / 3
+BLENDS = [
+    (0.0, 0.0, 1.0),
+    (0.25, 0.0, 0.75),
+    (0.5, 0.0, 0.5),
+    (0.75, 0.0, 0.25),
+    (0.0, 1.0, 0.0),
+    (0.25, 0.75, 0.0),
+    (0.5, 0.5, 0.0),
+    (0.75, 0.25, 0.0),
+    (0.0, 0.5, 0.5),
+    (0.0, 0.75, 0.25),
+    (THIRD, THIRD, THIRD),
+    (0.5, 0.25, 0.25),
+]
 
 
-def move_values(move_count_rows, seat, table, score_vectors):
+def move_values(move_count_rows, seat, elo_table, win_table, score_vectors):
     """
-    Both values of every candidate move, from one half of its play-outs.
+    Every candidate move's value under each goal, from one half of its play-outs.
     move_count_rows: one saved counts list per move, highest Q first. seat: the net's seat.
-    table: match_win_table's output. score_vectors: list of V unfinished score tuples.
-    Returns (points [K], match_chances [V, K]) for K moves. Points do not depend on the score.
+    elo_table, win_table: from match_model. score_vectors: list of V unfinished score tuples.
+    Returns {"points" [K], "elo" [V, K], "win" [V, K]} for K moves. Points do not depend on the score.
     """
     points = np.zeros(len(move_count_rows))
-    match_chances = np.zeros((len(score_vectors), len(move_count_rows)))
+    elo = np.zeros((len(score_vectors), len(move_count_rows)))
+    win = np.zeros((len(score_vectors), len(move_count_rows)))
     for move_index, count_rows in enumerate(move_count_rows):
         counts = counter_of(count_rows)
         points[move_index] = expected_points(counts, seat)
         for vector_index, scores in enumerate(score_vectors):
-            match_chances[vector_index, move_index] = match_win_chance(counts, seat, scores, table)
-    return points, match_chances
+            # match_win_chance averages a table over the hand's results, so the Elo table works in it too.
+            elo[vector_index, move_index] = match_win_chance(counts, seat, scores, elo_table)
+            win[vector_index, move_index] = match_win_chance(counts, seat, scores, win_table)
+    return {"points": points, "elo": elo, "win": win}
 
 
-def spread_multiplier(choices, visit_weights):
+def spread_multiplier(choices, goal, visit_weights):
     """
-    The number that makes match chances differ between moves by as much as points do, on average.
-    choices: list of dicts with "points_choose" [K] and "match_choose" [V, K].
+    The number that makes a goal's values differ between moves by as much as points do, on average.
+    choices: list of dicts whose "choose" holds move_values' output. goal: "elo" or "win".
     visit_weights [V]: expected hands per match at each score.
-    Returns the mean spread of points ÷ the mean spread of match chances. A choice's spread is the
-    standard deviation over its moves; match spreads are averaged over scores by visit weight.
+    Returns the mean spread of points ÷ the mean spread of the goal. A choice's spread is the
+    standard deviation over its moves; the goal's spreads are averaged over scores by visit weight.
     """
     points_spreads = []
-    match_spreads = []
+    goal_spreads = []
     for choice in choices:
-        points_spreads.append(np.std(choice["points_choose"]))
-        spread_by_score = np.std(choice["match_choose"], axis=1)
-        match_spreads.append(np.average(spread_by_score, weights=visit_weights))
-    return float(np.mean(points_spreads) / np.mean(match_spreads))
+        points_spreads.append(np.std(choice["choose"]["points"]))
+        spread_by_score = np.std(choice["choose"][goal], axis=1)
+        goal_spreads.append(np.average(spread_by_score, weights=visit_weights))
+    return float(np.mean(points_spreads) / np.mean(goal_spreads))
 
 
-def deal_changes(choices, mix, multiplier, visit_weights, every, deal_count):
+def deal_changes(choices, blend, multipliers, visit_weights, every, deal_count):
     """
-    What picking by `mix` changes against picking by points, per deal.
-    choices: list of dicts with "deal", and points [K] and match chances [V, K] from the choosing half
-      ("points_choose", "match_choose") and the pricing half ("points_price", "match_price").
-    mix: 0 to 1. multiplier: spread_multiplier's output. visit_weights [V].
-    every: one choice in this many was saved. deal_count: deals played, those with no choice included.
-    Returns (match_gain_pp [deal_count], points_change [deal_count]): match-win chance gained per
-    match in percentage points, and points gained per hand (negative is a loss).
+    What picking by `blend` changes against picking by points, per deal.
+    choices: list of dicts with "deal", and move_values' output from the choosing half ("choose") and
+      the pricing half ("price").
+    blend: (points, elo, win) weights. multipliers: {"elo", "win"} from spread_multiplier.
+    visit_weights [V]. every: one choice in this many was saved. deal_count: deals played, those with
+      no choice included.
+    Returns {"win_pp", "elo", "points"}, each [deal_count]: the change per match in match-win chance
+    (percentage points), rating points and hand points. Negative is a loss.
     """
-    match_gain_pp = np.zeros(deal_count)
+    points_weight, elo_weight, win_weight = blend
+    win_change = np.zeros(deal_count)
+    elo_change = np.zeros(deal_count)
     points_change = np.zeros(deal_count)
     every_score = np.arange(len(visit_weights))
-    # One choice stands for `every` choices of four seats, and one seat is the match-aware one.
+    # One choice stands for `every` choices of four seats, and one seat picks by the blend.
     choices_per_seat = every / NUM_SEATS
 
     for choice in choices:
-        # The points pick is the same at every score; the mixed pick can change with the score.
-        points_pick = np.argmax(choice["points_choose"])
-        mixed_values = (1 - mix) * choice["points_choose"] + mix * multiplier * choice["match_choose"]
-        mixed_picks = np.argmax(mixed_values, axis=1)
+        # The points pick is the same at every score; the blended pick can change with the score.
+        choose = choice["choose"]
+        points_pick = np.argmax(choose["points"])
+        blended_values = (points_weight * choose["points"]
+                          + elo_weight * multipliers["elo"] * choose["elo"]
+                          + win_weight * multipliers["win"] * choose["win"])
+        blended_picks = np.argmax(blended_values, axis=1)
 
         # Price both picks at each score on the play-outs that did not choose them.
-        match_price = choice["match_price"]
-        points_price = choice["points_price"]
-        match_differences = match_price[every_score, mixed_picks] - match_price[:, points_pick]
-        points_differences = points_price[mixed_picks] - points_price[points_pick]
+        price = choice["price"]
+        win_differences = price["win"][every_score, blended_picks] - price["win"][:, points_pick]
+        elo_differences = price["elo"][every_score, blended_picks] - price["elo"][:, points_pick]
+        points_differences = price["points"][blended_picks] - price["points"][points_pick]
 
-        # Match gains sum over the hands of a match; points are averaged to one hand.
+        # Weighting by visits and summing adds the hands of one match.
         deal = choice["deal"]
-        match_gain = np.sum(match_differences * visit_weights) * PERCENT
-        points_gain = np.average(points_differences, weights=visit_weights)
-        match_gain_pp[deal] = match_gain_pp[deal] + match_gain * choices_per_seat
-        points_change[deal] = points_change[deal] + points_gain * choices_per_seat
-    return match_gain_pp, points_change
+        win_change[deal] += np.sum(win_differences * visit_weights) * PERCENT * choices_per_seat
+        elo_change[deal] += np.sum(elo_differences * visit_weights) * choices_per_seat
+        points_change[deal] += np.sum(points_differences * visit_weights) * choices_per_seat
+    return {"win_pp": win_change, "elo": elo_change, "points": points_change}
 
 
 def mean_with_ci(per_deal):
     """
     The mean over deals with its 95% CI. per_deal [deals]. Returns {"value", "ci_low", "ci_high"}.
-    Whole deals are redrawn with replacement, from the same seed as report.py, so mix 1 gets
-    report.py's exact CI and every mix is judged on the same redraws.
+    Whole deals are redrawn with replacement, from the same seed as report.py, so win only gets
+    report.py's exact CI and every blend is judged on the same redraws.
     """
     rng = np.random.default_rng(BOOTSTRAP_SEED)
     resampled_means = []
@@ -127,41 +153,56 @@ def mean_with_ci(per_deal):
     }
 
 
-def price_mixes(rows, table, visits, every, deal_count):
+def price_blends(rows, win_table, visits, every, deal_count):
     """
-    Every mix in MIXES priced against picking by points.
-    rows: run_check rows. table, visits: from match_model. every, deal_count: as in deal_changes.
-    Returns {"multiplier", "choices", "deals", "mixes"}; mixes is a list of {"mix",
-    "match_gain_pp_per_match", "points_change_per_hand"}, the last two as mean_with_ci returns them.
+    Every blend in BLENDS priced against picking by points.
+    rows: run_check rows. win_table, visits: from match_model. every, deal_count: as in deal_changes.
+    Returns {"multipliers", "hands_per_match", "choices", "deals", "blends"}; blends is a list of
+    {"points_weight", "elo_weight", "win_weight", "win_change_pp", "elo_change", "points_change"},
+    the three changes per match, as mean_with_ci returns them.
     """
     score_vectors = list(visits)
     visit_weights = np.array(list(visits.values()))
+    elo_table = match_elo_table(win_table)
 
     choices = []
     for row in rows:
-        points_choose, match_choose = move_values(row["counts_choose"], row["seat"], table, score_vectors)
-        points_price, match_price = move_values(row["counts_score"], row["seat"], table, score_vectors)
-        choices.append({"deal": row["deal"], "points_choose": points_choose, "match_choose": match_choose,
-                        "points_price": points_price, "match_price": match_price})
+        choose = move_values(row["counts_choose"], row["seat"], elo_table, win_table, score_vectors)
+        price = move_values(row["counts_score"], row["seat"], elo_table, win_table, score_vectors)
+        choices.append({"deal": row["deal"], "choose": choose, "price": price})
 
-    multiplier = spread_multiplier(choices, visit_weights)
-    priced_mixes = []
-    for mix in MIXES:
-        match_gain_pp, points_change = deal_changes(choices, mix, multiplier, visit_weights, every, deal_count)
-        priced_mixes.append({
-            "mix": mix,
-            "match_gain_pp_per_match": mean_with_ci(match_gain_pp),
-            "points_change_per_hand": mean_with_ci(points_change),
+    multipliers = {
+        "elo": spread_multiplier(choices, "elo", visit_weights),
+        "win": spread_multiplier(choices, "win", visit_weights),
+    }
+    priced_blends = []
+    for blend in BLENDS:
+        changes = deal_changes(choices, blend, multipliers, visit_weights, every, deal_count)
+        points_weight, elo_weight, win_weight = blend
+        priced_blends.append({
+            "points_weight": points_weight,
+            "elo_weight": elo_weight,
+            "win_weight": win_weight,
+            "win_change_pp": mean_with_ci(changes["win_pp"]),
+            "elo_change": mean_with_ci(changes["elo"]),
+            "points_change": mean_with_ci(changes["points"]),
         })
-    return {"multiplier": multiplier, "choices": len(rows), "deals": deal_count, "mixes": priced_mixes}
+    return {"multipliers": multipliers, "hands_per_match": float(np.sum(visit_weights)),
+            "choices": len(rows), "deals": deal_count, "blends": priced_blends}
+
+
+def ci_text(change, decimals):
+    """One change as text: value [low, high], signed. change: mean_with_ci's output."""
+    return (f"{change['value']:+.{decimals}f} "
+            f"[{change['ci_low']:+.{decimals}f}, {change['ci_high']:+.{decimals}f}]")
 
 
 def main(argv=None):
     """
-    Reads a run_check play-outs file and its summary, prices the mixes, prints them and writes
+    Reads a run_check play-outs file and its summary, prices the blends, prints them and writes
     mix_pricing.json beside the play-outs. argv: [play-outs .jsonl path]; None reads the command line.
     """
-    parser = argparse.ArgumentParser(description="Price mixes of points and match wins on saved play-outs.")
+    parser = argparse.ArgumentParser(description="Price blends of points, Elo and match wins on saved play-outs.")
     parser.add_argument("rollouts", type=Path,
                         help="results/specialist_analysis/match_aware/match_aware_rollouts_*.jsonl")
     args = parser.parse_args(argv)
@@ -172,18 +213,17 @@ def main(argv=None):
             rows.append(json.loads(line))
     run_info = json.loads(args.rollouts.with_suffix(".json").read_text())
 
-    table = match_win_table()
-    visits = score_visits(table)
-    record = price_mixes(rows, table, visits, run_info["every"], run_info["deals"])
+    win_table = match_win_table()
+    visits = score_visits(win_table)
+    record = price_blends(rows, win_table, visits, run_info["every"], run_info["deals"])
 
-    print(f"multiplier: {record['multiplier']:.2f}")
-    for priced in record["mixes"]:
-        match_gain = priced["match_gain_pp_per_match"]
-        points_change = priced["points_change_per_hand"]
-        print(f"mix {priced['mix']}: match wins {match_gain['value']:+.2f} pp "
-              f"[{match_gain['ci_low']:+.2f}, {match_gain['ci_high']:+.2f}], "
-              f"points per hand {points_change['value']:+.4f} "
-              f"[{points_change['ci_low']:+.4f}, {points_change['ci_high']:+.4f}]")
+    print(f"multipliers: elo {record['multipliers']['elo']:.3f}, win {record['multipliers']['win']:.2f}")
+    print("change per match against points only:")
+    for priced in record["blends"]:
+        print(f"points {priced['points_weight']:.2f} elo {priced['elo_weight']:.2f} win {priced['win_weight']:.2f}: "
+              f"match wins {ci_text(priced['win_change_pp'], 2)} pp, "
+              f"elo {ci_text(priced['elo_change'], 3)}, "
+              f"points {ci_text(priced['points_change'], 3)}")
 
     commit, uncommitted_code = git_state()
     record["rollouts_file"] = args.rollouts.name

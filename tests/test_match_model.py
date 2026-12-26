@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from stacker.match_model import START_SCORES, match_win_table, score_visits
+from stacker.match_model import START_SCORES, match_elo_table, match_win_table, score_visits, site_elo_change
 
 # Floating sums of 12-way averages drift by far less than this.
 TOLERANCE = 1e-9
@@ -32,19 +32,20 @@ FIRST_POINTS = 2
 SECOND_POINTS = 1
 
 
-def simulated_match_length(rng):
+def simulated_match(start_scores, rng):
     """
-    Plays one equal-skill match by random draws and returns its number of hands. The end rule is
-    written out again here (not imported), so a wrong rule in match_model shows up as a mismatch.
+    Plays one equal-skill match from start_scores by random draws. Returns (hands played, final scores).
+    The end rule is written out again here (not imported), so a wrong rule in match_model shows up as
+    a mismatch.
     """
-    scores = [0] * SEATS
+    scores = list(start_scores)
     hands = 0
     while True:
         top_score = max(scores)
         if top_score >= TIE_CAP:
-            return hands
+            return hands, tuple(scores)
         if top_score >= WIN_SCORE and scores.count(top_score) == 1:
-            return hands
+            return hands, tuple(scores)
         first_seat, second_seat = rng.sample(range(SEATS), 2)
         scores[first_seat] = scores[first_seat] + FIRST_POINTS
         scores[second_seat] = scores[second_seat] + SECOND_POINTS
@@ -57,9 +58,47 @@ def test_total_visits_equal_simulated_match_length():
     rng = random.Random(SIMULATION_SEED)
     total_hands = 0
     for match_index in range(SIMULATED_MATCHES):
-        total_hands = total_hands + simulated_match_length(rng)
+        hands, final_scores = simulated_match(START_SCORES, rng)
+        total_hands = total_hands + hands
     simulated_mean = total_hands / SIMULATED_MATCHES
 
     visits = score_visits(match_win_table())
     expected_length = sum(visits.values())
     assert expected_length == pytest.approx(simulated_mean, rel=LENGTH_TOLERANCE)
+
+
+# Rating changes the site's own rateMatch gives for these final scores (web/server/leaderboard.js, main
+# at d7c5be8, run in Node). A plain finish, a three-way tie for 2nd, and two seats that never scored.
+SITE_CHANGES = {
+    (6, 4, 2, 0): (6.2667, 2.0111, -1.7778, -6.5),
+    (6, 5, 5, 5): (4.3636, -1.4545, -1.4545, -1.4545),
+    (6, 3, 0, 0): (7.1111, 2.7222, -4.9167, -4.9167),
+}
+ROUNDED_TO = 1e-4
+
+
+# catches: places or points left out, ties not sharing their places, two scoreless seats not splitting
+# evenly, and going back to the site's older rule (+16, 0, -5, -11).
+def test_site_elo_change_matches_the_site():
+    for final_scores, site_changes in SITE_CHANGES.items():
+        for seat in range(SEATS):
+            assert site_elo_change(final_scores, seat) == pytest.approx(site_changes[seat], abs=ROUNDED_TO)
+
+
+# An uneven score, so a seat mix-up shows. The mean of 20,000 simulated changes is off by about 0.03.
+UNEVEN_SCORES = (4, 3, 1, 1)
+ELO_TOLERANCE = 0.12
+
+
+# catches: a wrong average over the next hand, seats mixed up, or a finished match valued as unfinished.
+def test_elo_table_equals_simulated_matches():
+    rng = random.Random(SIMULATION_SEED)
+    totals = [0.0] * SEATS
+    for match_index in range(SIMULATED_MATCHES):
+        hands, final_scores = simulated_match(UNEVEN_SCORES, rng)
+        for seat in range(SEATS):
+            totals[seat] = totals[seat] + site_elo_change(final_scores, seat)
+
+    expected_changes = match_elo_table(match_win_table())[UNEVEN_SCORES]
+    for seat in range(SEATS):
+        assert expected_changes[seat] == pytest.approx(totals[seat] / SIMULATED_MATCHES, abs=ELO_TOLERANCE)
