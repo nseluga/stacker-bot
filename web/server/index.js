@@ -955,7 +955,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         let agent = bot.kind === "bot" ? bot.agent : null;
         if (away()) {
           // A dropped connection (app backgrounded, tab closed) gets DROP_GRACE beats to come back before its turn passes.
-          await sleep(Math.max(botDelayMs, (bot.droppedAt ?? 0) + DROP_GRACE * botDelayMs - Date.now()));
+          // The beat before a pass is not added for the stand-in, which thinks for one below.
+          await sleep(Math.max(dq(bot) && standIn(l) ? 0 : botDelayMs, (bot.droppedAt ?? 0) + DROP_GRACE * botDelayMs - Date.now()));
           if (closed || l.dead || l.game !== g || !away() || g.state.turn !== seat) continue;
           agent = dq(bot) ? standIn(l) : null;
           if (!agent) {
@@ -969,7 +970,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           await sleep(2 * botDelayMs); // the deal animation runs about 2s
           if (closed || l.dead || l.game !== g || g.state.turn !== seat) continue;
         }
-        const [lo, hi] = l.tutorial ? TUTOR_WAIT : BOT_WAITS[l.botWait] ?? BOT_WAITS["1"];
+        // A stand-in always takes 1 s, whatever the table picked for its bots.
+        const [lo, hi] = l.tutorial ? TUTOR_WAIT : bot.kind === "human" ? BOT_WAITS["1"] : BOT_WAITS[l.botWait] ?? BOT_WAITS["1"];
         const wait = (lo + Math.random() * (hi - lo)) * botDelayMs; // Math.random, not random: that one feeds the deals
         l.thinking = seat;
         l.thinkEnds = Date.now() + wait;
