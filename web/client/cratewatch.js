@@ -4,7 +4,7 @@
 // they see. app.js routes the two messages here and gives the bar its place (bar), above the invites.
 import { avatarSvg } from "./avatars.js";
 import { CRATES, ITEMS, RARITY_NAME } from "./cosmetics.js";
-import { openCrate, showCrate } from "./crate3d.js";
+import { loadCrate, openCrate, showCrate } from "./crate3d.js";
 import { LID_MS, spinReel } from "./locker.js";
 import { pop } from "./sfx.js";
 
@@ -33,6 +33,7 @@ function drawBar() {
 
 export function onCrateWatch(m) {
   if (!W.bar || !CRATES[m.tier]) return;
+  loadCrate(); // the window to tap Watch is seconds: have the 3D crate ready by then
   W.offers.set(m.id, m);
   drawBar();
   // The spin message takes the bar away; this is only in case it never comes (a dropped socket).

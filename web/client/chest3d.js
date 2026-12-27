@@ -169,7 +169,7 @@ function makePainter() {
   const Vt = pass(`uniform sampler2D hz, colr; uniform float px; void main(){ ivec2 p=ivec2(gl_FragCoord.xy); float best=99.; for(int i=-16;i<=16;i++){ vec2 s=texelFetch(hz,p+ivec2(0,i),0).rg; if(s.g>0.) best=min(best,length(vec2(s.r*255.,float(i)))-s.g*4.*.5*px); } float k=1.-smoothstep(-.8,.8,best); vec4 c=texelFetch(colr,p,0); gl_FragColor=mix(c,vec4(.18,.172,.2,1.),k); }`, { hz: u.hz, colr: u.colr, px: u.px });
   const draw = (m, t) => { quad.material = m; r.setRenderTarget(t); r.render(fs, fc); };
   // draw a chest onto a 2D canvas, turned by yaw and pitch
-  return (canvas, chest, { yaw, pitch, open, t, squash = 0 }) => {
+  const paint = (canvas, chest, { yaw, pitch, open, t, squash = 0 }) => {
     const CY = 21 + 4 * open; // looks a little higher once the lid is up
     const w = canvas.width, h = canvas.height; if (r.getContext().isContextLost()) throw new Error("WebGL context lost"); const s = r.getSize(new THREE.Vector2());
     if (s.x !== w || s.y !== h) { r.setSize(w, h, false); for (const x of [cRT, iRT, eRT, hRT]) x.setSize(w, h); }
@@ -180,12 +180,15 @@ function makePainter() {
     draw(E, eRT); draw(Hz, hRT); draw(Vt, null);
     canvas.getContext("2d").drawImage(r.domElement, 0, 0);
   };
+  return Object.assign(paint, { lost: () => r.getContext().isContextLost() });
 }
 
 // ---- on the page: a canvas over the flat crate in `box` (.cvcrate), which stays underneath to hold the space
 const chests = {}, calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 let painter;
+const drop = () => { painter = null; for (const k in chests) delete chests[k]; };
 export function mount(box, tier) {
+  if (painter?.lost()) drop(); // the phone took the graphics back since the last crate: start over, or every crate from here on is flat
   painter ??= makePainter();
   const chest = (chests[tier] ??= makeChest(tier)), c = document.createElement("canvas"), g = c.getContext("2d"), S = (c.width = c.height = Math.round(400 * Math.min(devicePixelRatio, 2)));
   let o = 0, vel = 0, open = false, yaw = calm() ? -0.45 : null, pitch = 0.3, last = performance.now(), now = 0, drag = null, turned = false;
@@ -203,7 +206,7 @@ export function mount(box, tier) {
   }
   function frame(ms) {
     if (!c.isConnected || box.closest("[hidden]")) return done.abort(); // the reel has taken its place, or the screen closed
-    try { draw(ms); } catch { painter = null; for (const k in chests) delete chests[k]; box.classList.remove("in3d"); done.abort(); return c.remove(); } // the phone took the graphics back: the flat crate again
+    try { draw(ms); } catch { drop(); box.classList.remove("in3d"); done.abort(); return c.remove(); } // the phone took the graphics back: the flat crate again
     requestAnimationFrame(frame);
   }
   draw(last); // before it shows, so a phone that cannot draw it keeps the flat crate

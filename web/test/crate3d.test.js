@@ -22,3 +22,23 @@ test("server: /vendor/ files are cached for good, client files are not", async (
   const out = await new Promise((ok, no) => request({ port: s.port, path: "/vendor/..%2findex.html" }, (x) => { x.resume(); ok(x); }).on("error", no).end());
   assert.equal(out.headers["cache-control"], undefined);
 });
+
+// catches: the flat crate painted as a stand-in while the 3D one loads, a crate left invisible when 3D fails, or an
+// opened crate still hidden. Node has no canvas, so the 3D chest always fails to mount here: the no-3D phone's path.
+test("client: a crate waiting for its 3D code shows nothing, and falls back to the flat one if 3D fails", async () => {
+  const { loadCrate, openCrate, showCrate } = await import("../client/crate3d.js");
+  const box = () => { const c = new Set(); return { innerHTML: "", isConnected: true, closest: () => null, classList: { add: (...k) => k.forEach((x) => c.add(x)), remove: (...k) => k.forEach((x) => c.delete(x)), contains: (k) => c.has(k) } }; };
+  const css = readFileSync(new URL("../client/locker.css", import.meta.url), "utf8");
+  assert.match(css, /\.cvcrate:is\(\.in3d, \.wait3d\) > svg \{ visibility: hidden; \}/);
+  const a = box(), early = box();
+  showCrate(a, "epic"); showCrate(early, "epic");
+  assert.ok(a.classList.contains("wait3d"), "not the flat drawing first");
+  openCrate(early, "epic");
+  assert.ok(!early.classList.contains("wait3d"), "opened before it loaded: it still shows");
+  await loadCrate();
+  await new Promise((r) => setTimeout(r));
+  assert.ok(!a.classList.contains("wait3d"), "no 3D: the flat crate comes back");
+  const b = box();
+  showCrate(b, "epic");
+  assert.ok(!b.classList.contains("wait3d"), "loaded already: no wait");
+});

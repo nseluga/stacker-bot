@@ -11,7 +11,7 @@ import { BACKGROUNDS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_START, D
   SORRY, themeOf, themeSuitName, tierOf } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
 import { tradeBadge } from "./trades.js";
-import { openCrate, showCrate } from "./crate3d.js";
+import { loadCrate, openCrate, showCrate } from "./crate3d.js";
 import { CUSTOM } from "./emote.js";
 import { helpTip } from "./help.js";
 import { glide, replay } from "./motion.js";
@@ -231,6 +231,7 @@ export { bring, layer, note as lockerNote };
 export function onLocker(m) {
   const first = L.data === undefined;
   L.data = m;
+  loadCrate(); // held or not: a crate claimed from the pass opens at once, and it must be 3D by then
   if (first || !L.draft) { L.draft = { ...m.look }; L.bg = m.bg ?? "patio"; }
   else { const have = new Set(m.owned); L.draft = cleanLook(L.draft, have); L.bg = cleanBg(L.bg, have); } // what you traded away comes off
   if (first || L.bomb === null || !L.pending) L.bomb = cleanBomb(m.bomb, new Set(m.owned));
