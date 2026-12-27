@@ -12,7 +12,7 @@ export const lastEmote = (text) => { const g = graphemes(String(text ?? "")).pop
 
 // Fixed phrases sent the same way as an emoji, shown as a speech bubble. The picker shows each as a button.
 // Which ones a player may send is the Locker's, as for pictures (cosmetics.js EMOTES; the server checks).
-export const PHRASES = ["Keep it calm", "Lay it down", "beech", "nudie watch", "not calm enough", "chajo", "cyp", "water", "yes king"];
+export const PHRASES = ["Keep it calm", "Lay it down", "beech", "nudie watch", "not calm enough", "chajo", "cyp", "water", "yes king", "guau"];
 // Renamed phrases: what an older client may still send → its name now.
 export const RENAMED = { "Go high": "Lay it down" };
 export const isPhrase = (s) => PHRASES.includes(s);
@@ -28,7 +28,7 @@ export const CUSTOM = { "drop-sack": "emotes/drop-sack.svg" };
 // optional glyph floated over the face]. A new phrase gets one too, prototyped first (web/README.md, "Emotes").
 export const ANIMS = {
   "yes king": ["bounce"], beech: ["rage", "💢"], "Keep it calm": ["zen"], "Lay it down": ["slam"], "nudie watch": ["peek"],
-  "not calm enough": ["rattle"], chajo: ["spin"], cyp: ["nod"], water: ["jelly", "💧"],
+  "not calm enough": ["rattle"], chajo: ["spin"], cyp: ["nod"], water: ["jelly", "💧"], guau: ["reel", "⭐"],
 };
 export const isCustom = (s) => typeof s === "string" && Object.hasOwn(CUSTOM, s);
 
