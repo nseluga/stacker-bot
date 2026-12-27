@@ -1368,8 +1368,11 @@ def train(
     run_dir: path of the run's directory, created if missing. It gets log.jsonl, one line per
       update, and checkpoint_<updates done>.pt files, each a QNet state_dict held on the CPU,
       so it loads on a machine with no GPU. checkpoint_000000.pt is the net before any
-      update: random weights, or θ₀ for a best response. A
-      directory that already has a log.jsonl is an earlier run and is refused (FileExistsError).
+      update: random weights, or θ₀ for a best response.
+      Beside each later checkpoint it gets optimizer_<updates done>.pt: the running averages the
+      optimizer keeps per weight, and its learning rate. The two files together are enough to
+      continue training. It is saved from the learner's device, so load it with map_location.
+      A directory that already has a log.jsonl is an earlier run and is refused (FileExistsError).
     num_updates: how many learner_step calls to make.
     samples_per_update: batch size B of each update.
     checkpoint_every: a checkpoint is saved after every this many updates, and after the last.
@@ -1745,6 +1748,12 @@ def train(
                         actor_net.load_state_dict(q_net.state_dict())
                     torch.save(
                         actor_net.state_dict(), run_dir / f"checkpoint_{updates_done:06d}.pt"
+                    )
+                    # The optimizer sizes each step from what it remembers of earlier gradients. A
+                    # run that continues from the weights alone starts with no memory, and its first
+                    # steps can be too large. A file of its own, so a checkpoint stays only a net.
+                    torch.save(
+                        run_optimizer.state_dict(), run_dir / f"optimizer_{updates_done:06d}.pt"
                     )
     finally:
         # Reached on success, on an error and on Ctrl-C: no actor outlives the run. An actor

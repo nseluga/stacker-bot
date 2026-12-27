@@ -41,6 +41,7 @@ The streams: a training hand's rng name uses the seed, the actor and the hand nu
 never the name of an evaluation stream. An actor's hands are the ones its stream names say.
 Many processes: two actors both deliver samples, the actors' net ends equal to the learner's,
 the last checkpoint holds the learner's weights, and a used run directory is refused.
+The saved optimizer: a checkpoint and its optimizer file continue a run to the same weights.
 The split: the training code never names the sealed deals; the script refuses seeds 0-2.
 The device: on a machine with no CUDA GPU the script refuses --device cuda before it makes a run.
 On a machine with one (teapot): an update on the GPU gives the CPU's loss, for a plain net and for a
@@ -1908,6 +1909,40 @@ def test_train_runs_a_match_net_with_its_blend_and_win_weight(tmp_path, monkeypa
     log_line = json.loads((run_dir / "log.jsonl").read_text())
     expected_loss = points_variance + elo_variance + TEST_WIN_LOSS_WEIGHT * win_variance
     assert log_line["return_variance"] == pytest.approx(expected_loss, rel=1e-5)
+
+
+def test_saved_optimizer_continues_the_run_exactly(tmp_path, monkeypatch):
+    # catches: no optimizer file at a checkpoint, or one that holds another update's memory.
+    # The run makes two updates and saves after each. A fresh net and optimizer, loaded from the
+    # files of update 1, then make update 2 themselves and must reach the run's own weights.
+    rng = random.Random(DEV_SEED)
+    samples, _ = self_play_hand(new_hand(NUM_PLAYERS, rng), seeded_net(), EPSILON, rng)
+    # The same hand fills both batches.
+    ready_hands = [(0, 0, None, samples, 0), (0, 1, None, samples, 0)]
+
+    def fake_get_context(method):
+        return context_with_ready_hands(ready_hands, [])
+
+    monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
+    train(
+        DEV_SEED,
+        SMOKE_ACTORS,
+        tmp_path,
+        2,
+        samples_per_update=len(samples),
+        checkpoint_every=1,
+        optimizer="adam",
+    )
+
+    continued_net = QNet()
+    continued_net.load_state_dict(torch.load(tmp_path / "checkpoint_000001.pt"))
+    continued_optimizer = build_optimizer(continued_net, "adam")
+    continued_optimizer.load_state_dict(torch.load(tmp_path / "optimizer_000001.pt"))
+    learner_step(continued_net, continued_optimizer, samples)
+
+    run_net = QNet()
+    run_net.load_state_dict(torch.load(tmp_path / "checkpoint_000002.pt"))
+    assert same_weights(continued_net, run_net)
 
 
 def test_two_actors_feed_the_learner(tmp_path):
