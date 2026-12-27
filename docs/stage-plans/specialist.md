@@ -119,6 +119,39 @@ per-actor frozen copies, 1,543 with one shared copy (`a3506fd`); BR vs heuristic
 2026-12-03: 3.9 h at 1,432 samples/s; one checkpoint scored on 12 workers took about 20 min
 (the scorer splits work per checkpoint, so one checkpoint uses 1 worker).
 
+### Was 20M samples enough? (added 2026-12-27, after the confirm; exploratory)
+**Why:** the 20M budget came from one curve, against the 120M net. Its trend over 2–20M is +0.005
+points per hand per 10M samples [−0.004, +0.014], which fits a flat line and also a slow climb.
+The three exploit nets that attacked the 300M nets were scored only at their final checkpoint.
+
+**What is run (Nate, 2026-12-27):** one new exploit run of 30M samples, with a score at every 2M.
+- Target: the seed-20 300M net, the start net of the training arms. No exploit net has attacked it.
+  The confirm nets of seeds 0–2 are test-seed nets, so they stay out (frozen rule 2).
+- Recipe: as in the confirm's exploit runs (Adam, lr 3e-4, ε 0.01, 24 actors, starts as a copy of its
+  target). Training seed 35, 9,375 updates, a checkpoint every 625 updates (2M samples).
+- Test: each checkpoint plays 1v3 against the target on the same 2,000 new dev deals, seed 54, while
+  the training goes on (`evaluate_checkpoints.py --field-run`). `scripts/read_exploit_curve.py` prints
+  the curve so far, and gives a verdict only when all 15 checkpoints are scored.
+
+**Two readings, both with a 95% bootstrap CI over deals:**
+- **Trend:** the slope of a straight line through the 15 checkpoints, in points per 10M samples.
+- **Gain after 20M:** the average edge over 22–30M minus the average over 12–20M. An early rise that
+  then stops tilts the line too, so the trend alone cannot show a climb after 20M.
+
+**Rule, set before the run:**
+- **Both CIs above 0:** 20M was too short. Nate then decides on a longer run. The optimizer's memory
+  is saved with each checkpoint, so this run can continue from 30M.
+- **Neither above 0:** it closes as "no clear sign that the edge climbs past 20M". The top of the
+  trend's CI is recorded as the fastest climb this run could not rule out.
+- **Only one above 0:** unclear, and Nate decides.
+- The average edge over 22–30M is reported beside the verdict: it says whether a weakness was found.
+
+**Limits:** diagnostic only, no claims, and the confirm's rung 4 result stands. One run against one
+target. The CIs cover luck in the deals, not luck in training. The edge is a lower bound.
+
+**Not run:** scoring the saved checkpoints of the three confirm exploit runs (59 min on teapot for 30
+checkpoints, probed 2026-12-27). Those runs attacked nets of seeds 0–2, so it needs Nate's call.
+
 ## Stage 3 — pre-register, confirm, ladder (outline)
 Pre-registration in the decision log with Nate: hypothesis, metric (1v3 per-deal paired, 95%
 bootstrap CI), N (`results/characterization/4p1d_sigma-to-n_heuristic-vs-greedy_dev_n1000_seed12.csv`, σ = 0.376), seeds 0–2, L,
