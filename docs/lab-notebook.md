@@ -1297,3 +1297,28 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Open:**
   - Would ExIt work if it trained on the difference between two moves on the same deal? The shared luck of the deal would cancel. It needs a literature search first.
 - **Next:** the match-aware arm (step 3).
+
+## 2026-12-27 — Match-aware arm: built, trained and closed (`specialist_arms`, step 3)
+- **Did (2026-12-25 to 2026-12-27):**
+  - Priced 12 blends of points, Elo and win on saved play-outs (`scripts/match_aware/mix_pricing.py`).
+  - Built whole-match self-play, a net that reads the match scores and gives three outputs, its three-part loss, and a match-level test. The gates passed on the laptop and the GPU (`scripts/match_gates.py`).
+  - Tested win's loss weight on arm B (`scripts/match_aware/loss_weight_test.py`).
+  - Trained five blends to 32M rows from the 300M net, then B, E and F again to 60M rows. Each was tested over whole matches, 4,000 per table, against the ExIt control at the same rows.
+  - At 32M, also tested the 300M start net, and arms D and E picking by their points output only.
+- **Why:** The saved play-outs priced playing for the match at about 1.4 pp of match wins held out. The arms asked whether training could collect that.
+- **Learned:**
+  - **No blend helped.** At 32M all five arms win 1.0 to 2.3 pp fewer matches than the control. At 60M, B, E and F are still 0.9 to 1.6 pp behind. All intervals are below 0. The table is in the stage plan's Outcomes.
+  - **More training did not close the gap.** The change from 32M to 60M is +0.42 pp [−0.05, +0.88] for B and about 0 for E and F. The rise between 28M and 32M, which was the reason to train on, did not carry on.
+  - **The arms got worse than the net they started from.** At 32M they win 0.8 to 2.1 pp fewer matches than the 300M net. The control stays level with it: the 300M net minus the control is −0.15 pp [−0.47, +0.16].
+  - **The blend is not the whole cause.** Picking by the points output only, D and E still win 1.8 and 1.6 pp fewer matches than the control. So the points output itself plays worse after match training.
+  - **E's blend does what it should, but on a weaker net.** It wins 0.63 pp [0.38, 0.86] more matches than E picking by points only, with no change in Elo. D's blend loses 0.47 pp [0.19, 0.75] against its own points play.
+  - **Win's loss weight did not matter on arm B.** 0.7 minus 1 is +0.0003 [−0.0005, +0.0011] on the blended error.
+- **Limits:**
+  - One training seed per arm, dev deals. The intervals cover luck in the matches, not luck in training.
+  - The 32M and 60M runs are separate runs, so the change between them also holds luck in training.
+  - The start net and points-only comparisons, and the 28M to 32M rise, come from saved match rows but have no committed script yet. They are exploratory.
+  - Nothing here shows why the points output got worse. Sharing layers with two noisier targets is one possible reason, not tested.
+- **Open:**
+  - The plan also promised each arm's points error against the control's on the same hands. It was not run.
+  - Would match training from scratch work? Not tested, and closed by the rule.
+- **Next:** check whether 20M samples was long enough for the exploit nets (`specialist`, stage 2), then settle what the bomb recheck (step 4) is for, since no arm passed.

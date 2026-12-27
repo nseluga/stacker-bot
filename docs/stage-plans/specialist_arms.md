@@ -18,9 +18,9 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 |---|---|
 | 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
 | 2. ExIt arm: 1 arm + 1 control, from the 300M net | done 2026-12-25: not promising, stopped after one seed |
-| 3. Match-aware arm: 5 small mix arms, then 1 full arm from scratch | in progress: no arm promising at 32M (read 2026-12-26); B, E and F run to 60M |
+| 3. Match-aware arm: 5 small mix arms, then 1 full arm from scratch | done 2026-12-27: no arm promising at 32M or 60M rows, closed; the full arm (3b) was not run |
 | 4. Bomb recheck on the new nets | planned 2026-12-23 |
-| 5. Joint run, only if both arms pass | not needed: ExIt did not pass |
+| 5. Joint run, only if both arms pass | not needed: neither arm passed |
 | 6. Final recipe, pre-registered, seeds 0–2 | planned later |
 
 ## Rules for all steps
@@ -168,6 +168,8 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 - **Budget:** about 6.3 h of training and 4.3 h of testing, from the 32M arms' speed. A 2-minute probe comes first.
 - **Limits:** one training seed per arm. The 32M gaps come from the earlier runs of the same recipe, so the change also holds luck in training.
 
+**3a at 60M, read 2026-12-27: match-aware closes by rule 3.** Numbers are in Outcomes. 3b, the recheck and the tuning round are not run.
+
 **Prior from saved play-outs** (exploratory, `results/specialist_analysis/match_aware/mix_pricing.json`; it tested picking, not training, so it chooses nothing). Match-win gain in pp, points / Elo / win: B +1.21, C +1.16, D +1.40, E +0.96, F −0.05. No blend clearly gained Elo.
 
 **3b · Full arm.** From scratch, 120M, seed 20, at the chosen mix, random start as for the plain nets.
@@ -217,7 +219,7 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 
 ## Step 4 · Bomb recheck
 
-No bomb arm for now. Rerun the existing bomb check (`scripts/bomb_timing/run_bomb_practice.py`, 56 min last time) on the ExIt net, its control and the match net. If the waste against mixed styles is still there, Nate decides.
+No bomb arm for now. Rerun the existing bomb check (`scripts/bomb_timing/run_bomb_practice.py`, 56 min last time) on the ExIt net, its control and the match net. Neither arm passed (2026-12-27), so which nets to check, and why, is settled with Nate first. If the waste against mixed styles is still there, Nate decides.
 
 If it is built later, two facts carry over: the 300M net already beats the hold rule against 120M nets, so older nets probably won't teach it; and the heuristic bot in every hand cost −0.067 and −0.050 against strong nets.
 
@@ -288,3 +290,19 @@ ExIt minus its control, points per hand, 2,000 deals, 95% CI:
 - `scripts/exit_reading.py` → `results/specialist/checks/exit_reading.json`; `scripts/mistake_replay/exit_followup.py` → `results/mistake_replay/exit_followup.json`; `results/mistake_replay/replay_dev_n228_seed44_c16x8_s200-50_keep0.1_best-start-aimed_stop_six-rivals_flagged_remaining_exit.json`
 
 **Side check after step 2, 2026-12-25 (2 minutes on the laptop): longer training teaches the net a little more about the hidden cards.** 480M against 120M rows: +0.0020 [+0.0014, +0.0026] log-loss per hidden card. It changes nothing in this plan. Numbers and limits: lab notebook, 2026-12-25. `scripts/owner_probe/over_training.py` → `results/specialist_analysis/owner_probe/over_training.json`
+
+**Step 3, 2026-12-27 (about 6.7 h training for the six 32M runs and 6.6 h for the three 60M runs, 4.3 h for the 60M match test, on teapot): closed.** No arm is promising at 32M or at 60M rows. At 60M no arm ties the control on match wins and no gap clearly shrank, so rule 3 of "3a, longer runs" applies.
+
+Arm minus its control at the same rows, average of the two tables, 4,000 matches per table, 95% CI. Match wins in pp, Elo per match:
+
+| Arm (points / Elo / win) | Wins, 32M | Elo, 32M | Wins, 60M | Elo, 60M | Change in the wins gap |
+|---|---|---|---|---|---|
+| B (½ / 0 / ½) | −1.30 [−1.61, −0.97] | −0.22 [−0.25, −0.20] | −0.88 [−1.21, −0.55] | −0.18 [−0.20, −0.16] | +0.42 [−0.05, +0.88] |
+| C (0 / ½ / ½) | −2.05 [−2.37, −1.72] | −0.30 [−0.32, −0.28] | not run | not run | |
+| D (¼ / 0 / ¾) | −2.29 [−2.61, −1.96] | −0.42 [−0.45, −0.40] | not run | not run | |
+| E (⅓ / ⅓ / ⅓) | −0.99 [−1.31, −0.68] | −0.14 [−0.16, −0.12] | −1.03 [−1.36, −0.71] | −0.18 [−0.20, −0.15] | −0.04 [−0.50, +0.42] |
+| F (0 / 1 / 0) | −1.62 [−1.95, −1.30] | −0.18 [−0.20, −0.16] | −1.60 [−1.92, −1.28] | −0.18 [−0.20, −0.16] | +0.02 [−0.43, +0.46] |
+
+- **Loss weight test:** 0.7 minus 1 on the blended error is +0.0003 [−0.0005, +0.0011], so win's weight stayed at 1.
+- **Limit:** one training seed per arm, dev deals, all arms started from a net trained on points. The arms from scratch (3b) were never run.
+- `scripts/match_aware/read_arms.py` → `results/specialist/checks/match_arm_reading.json`; `scripts/match_aware/read_longer_arms.py` → `match_arm_reading_60m.json`; `scripts/match_aware/loss_weight_test.py` → `loss_weight_test.json`

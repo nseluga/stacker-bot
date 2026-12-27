@@ -1887,3 +1887,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** None — judgment call on training length. Own measurement: the match rows in `results/specialist/runs/`, compared by checkpoint (no saved script yet).
 - **Limits:** The choice to go on was made after the results were read, and the rise rests mostly on one checkpoint per arm. So the next test uses new deals and rules set now. Three arms give three chances to pass by luck, so a pass earns a second seed and is not a claim.
 - **Revisit if:** the 60M results are read.
+
+## 2026-12-27 — Match-aware arm closed (follows "Match-aware arm: B, E and F are trained to 60M")
+- **Decision (Nate):** Match-aware closes, by the third rule set before the 60M runs. No more blends, no separate match part, no seed-25 recheck and no full arm from scratch.
+- **Alternatives:** Train B on to 120M, since its gap shrank the most (+0.42 pp [−0.05, +0.88]). Run the full arm from scratch anyway. Build a separate match part for the net.
+- **Rationale:** At 60M rows, B, E and F still win clearly fewer matches than the control (−0.9, −1.0 and −1.6 pp) and score less Elo. No gap clearly shrank since 32M. Keeping the rule matters most when an arm is close to it, because the reason to go on was already found after seeing results once.
+- **Reference:** None — judgment call, made in advance (2026-12-26). Own measurement: `results/specialist/checks/match_arm_reading_60m.json`.
+- **Limits:** One training seed per arm. Every arm started from a net trained on points for 300M rows, so this does not show that match training from scratch fails.
+- **Revisit if:** a from-scratch run is planned for another reason, or a cheap way to change play only at tight scores appears.
