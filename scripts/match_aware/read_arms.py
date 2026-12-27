@@ -66,18 +66,21 @@ PROMISING = "promising"
 NOT_PROMISING = "not promising"
 
 
-def check_file(rows_path, run_name, table, num_matches, blend, settings, rows):
+def check_file(
+    rows_path, run_name, table, num_matches, blend, checkpoints, match_seed, settings, rows
+):
     """
     Refuses a result that is not the one asked for. Raises ValueError.
-    rows_path: named in the message. run_name, table, num_matches, blend: what the file should hold.
+    rows_path: named in the message. run_name, table, num_matches, blend, checkpoints, match_seed: what
+      the file should hold.
     settings: its .json as a dict. rows: its .csv as a list of dicts of text.
     """
     expected_settings = {
         "run": run_name,
         "table": table,
         "matches": num_matches,
-        "match_seed": MATCH_SEED,
-        "checkpoints": list(ARM_CHECKPOINTS),
+        "match_seed": match_seed,
+        "checkpoints": list(checkpoints),
         "points_only": False,
         # Catches arms given in the wrong order, and a plain net given as an arm.
         "match_blend": blend,
@@ -91,28 +94,34 @@ def check_file(rows_path, run_name, table, num_matches, blend, settings, rows):
     if len(rows) != num_matches:
         raise ValueError(f"{rows_path}: {len(rows)} rows, expected {num_matches}")
     for match_index, row in enumerate(rows):
-        checkpoint = ARM_CHECKPOINTS[match_index % len(ARM_CHECKPOINTS)]
+        checkpoint = checkpoints[match_index % len(checkpoints)]
         if int(row["match"]) != match_index or int(row["checkpoint"]) != checkpoint:
             raise ValueError(f"{rows_path}: row {match_index} is not match {match_index}")
 
 
-def read_net(run_name, num_matches, blend):
+def read_net(
+    run_name, num_matches, blend, checkpoints=ARM_CHECKPOINTS, match_seed=MATCH_SEED
+):
     """
     One net's result in every match, at each table and averaged over the two.
     run_name: the net's run. blend: the blend it must have been trained with, or None for a plain net.
+    checkpoints, match_seed: which test to read, the 32M arms' test by default. checkpoints: the
+      tested checkpoints in updates, in the order they took turns. match_seed: names the deals.
     Returns (scores, win_loss_weight). scores[table][measure] is a list of num_matches floats, position
       i = match i; table is one of TABLES or BOTH_TABLES. win_loss_weight is None for a plain net.
     """
     scores = {}
     for table in TABLES:
         rows_path = result_path(
-            run_name, ARM_CHECKPOINTS, table, MATCH_SEED, num_matches, points_only=False
+            run_name, checkpoints, table, match_seed, num_matches, points_only=False
         )
         with open(rows_path, newline="") as rows_file:
             rows = list(csv.DictReader(rows_file))
         with open(rows_path.with_suffix(".json")) as settings_file:
             settings = json.load(settings_file)
-        check_file(rows_path, run_name, table, num_matches, blend, settings, rows)
+        check_file(
+            rows_path, run_name, table, num_matches, blend, checkpoints, match_seed, settings, rows
+        )
 
         scores[table] = {}
         for measure in MEASURES:
@@ -133,6 +142,17 @@ def read_net(run_name, num_matches, blend):
     return scores, settings["win_loss_weight"]
 
 
+def match_by_match_gaps(arm_scores, control_scores):
+    """
+    Arm minus control in each match. Both are lists of floats, position i = match i: one table and one
+    measure of the scores from read_net. Returns a list of the same length.
+    """
+    match_gaps = []
+    for arm_score, control_score in zip(arm_scores, control_scores, strict=True):
+        match_gaps.append(arm_score - control_score)
+    return match_gaps
+
+
 def gaps_to_control(arm, arm_scores, control_scores):
     """
     How much better an arm does than the control in the same matches.
@@ -144,11 +164,9 @@ def gaps_to_control(arm, arm_scores, control_scores):
     for table in (*TABLES, BOTH_TABLES):
         gaps[table] = {}
         for measure in MEASURES:
-            match_gaps = []
-            for arm_score, control_score in zip(
-                arm_scores[table][measure], control_scores[table][measure], strict=True
-            ):
-                match_gaps.append(arm_score - control_score)
+            match_gaps = match_by_match_gaps(
+                arm_scores[table][measure], control_scores[table][measure]
+            )
             # The seed names the comparison, so each interval comes out the same on every run.
             rng = random.Random(f"match-arms:{arm}:{table}:{measure}")
             mean, low, high = bootstrap_ci(match_gaps, rng)

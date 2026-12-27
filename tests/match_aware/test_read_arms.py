@@ -43,20 +43,28 @@ SWINGS = [0.5, -0.5, 0.25, -0.25, 0.125, -0.125]
 
 
 def save_result(
-    run_name, blend, gaps, changed_settings=None, swap_rows=False, swings=NO_SWINGS
+    run_name,
+    blend,
+    gaps,
+    changed_settings=None,
+    swap_rows=False,
+    swings=NO_SWINGS,
+    checkpoints=ARM_CHECKPOINTS,
+    match_seed=MATCH_SEED,
 ):
     """
     Writes one net's .csv and .json at both tables, as play_matches.py does.
     gaps: {table: {measure: how far the net is above the control in every match}}.
     changed_settings: wrong entries for the .json. swap_rows: True puts match 1 before match 0.
     swings: per match, added to every measure at the nets table and taken off at the styles table.
+    checkpoints, match_seed: the test the files belong to, the 32M arms' test by default.
     """
     for table, control_scores in CONTROL_SCORES.items():
         rows = []
         for match_index, control_score in enumerate(control_scores):
             row = {
                 "match": match_index,
-                "checkpoint": ARM_CHECKPOINTS[match_index % len(ARM_CHECKPOINTS)],
+                "checkpoint": checkpoints[match_index % len(checkpoints)],
                 "hands": 5.0,
             }
             if table == "nets":
@@ -73,8 +81,8 @@ def save_result(
             "run": run_name,
             "table": table,
             "matches": NUM_MATCHES,
-            "match_seed": MATCH_SEED,
-            "checkpoints": list(ARM_CHECKPOINTS),
+            "match_seed": match_seed,
+            "checkpoints": list(checkpoints),
             "points_only": False,
             "match_blend": blend,
             "win_loss_weight": WIN_LOSS_WEIGHT,
@@ -82,7 +90,7 @@ def save_result(
         if changed_settings is not None:
             settings.update(changed_settings)
 
-        path = result_path(run_name, ARM_CHECKPOINTS, table, MATCH_SEED, NUM_MATCHES, False)
+        path = result_path(run_name, checkpoints, table, match_seed, NUM_MATCHES, False)
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "w", newline="") as rows_file:
             writer = csv.DictWriter(rows_file, fieldnames=ROW_FIELDS)
