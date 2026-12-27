@@ -89,6 +89,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const pushOf = (id) => pushTokens.get(id) ?? new Set();
   const androidTokens = new Set(); // every other token is Apple's, including lines saved before platforms were
   let seasonNow = 1, seasonT = null; // seasonT: when this season started; null for a file with no season line (never rolls)
+  let finals = null; // how the last finished season ended, for its recaps (recap.js): { season, names: Map id → name, standing: Map id → { place, of, rating, best } }
   const follows = new Map(); // id → Set of ids it added as a friend (one direction; mutual = friends)
   const followsOf = (id) => follows.get(id) ?? new Set();
 
@@ -151,6 +152,9 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       const board = [...rows].filter(([, r]) => r.matches >= 5).sort(([a], [b]) => Math.round(ratings.get(b)) - Math.round(ratings.get(a))); // rounded, as top() sorts
       board.forEach(([id], i) => (finish.get(id)?.place ?? Infinity) > i && finish.set(id, { place: i + 1, of: board.length, season: seasonNow }));
       board.slice(0, 3).forEach(([id], i) => medals.set(id, [...(medals.get(id) ?? []), { place: i + 1, season: seasonNow }]));
+      const places = new Map(board.map(([id], i) => [id, i + 1]));
+      finals = { season: seasonNow, names: new Map(was),
+        standing: new Map([...rows.keys()].map((id) => [id, { place: places.get(id) ?? null, of: board.length, rating: Math.round(ratings.get(id)), best: Math.round(best.get(id)) }])) };
       seasonNow = line.n;
       seasonT = line.t;
       for (const [k, id] of owner) if (!id.startsWith("bot:")) owner.delete(k);
@@ -261,6 +265,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
 
   return {
     get season() { return seasonNow; },
+    get finals() { return finals; },
     get seasonEnds() { return seasonT === null ? null : seasonEndAfter(seasonT); },
     roll,
     // True if this id may use the name, and takes it. One name a season: an id that already picked one is refused

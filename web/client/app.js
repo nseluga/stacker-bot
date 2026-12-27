@@ -1,4 +1,5 @@
 // State and wiring. Views are in render.js, the socket is in net.js.
+import { onStacked, showStacked, stackedClaimed, takeStacked } from "./stacked.js";
 import { CONFIGS } from "/engine/cards.js";
 import { legalPlays } from "/engine/moves.js";
 import { BOMB, TOP_CARD, classify, mustPass } from "/engine/patterns.js";
@@ -532,6 +533,7 @@ const net = createNet({
       // Your look and card sets, on every connect: your hand and plays wear them. Only a server that has lockers
       // says so (an older one would answer "unknown message type").
       if (m.locker) fetchLocker();
+      if (m.locker) takeStacked(stackedHost);
       if (m.locker && pref.get("ref")) { net.send({ type: "refer", pid, name: pref.get("ref") }); pref.set("ref", ""); } // one try
       if (m.locker && pref.get("src")) { net.send({ type: "source", pid, src: pref.get("src") }); pref.set("src", ""); } // one try
       startTutorial();
@@ -697,8 +699,11 @@ const net = createNet({
     } else if (m.type === "locker") {
       if (location.hash === "#tutorial" || S.lobby?.tutorial || (route().lobbyCode && !S.joined)) delete m.daily; // a first lesson or an invite, nothing over it: the Crates tile counts it
       onLocker(m);
+      if ("stacked" in m) stackedClaimed(m.stacked);
       if (m.referred && S.gate?.kind === "invite") inviteDone(); // its popup waits for the tutorial
       if (m.traded) onTraded(m.traded);
+    } else if (m.type === "stacked") {
+      onStacked(m, route().home && !S.joined && !S.pending && !S.gate);
     } else if (m.type === "trades") {
       onTrades(m);
     } else if (m.type === "tradeInv") {
@@ -714,7 +719,7 @@ const net = createNet({
       if (["rename", "setCode", "setBio"].includes(S.lastAct)) { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
       // The invite screen once more for a pid that never finished a match and was never asked on this device: an App Store
       // install's first launch runs the store build's built-in copy, which may predate the screen, and that launch makes the pid.
-      if (!m.played && !pref.get("invAsked") && !S.gate && route().home && !S.joined && !loadSession() && location.hash !== "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
+      if (!m.played && !pref.get("invAsked") && !S.gate && route().home && !S.joined && !loadSession() && location.hash !== "#tutorial" && !location.hash.startsWith("#stacked")) S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
       if (S.gate?.quiet && !m.named) Object.assign(S.gate, { quiet: false, pending: false }); // the name never got there (a dropped connection): ask on screen
       if (S.gate?.kind === "name" && m.named) { const { retry } = S.gate; S.gate = null; S.lastAct = null; store.set(m.name); if (retry) return send({ ...retry, name: store.get() }); }
     } else if (m.type === "games") {
@@ -752,14 +757,16 @@ function shareText(text, url, button) {
   if (matchMedia("(pointer: coarse)").matches) return void (location.href = `sms:?&body=${encodeURIComponent(`${text} ${url}`)}`);
   navigator.clipboard?.writeText(`${text} ${url}`).then(() => { const was = button.textContent; button.textContent = "Copied, paste it in a text"; setTimeout(() => (button.textContent = was), 2000); });
 }
+// What the season recap (stacked.js) needs from here.
+const stackedHost = { send: (x) => net.send({ ...x, pid }), share: (text, code, button) => shareText(text, `${SITE}/#stacked=${code}`, button), played: () => !!S.profile?.played };
 // Apps only (no-op on the web): notifications for invites and crates. The device token goes to the
-// server, which pushes through Apple or Google. The Android app has no plugin until Firebase is set up (app/sync.sh). Tapping a notification opens what it points at (#lobby=CODE or #locker).
+// server, which pushes through Apple or Google. The Android app has no plugin until Firebase is set up (app/sync.sh). Tapping a notification opens what it points at (#lobby=CODE, #locker or #stacked).
 const Push = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.PushNotifications;
 if (Push) {
   Push.addListener("registration", ({ value }) => { S.pushToken = value; net.send({ type: "pushToken", pid, token: value, platform: PLATFORM }); });
   Push.addListener("pushNotificationActionPerformed", ({ notification }) => {
     const to = notification.data?.open;
-    if (typeof to === "string" && /^#(lobby=[A-Za-z0-9]+|friends|locker)$/.test(to)) location.hash = to;
+    if (typeof to === "string" && /^#(lobby=[A-Za-z0-9]+|friends|locker|stacked)$/.test(to)) location.hash = to;
   });
   Push.checkPermissions().then((p) => p.receive === "granted" && Push.register()); // already allowed: refresh the token
 }
@@ -1827,7 +1834,7 @@ function updateCoach() {
   // A waiting gift popup (locker.js) shows on home only, once the tutorial and the tour are over: never over a table or
   // a friend's invite.
   if (!c && S.tour === null && !S.quick && !S.gate && !S.joined && !S.pending && route().home && location.hash !== "#tutorial") {
-    if (!S.store) showGift(!!S.profile?.played, S.profile?.fix);
+    if (!S.store) location.hash.startsWith("#stacked") || showStacked(S.profile?.stacked) || showGift(!!S.profile?.played, S.profile?.fix);
     // A newer app is out (storeCheck, below). The gate draws over these popups, so it waits for the first redraw after they close.
     else if (!document.querySelector(".crateview:not([hidden]), #cardinspect:not([hidden])")) (S.gate = { kind: "store", version: S.store }), (S.store = null), drawGate();
   }
@@ -1956,6 +1963,7 @@ window.addEventListener("hashchange", (e) => {
   if (route().player || route().scenario !== undefined) S.back = cameFrom(new URL(e.oldURL).hash, S.tab) ?? S.back;
   if (route().home) S.boardPage = S.boardTop = 0; else S.boardTop = screen.querySelector(".boardlist")?.scrollTop ?? S.boardTop;
   takeCodeLink();
+  takeStacked(stackedHost, true);
   // Navigating off a watched table stops watching it.
   if (S.watch && route().lobbyCode !== S.watch) { net.send({ type: "leave" }); Object.assign(S, { watch: null, view: null, trayUp: null, lobby: null, st: null, over: null, final: null }); }
   if (TAB_HASH[location.hash]) S.tab = TAB_HASH[location.hash];

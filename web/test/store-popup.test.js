@@ -18,7 +18,7 @@ function boot({ platform = "ios", mine = "1.6", store = "1.7", S = {}, home = tr
   const env = { S: e.S, document, PLATFORM: platform, newerVersion, location: { hash: "" }, Date: { now: () => now++ }, route: () => ({ home: e.home }),
     window: { Capacitor: { Plugins: { CapacitorUpdater: { getBuiltinVersion: async () => ({ version: mine }) } } } },
     fetch: async (u) => { e.urls.push(u); if (!e.store) throw new Error("offline"); return { json: async () => ({ results: [{ version: e.store }] }) }; },
-    drawGate: () => {}, showGift: () => e.gifts++ };
+    drawGate: () => {}, showStacked: () => false, showGift: () => e.gifts++ };
   e.coach = new Function(...Object.keys(env), `const updateCoach = () => { const c = null; ${show} };\n${check}\nreturn updateCoach;`)(...Object.values(env));
   e.resume = async () => { document.hidden = true; back?.(); document.hidden = false; back?.(); await tick(); };
   return e;

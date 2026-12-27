@@ -71,6 +71,11 @@ table the server deals each bot seat to the version with fewer ranked seats this
 play; casual tables keep the version picked. `DEBUTS` holds a new net out of every seat until the season it starts in, so
 it only grades and analyses before then. For a third net: add it first, drop the oldest, and keep the oldest's names reserved.
 
+## Season recaps
+Stacked (`server/recap.js`, PROTOCOL.md "Stacked") writes `recaps-<season>.json` next to `results.jsonl` when a season ends.
+It holds player ids, so deleting an account by hand covers it too. To build one again, delete the file and restart the
+server: only the last finished season is rebuilt, and with new codes, so links people shared stop working.
+
 ## Value score
 A profile's value score counts only the newest net's grades (`server/leaderboard.js`). After a new net goes live,
 regrade past hands with `web/scripts/backfill-value.js` (usage in its header) and append the output to the droplet's

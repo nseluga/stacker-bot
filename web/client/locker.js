@@ -227,7 +227,7 @@ export function lockerOpen(send, pid) {
 // For trades.js: your fragments, a message to the server, and the toast.
 export const lockerFrags = () => L.data?.frags ?? 0;
 export const lockerSend = (m) => L.send(m);
-export { bring, layer, note as lockerNote };
+export { bring, layer, note as lockerNote, openCrates, shut };
 export function onLocker(m) {
   const first = L.data === undefined;
   L.data = m;

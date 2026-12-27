@@ -21,6 +21,7 @@ import { ahead, openLeaderboard } from "./leaderboard.js";
 import { openLocker } from "./locker.js";
 import { KEEP_SEASON, SORRY, WATCHED, WATCH_MS, XP, dayOf, hourOf, rollDrop, seasonOf } from "../client/cosmetics.js";
 import { makePusher } from "./push.js";
+import { openRecaps, recapView } from "./recap.js";
 import { unsafeName, maskText } from "./names.js";
 import { netAgentsFromManifest } from "./netBot.js";
 import { handStrength, percentile } from "./strength.js";
@@ -248,8 +249,12 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   // An account named by the end of KEEP_SEASON keeps what was free before the Locker (cosmetics.js KEPT).
   const locker = openLocker(lockerFile !== undefined ? lockerFile : resultsFile ? path.join(path.dirname(resultsFile), "lockers.jsonl") : null,
     (id) => board.namedBy(id, KEEP_SEASON));
+  // Stacked (recap.js): each season's recaps build by themselves once it has ended.
+  const recaps = openRecaps(resultsFile ? path.dirname(resultsFile) : null, { results: resultsFile, games: gamesFile });
+  const stackedKey = (n) => "stacked:" + n; // its Epic crate and its phone notice, once per season
+  recaps.build(board.finals);
   // A failed write here must not take the server (and every live table) down.
-  const seasonTimer = setInterval(() => { try { board.roll(); } catch (e) { console.error("season roll failed:", e); } try { remindCrates(); } catch (e) { console.error("crate notices failed:", e); } }, 3600000);
+  const seasonTimer = setInterval(() => { try { board.roll(); recaps.build(board.finals); } catch (e) { console.error("season roll failed:", e); } try { remindCrates(); } catch (e) { console.error("crate notices failed:", e); } }, 3600000);
   // First-touch sources (PROTOCOL.md, `source`): one line per new player, read over ssh, never served.
   const sourced = new Set();
   if (sourcesFile && existsSync(sourcesFile)) for (const x of readFileSync(sourcesFile, "utf8").split("\n")) try { if (x) sourced.add(JSON.parse(x).pid); } catch { /* a torn line */ }
@@ -259,7 +264,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   const seasonMsg = () => ({ season: board.season, seasonEnds: board.seasonEnds });
   // Who the apology is for, while its season runs: everyone given its crate, with what it did to them this season if they were on the board.
   const fixOf = (pid) => (board.season === NOTICE.season && locker.giftDone(pid, SORRY.key) ? board.fixOf(pid) ?? {} : null);
-  const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), fix: fixOf(pid), ...seasonMsg() }); // your own only
+  const profileMsg = (pid) => ({ type: "profile", ...board.profile(pid), fix: fixOf(pid), stacked: stackedOf(pid), ...seasonMsg() }); // your own only
+  // Whether last season's recap is ready for them: home opens it on their first visit of the new one.
+  const stackedOf = (pid) => { const n = board.season - 1; return recaps.of(n, pid) ? { season: n, claimed: locker.giftDone(pid, stackedKey(n)) } : null; };
   // One name a season, picked before the first table (PROTOCOL.md, "Season names"). No pid is never rated and needs none.
   const NO_NAME = "pick your season name first";
   const lobbies = new Map();
@@ -452,6 +459,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         locker.told(pid, day, null, t);
         notify(pid, { title: notice.title, body: notice.body(fix) })
           .then((ok) => ok && !closed && locker.told(pid, day, null, t, notice.key)); // never arrived: again the next day
+        continue;
+      }
+      const stacked = stackedOf(pid), key = stacked && stackedKey(stacked.season);
+      if (stacked && !stacked.claimed && !locker.toldNotice(pid, key)) {
+        locker.told(pid, day, null, t);
+        notify(pid, { title: `Your Season ${stacked.season - 1}, Stacked`, body: "See how your season went. Tap to open it.", data: { open: "#stacked" } })
+          .then((ok) => ok && !closed && locker.told(pid, day, null, t, key));
         continue;
       }
       const gifted = gift && !locker.giftDone(pid, gift.key) && !locker.toldGift(pid, gift.key);
@@ -1469,6 +1483,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     ws.on("message", async (data) => {
       try {
         board.roll(); // one comparison; the season turns on time, not at the next hourly tick
+        recaps.build(board.finals);
         let m;
         try {
           m = JSON.parse(data.toString());
@@ -1492,6 +1507,21 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           return sendTo(ws, { type: "player", ask: m.name, ...(p ? { ...p, locker: lk && { owned: lk.owned, look: lk.look, cards: lk.cards, bomb: lk.bomb, picked: lk.picked } } : { missing: true }) });
         }
         if (m.type === "profile") return typeof m.pid === "string" ? sendTo(ws, profileMsg(m.pid)) : fail(ws, "bad pid");
+        // Stacked (PROTOCOL.md): your last season's recap by pid, or the one a shared link points at. Then its crate.
+        if (m.type === "stacked") {
+          if (!okPid(m.pid)) return fail(ws, "bad pid");
+          const n = board.season - 1, hit = typeof m.code === "string" ? recaps.byCode(m.code) : { id: m.pid, recap: recaps.of(n, m.pid) };
+          if (!hit?.recap) return sendTo(ws, { type: "stacked", recap: null });
+          const { id, recap } = hit, mine = id === m.pid, { look, cards, bomb } = locker.get(id), key = stackedKey(recap.season);
+          if (mine && recap.season === n && !locker.toldNotice(id, key)) locker.told(id, dayOf(now()), null, now(), key); // seen: no phone notice about it
+          return sendTo(ws, { type: "stacked", mine, recap: { ...recapView(recap, mine, locker.lookOf), look, cards, bomb }, ...(mine && { code: recap.code, claimed: recap.season !== n || locker.giftDone(id, key) }) });
+        }
+        if (m.type === "claimStacked") {
+          if (!okPid(m.pid)) return fail(ws, "bad pid");
+          const n = board.season - 1, due = !!recaps.of(n, m.pid)?.crate && !locker.giftDone(m.pid, stackedKey(n));
+          if (due) locker.grant(m.pid, "epic", now(), null, stackedKey(n));
+          return sendTo(ws, { type: "locker", ...locker.get(m.pid, seasonOf(now())), stacked: due });
+        }
         // Referrals (PROTOCOL.md, "Locker"): a new player names who invited them; both get a Legendary crate.
         if (m.type === "refer") {
           if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64) return fail(ws, "bad pid");
@@ -1653,6 +1683,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     remindCrates, // the hourly check, for tests
     close() {
       closed = true;
+      recaps.close();
       clearInterval(seasonTimer);
       clearInterval(heartbeat);
       for (const l of lobbies.values()) (l.dead = true), clearTimeout(l.idleTimer), clearTimeout(l.clockTimer);
