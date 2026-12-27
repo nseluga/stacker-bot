@@ -1,0 +1,19 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u56250_seed24_exit-control",
+  "match_blend": null,
+  "win_loss_weight": null,
+  "checkpoints": [
+    16250,
+    17500,
+    18750
+  ],
+  "table": "styles",
+  "matches": 4000,
+  "match_seed": 52,
+  "points_only": false,
+  "workers": 36,
+  "seconds": 1303.6,
+  "git_commit": "b4e47c11ae9fc674331665718f553fa363e6d897",
+  "uncommitted_changes": false,
+  "run_git_commit": "07a2813cd629dd58a73aff539587a608e71150a7"
+}

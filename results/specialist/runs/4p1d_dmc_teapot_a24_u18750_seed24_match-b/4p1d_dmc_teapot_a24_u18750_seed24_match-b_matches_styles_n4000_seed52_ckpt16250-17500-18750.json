@@ -1,0 +1,23 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u18750_seed24_match-b",
+  "match_blend": [
+    0.5,
+    0.0,
+    0.5
+  ],
+  "win_loss_weight": 1.0,
+  "checkpoints": [
+    16250,
+    17500,
+    18750
+  ],
+  "table": "styles",
+  "matches": 4000,
+  "match_seed": 52,
+  "points_only": false,
+  "workers": 36,
+  "seconds": 1333.7,
+  "git_commit": "b4e47c11ae9fc674331665718f553fa363e6d897",
+  "uncommitted_changes": false,
+  "run_git_commit": "b4e47c11ae9fc674331665718f553fa363e6d897"
+}
