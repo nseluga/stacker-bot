@@ -18,7 +18,7 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 |---|---|
 | 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
 | 2. ExIt arm: 1 arm + 1 control, from the 300M net | done 2026-12-25: not promising, stopped after one seed |
-| 3. Match-aware arm: 5 small mix arms, then 1 full arm from scratch | in progress: pieces 1–3 done, net spec written 2026-12-25 |
+| 3. Match-aware arm: 5 small mix arms, then 1 full arm from scratch | in progress: no arm promising at 32M (read 2026-12-26); B, E and F run to 60M |
 | 4. Bomb recheck on the new nets | planned 2026-12-23 |
 | 5. Joint run, only if both arms pass | not needed: ExIt did not pass |
 | 6. Final recipe, pre-registered, seeds 0–2 | planned later |
@@ -156,6 +156,18 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 | E on wins | ¼ / ¼ / ½ |
 | E on Elo | ½ / ¼ / ¼ |
 
+**3a at 32M, read 2026-12-26: no arm is promising.** Match wins against the control, in pp: B −1.3, C −2.0, D −2.3, E −1.0, F −1.6 (`results/specialist/checks/match_arm_reading.json`). Win's loss weight stays at 1.
+
+**3a, longer runs: B, E and F to 60M** (decision log 2026-12-26, "Match-aware arm: B, E and F are trained to 60M"). C and D stop.
+- **Training:** each arm starts again from the 300M net and trains 60M rows (18,750 updates), seed 24, with the same settings as before. They cannot continue from 32M, because the optimizer's memory was not saved. These runs save it (piece 15). One arm trains at a time.
+- **Test:** the same match test on new deals, seed 52, 4,000 matches per table. Matches take the 52M, 56M and 60M checkpoints in turn (updates 16,250, 17,500 and 18,750). The control is the ExIt control at the same three checkpoints.
+- **Rules, set before the runs, in this order:**
+  1. An arm that is promising by the 3a rule earns a second training seed, 25, beside a plain seed-25 control. The recheck's limit of two finalists stands. The recheck's fresh deals are now seed 53.
+  2. If no arm is promising: an arm goes on if it ties the control on match wins (95% CI includes 0) and its gap is clearly smaller than its 32M gap. "Clearly" means the 95% CI of the change is wholly above 0, with each test's matches resampled on their own. The arm with the most match wins among these trains to 120M.
+  3. Anything else closes match-aware: no more blends and no separate match part.
+- **Budget:** about 6.3 h of training and 4.3 h of testing, from the 32M arms' speed. A 2-minute probe comes first.
+- **Limits:** one training seed per arm. The 32M gaps come from the earlier runs of the same recipe, so the change also holds luck in training.
+
 **Prior from saved play-outs** (exploratory, `results/specialist_analysis/match_aware/mix_pricing.json`; it tested picking, not training, so it chooses nothing). Match-win gain in pp, points / Elo / win: B +1.21, C +1.16, D +1.40, E +0.96, F −0.05. No blend clearly gained Elo.
 
 **3b · Full arm.** From scratch, 120M, seed 20, at the chosen mix, random start as for the plain nets.
@@ -187,6 +199,7 @@ B decisions in a batch, K legal moves in the longest one. The match head is one 
 | 14a | Automatic gates, `tests/test_match_gates.py`, on real self-play rows | shapes that let the loss pair rows wrongly; score inputs that never learn; hidden randomness, or scores leaking between runs; a net that changes itself while it plays |
 | 14b | Gates with the 300M net, `scripts/match_gates.py` (its old-code run is `scripts/plain_training_run.py`): old code against new code on a plain net, starting loss, one mid-match row as cards, shuffled targets | the ExIt control no longer being a fair control; the 0.75 shift missing or the net not loaded; scores or targets of another seat; a loss measured wrongly |
 | 14c | The match net on a GPU, one test in `tests/test_dmc.py`; it runs on teapot and is skipped on the laptop. Then the 2-minute teapot probe | the blend or win's loss weight left on the CPU; a GPU loss that is not the CPU's |
+| 15 | Save the optimizer's memory beside each checkpoint, `optimizer_<updates>.pt`, so a later run can continue from it. Continuing itself is a later piece | the file missing at a checkpoint, or holding another update's memory |
 
 **Gate ranges (piece 14b), set 2026-12-25 before the gates ran.** The start loss is read per output on fresh self-play rows from the 300M net. Expected values are its known points error plus the part of each target that points cannot explain (0.04 for Elo, 0.45 for win, from simulated matches with random finishing orders).
 
