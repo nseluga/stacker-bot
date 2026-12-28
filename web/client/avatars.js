@@ -195,6 +195,12 @@ function customSvg(l) {
 const person = (l) => customSvg({ face: "none", hair: "short", hairColor: "brown", ...l });
 // A gold 0 badge (Seed 0, Nate's own items).
 const zero = (x, y, r, fill = "#f2c94c", ink = "#5a3a08") => C(x, y, r, fill, 1.4) + `<text x="${x}" y="${(y + r * 0.62).toFixed(1)}" font-size="${(r * 1.7).toFixed(1)}" text-anchor="middle" font-family="Big Shoulders Display, Impact, sans-serif" font-weight="900" fill="${ink}">0</text>`;
+// The Cinnamon Roll's colours and pieces. swirl: a spiral from radius r0 out to r1, squashed by sy.
+const DOUGH = "#e9b06c", CRUST = "#c67f3d", ICING = "#fff7ea", ICE_LN = "#c9a27c", ROLL_LN = "#6e3614";
+const swirl = (cx, cy, r0, r1, turns, w, sy) => { const n = Math.ceil(turns * 20); return line("M" + Array.from({ length: n + 1 }, (_, i) => {
+  const a = (i / n) * turns * 2 * Math.PI, r = r0 + (r1 - r0) * (i / n); return `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a) * sy).toFixed(1)}`; }).join("L"), w, "#8a4520"); };
+const steam = (x, y) => line(`M${x} ${y}q-2.4-1.5 0-3t0-3`, 1.5, "#fff", 0.75);
+const bigEye = (x, y, r = 2.6) => FE(x, y, r, r * 1.2, EYEC) + FE(x + r * 0.35, y - r * 0.45, r * 0.4, r * 0.4, "#fff") + FE(x - r * 0.35, y + r * 0.45, r * 0.2, r * 0.2, "#fff", 0.7);
 export const AVATARS = [
   ["plain", "Default", person({ skin: "light", eyes: "dots", mouth: "smile", outfit: "plain" })],
   ["plainlong", "Default (long hair)", person({ skin: "light", eyes: "dots", mouth: "smile", face: "blush", hair: "long", outfit: "redtee" })],
@@ -284,12 +290,21 @@ export const AVATARS = [
     P("M24 50C24 40 25 34 26 30H38C39 34 40 40 40 50Q32 54 24 50Z", "#f3e6cf", 2, "#9a8466") +
     C(29, 38, 1.6, "#2a1d18", 0) + C(35, 38, 1.6, "#2a1d18", 0) + line("M29.4 42.6q2.6 2.2 5.2 0", 1.4, "#7a3f33") + FE(26, 41, 1.8, 1.1, "#f28b9b", 0.6) + FE(38, 41, 1.8, 1.1, "#f28b9b", 0.6) +
     P("M8 30C8 12 20 4 32 4S56 12 56 30Q32 36 8 30Z", "#d9463a", 2, "#7a1e18") + crescent(32, 20, 24, 14, "#b0352b", 0.5) +
-    [[18, 16, 3.4], [32, 10, 4], [46, 17, 3], [26, 24, 2.4], [40, 25, 2.6]].map(([x, y, r]) => FE(x, y, r, r * 0.8, "#fff4e6")).join("") + zero(32, 10, 3)]
+    [[18, 16, 3.4], [32, 10, 4], [46, 17, 3], [26, 24, 2.4], [40, 25, 2.6]].map(([x, y, r]) => FE(x, y, r, r * 0.8, "#fff4e6")).join("") + zero(32, 10, 3)],
+  // Cinnamon Roll, ozziedafart's own: the whole bun fresh from the pan, icing down its side, its face below.
+  ["cinnamon", "Cinnamon Roll", steam(22, 8) + steam(32, 7) + steam(42, 8) + FE(32, 60, 24, 3, "#000", 0.18) +
+    line("M8.6 40q-5 1-5.6-4M55.4 40q5 1 5.6-4", 3.2, CRUST) + E(23, 59.4, 5, 2.8, CRUST, 1.6) + E(41, 59.4, 5, 2.8, CRUST, 1.6) +
+    P("M8 18V48C8 55 19 59 32 59S56 55 56 48V18Z", DOUGH, 2, ROLL_LN) + F("M49 26C50 38 48 50 42 57.6C50.6 56 55 52.6 55 48V22Z", CRUST, 0.6) +
+    // the top, flattened so the face sits high enough to clear the card fan at a seat
+    '<g transform="translate(0 -.75) scale(1 .75)">' + E(32, 25, 24, 12.6, "#f3c388", 2, ROLL_LN) + swirl(32, 25, 1, 21, 3, 2.8, 0.52) +
+    P("M9 24C9 15.6 19 13 27 14.6C22 17 24 20.4 31 19.4C40 18 47 14.6 52 19C56.6 23 56 27 55.4 31C55 34.6 51 34.6 50.8 31.4C50.4 28.6 46.4 30 46.2 33.4C46 38 41.4 38 41.2 34.4C41 31.4 38 30.4 34 31C29 31.6 26 32 25.6 35C25 39.4 20 39 19.8 35C19.6 31.8 16.6 31 15.6 33C14 36.4 9.4 34.4 9 30Z", ICING, 1.5, ICE_LN) +
+    swirl(33, 24.4, 0.6, 7.2, 1.7, 2, 0.5) + line("M12.4 23q1.6-4.4 6.6-5.8", 1.8, "#fff") + "</g>" +
+    bigEye(26, 34.4, 2.8) + bigEye(38, 34.4, 2.8) + cheeks(39, 19, 45) + P("M28.8 38.4h6.4q-.4 4.6-3.2 4.6t-3.2-4.6z", "#7a2f24", 1.2) + FE(32, 41.8, 1.6, 0.9, "#f28b9b")]
 ];
 // Where each premade skin's head is, as [centre y, radius, eye y, centre x (32 if left out)], so a hat and glasses land on it.
 const ANCHOR = { plain: [29, 14, 30], doctor: [29, 14, 30], frog: [24, 15, 20], cat: [31, 16, 29], cowboy: [29, 14, 30], alien: [29, 16, 29], wizard: [29, 14, 30],
   shark: [31, 17, 27], duck: [29, 15, 26], ghost: [27, 19, 28], robot: [28, 16, 26], zombie: [29, 14, 29.5], skeleton: [29, 14, 29], vampire: [29, 14, 30],
-  plainlong: [29, 14, 30], princess: [29, 14, 30], witch: [29, 14, 30], athena: [29, 14, 30], bug: [24, 10.64, 24, 25], myco: [38, 8, 38] };
+  plainlong: [29, 14, 30], princess: [29, 14, 30], witch: [29, 14, 30], athena: [29, 14, 30], bug: [24, 10.64, 24, 25], myco: [38, 8, 38], cinnamon: [30, 14, 34.4] };
 function accessories(l) {
   const [cy, r, ey, cx = 32] = ANCHOR[l.base] ?? ANCHOR.plain, s = r / 14;
   const hat = hatAllowed(l) ? (HAT[l.hat] ?? HAT.none)() : "";

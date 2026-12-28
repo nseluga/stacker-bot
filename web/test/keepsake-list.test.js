@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import WebSocket from "ws";
 
+import { ITEMS, LOOT } from "../client/cosmetics.js";
 import { KEEPSAKES, startServer } from "../server/index.js";
 
 const servers = [];
@@ -119,4 +120,23 @@ test("keepsake list (live): macarena extra slowed gets the Casino scene, then th
   assert.equal("chest" in (await ask(s, { type: "locker", pid: "kl-pid-mac01" })), false, "no third chest");
   await ask(s, { type: "setLook", pid: "kl-pid-mac01", bg: "casino" });
   assert.equal((await ask(s, { type: "locker", pid: "kl-pid-mac01" })).bg, "casino");
+});
+
+// catches: the Cinnamon Roll reaching anyone but ozziedafart: by name, crate, fragments or by asking to wear it.
+test("keepsake list (live): the Cinnamon Roll is a legendary only ozziedafart gets", async () => {
+  assert.equal(ITEMS.get("base:cinnamon").rarity, "legendary");
+  assert.equal(LOOT.some((it) => it.id === "base:cinnamon"), false);
+  const s = await boot(KEEPSAKES);
+  await name(s, "kl-pid-other1", "someone else");
+  assert.equal((await ask(s, { type: "locker", pid: "kl-pid-other1" })).owned.includes("base:cinnamon"), false);
+  assert.equal((await ask(s, { type: "craft", pid: "kl-pid-other1", item: "base:cinnamon" })).type, "error");
+  await ask(s, { type: "setLook", pid: "kl-pid-other1", look: { base: "cinnamon" } });
+  assert.equal((await ask(s, { type: "locker", pid: "kl-pid-other1" })).look?.base === "cinnamon", false);
+  await name(s, "kl-pid-ozzie1", "ozziedafart");
+  const l = await ask(s, { type: "locker", pid: "kl-pid-ozzie1" });
+  assert.deepEqual(l.chest?.items, ["base:cinnamon"]);
+  await ask(s, { type: "setLook", pid: "kl-pid-ozzie1", look: { base: "cinnamon" } });
+  const again = await ask(s, { type: "locker", pid: "kl-pid-ozzie1" });
+  assert.equal(again.look.base, "cinnamon");
+  assert.equal("chest" in again, false, "once");
 });

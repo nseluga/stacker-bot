@@ -47,7 +47,7 @@ const BASES = [["plain", "Default", "free", true], ["plainlong", "Default (long 
   ["frog", "Frog", "rare", true], ["cat", "Cat", "rare", true], ["duck", "Duck", "rare", true], ["ghost", "Ghost", "rare", true], ["doctor", "Doctor", "rare", true],
   ["zombie", "Zombie", "epic", true], ["skeleton", "Skeleton", "epic", true], ["alien", "Alien", "epic", true], ["shark", "Shark", "epic", true], ["cowboy", "Cowboy", "epic", false], ["wizard", "Wizard", "epic", false], ["princess", "Princess", "epic", false], ["witch", "Witch", "epic", false],
   ["vampire", "Vampire", "legendary", true], ["robot", "Robot", "legendary", true], ["athena", "Athena", "legendary", false],
-  ["bug", "Bug", "legendary", true], ["myco", "Myco", "legendary", false]];
+  ["bug", "Bug", "legendary", true], ["myco", "Myco", "legendary", false], ["cinnamon", "Cinnamon Roll", "legendary", true]];
 
 // Decks. Each themes the face cards (J Q K A 2) of all four suits; you unlock it a suit at a time.
 // { key, name, blurb, suits?, cards?, about? }: suits names the deck's take on ♠ ♣ ♦ ♥ (default: the suit names);
@@ -149,7 +149,7 @@ export function auraOf(look) {
 }
 
 // Given to one person, never dropped or listed for anyone else (server/index.js KEEPSAKES hands it out).
-export const PERSONAL = new Set(["base:bug", "base:myco", "hat:sharkcap", "deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3"]);
+export const PERSONAL = new Set(["base:bug", "base:myco", "base:cinnamon", "hat:sharkcap", "deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3"]);
 
 // id → { id, kind: "part" | "base" | "deck" | "bg" | "emote" | "bomb", slot?, key, name, rarity, exclusive? }; a deck piece also
 // has theme and suit.
