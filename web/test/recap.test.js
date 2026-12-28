@@ -161,8 +161,9 @@ test("phone notice: one about the recap, in the evening, in place of that day's 
   ws.send(JSON.stringify({ type: "pushToken", pid: BO, token: "bb".repeat(32) }));
   await ws.ask({ type: "stacked", pid: BO }, "stacked"); // Bo has already looked
   const at = async (d, h) => { t = Date.UTC(2027, 0, d, h + 8); s.remindCrates(); await wait(30); return sent.splice(0).filter(([, title]) => /Stacked/.test(title)); };
-  assert.deepEqual(await at(3, 12), []);
-  assert.deepEqual(await at(3, 18), [["aa", "Your Season 1, Stacked", "#stacked"]]);
-  assert.deepEqual(await at(3, 19), []);
-  assert.deepEqual(await at(4, 18), []);
+  // From the 4th: through the 3rd the New Year notice comes first (test/season-2.test.js).
+  assert.deepEqual(await at(4, 12), []);
+  assert.deepEqual(await at(4, 18), [["aa", "Your Season 1, Stacked", "#stacked"]]);
+  assert.deepEqual(await at(4, 19), []);
+  assert.deepEqual(await at(5, 18), []);
 });

@@ -2,15 +2,17 @@
 // mushroom cloud. "flip": whoever was winning the trick flips the table away and its cards rain onto the ground.
 // "crack": the bomb slams down, the table cracks from the middle (and the BOMB! over it splits along a crack of its own),
 // hangs there a beat, then falls apart out of frame.
+// "coconut": a coconut drops onto the pile, cracks round the middle and falls open: dry, no splash.
 // "milk" is milkfx.js: it leaves a puddle on the table itself.
 // They run in an overlay outside #screen with the Web Animations API, so a re-render of the table mid-way can't cut
 // them short; the real table is only hidden (html.fx-table-gone) while its stand-in is in the air.
+import { C, F, FE, P, g, line } from "./avatars.js";
 import { cardSvg } from "./cards-svg.js";
 import { RANK_NAMES, rankOf } from "/engine/cards.js";
 
 // The ones a bomb can play: Locker items (cosmetics.js BOMBS, "bomb:<kind>"), the bomber's pick. "flip" is benched,
 // not deleted: bombFx("flip", …) still works (?bombfx=flip).
-export const BOMB_FX = ["nuke", "crack", "milk"];
+export const BOMB_FX = ["nuke", "crack", "milk", "coconut"];
 const INK = "#2e2c33";
 const NUKE = `<svg viewBox="0 0 40 80" aria-hidden="true"><g stroke="${INK}" stroke-width="2" stroke-linejoin="round">
   <path d="M8 52L1 70L11 64ZM32 52L39 70L29 64ZM16 64L20 78L24 64Z" fill="#c9392f"/>
@@ -38,6 +40,16 @@ const cloudSvg = (rank) => `<svg viewBox="0 0 220 250" aria-hidden="true"><defs>
     ${puffs([[70, 110, 20], [150, 110, 20], [110, 116, 22], [90, 118, 16], [130, 118, 16]], "#4c403c")}</g>
   <text x="110" y="${rank.length > 1 ? 96 : 100}" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-weight="900"
     font-size="${rank.length > 1 ? 58 : 72}" fill="#ffcf6b" stroke="#7a2a12" stroke-width="2.5" paint-order="stroke" filter="url(#nk-ember)">${rank}</text></g></svg>`;
+
+// Coconut: the whole shell in two halves (cl, cr), the crack (ck), the two opened halves (bl, br) and flying bits (mb);
+// camera.css "coconut bomb" moves them.
+const svg = (vb, inner, attr = "") => `<svg viewBox="${vb}" ${attr}>${inner}</svg>`;
+const SHELL = "#7b4a2a", EDGE = "M4 30L9 34L14 30L20 35L26 29L32 35L38 30L44 35L50 29L55 34L60 30";
+const half = (s) => P("M4 30A28 28 0 0 1 60 30L55 34L50 29L44 35L38 30L32 35L26 29L20 35L14 30L9 34Z", SHELL, 2.4) + line("M14 22q4-8 12-11M34 9q8 1 13 7M20 26l3-4M42 25l4 1", 1.8, "#b57a48", 0.8) + (s ? [[25, 17], [33, 15], [29, 22]].map(([x, y]) => FE(x, y, 2, 2.4, "#2f1809")).join("") : "");
+// an opened half, facing us: husk, a thin rim of flesh, and a dry tan hollow
+const bowl = C(32, 32, 27, SHELL, 2.4) + line("M9 25q1-6 6-11M55 40q-2 7-8 11", 1.8, "#b57a48", 0.8) + P("M32 11L37 13.4L43 12.6L46 17.6L51 20.6L50.4 26.6L53 32L50.4 37.4L51 43.4L46 46.4L43 51.4L37 50.6L32 53L27 50.6L21 51.4L18 46.4L13 43.4L13.6 37.4L11 32L13.6 26.6L13 20.6L18 17.6L21 12.6L27 13.4Z", "#f0dcb0", 1.4, "#4a2813") + C(32, 32, 15.6, "#c39a68", 1.2, "#8f6a3e") + F("M17.6 27A15 15 0 0 1 46.4 27A17 13 0 0 0 17.6 27Z", "#8f6a3e", 0.75);
+export const cocoIcon = svg("0 0 64 64", g(half(1), "translate(-5 -3) rotate(-18 32 30) scale(.84)") + g(bowl, "translate(21 23) scale(.62)") + [[8, 44, 20], [15, 53, 70], [57, 17, 40]].map(([x, y, r]) => g(F("M0 -3L3 2L-3 2.6Z", SHELL), `translate(${x} ${y}) rotate(${r})`)).join(""), `aria-hidden="true"`);
+const COCO = `<span class="cl">${svg("0 0 64 64", g(half(1), "translate(3.4 0) rotate(-90 32 32)"))}</span><span class="cr">${svg("0 0 64 64", g(half(0), "translate(-3.4 0) rotate(90 32 32)"))}</span><span class="ck">${svg("0 0 64 64", g(line(EDGE, 2.6, "#1f0f06"), "rotate(90 32 32)"))}</span><span class="bl">${svg("0 0 64 64", bowl)}</span><span class="br">${svg("0 0 64 64", bowl)}</span>${Array.from({ length: 14 }, (_, k) => `<i class="mb" style="--a:${k * 25.7}deg;--r:${80 + (k % 4) * 24}px;--z:${8 + (k % 3) * 5}px"></i>`).join("")}`;
 
 // The cloud grows from the table: the base rolls out along the felt and stays there, the stem builds upward puff by
 // puff, the collar rings out, and the cap starts low and small, rises up the stem and spreads, its puffs churning
@@ -138,6 +150,13 @@ export function bombFx(kind, { ring, seatEl = null, cards = [] }) {
       shake(14, 650);
     });
     later(4200, () => layer.remove());
+    return;
+  }
+  if (kind === "coconut") { // it lands at .52 s and falls open at 1.14 s; all in camera.css
+    make(layer, "coco", COCO, { left: `${cx}px`, top: `${cy}px`, scale: Math.max(0.9, Math.min(1.8, r.width / 300)).toFixed(2) });
+    later(520, () => shake(8, 300));
+    later(1140, () => shake(4, 200));
+    later(2700, () => layer.remove());
     return;
   }
   const cs = getComputedStyle(disc);

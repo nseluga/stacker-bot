@@ -24,7 +24,7 @@ import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, backLink, es
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
 const HOLD_MS = 1600; // the last play of a hand stays on the table this long before the results
-const BOMB_HOLD = { milk: MILK_MS, crack: 3300, nuke: 4200 }; // a bomb that ends the hand stays for its whole show (bombfx.js), which would cover the results
+const BOMB_HOLD = { milk: MILK_MS, crack: 3300, nuke: 4200, coconut: 2700 }; // a bomb that ends the hand stays for its whole show (bombfx.js), which would cover the results
 const holdMs = () => S.final?.hold ?? HOLD_MS;
 const LAND_MS = 700; // a play slides from its seat onto the pile
 const PILE_FX_MS = 2600; // the top play keeps its landing clock this long: a themed 2 animates after it lands (card-art.js)
@@ -200,8 +200,8 @@ function applySkin() {
 }
 
 // Bomb animations (bombfx.js), in every view, top-down too. A bomb plays the bomber's own, picked in their Locker
-// (lobby seat .bomb): "normal" (everyone's default) is just the pile's bomb drop and shake; "crack" (Shatter), "nuke"
-// and "milk" are Locker items from crates. Everyone at the table sees the bomber's. ("flip", the player who was winning
+// (lobby seat .bomb): "normal" (everyone's default) is just the pile's bomb drop and shake; "crack" (Shatter), "nuke",
+// "milk" and "coconut" are Locker items from crates. Everyone at the table sees the bomber's. ("flip", the player who was winning
 // the trick flipping the table, is benched: no item plays it; a bomb that leads a trick beat nobody, so it never flips.)
 // Easter eggs: now and then an ordinary play lands some other way (extras.css, "Rare landings"). The roll comes from the
 // play itself (table, hand, move number, seat, cards), not from Math.random, so every browser at the table, watchers
@@ -232,7 +232,7 @@ function rareFx(seed) {
 }
 
 const podOf = (seat) => (seat === null ? null : document.querySelector(`.pod[data-pod="${seat}"]`));
-// ?bombfx=milk (or nuke, crack, flip) forces one for every bomb on this page.
+// ?bombfx=milk (or nuke, crack, coconut, flip) forces one for every bomb on this page.
 const FORCE_BOMB = new URLSearchParams(location.search).get("bombfx");
 function bombKind(seat, winning = null) {
   const own = S.lobby?.seats?.[seat]?.bomb;
@@ -760,13 +760,13 @@ function shareText(text, url, button) {
 // What the season recap (stacked.js) needs from here.
 const stackedHost = { send: (x) => net.send({ ...x, pid }), share: (text, code, button) => shareText(text, `${SITE}/#stacked=${code}`, button), played: () => !!S.profile?.played };
 // Apps only (no-op on the web): notifications for invites and crates. The device token goes to the
-// server, which pushes through Apple or Google. The Android app has no plugin until Firebase is set up (app/sync.sh). Tapping a notification opens what it points at (#lobby=CODE, #locker or #stacked).
+// server, which pushes through Apple or Google. The Android app has no plugin until Firebase is set up (app/sync.sh). Tapping a notification opens what it points at (#lobby=CODE, #locker, #pass or #stacked).
 const Push = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.PushNotifications;
 if (Push) {
   Push.addListener("registration", ({ value }) => { S.pushToken = value; net.send({ type: "pushToken", pid, token: value, platform: PLATFORM }); });
   Push.addListener("pushNotificationActionPerformed", ({ notification }) => {
     const to = notification.data?.open;
-    if (typeof to === "string" && /^#(lobby=[A-Za-z0-9]+|friends|locker|stacked)$/.test(to)) location.hash = to;
+    if (typeof to === "string" && /^#(lobby=[A-Za-z0-9]+|friends|locker|pass|stacked)$/.test(to)) location.hash = to;
   });
   Push.checkPermissions().then((p) => p.receive === "granted" && Push.register()); // already allowed: refresh the token
 }
@@ -817,7 +817,7 @@ const route = () => {
   if (h === "#ratings") return { howto: "ratings" };
   if (h === "#leaderboard") return { board: true };
   if (h === "#games") return { games: true };
-  if (h === "#locker") return { locker: true };
+  if (h === "#locker" || h === "#pass") return { locker: true }; // #pass opens the Stacker Pass over it (locker.js onLocker)
   if (h.startsWith("#locker=")) return { peek: decodeURIComponent(h.slice(8)) };
   if (h.startsWith("#player=")) return { player: decodeURIComponent(h.slice(8)) };
   const lobbyCode = h.startsWith("#lobby=") && !S.quick ? h.slice(7).toUpperCase() : null; // Play: home stays up until its table is dealt

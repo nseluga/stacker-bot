@@ -546,4 +546,4 @@ html[data-skin] .tabs.nav button { min-width: 0; font-size: clamp(.68rem, 1.15vw
 .pod .icebits { position: absolute; z-index: -1; left: 50%; bottom: -14%; width: 150%; translate: -50% 0; pointer-events: none; overflow: visible; }
 /* The label sits on the ice and, on your turn, on the arc in the same colour as the label: an outline in the page's own
    colour, so it reads in the dark themes and the light ones. */
-html:root .ring .pod.aura-frost :is(.nm, .st), html:root .ring .pod.turn .nm { text-shadow: 1px 0 0 var(--bg), -1px 0 0 var(--bg), 0 1px 0 var(--bg), 0 -1px 0 var(--bg), 1px 1px 0 var(--bg), -1px -1px 0 var(--bg), 0 0 4px var(--bg); }
+html:root .ring .pod:is(.aura-frost, .aura-bloom) :is(.nm, .st), html:root .ring .pod.turn .nm { text-shadow: 1px 0 0 var(--bg), -1px 0 0 var(--bg), 0 1px 0 var(--bg), 0 -1px 0 var(--bg), 1px 1px 0 var(--bg), -1px -1px 0 var(--bg), 0 0 4px var(--bg); }

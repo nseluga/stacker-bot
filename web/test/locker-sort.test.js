@@ -11,7 +11,7 @@ globalThis.dispatchEvent ??= () => {};
 const { lockerHtml, onLocker, onLockerClick } = await import("../client/locker.js");
 
 test("every Locker grid is sorted by rarity and keeps all its items", () => {
-  onLocker({ type: "locker", crates: {}, owned: [], frags: 0, pass: { season: "2026-12", xp: 0, claimed: [] }, look: null, cards: null, picked: false });
+  onLocker({ type: "locker", day: "2027-02-01", crates: {}, owned: [], frags: 0, pass: { season: "2026-12", xp: 0, claimed: [] }, look: null, cards: null, picked: false });
   const grids = (what) => {
     const all = lockerHtml().split('class="lkgrid').slice(1).map((g) => [...g.matchAll(/data-item="([^"]+)" aria-pressed/g)].map((m) => ITEMS.get(m[1])));
     assert.ok(all.length, what);

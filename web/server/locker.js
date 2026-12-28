@@ -47,7 +47,7 @@ export function openLocker(file, kept = () => false) {
   const tierName = (tier) => (typeof tier !== "string" ? null : Object.hasOwn(CRATES, tier) ? tier : Object.hasOwn(OLD_TIERS, tier) ? OLD_TIERS[tier] : null);
   const of = (id) => {
     let l = lockers.get(id);
-    if (!l) lockers.set(id, (l = { crates: noCrates(), owned: new Set(), frags: 0, old: new Set(), pass: new Map(), firstWinDay: null, dailyDay: null, gifts: new Set(), refBy: null, look: null, cards: null, bg: null, bomb: null }));
+    if (!l) lockers.set(id, (l = { crates: noCrates(), owned: new Set(), frags: 0, old: new Set(), pass: new Map(), firstWinDay: null, dailyDay: null, gifts: new Set(), notices: new Set(), refBy: null, look: null, cards: null, bg: null, bomb: null }));
     return l;
   };
   const passOf = (l, season) => {
@@ -119,7 +119,7 @@ export function openLocker(file, kept = () => false) {
     } else if (line.type === "told") {
       l.toldDay = line.day;
       if (line.gift) l.toldGift = line.gift;
-      if (line.notice) l.toldNotice = line.notice;
+      if (line.notice) l.notices.add(line.notice);
     } else if (line.type === "look") {
       const owned = ownedOf(line.id, l);
       l.look = cleanLook(line.look, owned);
@@ -167,7 +167,7 @@ export function openLocker(file, kept = () => false) {
     lastDaily: (id) => lockers.get(id)?.dailyDay ?? null,
     // Crate notices sent to a phone: the last day one went out, and the last gift it was about.
     told: (id, day, gift = null, t = Date.now(), notice = null) => write({ type: "told", id, day, ...(gift ? { gift } : {}), ...(notice ? { notice } : {}), t }),
-    toldNotice: (id, key) => lockers.get(id)?.toldNotice === key,
+    toldNotice: (id, key) => !!lockers.get(id)?.notices.has(key),
     toldOn: (id, day) => lockers.get(id)?.toldDay === day,
     toldGift: (id, key) => lockers.get(id)?.toldGift === key,
     giftDone: (id, key) => !!lockers.get(id)?.gifts.has(key),
@@ -268,6 +268,22 @@ export function openLocker(file, kept = () => false) {
       const got = reward.item ? gain(ownedOf(id, l), reward.item) : { crate: reward.crate };
       write({ type: "claim", id, season, tier: n, ...got, t });
       return got;
+    },
+    // Every reward reached and never claimed in the seasons before this one (claim only takes the current season's):
+    // { items, crates }, the new items' ids and the crates' tiers, or null when nothing was left.
+    claimRest(id, season, t = Date.now()) {
+      const items = [], crates = [];
+      let any = false;
+      for (const [past, p] of lockers.get(id)?.pass ?? []) {
+        if (past >= season) continue;
+        for (let n = 1; tierOf(past, n).xp <= p.xp; n++) {
+          if (p.claimed.has(n)) continue;
+          const got = this.claim(id, past, n, t);
+          any = true;
+          if (got.crate) crates.push(got.crate); else if (!got.frags) items.push(got.item);
+        }
+      }
+      return any ? { items, crates } : null;
     },
     // Wear a look, a deck, a background and a bomb animation. Anything not owned is dropped back to the default,
     // silently; a field left out keeps what was worn.

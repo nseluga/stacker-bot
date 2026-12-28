@@ -14,18 +14,18 @@ const INK = "#2e2c33"; // soft charcoal for the few neutral lines
 const EYEC = "#2a1d18", MC = "#7a3f33", BR = "#5a3a2a"; // eye, mouth and brow ink: warm dark brown
 // Colour math, so outlines and shades follow their fill. Colours are #rrggbb or #rgb.
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.length === 4 ? c[(i + 1) / 2].repeat(2) : c.slice(i, i + 2), 16));
-const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return "#" + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
+export const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return "#" + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
 const lite = (c, t = 0.45) => mix(c, "#ffffff", t);
-const dark = (c, t = 0.25) => mix(mix(c, "#000000", t * 0.75), "#8a2e4a", t * 0.35);
+export const dark = (c, t = 0.25) => mix(mix(c, "#000000", t * 0.75), "#8a2e4a", t * 0.35);
 const ol = (c) => mix(c, "#1c0e1e", 0.6);
 // Shapes: P path, C circle, E ellipse, R rect (filled + outlined); F, FE plain fills with optional opacity; line a stroke.
-const P = (d, f, w = 2, s = ol(f)) => `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
-const C = (x, y, r, f, w = 2, s = ol(f)) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="${s}" stroke-width="${w}"/>`;
-const E = (x, y, rx, ry, f, w = 2, s = ol(f), rot = 0) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" stroke="${s}" stroke-width="${w}"${rot ? ` transform="rotate(${rot} ${x} ${y})"` : ""}/>`;
-const R = (x, y, w, h, rx, f, sw = 2, s = ol(f)) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="${sw}" stroke-linejoin="round"/>`;
-const F = (d, f, o = 1) => `<path d="${d}" fill="${f}"${o < 1 ? ` opacity="${o}"` : ""}/>`;
-const FE = (x, y, rx, ry, f, o = 1, rot = 0) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}"${o < 1 ? ` opacity="${o}"` : ""}${rot ? ` transform="rotate(${rot} ${x} ${y})"` : ""}/>`;
-const line = (d, w = 1.6, c = INK, o = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${o < 1 ? ` opacity="${o}"` : ""}/>`;
+export const P = (d, f, w = 2, s = ol(f)) => `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+export const C = (x, y, r, f, w = 2, s = ol(f)) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="${s}" stroke-width="${w}"/>`;
+export const E = (x, y, rx, ry, f, w = 2, s = ol(f), rot = 0) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" stroke="${s}" stroke-width="${w}"${rot ? ` transform="rotate(${rot} ${x} ${y})"` : ""}/>`;
+export const R = (x, y, w, h, rx, f, sw = 2, s = ol(f)) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+export const F = (d, f, o = 1) => `<path d="${d}" fill="${f}"${o < 1 ? ` opacity="${o}"` : ""}/>`;
+export const FE = (x, y, rx, ry, f, o = 1, rot = 0) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}"${o < 1 ? ` opacity="${o}"` : ""}${rot ? ` transform="rotate(${rot} ${x} ${y})"` : ""}/>`;
+export const line = (d, w = 1.6, c = INK, o = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${o < 1 ? ` opacity="${o}"` : ""}/>`;
 const outline = (d, s, w = 2) => `<path d="${d}" fill="none" stroke="${s}" stroke-width="${w}" stroke-linejoin="round"/>`;
 const star = (x, y, r, fill, s = "") => {
   const p = Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, d = i % 2 ? r * 0.45 : r; return `${(x + d * Math.cos(a)).toFixed(2)} ${(y + d * Math.sin(a)).toFixed(2)}`; });
@@ -38,6 +38,15 @@ const crescent = (cx, cy, rx, ry, f, o = 1) => { const p = (a) => `${(cx + rx * 
 const cheeks = (y, l = 18, r = 46, c = "#f28b9b") => [l, r].map((x) => FE(x, y, 3.2, 2, c, 0.5) + FE(x, y, 4.6, 3, c, 0.18)).join("");
 
 // The shoulders. Fill, soft shadow on the right, a highlight on the left, then the outline on top.
+// Flowers and leaves (season 2 items, the bloom aura): centre x y, radius r, turned rot degrees.
+export const g = (inner, t) => `<g transform="${t}">${inner}</g>`;
+const petals = (x, y, r, n, w, f, s, sw, off = 0) => Array.from({ length: n }, (_, k) => `<ellipse cx="${x}" cy="${(y - r * 0.56).toFixed(2)}" rx="${(r * w).toFixed(2)}" ry="${(r * 0.46).toFixed(2)}" fill="${f}" stroke="${s}" stroke-width="${sw}" transform="rotate(${off + (k * 360) / n} ${x} ${y})"/>`).join("");
+export const hibiscus = (x, y, r, f = "#ff4f6d", rot = 0) => g(petals(x, y, r, 5, 0.38, f, ol(f), r * 0.11) + FE(x, y, r * 0.26, r * 0.26, dark(f, 0.8)) + line(`M${x} ${y}L${x + r * 0.5} ${y - r * 0.62}`, r * 0.15, "#ffd23f") + FE(x + r * 0.5, y - r * 0.62, r * 0.16, r * 0.16, "#fff1a8"), `rotate(${rot} ${x} ${y})`);
+export const plumeria = (x, y, r, rot = 0, f = "#fff8ea") => petals(x, y, r, 5, 0.33, f, "#c99a86", r * 0.09, rot) + petals(x, y, r * 0.55, 5, 0.3, "#ffc531", "none", 0, rot);
+const sunflower = (x, y, r, rot = 0) => petals(x, y, r, 9, 0.2, "#f0a81c", "#8a5208", r * 0.07, rot + 20) + petals(x, y, r, 9, 0.21, "#ffd23f", "#a8660c", r * 0.07, rot) +
+  C(x, y, r * 0.4, "#5a3218", r * 0.1, "#2c1609") + FE(x - r * 0.1, y - r * 0.12, r * 0.17, r * 0.12, "#a06a35", 0.9);
+export const leaf = (x, y, l, rot, f = "#2f9e58") => g(P(`M${x} ${y}Q${x - l * 0.36} ${y - l * 0.5} ${x} ${y - l}Q${x + l * 0.36} ${y - l * 0.5} ${x} ${y}Z`, f, Math.max(0.5, l * 0.07)) + line(`M${x} ${y - l * 0.12}V${y - l * 0.82}`, l * 0.05, "#c8f2b0", 0.7), `rotate(${rot} ${x} ${y})`);
+
 const BODY = "M8 64C8 51 18 45 32 45S56 51 56 64Z";
 const body = (f, extra = "") => F(BODY, f) + F("M45.4 47.6C51.6 50 55.4 56 55.8 64H49C48.8 57 47 51.6 42.4 47Z", dark(f), 0.8) + line("M12.6 57.5C13.4 52.4 17.6 48.6 23.6 46.8", 1.6, "#fff", 0.45) + outline(BODY, ol(f)) + extra;
 // A round or ellipse head with shadow crescent, highlight, soft cheeks and ears (s: skin colour).
@@ -48,7 +57,7 @@ const neck = (s) => P("M27.6 38v8.6q4.4 3.2 8.8 0V38z", dark(s, 0.1), 1.6) + FE(
 
 // ---------- parts (custom base) ----------
 export const SKIN = { porcelain: "#fbfbfa", light: "#f6d7bf", tan: "#e8b48a", golden: "#d9a066", brown: "#a86b43", deep: "#6e4429", lime: "#9ad46e", sky: "#8ccbf0", lilac: "#c7aaf0", undead: "#9fb58f", gilded: "#f2c94c" };
-export const HAIR = { black: "#3a2e2a", brown: "#6b4226", blonde: "#e6bd57", ginger: "#c8642d", grey: "#b9b6b0", pink: "#ff8fc2", blue: "#4f8ff0", green: "#4fbf6a", violet: "#8a5cf0" };
+export const HAIR = { black: "#3a2e2a", brown: "#6b4226", blonde: "#e6bd57", ginger: "#c8642d", grey: "#b9b6b0", pink: "#ff8fc2", blue: "#4f8ff0", green: "#4fbf6a", violet: "#8a5cf0", sunset: "#ff5f5c" };
 const L = 26.5, R_ = 37.5, EY = 30; // eye centres
 
 const brows = (dy = 0) => line(`M23.6 ${26.6 + dy}q2.8-1.8 5.6-.3M34.8 ${26.3 + dy}q2.8-1.5 5.6.3`, 1.4, BR, 0.75);
@@ -94,6 +103,8 @@ const FACE = {
   beard: (h) => P("M18.2 30.5Q19 43.6 32 43.8Q45 43.6 45.8 30.5Q44 37 40 38Q37 34.6 32 34.6T24 38Q20 37 18.2 30.5Z", h, 1.4) + line("M22 38q3.4 4.4 9 5.2", 1.2, lite(h, 0.5), 0.7) + line("M42.6 34.6q-.4 3.4-2.6 5", 2, dark(h, 0.25), 0.5),
   scar: () => line(`M22.5 24.5l7 10`, 1.5, "#c0584a") + line(`M24 27.5l2-1.3M25.5 29.7l2-1.3M27 31.9l2-1.3`, 1, "#f0d8cc"),
   paint: () => `<path d="M21.5 33.5h7.5M35 33.5h7.5" stroke="#3f7fd6" stroke-width="2.2" stroke-linecap="round"/><path d="M22.5 36.2h5.5M36 36.2h5.5" stroke="#e0483f" stroke-width="1.7" stroke-linecap="round"/>`,
+  hibiscus: () => "", // worn behind the ear, over the hair: customSvg draws it last (EAR)
+  sunscreen: () => P("M24.4 33.2Q28 31.4 30.4 32Q32 30.4 33.6 32Q36 31.4 39.6 33.2Q40.4 35 38.4 35.2Q35.4 34.6 33.8 35.6Q32 36.4 30.2 35.6Q28.6 34.6 25.6 35.2Q23.6 35 24.4 33.2Z", "#ffffff", 0.9, "#9fb6c6") + line("M27 33.6q2-.7 3.4-.3M35 33.4q1.6-.1 2.8.4", 0.7, "#cfe0ea"),
 };
 // Hair: [behind the head, in front of it]. The shine and shade strokes are shared.
 const SHORT = "M17.4 30C15.6 17 23 11.4 32 11.4S48.4 17 46.6 30C45.2 25.4 42.6 21.8 39.4 20.2C34.6 23.4 27 22.8 23.6 19.8C20.8 22 18.6 25.4 17.4 30Z";
@@ -140,6 +151,7 @@ const OUTFIT = {
     E(44.6, 59.2, 3.6, 2.4, "#ffd23f", 1, "#b8860b") + C(46.4, 56, 2.1, "#ffd23f", 1, "#b8860b") + F("M48.2 55.6l2 .5-2 .7z", "#ff8a1a") + FE(46.8, 55.6, 0.45, 0.45, EYEC) +
     sparkle(50.6, 49.4, 1.6) + sparkle(13.6, 61, 1.2, "#fff", 0.9)),
   robe: () => body("#6a3fb0", P("M17 48.4Q32 58.4 47 48.4Q47.4 53.4 32 58Q16.6 53.4 17 48.4Z", "#fbfbfa", 1.4) + [20.4, 25, 30, 35, 40, 44].map((x, i) => `<circle cx="${x}" cy="${51.6 + (i % 2) * 2.2}" r=".75" fill="#4a4550"/>`).join("") + C(32, 61, 1.8, "#e2b443", 1) + line("M32 62.4V64", 1, "#e2b443")),
+  lei: () => body("#3aa7b8") + Array.from({ length: 11 }, (_, i) => { const t = i / 10, x = 19.4 + 25.2 * t, y = 47.4 + 13 * Math.sin(Math.PI * t); return i % 2 ? plumeria(+x.toFixed(1), +y.toFixed(1), 3.7) : hibiscus(+x.toFixed(1), +y.toFixed(1), 3.7, i % 8 === 2 ? "#ffb02e" : "#ff5f8a", i * 30); }).join(""),
 };
 // Hats and glasses are drawn for the standard head; premade skins move them (accessories()).
 // marsz's own cap (PERSONAL), from a photo of hers. The shark is traced in the photo's pixels, then scaled onto the crown.
@@ -147,6 +159,11 @@ const SHARK = "M510 455C560 466 598 494 622 526C652 548 676 574 701 598C706 612 
 const SHARK_ART = `<g transform="translate(32.2 11.2) scale(.043) translate(-552 -626)">` + P(SHARK, "#26262c", 13, "#f3cdb4") + F(SHARK, "#26262c") +
   line("M452 690C446 640 448 590 486 556C510 536 560 530 600 540", 8, "#f3cdb4") + line("M476 610C500 574 560 566 610 592M538 482C560 484 574 500 570 512M474 690C486 706 500 716 530 716", 7, "#f3cdb4") +
   line("M616 572L626 584L630 576L640 594L645 586L652 606", 6, "#fff") + C(634, 556, 7, "#f3cdb4", 0) + `</g>`;
+// Sunflower bucket hat: crown and brim, each with its flowers.
+const BUCKET = "M20.4 19.4L22.6 9.2Q23.2 6.6 26 6.2Q32 5.4 38 6.2Q40.8 6.6 41.4 9.2L43.6 19.4Z", BUCKET_BRIM = "M20.2 17.2Q32 20.4 43.8 17.2L50.2 23.6Q32 29.2 13.8 23.6Z";
+const bucket = (crown, brim) => P(BUCKET, "#2a2a31", 1.8, "#0e0e13") + line("M24.6 9.8Q25 8.4 27 8.1", 1.3, "#ffffff", 0.4) + crown + P(BUCKET_BRIM, "#33333c", 1.8, "#0e0e13") + brim +
+  line("M17.4 22.8Q32 26.8 46.6 22.8", 0.6, "#8b8b98", 0.75) + line("M20.8 17.6Q32 20.6 43.2 17.6", 0.9, "#0e0e13");
+const COCO = "#7b4a2a"; // coconut shell
 const HAT = {
   none: () => "",
   beanie: () => P("M17.6 24C17.6 12.6 25 9.6 32 9.6S46.4 12.6 46.4 24Z", "#d6453d") + line("M25.8 12.6v9M32 10.8v11M38.2 12.6v9", 1.1, "#a8302a", 0.55) + line("M21.4 17.6q2.2-4 6.4-5.4", 1.6, "#fff", 0.45) + R(16.4, 21, 31.2, 5.6, 2.6, "#b8352e") + line("M21.4 22.4v3M26.6 22.4v3M32 22.4v3M37.4 22.4v3M42.6 22.4v3", 1, "#8a2620", 0.55) + C(32, 8.2, 3.4, "#fbfbfa", 1.8) + FE(31, 7.2, 1.2, 0.9, "#fff", 0.9),
@@ -167,6 +184,10 @@ const HAT = {
   sharkcap: () => P("M17.4 21C15.8 7.6 23 1.6 32 1.6S48.2 7.6 46.6 21Q32 24.6 17.4 21Z", "#c65a50", 1.8, "#5a1f22") + F("M41 4.4C46.6 8 47 14.6 45.8 20.8Q43 21.8 40 22.2C43 15 43.4 9 41 4.4Z", "#9c3f39", 0.7) + line("M32 2.4V20", 0.7, "#9c3f39") + line("M21 11q1.4-4 4.6-6", 1.3, "#fff", 0.35) +
     C(24.6, 6.4, 0.9, "#33465a", 0.7, "#5f7f9f") + C(39.4, 6.4, 0.9, "#33465a", 0.7, "#5f7f9f") + E(32, 1.7, 2.3, 1.3, "#466482", 1, "#24364a") + SHARK_ART +
     P("M17 18.6Q32 23 47 18.6C50 21.4 49.8 24.8 46.2 25.2Q32 27.6 17.8 25.2C14.2 24.8 14 21.4 17 18.6Z", "#5f7f9f", 1.8, "#24364a") + line("M18.6 23.1Q32 26.2 45.4 23.1M19 21.5Q32 24.8 45 21.5", 0.5, "#a9c6de", 0.9),
+  straw: () => E(32, 21.6, 20, 4.6, "#e9c46a") + line("M14 22q18 5.4 36 0M17 20.6q15 3.6 30 0", 0.7, "#b98a34", 0.8) + P("M21.6 20.6C21.2 10 25 7 32 7S42.8 10 42.4 20.6Q32 23.4 21.6 20.6Z", "#f2d27e") + line("M23 13q9 2.6 18 0M25 9.8q7 2 14 0", 0.7, "#b98a34", 0.8) + line("M21.8 18.4q10.2 3 20.4 0", 3, "#ff5f7a") + hibiscus(39.4, 18.2, 3.6, "#ffb02e"),
+  visor: () => P("M17.6 21.4Q32 15 46.4 21.4L46 16.6Q32 10.6 18 16.6Z", "#fff3dc", 1.6, "#a86a3c") + line("M18.4 18.8Q32 12.8 45.6 18.8", 1.4, "#ff7a4a") + P("M16.6 21.6Q32 14.6 47.4 21.6Q50.6 25.6 49 27.4Q32 19.6 15 27.4Q13.4 25.6 16.6 21.6Z", "#ff5f8a", 1.8) + line("M19 22.4Q31 17.6 40 19.6", 1.3, "#ffffff", 0.6) + plumeria(41.6, 16.4, 3.4, 10),
+  palm: () => P("M22.4 17.6Q32 9.6 41.6 17.6Q32 21.4 22.4 17.6Z", "#f0d08a", 1.5) + P("M30 15.4Q30.4 7 34.6 0.6L37 1.8Q34 8 34.4 15.6Z", "#a87442", 1.5) + line("M30.8 12h3.4M31.4 8.4l3.2.8M33 4.8l2.8 1.2", 0.8, "#5a3a1c", 0.8) + [[-96, 13], [-58, 13.4], [-20, 11], [28, 11.6], [66, 13.4], [104, 12.6]].map(([r, l], i) => leaf(35.8, 1.4, l, r, i % 2 ? "#3fae5c" : "#2f8f4a")).join("") + C(34.2, 3, 1.7, COCO, 0.8) + C(37.6, 3.4, 1.7, COCO, 0.8),
+  sunflower: () => bucket(sunflower(26.6, 12.6, 4.6) + sunflower(37.6, 11.8, 4.4, 14), sunflower(20.8, 22, 3) + sunflower(32.4, 23.2, 3.3, 10) + sunflower(43.8, 21.8, 3, 5)),
 };
 const GLASSES = {
   none: () => "",
@@ -178,16 +199,36 @@ const GLASSES = {
   starry: () => star(L, EY, 5.4, "#ff7ab8", "#9a2a66") + star(R_, EY, 5.4, "#ff7ab8", "#9a2a66") + line("M30.6 29.6h2.8", 1.4, "#9a2a66") + sparkle(L - 1.4, EY - 1.8, 1.4) + sparkle(R_ - 1.4, EY - 1.8, 1.4),
   monocle: () => `<circle cx="${R_}" cy="${EY}" r="4.6" fill="#cfe6f5" fill-opacity=".32" stroke="#e2b443" stroke-width="1.7"/><circle cx="${R_}" cy="${EY}" r="5.5" fill="none" stroke="#8a6410" stroke-width=".6"/>` + line("M40.8 34.2Q43 40 41 46", 0.9, "#e2b443") + line("M35.6 28.4q1.6-1.4 3.2-1", 1, "#fff", 0.85),
   pixel: () => `<path d="M18.6 26.6h27v2.2h-1.8v2.2h-2v2.2h-5.4v-2.2h-2v-2.2h-2.8v2.2h-2v2.2h-5.4v-2.2h-2v-2.2h-1.6z" fill="#2e2c33" stroke="#111118" stroke-width=".6" stroke-linejoin="round"/><path d="M22.2 28.8h1.6v1.6h-1.6zM35.4 28.8h1.6v1.6h-1.6z" fill="#fbfbfa"/><path d="M20.4 26.6h8v.8h-8z" fill="#fff" opacity=".28"/>`,
+  snorkel: () => line("M18.4 27.4L21 28M45.6 27.4L43 28", 2.6, "#1d7f8c") + `<rect x="20.4" y="23.6" width="23.2" height="12" rx="5.4" fill="#aef0f4" fill-opacity=".38" stroke="#ff7a3c" stroke-width="2.6"/><rect x="20.4" y="23.6" width="23.2" height="12" rx="5.4" fill="none" stroke="#a83d12" stroke-width=".7"/>` + line("M24 27.4l2.6-2M35.4 27.4l2.6-2", 1.2, "#ffffff", 0.9) + line("M36.4 39.6Q48.6 42.6 48.8 33V11.4", 4.6, "#a83d12") + line("M36.4 39.6Q48.6 42.6 48.8 33V11.4", 2.8, "#ff7a3c") + line("M48.8 15.6V11.4", 2.8, "#ffe14d"),
+  plumeria: () => line("M30 30h4M21 29l-3.4-1M43 29l3.4-1", 1.5, "#c99a86") + [26.2, 37.8].map((x) => petals(x, 30, 7.4, 5, 0.36, "#fff8ea", "#c0866e", 0.8) + petals(x, 30, 4.8, 5, 0.34, "#ffc531", "none", 0) + C(x, 30, 3, "#5a2a4a", 0.9, "#35152b") + line(`M${x - 1.5} 30.6l1.8-2`, 0.9, "#ffffff", 0.75)).join(""),
+};
+// Outfits only a premade skin wears.
+const coco = (x, y, r) => C(x, y, r, COCO, r * 0.24) + line(`M${x - r * 0.55} ${y - r * 0.3}Q${x - r * 0.2} ${y - r * 0.75} ${x + r * 0.3} ${y - r * 0.65}`, r * 0.2, "#d79a66", 0.8) + line(`M${x - r * 0.3} ${y + r * 0.5}l${r * 0.2} ${r * 0.18}M${x + r * 0.2} ${y + r * 0.35}l${r * 0.25} ${r * 0.14}`, r * 0.13, "#4a2813", 0.8);
+const COSTUME = {
+  luau: () => body(SKIN.tan, line("M23.8 47.4L23.6 54M40.2 47.4L40.4 54M29.6 54h4.8", 1.3, "#e8dcc0") + coco(23.8, 53.4, 5.6) + coco(40.2, 53.4, 5.6) +
+  F("M8.4 60H55.6L56 64H8Z", "#5f9e3a") + Array.from({ length: 24 }, (_, i) => line(`M${9.4 + i * 1.96} 60.6V63.6`, 1.3, ["#d9c25a", "#8cc152", "#b8d066"][i % 3])).join("") + line("M8.8 60Q32 58.6 55.2 60", 2, "#8a5a2b") + [12, 22, 32, 42, 52].map((x, i) => (i % 2 ? plumeria : hibiscus)(x, 59.8, 2.7)).join("")),
+  wetsuit: () => body("#22405e", P("M24.4 46.2Q32 52 39.6 46.2L41 48.4Q32 55 23 48.4Z", "#ff7a4a", 1.2) + line("M32 52v12", 1.3, "#0e2033") + line("M13.6 60q.6-5 3.6-7.6M50.4 60q-.6-5-3.6-7.6", 2, "#5ad0d8")),
 };
 export const PART_DRAW = { eyes: EYES, mouth: MOUTH, face: FACE, hair: HAIRS, outfit: OUTFIT, hat: HAT, glasses: GLASSES };
 
+// Hair in its color. Sunset runs from coral at the roots to orange at the tips: the same hair drawn in twelve steps, each
+// copy cut lower than the last (a nested svg clips to its own box, so no ids).
+function hairOf(l) {
+  const draw = HAIRS[l.hair] ?? HAIRS.none, h = HAIR[l.hairColor] ?? HAIR.brown, out = draw(h);
+  if (l.hairColor === "sunset") for (let b = 1; b <= 12; b++) {
+    const y = +(6 + b * 2.2).toFixed(1), H = +(73 - y).toFixed(1);
+    draw(mix(HAIR.sunset, "#ffb93a", b / 12)).forEach((art, q) => { if (art) out[q] += `<svg class="cut" x="-9" y="${y}" width="82" height="${H}" viewBox="-9 ${y} 82 ${H}">${art}</svg>`; });
+  }
+  return out;
+}
+const EAR = leaf(47, 26, 7, 60) + leaf(46, 26, 6.4, 130) + hibiscus(46.2, 22.6, 6.2, "#ff4f6d", 10); // the Hibiscus face item
 function customSvg(l) {
   const skin = SKIN[l.skin] ?? SKIN.light, h = HAIR[l.hairColor] ?? HAIR.brown;
-  const [back, front] = (HAIRS[l.hair] ?? HAIRS.none)(h);
+  const [back, front] = hairOf(l);
   const sheen = l.skin === "gilded" ? line("M23 21q4-4 9-4.4", 2.2, "#fff6c2", 0.9) + sparkle(41, 21, 1.8, "#fff6c2") : "";
-  return back + neck(skin) + (OUTFIT[l.outfit] ?? OUTFIT.plain)() + head(skin) + sheen +
+  return back + neck(skin) + (OUTFIT[l.outfit] ?? COSTUME[l.outfit] ?? OUTFIT.plain)() + head(skin) + sheen +
     (FACE[l.face] ?? FACE.none)(h) + (EYES[l.eyes] ?? EYES.none)() + (MOUTH[l.mouth] ?? MOUTH.none)() + front +
-    (GLASSES[l.glasses] ?? GLASSES.none)() + (hatAllowed(l) ? (HAT[l.hat] ?? HAT.none)() : "");
+    (GLASSES[l.glasses] ?? GLASSES.none)() + (l.face === "hibiscus" ? EAR : "") + (hatAllowed(l) ? (HAT[l.hat] ?? HAT.none)() : "");
 }
 
 // ---------- premade skins ----------
@@ -201,6 +242,22 @@ const swirl = (cx, cy, r0, r1, turns, w, sy) => { const n = Math.ceil(turns * 20
   const a = (i / n) * turns * 2 * Math.PI, r = r0 + (r1 - r0) * (i / n); return `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a) * sy).toFixed(1)}`; }).join("L"), w, "#8a4520"); };
 const steam = (x, y) => line(`M${x} ${y}q-2.4-1.5 0-3t0-3`, 1.5, "#fff", 0.75);
 const bigEye = (x, y, r = 2.6) => FE(x, y, r, r * 1.2, EYEC) + FE(x + r * 0.35, y - r * 0.45, r * 0.4, r * 0.4, "#fff") + FE(x - r * 0.35, y + r * 0.45, r * 0.2, r * 0.2, "#fff", 0.7);
+// Season 2 skins.
+const LAVA = "#ff6a1f", ROCK = "#5a4048";
+const volcano = body("#3c2c36", line("M20 64l3-6-3.4-5 4-5M43 64l-2-5 4-4-3-6M31.6 64l1.6-7-2.4-4", 2.6, LAVA) + line("M20 64l3-6-3.4-5 4-5M43 64l-2-5 4-4-3-6M31.6 64l1.6-7-2.4-4", 1, "#ffd84a")) +
+  g([[24, -1, 5], [31, -5, 6.4], [39, -2.4, 5.4]].map(([x, y, r]) => C(x, y, r, "#b9aeb8", 1.6)).join("") + F("M20 1Q32 6 44 0V4H20Z", "#b9aeb8") +
+  line("M31 8Q27 1 22.6 4M33.6 8Q36 0 41.8 3.4M32 9V-1", 3.4, "#b52a12") + line("M31 8Q27 1 22.6 4M33.6 8Q36 0 41.8 3.4M32 9V-1", 1.8, "#ffb02e") +
+  P("M23 9.6Q32 6.4 41 9.6C42.6 19 46 28 50.6 38Q53 45.6 44 46.6Q32 48.6 20 46.6Q11 45.6 13.4 38C18 28 21.4 19 23 9.6Z", ROCK, 2, "#24161e") + F("M41 9.6C42.6 19 46 28 50.6 38Q53 45.6 44 46.6L38.6 47C44 38 40 20 37 8.6Z", "#38252e", 0.6) + line("M18.6 33Q21.6 26 23.4 18.6", 1.7, "#ffffff", 0.3) +
+  P("M23 9.6Q32 6.4 41 9.6L42 15.4Q41 20.4 39 17Q37.6 14.6 36.2 18.6Q35.4 23.6 33.2 21Q32 15.4 30.2 17.4Q29 24.6 26.6 21.6Q26 15.6 24 17.8Q22 18.4 23 9.6Z", LAVA, 1.4, "#8f1f0c") + E(32, 9.4, 8.6, 1.9, "#ffd84a", 1.2, "#b52a12") + line("M26.8 13v5M36.6 13.4v3", 1.2, "#ffd84a", 0.9) +
+  line("M16.6 41l4-2-1-4M47.6 41l-4-1.6.8-4", 1.8, LAVA) + [26.5, 37.5].map((x) => `<ellipse cx="${x}" cy="30" rx="3.3" ry="3.5" fill="#ffd84a" stroke="#8f1f0c" stroke-width="1"/><ellipse cx="${x}" cy="30.4" rx="1.5" ry="2" fill="#2a1018"/>`).join("") + line("M22.8 25l6 2M41.2 25l-6 2", 2, "#24161e") +
+  P("M25.6 37Q32 39.4 38.4 37Q37.6 43 32 43T25.6 37Z", "#8f1f0c", 1.3, "#24161e") + F("M28 41Q32 38.8 36 41Q34.4 42.6 32 42.6T28 41Z", "#ffb02e") + [[13, 8], [51, 6], [9, 20], [55, 19]].map(([x, y], i) => FE(x, y, 1.5, 1.5, i % 2 ? "#ffd84a" : LAVA)).join(""), "translate(5.1 7.5) scale(.84)");
+const surfer = g(E(50, 30, 8.6, 31, "#fff3d6", 1.8, "#8a5a2b", 0) + line("M50 1.6V60", 1, "#c98a4a") + F("M41.8 22Q50 26 58.2 22L58.6 30Q50 34 41.4 30Z", "#ff7a4a") + F("M41.4 32Q50 36 58.6 32L58.4 37Q50 41 41.6 37Z", "#38b6c4") + hibiscus(50, 13, 5, "#ff4f6d"), "rotate(12 50 34)") +
+  person({ skin: "golden", eyes: "happy", mouth: "grin", face: "sunscreen", hair: "long", hairColor: "blonde", outfit: "wetsuit" });
+const pineapple = body("#22a7a0", [[15, 57], [22, 51.4], [44, 52], [50.4, 58.4]].map(([x, y], i) => (i % 2 ? plumeria : hibiscus)(x, y, 3.2, i % 2 ? 20 : "#ff5f8a")).join("") + P("M24 46.4L32 57L40 46.4", "#ffc83a", 1.4) + line("M23 47L29.6 57.6L32 55M41 47L34.4 57.6L32 55", 2.2, "#157b77")) + [[-52, 13], [52, 13], [-30, 17], [30, 17], [0, 19], [-14, 15], [14, 15]].map(([r, l], i) => leaf(32, 17, l, r, i % 2 ? "#3fae5c" : "#2f8f4a")).join("") +
+  E(32, 31, 15, 16.4, "#ffc83a") + line("M20 22L40 46M26 16.6L45.6 39M18 32L31 47M44 22L24 46M38 16.6L18.4 39M46 32L33 47", 1, "#d08a14", 0.75) + FE(25, 21.6, 4.2, 2.4, "#ffffff", 0.45, -32) +
+  [26.5, 37.5].map((x) => `<ellipse cx="${x}" cy="30" rx="2.3" ry="2.8" fill="#2a1d18"/><circle cx="${x + 0.9}" cy="28.9" r=".9" fill="#fff"/>`).join("") + line("M27.6 36.4q4.4 4 8.8 0", 1.8, "#7a3f33") + FE(22.4, 35, 2.8, 1.7, "#ff7a5a", 0.5) + FE(41.6, 35, 2.8, 1.7, "#ff7a5a", 0.5) + leaf(44, 19, 6, 70) + hibiscus(43.4, 18, 5.2);
+const LEI_CROWN = [[17.4, 22.6, 3.4], [21.4, 17.6, 3.7], [26.6, 14.6, 3.9], [32.2, 13.4, 4.4], [37.8, 14.6, 3.9], [42.8, 17.6, 3.7], [46.6, 22.6, 3.4]];
+const crownArt = LEI_CROWN.map(([x, y], i) => leaf(x, y + 1, 6.4, -66 + i * 22)).join("") + LEI_CROWN.map(([x, y, r], i) => (i % 2 ? plumeria(x, y, r, i * 20) : hibiscus(x, y, r, i === 3 ? "#ff4f6d" : "#ff7a4a", i * 15))).join("");
 export const AVATARS = [
   ["plain", "Default", person({ skin: "light", eyes: "dots", mouth: "smile", outfit: "plain" })],
   ["plainlong", "Default (long hair)", person({ skin: "light", eyes: "dots", mouth: "smile", face: "blush", hair: "long", outfit: "redtee" })],
@@ -299,12 +356,15 @@ export const AVATARS = [
     '<g transform="translate(0 -.75) scale(1 .75)">' + E(32, 25, 24, 12.6, "#f3c388", 2, ROLL_LN) + swirl(32, 25, 1, 21, 3, 2.8, 0.52) +
     P("M9 24C9 15.6 19 13 27 14.6C22 17 24 20.4 31 19.4C40 18 47 14.6 52 19C56.6 23 56 27 55.4 31C55 34.6 51 34.6 50.8 31.4C50.4 28.6 46.4 30 46.2 33.4C46 38 41.4 38 41.2 34.4C41 31.4 38 30.4 34 31C29 31.6 26 32 25.6 35C25 39.4 20 39 19.8 35C19.6 31.8 16.6 31 15.6 33C14 36.4 9.4 34.4 9 30Z", ICING, 1.5, ICE_LN) +
     swirl(33, 24.4, 0.6, 7.2, 1.7, 2, 0.5) + line("M12.4 23q1.6-4.4 6.6-5.8", 1.8, "#fff") + "</g>" +
-    bigEye(26, 34.4, 2.8) + bigEye(38, 34.4, 2.8) + cheeks(39, 19, 45) + P("M28.8 38.4h6.4q-.4 4.6-3.2 4.6t-3.2-4.6z", "#7a2f24", 1.2) + FE(32, 41.8, 1.6, 0.9, "#f28b9b")]
+    bigEye(26, 34.4, 2.8) + bigEye(38, 34.4, 2.8) + cheeks(39, 19, 45) + P("M28.8 38.4h6.4q-.4 4.6-3.2 4.6t-3.2-4.6z", "#7a2f24", 1.2) + FE(32, 41.8, 1.6, 0.9, "#f28b9b")],
+  ["surfer", "Surfer", surfer], ["pineapple", "Pineapple", pineapple], ["volcano", "Volcano", volcano],
+  ["luau", "Luau", person({ skin: "tan", eyes: "happy", mouth: "grin", face: "blush", hair: "long", hairColor: "black", outfit: "luau" }) + crownArt],
 ];
 // Where each premade skin's head is, as [centre y, radius, eye y, centre x (32 if left out)], so a hat and glasses land on it.
 const ANCHOR = { plain: [29, 14, 30], doctor: [29, 14, 30], frog: [24, 15, 20], cat: [31, 16, 29], cowboy: [29, 14, 30], alien: [29, 16, 29], wizard: [29, 14, 30],
   shark: [31, 17, 27], duck: [29, 15, 26], ghost: [27, 19, 28], robot: [28, 16, 26], zombie: [29, 14, 29.5], skeleton: [29, 14, 29], vampire: [29, 14, 30],
-  plainlong: [29, 14, 30], princess: [29, 14, 30], witch: [29, 14, 30], athena: [29, 14, 30], bug: [24, 10.64, 24, 25], myco: [38, 8, 38], cinnamon: [30, 14, 34.4] };
+  plainlong: [29, 14, 30], princess: [29, 14, 30], witch: [29, 14, 30], athena: [29, 14, 30], bug: [24, 10.64, 24, 25], myco: [38, 8, 38], cinnamon: [30, 14, 34.4],
+  surfer: [29, 14, 30], pineapple: [31, 15, 30], volcano: [33, 12, 32.7], luau: [29, 14, 30] };
 function accessories(l) {
   const [cy, r, ey, cx = 32] = ANCHOR[l.base] ?? ANCHOR.plain, s = r / 14;
   const hat = hatAllowed(l) ? (HAT[l.hat] ?? HAT.none)() : "";
@@ -379,4 +439,17 @@ const FROST_BITS = `<svg class="icebits" viewBox="0 0 100 60" aria-hidden="true"
 const FROST_SNOW = `<g class="snow">` + lump("M5 60C5 53 9 49.6 13 51C15 47.6 20 47 22.6 49.6C25 49 27 51 26 53C20 54 12 56.6 5 60Z", 1.1) + F("M6 58.6C12 55.4 20 53.4 26 53C25.6 54.2 18 56 6 60Z", ICE_S, 0.75) +
   lump("M59 60C59 53 55 49.6 51 51C49 47.6 44 47 41.4 49.6C39 49 37 51 38 53C44 54 52 56.6 59 60Z", 1.1) + F("M58 58.6C52 55.4 44 53.4 38 53C38.4 54.2 46 56 58 60Z", ICE_S, 0.75) +
   line("M10 52q2.4-1.6 5-1.4M46 49.6q2.6-.4 4.6 1", 1, "#fff", 0.95) + flake(7, 34, 3.2) + flake(57.6, 40, 2.6) + `</g>`;
-export const FROST = { rim: FROST_RIM, bits: FROST_BITS, snow: FROST_SNOW };
+const FROST = { rim: FROST_RIM, bits: FROST_BITS, snow: FROST_SNOW };
+// Bloom (AURAS "bloom", the Luau skin): the same three pieces in the same places, in flowers and leaves; loose petals for snow.
+const at = (r, d) => polar(r, d).split(" ").map(Number);
+const BLOOM = {
+  rim: `<svg viewBox="-50 -50 100 100" aria-hidden="true">` + line(`M${polar(48, -46)}A48 48 0 0 1 ${polar(48, 46)}`, 2.4, "#1f6b3c") +
+    Array.from({ length: 31 }, (_, i) => { const d = -45 + i * 3, [x, y] = at(i % 2 ? 48.6 : 47, d); return leaf(x, y, i % 2 ? 6.5 : 7.5, d + (i % 2 ? 38 : 150), i % 3 ? "#2f9e58" : "#56b84e"); }).join("") +
+    [-42, -32, -22, -11, 0, 11, 22, 32, 42].map((d, i) => { const [x, y] = at(i % 2 ? 45.6 : 47.6, d); return i % 2 ? plumeria(x, y, 3.8, d) : hibiscus(x, y, i === 4 ? 6 : 4.8, i % 4 ? "#ffb02e" : "#ff4f6d", d); }).join("") +
+    [[38, -26], [35, -8], [39, 9], [36, 28]].map(([r, d], i) => { const [x, y] = at(r, d); return FE(x, y, 1.5, 0.9, i % 2 ? "#ffd9e4" : "#ff8fb0", 0.95, i * 50); }).join("") + `</svg>`,
+  bits: `<svg class="icebits" viewBox="0 0 100 60" aria-hidden="true">` + E(50, 48, 45, 10, "#2f7d46", 1.6) +
+    [[12, 50, 30, -38], [18, 48, 36, -16], [26, 50, 24, 8], [88, 50, 30, 38], [82, 48, 36, 16], [74, 50, 24, -8], [38, 54, 14, -30], [62, 54, 14, 30]].map(([x, y, l, r], i) => leaf(x, y, l, r, i % 2 ? "#3fae5c" : "#2f9e58")).join("") +
+    hibiscus(14, 46, 9) + hibiscus(86, 46, 9, "#ffb02e", 30) + plumeria(27, 52, 7, 12) + plumeria(73, 52, 7, 40) + hibiscus(41, 55, 5.4, "#ff8fc2") + plumeria(58, 55.6, 5, 20) + `</svg>`,
+  snow: `<g class="snow">` + [[6, 20, 30], [58, 14, -20], [60, 40, 60], [3, 42, -50]].map(([x, y, r], i) => FE(x, y, 2.3, 1.3, i % 2 ? "#ffd9e4" : "#ff7a9c", 0.95, r)).join("") + `</g>`,
+};
+export const AURA_ART = { frost: FROST, bloom: BLOOM };

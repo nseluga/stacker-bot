@@ -127,6 +127,7 @@ span.lkrank { cursor: default; } span.lkrank:hover { transform: none; } /* the s
 .sc-dark { background-image: radial-gradient(circle at 50% 58%, #1d1e23 0 30%, #2a2b31 30.5% 36%, transparent 37%); background-color: #15161a; }
 .sc-casino { background: radial-gradient(circle at 50% 54%, #2d8a54 0 14%, #8f4a22 14.5% 19%, transparent 19.5%) center / cover no-repeat, radial-gradient(ellipse at 50% 50%, rgba(255, 190, 120, .25), transparent 70%), radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(26, 2, 6, .6) 100%), url(/skins/casino-carpet.svg) 0 0 / 40px 40px, #861521; }
 .sc-moon { background: url(/skins/moonpad.svg) center / auto 62% no-repeat, url(/skins/moon.svg) center / cover no-repeat #03040a; }
+.sc-falls { background-image: url(/skins/falls.svg); background-color: #123f36; }
 .sc-pool { background-image: url(/skins/pool.svg); background-color: #0f6f96; }
 .lkemote { width: 56px; height: 56px; }
 .lkphrase { display: grid; place-items: center; min-height: 56px; max-width: 76px; padding: 4px 8px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .75rem; font-weight: 700; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }

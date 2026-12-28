@@ -5,9 +5,10 @@ import { placePoints } from "/engine/game.js";
 import { PLATFORM } from "./net.js";
 import { botLabel, offeredBots } from "./bots.js";
 import { groupHand } from "./hand-sort.js";
+import { BREW } from "./brew.js";
 import { ANIMS, CUSTOM, emoteMs, isCustom, isPhrase, isSaid } from "./emote.js";
 import { RANK_MIN_MATCHES, rankOf, rankStep } from "./ranks.js";
-import { FROST, avatarSvg, tableAvatars } from "./avatars.js";
+import { AURA_ART, avatarSvg, tableAvatars } from "./avatars.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 import { helpTip } from "./help.js";
 import { auraOf, deckOf, themeOf } from "./cosmetics.js";
@@ -90,14 +91,14 @@ function seatMenu(i, m, avatar) {
 // move animation, el ms in), typing (a typing bubble), back (the table's deck, whose back the held cards show). Every
 // animation resumes mid-way on a re-render (negative delays).
 const FAN_MAX = 13;
-// Frost aura (cosmetics.js AURAS; art in avatars.js FROST): an ice floe and crystals behind the wearer's face, snow on
-// their shoulders, and their quarter of the table iced over (iceHtml turns FROST.rim to their seat).
-const iceHtml = (avs, me, n) => avs.map((a, i) => auraOf(a) === "frost" ? `<div class="icerim" style="rotate:${angle((i - (me ?? 0) + n) % n, n) + 90}deg">${FROST.rim}</div>` : "").join("");
+// Auras (cosmetics.js AURAS; art in avatars.js AURA_ART, "frost" and "bloom"): bits behind the wearer's face, snow (or
+// petals) over them, and their quarter of the table's rim iced over or in flower (rimHtml turns it to their seat).
+const rimHtml = (avs, me, n) => avs.map((a, i) => AURA_ART[auraOf(a)] ? `<div class="icerim" style="rotate:${angle((i - (me ?? 0) + n) % n, n) + 90}deg">${AURA_ART[auraOf(a)].rim}</div>` : "").join("");
 function avatarHtml({ i, avatar, fan, typing, count, frame, back = null }) {
   if (avatar === undefined) return "";
   // frame: a season top-3 finish ("gold" | "silver" | "bronze", server board.frameOf) rings the face.
-  const frost = auraOf(avatar) === "frost";
-  const face = `${frost ? FROST.bits : ""}<span class="face${frame ? ` frame-${frame}` : ""}">${frost ? avatarSvg(avatar).replace("</svg>", `${FROST.snow}</svg>`) : avatarSvg(avatar)}</span>`;
+  const art = AURA_ART[auraOf(avatar)];
+  const face = `${art ? art.bits : ""}<span class="face${frame ? ` frame-${frame}` : ""}">${art ? avatarSvg(avatar).replace(/<\/svg>$/, `${art.snow}</svg>`) : avatarSvg(avatar)}</span>`;
   const k = Math.min(fan ?? 0, FAN_MAX);
   const cb = k || count ? cardBackSvg(back) : "";
   const cards = k ? `<span class="fan" aria-hidden="true">${Array.from({ length: k }, (_, j) => `<i style="--j:${(j - (k - 1) / 2).toFixed(1)}">${cb}</i>`).join("")}</span>` : "";
@@ -129,12 +130,12 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   const sideOf = (sx) => (sx > 55 ? "right" : sx < 45 ? "left" : ""), side = sideOf(x), up = y < 35;
   const near = [pos((d + 1) % n, n), pos((d + n - 1) % n, n)];
   const tight = side ? !up && near.some(([nx, ny]) => sideOf(nx) === side && ny > y && ny - y < 40) : near.some(([nx]) => Math.abs(nx - x) < (y < 50 ? 40 : 36));
-  const aura = auraOf(avatar), anim = emote && Object.hasOwn(ANIMS, emote.emoji) ? ANIMS[emote.emoji] : null;
+  const aura = auraOf(avatar), anim = emote && Object.hasOwn(ANIMS, emote.emoji) ? ANIMS[emote.emoji] : null, glyph = anim?.[0] === "brew" ? BREW : anim?.[1];
   const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", anim && `emo-${anim[0]}`, side, y < 15 && "far", up && "up", y > 60 && "down", tight && "tight"].filter(Boolean).map((c) => " " + c).join("");
   // --ux/--uy: the unit step from the table's centre out through this seat, so a skin can set its seats further back
   const outA = (angle(d, n) * Math.PI) / 180;
   const vars = `;--ph:-${(now + i * 730) % 3200}ms;--bph:-${(now + i * 2900) % 9000}ms;--ux:${Math.cos(outA).toFixed(3)};--uy:${Math.sin(outA).toFixed(3)}${fx ? `;--fel:-${Math.round(fx.el)}ms` : ""}${emote ? `;--tel:-${Math.round(emote.el)}ms` : ""}${back}`;
-  return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av${peek ? " peek" : ""}"${peek ? ` data-act="view" data-seat="${i}" role="button" tabindex="0" aria-pressed="${peek === "on"}" aria-label="See ${esc(name === "You" ? "your" : `${name}'s`)} cards"` : tap ? ` data-act="seatMenu" data-seat="${i}"` : ""}><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}${anim?.[1] && avatar !== undefined ? `<span class="emofx" aria-hidden="true">${anim[1]}</span>` : ""}</div>` +
+  return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av${peek ? " peek" : ""}"${peek ? ` data-act="view" data-seat="${i}" role="button" tabindex="0" aria-pressed="${peek === "on"}" aria-label="See ${esc(name === "You" ? "your" : `${name}'s`)} cards"` : tap ? ` data-act="seatMenu" data-seat="${i}"` : ""}><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}${glyph && avatar !== undefined ? `<span class="emofx" aria-hidden="true">${glyph}</span>` : ""}</div>` +
     `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu, avatar) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
 }
 // A rating's rank as a chip: tier colour, "Gold II". Unranked under 5 rated matches.
@@ -648,7 +649,7 @@ ${rank}</div>
   const sheetHtml = sheetBody ? `<div class="sheetwrap" data-out data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet settings" role="dialog" aria-modal="true" aria-label="Settings" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, ...rules.slice(1)])}<div class="tablegrid lobbygrid">
-<div class="tablecol">${ring(center + pods, null, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, seat, n))}${opts}</div>
+<div class="tablecol">${ring(center + pods, null, n, true, watchersHtml(lobby.watchers, emotes[null]), rimHtml(avs, seat, n))}${opts}</div>
 <aside class="panel"><h3>Table ${esc(lobby.code)}</h3><ul class="rules">${rules.map((r) => `<li>${r}</li>`).join("")}</ul><p class="aside">${filled} of ${n} seats filled.${isHost && !lobby.scenario ? " Change the table in settings (⚙)." : ""}</p></aside></div>${friendsSheet}${sheetHtml}`;
 }
 
@@ -791,7 +792,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
   const sheetHtml = sheetBody ? `<div class="sheetwrap" data-out data-act="sheet" data-sheet="" style="--shel:${Math.round(sheetEl)}ms"><section class="sheet ${sheet}" role="dialog" aria-modal="true" aria-label="${sheet === "stats" ? "Game stats" : "Settings"}" data-act="noop">
 <button type="button" class="sheetx" data-act="sheet" data-sheet="" aria-label="Close">✕</button>${sheetBody}</section></div>` : "";
   return `${mbar}${chips([`Table ${esc(lobby.code)}`, `first to ${lobby.target}`, clockChip(lobby)], watch && you !== null ? btn("watchAll", "Back to my seat", { cls: "ghost chipbtn" }) : btn("leave", watch ? "Stop watching" : "Leave match", { cls: "ghost chipbtn" }))}<div class="tablegrid${ending !== null ? " ending" : ""}"${ending !== null ? ` style="--el:${Math.round(ending)}ms;--hold:${hold}ms"` : ""}>
-<div class="tablecol${tray.el === null ? (tray.up ? "" : " trayaway") : tray.up ? " trayin" : " trayout"}"${tray.el === null ? "" : ` style="--tel:${Math.round(tray.el)}ms"`}>${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]), iceHtml(avs, me, n))}
+<div class="tablecol${tray.el === null ? (tray.up ? "" : " trayaway") : tray.up ? " trayin" : " trayout"}"${tray.el === null ? "" : ` style="--tel:${Math.round(tray.el)}ms"`}>${ring(center + pods, st.turn === null ? null : (st.turn - me + n) % n, n, true, watchersHtml(lobby.watchers, emotes[null]), rimHtml(avs, me, n))}
 <p class="note" role="status">${esc(note)}</p>
 <div class="handtop">${turnbar}${pmRow}<button type="button" data-act="emote" class="mchat" aria-label="Chat: send an emoji or a message">${CHAT}</button></div><div class="hand${rows.length > 1 ? " split" : ""}${dealt === null ? "" : " dealing"}" style="--k:${myHand.length};--g:${gs.size};${el}">${youOut || hand}</div>
 ${actions}</div>

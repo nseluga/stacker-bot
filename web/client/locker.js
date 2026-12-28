@@ -5,10 +5,12 @@
 // each "locker" message. Three overlays live outside the screen so its re-renders leave them be: the crate opening
 // (#crateview), the look popup opened from a lobby (#lookview) and the Stacker Pass (#passview).
 import { avatarSvg } from "./avatars.js";
+import { cocoIcon } from "./bombfx.js";
+import { canSvg } from "./brew.js";
 import { cardBackSvg, cardSvg, setCardThemes } from "./cards-svg.js";
 import { BACKGROUNDS, CARD_RANKS, CRAFT_COST, CRATES, FRAGMENTS, CUSTOM_START, DECK_LOOT, DEFAULT_LOOK, ITEMS, LOOT, RANK_WORD, RARITIES, RARITY_NAME, SLOTS, SLOT_NAME, SUIT_NAMES, SUIT_RARITY,
   SUIT_SYMS, THEMES, XP, bases, canGive, cleanBg, cleanBomb, cleanCards, cleanLook, craftable, deckCards, deckComplete, deckHave, deckId, deckOf, hatAllowed, isTier, owns, partsOf, passFor, reelItems, seasonEndAfter, seeded, WATCHED, WATCH_MS,
-  SORRY, themeOf, themeSuitName, tierOf } from "./cosmetics.js";
+  SORRY, themeOf, themeSuitName, tierOf, dayOf, isOut, stockCrates } from "./cosmetics.js";
 import { crateArt, crateOpenArt } from "./crate-art.js";
 import { tradeBadge } from "./trades.js";
 import { loadCrate, openCrate, showCrate } from "./crate3d.js";
@@ -39,7 +41,9 @@ const RANK_IX = { J: 8, Q: 9, K: 10, A: 11, 2: 12 };
 const faceCard = (ck) => { const [s, r] = ck.split(":"); return card(RANK_IX[r], +s); };
 // The bust a part's tile shows: a neutral mannequin wearing just that part, cropped to where the part is.
 // A slot's parts to list: a personal one (PERSONAL) shows only to whoever holds it.
-const listedParts = (slot) => partsOf(slot).filter((it) => !it.personal || owned().has(it.id));
+// One whose day hasn't come (cosmetics.js isOut) shows to nobody else either.
+const listed = (it) => owned().has(it.id) || (!it.personal && isOut(it));
+const listedParts = (slot) => partsOf(slot).filter(listed);
 const MANNEQUIN = { base: "custom", skin: "light", eyes: "dots", mouth: "smile", face: "none", hair: "none", hairColor: "brown", outfit: "plain", hat: "none", glasses: "none" };
 const CROP = { skin: "6 4 52 52", eyes: "14 16 36 30", mouth: "14 20 36 30", face: "12 16 40 34", glasses: "12 16 40 30", hair: "4 -2 56 56", hairColor: "8 2 48 44", hat: "4 -6 56 52", outfit: "0 18 64 46" };
 // Bomb animations' icons: four cards under a BOMB stamp (normal), a table cracking (shatter), a mushroom cloud (nuke),
@@ -52,6 +56,7 @@ const BOMB_ICON = {
   crack: svg64(`<ellipse cx="32" cy="36" rx="28" ry="19" fill="#7a4a2c"/><ellipse cx="32" cy="35" rx="23" ry="15" fill="#3f7a4e"/>` +
     `<path d="M31 34L24 28L22 20M31 34L40 30L45 22M31 34L33 43L29 51M31 34L20 38L9 39M31 34L44 39L56 38" fill="none" stroke-width="2.4"/>` +
     `<rect x="26" y="27" width="11" height="15" rx="2" fill="#ece3d1" transform="rotate(-8 31 34)"/>`),
+  coconut: cocoIcon,
   nuke: svg64(`<path d="M27 58L29 38h6l2 20z" fill="#9a9590"/><ellipse cx="32" cy="58" rx="20" ry="4" fill="#6e6862"/>` +
     `<circle cx="20" cy="24" r="10" fill="#8a8580"/><circle cx="44" cy="24" r="10" fill="#8a8580"/><circle cx="32" cy="18" r="13" fill="#a8a29c"/>` +
     `<ellipse cx="32" cy="30" rx="18" ry="6" fill="#e8893a"/><circle cx="32" cy="20" r="6" fill="#e9b93f" stroke="none" opacity=".85"/>`),
@@ -66,19 +71,20 @@ export function itemIcon(id) {
   if (it.kind === "base") return avatarSvg(it.key === "custom" ? { ...CUSTOM_START, base: "custom" } : it.key);
   if (it.kind === "bg") return `<span class="lkscene sc-${it.key}" aria-hidden="true"></span>`;
   if (it.kind === "bomb") return BOMB_ICON[it.key] ?? "";
+  if (id === "emote:cold brew") return canSvg;
   if (it.kind === "emote") return CUSTOM[it.key] ? `<img class="lkemote" src="${CUSTOM[it.key]}" alt="">` : `<span class="lkphrase">${esc(it.key)}</span>`;
   const look = { ...MANNEQUIN, [it.slot]: it.key, ...(it.slot === "hairColor" ? { hair: "short" } : {}), ...(it.slot === "skin" ? { eyes: "none", mouth: "none" } : {}) };
   return avatarSvg(look).replace('viewBox="0 0 64 64"', `viewBox="${CROP[it.slot]}"`);
 }
 const tile = (id, { on = false, act = "lkPick", label = true } = {}) => {
   const it = ITEMS.get(id), have = owns(owned(), id);
-  return `<button type="button" class="lktile r-${it.rarity}${on ? " on" : ""}${have ? "" : ` locked${L.ask === id ? " asked" : ""}`}" data-act="${act}" data-item="${esc(id)}" aria-pressed="${on}" title="${esc(it.name)}${have ? "" : ` (${RARITY_NAME[it.rarity]}, ${it.exclusive ? "Stacker Pass" : `from crates or ${CRAFT_COST[it.rarity]} fragments`})`}">` +
+  return `<button type="button" class="lktile r-${it.rarity}${on ? " on" : ""}${have ? "" : ` locked${L.ask === id ? " asked" : ""}`}" data-act="${act}" data-item="${esc(id)}" aria-pressed="${on}" title="${esc(it.name)}${have ? "" : ` (${RARITY_NAME[it.rarity]}, ${!craftable(id) ? "Stacker Pass" : `from crates or ${CRAFT_COST[it.rarity]} fragments`})`}">` +
     `<span class="lkic">${itemIcon(id)}</span>${label ? `<span class="lkname">${esc(it.name)}</span>` : ""}${have ? "" : `<span class="lklock" aria-hidden="true">🔒</span>`}</button>`;
 };
 // Every grid runs free, common, rare, epic, legendary; ties keep the catalog's order. Sorted here and not in
 // cosmetics.js: crate rolls index into the catalog's order.
 const byRarity = (items) => [...items].sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity)); // free is -1: first
-const ofKind = (kind) => byRarity([...ITEMS.values()].filter((it) => it.kind === kind));
+const ofKind = (kind) => byRarity([...ITEMS.values()].filter((it) => it.kind === kind && listed(it)));
 // ---------- the screen ----------
 // [key, label, 24x24 line icon]: the tabs are a row of equal icon buttons, so all seven fit a phone with none scrolled off.
 const TABS = [["build", "Build", '<path d="M5 4.5v15M12 4.5v15M19 4.5v15"/><circle cx="5" cy="9" r="2.1"/><circle cx="12" cy="15" r="2.1"/><circle cx="19" cy="8" r="2.1"/>'],
@@ -91,6 +97,13 @@ const TABS = [["build", "Build", '<path d="M5 4.5v15M12 4.5v15M19 4.5v15"/><circ
 const unopened = () => Object.values(L.data?.crates ?? {}).reduce((a, b) => a + (b || 0), 0);
 const bestCrate = () => Object.keys(CRATES).reverse().find((t) => L.data?.crates[t] > 0); // CRATES runs common to legendary
 const crateCount = (n) => (n === 1 ? "a crate" : `${n} crates`);
+// "12 of 116 unlocked": yours, out of what crates hold plus what you have from elsewhere (the Stacker Pass).
+function tally() {
+  const mine = L.data.owned.filter((id) => ITEMS.has(id) && !ITEMS.get(id).personal), loot = new Set(LOOT.map((it) => it.id));
+  return { have: mine.length, all: LOOT.length + mine.filter((id) => !loot.has(id)).length };
+}
+// Where a locked item that no crate holds comes from: a season's own, or one crates get later (cosmetics.js CRATES_FROM).
+const passOnly = (it) => it.exclusive ? "Only from the Stacker Pass." : `On the Stacker Pass now, in crates from ${new Date(`${it.from}T12:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}.`;
 // popup: the lobby's look popup (no page links, no crates: those wait for the Locker).
 // The page: a way back to Profile, then your look beside what you own, the Stacker Pass and (when you have some) the
 // crates waiting to be opened; the tabs; the open tab.
@@ -101,7 +114,7 @@ export function lockerHtml(popup = false) {
   if ((popup || L.peek) && L.tab === "crates") L.tab = "build";
   const bar = `<div class="lktabs" role="tablist" style="--n:${tabs.length}">${tabs.map(([k, name, icon]) => `<button type="button" role="tab" data-act="lkTab" data-tab="${k}" aria-selected="${L.tab === k}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${name}${k === "crates" && n ? `<b class="lkbadge" aria-label="${n} to open">${n}</b>` : ""}</button>`).join("")}</div>`;
   const body = { build: buildPane, skins: skinsPane, decks: decksPane, scenes: scenesPane, emotes: emotesPane, bombs: bombsPane, crates: cratesPane }[L.tab]?.() ?? "";
-  const have = L.data.owned.filter((id) => ITEMS.has(id) && !ITEMS.get(id).personal).length, all = LOOT.length;
+  const { have, all } = tally();
   const links = L.peek ? "" : popup ? `<button type="button" class="btn" data-act="lkPopClose">Done</button>`
     : `<button type="button" class="btn ghost lkpill" data-act="passPop">Stacker Pass</button><button type="button" class="btn ghost lkpill" data-act="tradesPop">Trades${tradeBadge() ? ` <b class="lkbadge" aria-label="${tradeBadge()} waiting on you">${tradeBadge()}</b>` : ""}</button>${n && L.tab !== "crates" ? `<button type="button" class="btn lkpill" data-act="cratePop">Open ${crateCount(n)}</button>` : ""}`;
   return `${L.peek ? `<div class="lkback">${peekBack(L.peek)}</div>` : ""}<div class="locker${popup ? " pop" : ""}"><section class="panel lkmain${L.peek ? " lkpeek" : ""}">${popup || L.peek ? "" : nudgeHtml()}<div class="lkhead"><div class="lkstage">${avatarSvg(look, "lkbig")}</div>
@@ -115,10 +128,10 @@ function askBar(popup) {
   const id = L.ask, it = ITEMS.get(id);
   if (!it || owns(owned(), id)) return "";
   const cost = CRAFT_COST[it.rarity], can = craftable(id) && L.data.frags >= cost;
-  const say = it.exclusive ? "Only from the Stacker Pass." : can ? `${cost} fragments (you have ${L.data.frags}).` : `${cost} fragments; you have ${L.data.frags}. Or pull it from a crate.`;
+  const say = !craftable(id) ? passOnly(it) : can ? `${cost} fragments (you have ${L.data.frags}).` : `${cost} fragments; you have ${L.data.frags}. Or pull it from a crate.`;
   return `<div class="lkask r-${it.rarity}" data-out="fade" role="region" aria-label="Unlock ${esc(it.name)}"><span class="lkic">${itemIcon(id)}</span><span class="lkasktxt"><b>${esc(it.name)}</b><span class="aside">${RARITY_NAME[it.rarity]} · ${say}</span></span>` +
     (craftable(id) ? `<button type="button" class="btn chipbtn${can ? "" : " ghost"}" data-act="lkCraft" data-item="${esc(id)}"${can ? "" : " disabled"}>Unlock · ${cost}</button>` : "") +
-    (popup || it.exclusive ? "" : `<button type="button" class="btn ghost chipbtn" data-act="lkTab" data-tab="crates">Crates</button>`) +
+    (popup ? "" : craftable(id) ? `<button type="button" class="btn ghost chipbtn" data-act="lkTab" data-tab="crates">Crates</button>` : `<button type="button" class="btn ghost chipbtn" data-act="passPop">Stacker Pass</button>`) +
     `<button type="button" class="lkaskx" data-act="lkAskClose" aria-label="Close">✕</button></div>`;
 }
 // Someone else's Locker (peekHtml) goes back to their player page.
@@ -133,7 +146,7 @@ function buildPane() {
 function skinsPane() {
   const look = L.draft;
   const row = (slot) => `<h3 class="kick">${SLOT_NAME[slot]}</h3><div class="lkgrid small">${byRarity(listedParts(slot)).map((it) => tile(it.id, { on: look[slot] === it.key, label: false })).join("")}</div>`;
-  return `<p class="aside">A premade skin instead of your own build. Hats and glasses still go on top.</p><div class="lkgrid">${byRarity(bases().filter((it) => !it.personal || owned().has(it.id))).map((it) => tile(it.id, { on: look.base === it.key, act: "lkBase" })).join("")}</div>` +
+  return `<p class="aside">A premade skin instead of your own build. Hats and glasses still go on top.</p><div class="lkgrid">${byRarity(bases().filter(listed)).map((it) => tile(it.id, { on: look.base === it.key, act: "lkBase" })).join("")}</div>` +
     (hatAllowed(look) ? row("hat") : "") + row("glasses");
 }
 
@@ -184,7 +197,7 @@ function scenesPane() {
   return `<p class="aside">Your scene, at the table too. Only you see it.</p><div class="lkgrid">${ofKind("bg").map((it) => tile(it.id, { on: L.bg === it.key, act: "lkBg" })).join("")}</div>`;
 }
 function emotesPane() {
-  return `<p class="aside">Phrases and pictures you can send at a table, next to any emoji or typed message. Locked ones come from crates.</p><div class="lkgrid">${ofKind("emote").map((it) => tile(it.id, { act: "lkNone" })).join("")}</div>`;
+  return `<p class="aside">Phrases and pictures you can send at a table, next to any emoji or typed message. Locked ones come from crates and the Stacker Pass.</p><div class="lkgrid">${ofKind("emote").map((it) => tile(it.id, { act: "lkNone" })).join("")}</div>`;
 }
 // Bomb animations: yours plays for everyone at the table when you play a bomb. Normal is everyone's; the rest come
 // from crates.
@@ -232,6 +245,7 @@ export const lockerSend = (m) => L.send(m);
 export { bring, layer, note as lockerNote, openCrates, shut };
 export function onLocker(m) {
   const first = L.data === undefined;
+  stockCrates(m.day ?? dayOf(Date.now())); // the items that are out (an older server sends no day)
   L.data = m;
   loadCrate(); // held or not: a crate claimed from the pass opens at once, and it must be 3D by then
   if (first || !L.draft) { L.draft = { ...m.look }; L.bg = m.bg ?? "patio"; }
@@ -250,6 +264,7 @@ export function onLocker(m) {
   if (m.gift) L.gift = m.gift; // shown by showGift once no tutorial or tour is on screen
   if (m.chest) L.chest = m.chest; // a keepsake, shown the same way
   redraw();
+  if (location.hash === "#pass") { history.replaceState(null, "", "#locker"); openPass(); } // a tapped notice: the pass, over the Locker
 }
 // Every change saves after a short pause (the server drops anything you don't own).
 function save() {
@@ -393,8 +408,8 @@ export function showGift(played, fix = null) {
   });
   giftView.firstChild.className = "cvbox gfbox";
   giftView.firstChild.innerHTML = `<span class="kick">${esc(g.title)}</span><h2 class="gfmsg">${esc(g.message)}</h2>
-<div class="gfcrates">${g.crates.filter((t) => CRATES[t]).map((t) => `<span class="r-${t}"><span class="lkbox" aria-hidden="true">${crateArt(t)}</span>${esc(CRATES[t].name)}</span>`).join("")}</div>
-<div class="actions"><button type="button" class="btn" data-act="gfOpen">Open them</button><button type="button" class="btn ghost" data-act="gfClose">Later</button></div>`;
+<div class="gfcrates">${Object.keys(CRATES).filter((t) => g.crates.includes(t)).map((t) => { const n = g.crates.filter((x) => x === t).length; return `<span class="r-${t}"><span class="lkbox" aria-hidden="true">${crateArt(t)}</span>${esc(CRATES[t].name)}${n > 1 ? ` ×${n}` : ""}</span>`; }).join("")}</div>
+<div class="actions">${g.crates.length ? `<button type="button" class="btn" data-act="gfOpen">Open them</button><button type="button" class="btn ghost" data-act="gfClose">Later</button>` : `<button type="button" class="btn" data-act="gfClose">Nice</button>`}</div>`;
   bring(giftView);
 }
 
@@ -596,7 +611,7 @@ export function earnedHtml() {
     (g.crate ? `<button type="button" class="gaincrate r-${g.crate}" data-act="cratePop" data-tier="${g.crate}"${can ? "" : " disabled"} aria-label="${CRATES[g.crate].name}: ${done ? "opened" : "open it"}">${done ? crateOpenArt(g.crate) : crateArt(g.crate)}<b>${done ? "Opened" : "Open"}</b></button>` : "") + `</div>`;
 }
 // The Profile tab's Locker tile: how much you own and how many crates wait to be opened (null until it loads).
-export const lockerSummary = () => (L.data ? { have: L.data.owned.filter((id) => ITEMS.has(id)).length, all: LOOT.length, crates: unopened() } : null);
+export const lockerSummary = () => (L.data ? { ...tally(), crates: unopened() } : null);
 // The pass: what it is, the XP bar, every tier hung on a chain (gold up to your tier, iron after), and a footer that
 // claims everything waiting, or else shows the next season-exclusive reward. It opens scrolled to the first tier to
 // claim, or the next one. key: a new opening is drawn fresh; redraws keep the elements, so the bar fills and the list stays put.

@@ -29,6 +29,14 @@
 [data-skin] .home .panel.tabbed { -webkit-backdrop-filter: none; backdrop-filter: none; }
 [data-skin]::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: center bottom / cover no-repeat; }
 
+/* ============ Hidden Falls: a waterfall in the jungle, hibiscus along the bottom, a mown green table ============ */
+[data-skin="falls"] { --bg: #0f332c; --ink: #f4fff4; --mute: #bfe0cd; --amber: #ffc94a; --door: #ff5f7a; --door-hi: #ff8fa3; --panel: rgba(10, 44, 38, .78); --line: rgba(210, 255, 230, .16); --field: rgba(5, 26, 22, .5); --field-line: rgba(210, 255, 230, .3); --ghost-line: rgba(244, 255, 244, .55); --focus: #ffc94a; --pick: #ff5f7a; --pick-line: #ffb0be; --pick-ink: #3a0612; }
+[data-skin="falls"] body { background: #0f332c; } [data-skin="falls"]::after { background-image: url(/skins/falls.svg); }
+[data-skin="falls"] :is(.nm, .st, .ct) { text-shadow: 0 0 2px var(--bg), 0 1px 3px var(--bg), 0 0 7px var(--bg); }
+[data-skin="falls"] .actions:not(.start) { background: var(--panel); border-radius: 14px; }
+[data-skin="falls"] .disc { border: 10px solid #7a5230; background: radial-gradient(circle at 40% 30%, rgba(255, 255, 220, .22), transparent 55%), repeating-linear-gradient(0deg, #4f9a52 0 9px, #478f4b 9px 18px); box-shadow: 0 0 0 2px #3a2414, 0 26px 44px rgba(3, 24, 20, .55), inset 0 0 0 2px rgba(255, 240, 190, .3); }
+[data-skin="falls"] .disc::after { display: none; }
+
 /* ============ Beach Sunset: a teak table on the sand, life-ring seats, the sun going down behind you ============ */
 [data-skin="beach"] { --bg: #1c1336; --ink: #fff3e6; --mute: #e3bfc0; --amber: #ffb04a; --door: #e2483d; --door-hi: #ff7a59;
   --panel: rgba(38, 20, 52, .74); --line: rgba(255, 220, 200, .14); --field: rgba(20, 10, 30, .45); --field-line: rgba(255, 220, 200, .28);

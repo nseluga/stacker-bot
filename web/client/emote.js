@@ -12,7 +12,7 @@ export const lastEmote = (text) => { const g = graphemes(String(text ?? "")).pop
 
 // Fixed phrases sent the same way as an emoji, shown as a speech bubble. The picker shows each as a button.
 // Which ones a player may send is the Locker's, as for pictures (cosmetics.js EMOTES; the server checks).
-export const PHRASES = ["Keep it calm", "Lay it down", "beech", "nudie watch", "not calm enough", "chajo", "cyp", "water", "yes king", "guau"];
+export const PHRASES = ["Keep it calm", "Lay it down", "beech", "nudie watch", "not calm enough", "chajo", "cyp", "water", "yes king", "guau", "cold brew"];
 // Renamed phrases: what an older client may still send → its name now.
 export const RENAMED = { "Go high": "Lay it down" };
 export const isPhrase = (s) => PHRASES.includes(s);
@@ -23,12 +23,12 @@ export const DEFAULT_EMOJI = [NUTS];
 // Picture emotes: a token on the wire, an image (under client/) on screen. A client from before a token shows its text.
 // Which ones a player may send is the Locker's (cosmetics.js EMOTES; the server checks).
 // TODO: more picture emotes (Mic drop, Salty and Big brain were cut; new ones to come).
-export const CUSTOM = { "drop-sack": "emotes/drop-sack.svg" };
+export const CUSTOM = { "drop-sack": "emotes/drop-sack.svg", shaka: "emotes/shaka.svg", "shave ice": "emotes/shave-ice.svg" };
 // Phrases that also animate the sender's avatar while the bubble is up: phrase → [camera.css `.pod.emo-<key>`, an
 // optional glyph floated over the face]. A new phrase gets one too, prototyped first (web/README.md, "Emotes").
 export const ANIMS = {
   "yes king": ["bounce"], beech: ["rage", "💢"], "Keep it calm": ["zen"], "Lay it down": ["slam"], "nudie watch": ["peek"],
-  "not calm enough": ["rattle"], chajo: ["spin"], cyp: ["nod"], water: ["jelly", "💧"], guau: ["reel", "⭐"],
+  "not calm enough": ["rattle"], chajo: ["spin"], cyp: ["nod"], water: ["jelly", "💧"], guau: ["reel", "⭐"], "cold brew": ["brew"], // the can and the rest are brew.js, drawn by render.js
 };
 export const isCustom = (s) => typeof s === "string" && Object.hasOwn(CUSTOM, s);
 

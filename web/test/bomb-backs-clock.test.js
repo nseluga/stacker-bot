@@ -35,9 +35,9 @@ async function client(server) {
 test("bomb animations: Normal free for everyone, Shatter rare, Nuke epic, Milk legendary, the rest from crates", () => {
   const got = Object.fromEntries(BOMBS.map(([k]) => [k, ITEMS.get(`bomb:${k}`)]));
   assert.deepEqual(Object.fromEntries(Object.entries(got).map(([k, it]) => [k, [it.kind, it.name, it.rarity]])),
-    { normal: ["bomb", "Normal", "free"], crack: ["bomb", "Shatter", "rare"], nuke: ["bomb", "Nuke", "epic"], milk: ["bomb", "Milk", "legendary"] });
+    { normal: ["bomb", "Normal", "free"], crack: ["bomb", "Shatter", "rare"], nuke: ["bomb", "Nuke", "epic"], milk: ["bomb", "Milk", "legendary"], coconut: ["bomb", "Coconut", "rare"] });
   assert.deepEqual(LOOT.filter((it) => it.kind === "bomb").map((it) => it.key).sort(), ["crack", "milk", "nuke"]);
-  assert.deepEqual([...BOMB_FX].sort(), ["crack", "milk", "nuke"], "every unlockable one has an animation");
+  assert.deepEqual([...BOMB_FX].sort(), ["coconut", "crack", "milk", "nuke"], "every unlockable one has an animation");
   assert.equal(cleanBomb("nuke", new Set()), "normal", "not owned");
   assert.equal(cleanBomb("nuke", new Set(["bomb:nuke"])), "nuke");
   for (const bad of [null, 5, "flip", "__proto__", "constructor", ""]) assert.equal(cleanBomb(bad, new Set(["bomb:nuke"])), "normal", String(bad));

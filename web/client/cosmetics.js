@@ -29,17 +29,22 @@ const PARTS = {
   mouth: [["none", "None", "free"], ["smile", "Smile", "free"], ["flat", "Flat", "free"], ["grin", "Grin", "common"],
     ["o", "Surprised", "common"], ["smirk", "Smirk", "common"], ["frown", "Frown", "common"], ["tongue", "Tongue", "rare"], ["teeth", "Toothy", "rare"], ["fangs", "Fangs", "epic"]],
   face: [["none", "None", "free"], ["blush", "Blush", "common"],
-    ["freckles", "Freckles", "common"], ["bandaid", "Band-aid", "common"], ["mustache", "Mustache", "rare"], ["beard", "Beard", "rare"], ["scar", "Scar", "rare"], ["paint", "War paint", "epic"]],
+    ["freckles", "Freckles", "common"], ["bandaid", "Band-aid", "common"], ["mustache", "Mustache", "rare"], ["beard", "Beard", "rare"], ["scar", "Scar", "rare"], ["paint", "War paint", "epic"],
+    ["sunscreen", "Sunscreen nose", "rare"], ["hibiscus", "Hibiscus", "epic"]],
   hair: [["none", "None", "free"], ["short", "Short", "free"], ["part", "Side part", "common"],
     ["long", "Long", "free"], ["buzz", "Buzz", "common"], ["bun", "Bun", "rare"], ["mohawk", "Mohawk", "rare"], ["afro", "Afro", "rare"], ["pigtails", "Pigtails", "rare"], ["spiky", "Spiky", "epic"], ["flame", "Flame", "legendary"]],
   hairColor: [["black", "Black", "free"], ["brown", "Brown", "free"], ["blonde", "Blonde", "free"], ["ginger", "Ginger", "free"], ["grey", "Grey", "free"],
-    ["pink", "Pink", "rare"], ["blue", "Blue", "rare"], ["green", "Green", "rare"], ["violet", "Violet", "epic"]],
+    ["pink", "Pink", "rare"], ["blue", "Blue", "rare"], ["green", "Green", "rare"], ["violet", "Violet", "epic"],
+    ["sunset", "Sunset", "rare"]],
   outfit: [["plain", "Plain", "free"], ["redtee", "Red tee", "free"], ["bluetee", "Blue tee", "free"], ["hoodie", "Hoodie", "free"],
-    ["stripes", "Sailor", "common"], ["overalls", "Overalls", "common"], ["hawaiian", "Hawaiian", "rare"], ["jersey", "Jersey", "rare"], ["suit", "Suit", "rare"], ["labcoat", "Lab coat", "epic"], ["tux", "Tuxedo", "epic"], ["armor", "Armor", "epic"], ["floatie", "Pool floatie", "epic"], ["robe", "Royal robe", "legendary"]],
+    ["stripes", "Sailor", "common"], ["overalls", "Overalls", "common"], ["hawaiian", "Hawaiian", "rare"], ["jersey", "Jersey", "rare"], ["suit", "Suit", "rare"], ["labcoat", "Lab coat", "epic"], ["tux", "Tuxedo", "epic"], ["armor", "Armor", "epic"], ["floatie", "Pool floatie", "epic"], ["robe", "Royal robe", "legendary"],
+    ["lei", "Flower lei", "rare"]],
   hat: [["none", "None", "free"],
-    ["beanie", "Beanie", "common"], ["cap", "Cap", "common"], ["backcap", "Backwards cap", "common"], ["party", "Party hat", "common"], ["chef", "Chef", "rare"], ["cowboy", "Cowboy", "rare"], ["tophat", "Top hat", "rare"], ["propeller", "Propeller", "rare"], ["tricorn", "Tricorn", "epic"], ["horns", "Horns", "epic"], ["halo", "Halo", "epic"], ["crown", "Crown", "legendary"], ["frostcrown", "Frost crown", "legendary"], ["sharkcap", "North Shore cap", "legendary"]],
+    ["beanie", "Beanie", "common"], ["cap", "Cap", "common"], ["backcap", "Backwards cap", "common"], ["party", "Party hat", "common"], ["chef", "Chef", "rare"], ["cowboy", "Cowboy", "rare"], ["tophat", "Top hat", "rare"], ["propeller", "Propeller", "rare"], ["tricorn", "Tricorn", "epic"], ["horns", "Horns", "epic"], ["halo", "Halo", "epic"], ["crown", "Crown", "legendary"], ["frostcrown", "Frost crown", "legendary"], ["sharkcap", "North Shore cap", "legendary"],
+    ["straw", "Straw hat", "common"], ["visor", "Sun visor", "common"], ["palm", "Palm tree", "rare"], ["sunflower", "Sunflower bucket", "epic"]],
   glasses: [["none", "None", "free"],
-    ["round", "Round", "common"], ["shades", "Shades", "common"], ["eyepatch", "Eye patch", "rare"], ["goggles", "Goggles", "rare"], ["3d", "3D glasses", "rare"], ["starry", "Star shades", "epic"], ["monocle", "Monocle", "epic"], ["pixel", "Pixel shades", "legendary"]],
+    ["round", "Round", "common"], ["shades", "Shades", "common"], ["eyepatch", "Eye patch", "rare"], ["goggles", "Goggles", "rare"], ["3d", "3D glasses", "rare"], ["starry", "Star shades", "epic"], ["monocle", "Monocle", "epic"], ["pixel", "Pixel shades", "legendary"],
+    ["snorkel", "Snorkel", "common"], ["plumeria", "Plumeria shades", "rare"]],
 };
 
 // Premade skins: [key, name, rarity, hat?]. hat false: it already wears one, so the hat slot is off.
@@ -47,7 +52,8 @@ const BASES = [["plain", "Default", "free", true], ["plainlong", "Default (long 
   ["frog", "Frog", "rare", true], ["cat", "Cat", "rare", true], ["duck", "Duck", "rare", true], ["ghost", "Ghost", "rare", true], ["doctor", "Doctor", "rare", true],
   ["zombie", "Zombie", "epic", true], ["skeleton", "Skeleton", "epic", true], ["alien", "Alien", "epic", true], ["shark", "Shark", "epic", true], ["cowboy", "Cowboy", "epic", false], ["wizard", "Wizard", "epic", false], ["princess", "Princess", "epic", false], ["witch", "Witch", "epic", false],
   ["vampire", "Vampire", "legendary", true], ["robot", "Robot", "legendary", true], ["athena", "Athena", "legendary", false],
-  ["bug", "Bug", "legendary", true], ["myco", "Myco", "legendary", false], ["cinnamon", "Cinnamon Roll", "legendary", true]];
+  ["bug", "Bug", "legendary", true], ["myco", "Myco", "legendary", false], ["cinnamon", "Cinnamon Roll", "legendary", true],
+  ["surfer", "Surfer", "epic", true], ["pineapple", "Pineapple", "epic", false], ["volcano", "Volcano", "legendary", false], ["luau", "Luau", "legendary", false]];
 
 // Decks. Each themes the face cards (J Q K A 2) of all four suits; you unlock it a suit at a time.
 // { key, name, blurb, suits?, cards?, about? }: suits names the deck's take on ♠ ♣ ♦ ♥ (default: the suit names);
@@ -108,12 +114,13 @@ export const RANK_NAMES = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K
 // [key, name, rarity]; "patio" is the default (no data-skin attribute). Light and Dark are the plain ones: no scene, free to all.
 export const BACKGROUNDS = [["patio", "Patio", "free"], ["light", "Light", "free"], ["dark", "Dark", "free"], ["notebook", "Notebook", "common"],
   ["beach", "Beach Sunset", "epic"], ["alpine", "Alpine", "epic"], ["rooftop", "Rooftop", "rare"], ["moon", "Moon", "rare"], ["pool", "Pool Float", "epic"],
-  ["casino", "Casino", "legendary"]];
+  ["casino", "Casino", "legendary"], ["falls", "Hidden Falls", "epic"]];
 // Emotes: [token, name, rarity]. The token is what goes on the wire: a picture (client/emote.js CUSTOM draws it) or
 // a phrase (client/emote.js PHRASES). Typed emoji and messages are not items: always free.
 export const EMOTES = [["Keep it calm", "Keep it calm", "free"], ["Lay it down", "Lay it down", "free"], ["not calm enough", "not calm enough", "free"],
   ["beech", "beech", "rare"], ["chajo", "chajo", "epic"], ["cyp", "cyp", "rare"], ["water", "water", "epic"], ["nudie watch", "nudie watch", "rare"],
-  ["drop-sack", "Drop sack", "rare"], ["yes king", "yes king", "epic"], ["guau", "guau", "epic"]];
+  ["drop-sack", "Drop sack", "rare"], ["yes king", "yes king", "epic"], ["guau", "guau", "epic"],
+  ["shave ice", "Shave ice", "common"], ["shaka", "Shaka", "rare"], ["cold brew", "Cold brew", "legendary"]];
 // TODO: more picture emotes (Mic drop, Salty and Big brain were cut; new ones to come).
 
 // Bomb animations: what everyone at the table sees when you play a bomb (client/bombfx.js; milk is
@@ -122,7 +129,8 @@ export const EMOTES = [["Keep it calm", "Keep it calm", "free"], ["Lay it down",
 export const BOMBS = [["normal", "Normal", "free", "The bomb drops onto the pile with a shake and its Bomb tag. Everyone has it."],
   ["crack", "Shatter", "rare", "It slams down and the table cracks apart."],
   ["nuke", "Nuke", "epic", "A drop, a flash and a mushroom cloud."],
-  ["milk", "Milk", "legendary", "A milk carton falls on the table and bursts, right onto the screen."]];
+  ["milk", "Milk", "legendary", "A milk carton falls on the table and bursts, right onto the screen."],
+  ["coconut", "Coconut", "rare", "A coconut drops onto the pile and cracks open."]];
 
 // Kept from before the Locker: what was free to everyone before it (the four scenes, the phrases, Drop sack, yes king and
 // the Wide eyes, Grin, Blush and Side part) stays
@@ -133,12 +141,20 @@ export const KEPT = new Set(["bg:notebook", "bg:beach", "bg:alpine", "bg:rooftop
   "emote:yes king", "eyes:wide", "mouth:grin", "face:blush", "hair:part"]);
 
 // Stacker Pass items: only from that season's pass, never from a crate. id → season ("YYYY-MM").
-export const EXCLUSIVE = { "hat:frostcrown": "2026-12" };
+export const EXCLUSIVE = { "hat:frostcrown": "2026-12", "base:luau": "2027-01" };
+
+// New items with a date: the Pacific day crates start to hold each one (and fragments and trades with them: LOOT). A
+// pass item listed here is on its season's pass first and joins the crates when that season is over.
+const CRATES_FROM = {
+  "2027-01-15": ["hat:straw", "hat:visor", "glasses:snorkel", "emote:shave ice", "hat:palm", "bomb:coconut", "base:pineapple", "base:volcano"],
+  "2027-02-01": ["emote:shaka", "hairColor:sunset", "face:sunscreen", "glasses:plumeria", "outfit:lei", "hat:sunflower", "face:hibiscus", "base:surfer", "bg:falls", "emote:cold brew"],
+};
 
 // Auras: an item that changes the table around whoever wears it, in the lobby and in game, for everyone there
 // (render.js; style.css "Frost aura"). Some legendaries get one; every Stacker Pass's last tier item always does
 // (test/aura.test.js holds that). id → aura key. "frost": the wearer's quarter of the table ices over with icicles; they stand on ice, snow on their shoulders.
-export const AURAS = { "hat:frostcrown": "frost" };
+// "bloom": the same quarter in flowers and leaves, petals drifting off it.
+export const AURAS = { "hat:frostcrown": "frost", "base:luau": "bloom" };
 // The aura a look (render.js avatar: a look object, a premade skin key, or null) wears, or null.
 export function auraOf(look) {
   if (!look) return null;
@@ -151,8 +167,8 @@ export function auraOf(look) {
 // Given to one person, never dropped or listed for anyone else (server/index.js KEEPSAKES hands it out).
 export const PERSONAL = new Set(["base:bug", "base:myco", "base:cinnamon", "hat:sharkcap", "deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3"]);
 
-// id → { id, kind: "part" | "base" | "deck" | "bg" | "emote" | "bomb", slot?, key, name, rarity, exclusive? }; a deck piece also
-// has theme and suit.
+// id → { id, kind: "part" | "base" | "deck" | "bg" | "emote" | "bomb", slot?, key, name, rarity, exclusive?, from?, shows? }; a deck piece also
+// has theme and suit. from: the day crates start to hold it (CRATES_FROM); shows: the day the Locker starts to list it.
 export const ITEMS = new Map();
 for (const [slot, list] of Object.entries(PARTS)) for (const [key, name, rarity] of list) ITEMS.set(`${slot}:${key}`, { id: `${slot}:${key}`, kind: "part", slot, key, name, rarity });
 for (const [key, name, rarity, hat] of BASES) ITEMS.set(`base:${key}`, { id: `base:${key}`, kind: "base", key, name, rarity, hat });
@@ -166,6 +182,7 @@ for (const [key, name, rarity] of EMOTES) ITEMS.set(`emote:${key}`, { id: `emote
 for (const [key, name, rarity, blurb] of BOMBS) ITEMS.set(`bomb:${key}`, { id: `bomb:${key}`, kind: "bomb", key, name, rarity, blurb });
 for (const [id, season] of Object.entries(EXCLUSIVE)) ITEMS.get(id).exclusive = season;
 for (const id of PERSONAL) ITEMS.get(id).personal = true;
+for (const [day, ids] of Object.entries(CRATES_FROM)) for (const id of ids) ITEMS.get(id).from = ITEMS.get(id).shows = day;
 export const deckId = (theme, suit) => `deck:${theme}:${suit}`;
 // A deck's four pieces, which of them you hold, and whether you hold them all (then you can play with it).
 export const deckPieces = (theme) => [0, 1, 2, 3].map((s) => deckId(theme, s));
@@ -232,7 +249,18 @@ export const OLD_TIERS = { win: "common", second: "common", pack: "common" };
 // A real tier name (not "constructor" or anything else off Object.prototype).
 export const isTier = (tier) => typeof tier === "string" && Object.hasOwn(CRATES, tier);
 // What a crate can hold: every item that isn't free, a Stacker Pass exclusive or personal.
-export const LOOT = [...ITEMS.values()].filter((it) => it.rarity !== "free" && !it.exclusive && !it.personal);
+// It grows by itself: stockCrates(day) adds the dated items (CRATES_FROM) that are out by that Pacific day. The server
+// calls it before it answers a Locker or trade message, the page when its locker comes (`day`); until then, undated only.
+export const LOOT = [];
+let today = "";
+export function stockCrates(day = "") {
+  if (day === today && LOOT.length) return;
+  today = day;
+  LOOT.splice(0, LOOT.length, ...[...ITEMS.values()].filter((it) => it.rarity !== "free" && !it.exclusive && !it.personal && (!it.from || day >= it.from)));
+}
+stockCrates();
+// Whether the Locker may list an item yet: a new one stays a secret until its day.
+export const isOut = (it) => !it.shows || today >= it.shows;
 export const DECK_LOOT = LOOT.filter((it) => it.kind === "deck");
 // Whether fragments can unlock an item: anything a crate can hold.
 export const craftable = (id) => LOOT.includes(ITEMS.get(id));
@@ -321,7 +349,18 @@ export const PASSES = {
     { item: "outfit:hawaiian" }, { crate: "common" }, { item: "hat:tophat" }, { crate: "rare" }, { item: "base:alien" },
     { item: "eyes:hearts" }, { crate: "epic" }, { item: "glasses:monocle" }, { crate: "legendary" }, { item: "hat:frostcrown" },
   ] },
+  // Season 2: flowers and the outdoors in Hawaii.
+  "2027-01": { tiers: [
+    { item: "emote:shaka" }, { crate: "common" }, { item: "hairColor:sunset" }, { crate: "common" }, { item: "face:sunscreen" },
+    { crate: "rare" }, { crate: "common" }, { item: "glasses:plumeria" }, { crate: "rare" }, { crate: "epic" },
+    { crate: "common" }, { item: "outfit:lei" }, { crate: "rare" }, { crate: "common" }, { item: "hat:sunflower" },
+    { crate: "common" }, { crate: "rare" }, { item: "face:hibiscus" }, { crate: "common" }, { item: "base:surfer" },
+    { crate: "rare" }, { crate: "common" }, { crate: "epic" }, { crate: "rare" }, { item: "bg:falls" },
+    { crate: "common" }, { crate: "rare" }, { item: "emote:cold brew" }, { crate: "legendary" }, { item: "base:luau" },
+  ] },
 };
+// A pass's own items show from its first day.
+for (const [season, { tiers }] of Object.entries(PASSES)) for (const { item } of tiers) if (ITEMS.get(item)?.from || ITEMS.get(item)?.exclusive) ITEMS.get(item).shows = `${season}-01`;
 const PLAIN_TRACK = Array.from({ length: 30 }, (_, i) => ({ crate: (i + 1) % 10 === 0 ? "epic" : (i + 1) % 3 === 0 ? "rare" : "common" }));
 // The number players see: December 2026 is Season 1 (the ladder's season line, render.js sn, counts the same way).
 export function seasonNo(season) { const [y, m] = season.split("-").map(Number); return (y - 2026) * 12 + m - 11; }

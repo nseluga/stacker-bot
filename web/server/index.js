@@ -19,7 +19,7 @@ import { isEmote, isPhrase, isCustom, isText, NUTS, RENAMED } from "../client/em
 import { openGames } from "./games.js";
 import { ahead, openLeaderboard } from "./leaderboard.js";
 import { openLocker } from "./locker.js";
-import { KEEP_SEASON, SORRY, WATCHED, WATCH_MS, XP, dayOf, hourOf, rollDrop, seasonOf } from "../client/cosmetics.js";
+import { ITEMS, KEEP_SEASON, SORRY, WATCHED, WATCH_MS, XP, dayOf, hourOf, rollDrop, seasonNo, seasonOf, stockCrates } from "../client/cosmetics.js";
 import { makePusher } from "./push.js";
 import { openRecaps, recapView } from "./recap.js";
 import { unsafeName, maskText } from "./names.js";
@@ -114,6 +114,10 @@ const GIFT = { key: "xmas-s1", crates: ["common", "rare", "epic"], title: "Seaso
 export const NOTICE = { key: SORRY.key, season: 2, title: SORRY.title, body: (fix) => [SORRY.bug,
   [SORRY.count(fix), SORRY.effect(fix)].filter(Boolean).join(" ") + SORRY.moves(fix).map(([name, a, b]) => `\n${name}: ${a ? `${a} → ` : ""}${b}`).join(""),
   SORRY.close, SORRY.crate].join("\n\n") };
+
+// The Season 2 opening, to every phone with the app: once each, on the first of these Pacific days it can be delivered
+// (remindCrates). Tapping it opens the Stacker Pass.
+export const NEW_YEAR = { key: "season-2027-01", from: "2027-01-01", to: "2027-01-03", title: "Happy New Year! Season 2 has started", body: "Check out the new rewards on the Stacker Pass." };
 
 const wire = (action) => (action === PASS ? PASS : action.cards);
 const wireKey = (w) => (w === PASS ? PASS : w.join(","));
@@ -441,6 +445,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     if (online.has(pid)) return { status: "online" };
     return devicesOf(pid).length ? { status: "offline", push: true } : { status: "offline" };
   };
+  // What a Locker answer carries (PROTOCOL.md, "Locker"). day: the Pacific day, which decides the items that are out.
+  const lockerMsg = (pid) => ({ type: "locker", ...locker.get(pid, seasonOf(now())), day: dayOf(now()) });
   // ---- Phone push: invites to a friend whose app is closed, and crates waiting ----
   // Resolves to whether any device got it.
   const notify = async (pid, msg) => (await Promise.all(devicesOf(pid).map(async ({ token, platform }) => {
@@ -449,13 +455,20 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     return r === "ok";
   }))).includes(true);
   // The day's crate notice, at most one a day per player and only from 5 to 9 pm Pacific (US evening, morning in East
-  // Asia). A gift not collected yet takes the daily crate's place, once. Nobody hears about a daily crate they already
-  // have, or after a week away. ponytail: one hour for everyone; store each phone's time zone if other regions grow.
+  // Asia). The New Year one goes first, from 10 am, even to someone long away. A gift not collected yet takes the daily
+  // crate's place, once. Nobody hears about a daily crate they already have, or after a week away. ponytail: one hour for everyone; store each phone's time zone if other regions grow.
   function remindCrates() {
-    const t = now(), day = dayOf(t), hour = hourOf(t);
-    if (!push || hour < 17 || hour >= 21) return;
+    const t = now(), day = dayOf(t), hour = hourOf(t), newYear = day >= NEW_YEAR.from && day <= NEW_YEAR.to;
+    if (!push || hour < (newYear ? 10 : 17) || hour >= 21) return;
     for (const pid of board.pushIds()) {
       if (online.has(pid) || !devicesOf(pid).length || locker.toldOn(pid, day)) continue;
+      if (newYear && !locker.toldNotice(pid, NEW_YEAR.key)) {
+        locker.told(pid, day, null, t);
+        notify(pid, { title: NEW_YEAR.title, body: NEW_YEAR.body, data: { open: "#pass" } })
+          .then((ok) => ok && !closed && locker.told(pid, day, null, t, NEW_YEAR.key)); // never arrived: again the next day
+        continue;
+      }
+      if (hour < 17) continue;
       const fix = notice && !locker.toldNotice(pid, notice.key) && fixOf(pid);
       if (fix) {
         locker.told(pid, day, null, t);
@@ -573,7 +586,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         toPid(pid, tradesMsg(pid));
         if (!online.get(pid)?.has(ws) && pid === m.pid) sendTo(ws, tradesMsg(pid)); // this socket never said who it is
         if (traded) {
-          const msg = { type: "locker", ...locker.get(pid, seasonOf(now())), traded: { with: tradeName(pid === o.from ? o.to : o.from), got: pid === o.from ? o.get : o.give, gotFrags: pid === o.from ? o.getFrags : o.giveFrags } };
+          const msg = { ...lockerMsg(pid), traded: { with: tradeName(pid === o.from ? o.to : o.from), got: pid === o.from ? o.get : o.give, gotFrags: pid === o.from ? o.getFrags : o.giveFrags } };
           toPid(pid, msg);
           if (pid === m.pid && !online.get(pid)?.has(ws)) sendTo(ws, msg);
           showLook(pid); // something they wore may have left them
@@ -1487,6 +1500,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     ws.on("message", async (data) => {
       try {
         board.roll(); // one comparison; the season turns on time, not at the next hourly tick
+        stockCrates(dayOf(now())); // likewise: a dated item is in the crates from midnight
         recaps.build(board.finals);
         let m;
         try {
@@ -1524,7 +1538,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (!okPid(m.pid)) return fail(ws, "bad pid");
           const n = board.season - 1, due = !!recaps.of(n, m.pid)?.crate && !locker.giftDone(m.pid, stackedKey(n));
           if (due) locker.grant(m.pid, "epic", now(), null, stackedKey(n));
-          return sendTo(ws, { type: "locker", ...locker.get(m.pid, seasonOf(now())), stacked: due });
+          return sendTo(ws, { ...lockerMsg(m.pid), stacked: due });
         }
         // Referrals (PROTOCOL.md, "Locker"): a new player names who invited them; both get a Legendary crate.
         if (m.type === "refer") {
@@ -1534,10 +1548,10 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (!by || by.startsWith("bot:")) return fail(ws, "no player goes by that name");
           if (by === m.pid) return fail(ws, "you can't invite yourself");
           if (locker.referredBy(m.pid) || board.profile(m.pid).played) return fail(ws, "invites are for new players");
-          const paid = locker.refer(m.pid, by, promo ? 0 : REF_CAP, now()), season = seasonOf(now()), name = promo ? "" : board.lastNameOf(by) ?? m.name.trim();
-          sendTo(ws, { type: "locker", ...locker.get(m.pid, season), referred: true, gift: { title: "Welcome to Stacker", message: promo ? `Code ${PROMO.toUpperCase()} worked. Here's a Legendary crate.` : `${name} invited you. Here's a Legendary crate.`, crates: ["legendary"] } });
+          const paid = locker.refer(m.pid, by, promo ? 0 : REF_CAP, now()), name = promo ? "" : board.lastNameOf(by) ?? m.name.trim();
+          sendTo(ws, { ...lockerMsg(m.pid), referred: true, gift: { title: "Welcome to Stacker", message: promo ? `Code ${PROMO.toUpperCase()} worked. Here's a Legendary crate.` : `${name} invited you. Here's a Legendary crate.`, crates: ["legendary"] } });
           if (paid && !online.has(by)) notify(by, { title: "You have a gift crate", body: "A new player joined with your link. Tap to open your Legendary crate.", data: { open: "#locker" } });
-          if (paid) for (const s of online.get(by) ?? []) sendTo(s, { type: "locker", ...locker.get(by, season), gift: { title: "Your invite worked", message: "A new player joined with your link. Here's a Legendary crate.", crates: ["legendary"] } });
+          if (paid) for (const s of online.get(by) ?? []) sendTo(s, { ...lockerMsg(by), gift: { title: "Your invite worked", message: "A new player joined with your link. Here's a Legendary crate.", crates: ["legendary"] } });
           return;
         }
         // Where a new player came from (?src= tag, "ios-app", "android-app" or "direct"); first touch only, no reply.
@@ -1554,7 +1568,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (m.type === "locker" || m.type === "openCrate" || m.type === "craft" || m.type === "claimTier" || m.type === "setLook") {
           if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64) return fail(ws, "bad pid");
           const season = seasonOf(now());
-          const reply = (extra = {}) => sendTo(ws, { type: "locker", ...locker.get(m.pid, season), ...extra });
+          const reply = (extra = {}) => sendTo(ws, { ...lockerMsg(m.pid), ...extra });
           if (m.type === "openCrate") {
             const r = locker.open(m.pid, m.tier, crateRandom, now());
             if (r.error) return fail(ws, r.error);
@@ -1598,6 +1612,14 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
           if (m.type === "locker" && gift && !locker.giftDone(m.pid, gift.key)) {
             for (const tier of gift.crates) locker.grant(m.pid, tier, now(), null, gift.key);
             extra.gift = { title: gift.title, message: gift.message, crates: gift.crates };
+          }
+          // Pass rewards reached last season and never claimed: they go in by themselves, told in the same popup as a gift.
+          const rest = m.type === "locker" && !extra.gift && locker.claimRest(m.pid, season, now());
+          if (rest) {
+            const names = rest.items.map((id) => ITEMS.get(id).name), n = rest.crates.length;
+            if (n) names.push(n === 1 ? "a crate" : `${n} crates`);
+            const got = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "fragments";
+            extra.gift = { title: `Your Season ${seasonNo(season) - 1} rewards`, message: `You left some on the Stacker Pass, so we added them: ${got}.`, crates: rest.crates };
           }
           // keepsake: one or a list; a reply carries at most one chest, the next comes on the next ask.
           const named = m.type === "locker" && board.nameOf(m.pid)?.trim().toLowerCase();

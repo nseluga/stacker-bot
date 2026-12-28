@@ -122,7 +122,7 @@ test("phone notice: a newcomer gets one; a crate already taken or no recap means
   await ready(ws, ZED);
   for (const [token, pid] of [["aa", ZED], ["bb", NEW], ["cc", "a-stranger-000"]]) ws.send(JSON.stringify({ type: "pushToken", pid, token: token.repeat(32) }));
   await ws.ask({ type: "claimStacked", pid: ZED }, "locker");
-  clock.t = Date.UTC(2027, 0, 4, 2); // 6 pm Pacific on the 3rd
+  clock.t = Date.UTC(2027, 0, 5, 2); // 6 pm Pacific on the 4th, the New Year notice over
   s.remindCrates();
   await wait(50);
   assert.deepEqual(sent.filter(([, t]) => /Stacked/.test(t)).map(([k]) => k), ["bb"]);

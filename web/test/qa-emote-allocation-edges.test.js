@@ -133,12 +133,12 @@ test("catalog: removed pictures gone everywhere; rarities valid; every non-free 
   for (const id of ["emote:mic-drop", "emote:salt", "emote:big-brain"]) assert.ok(!ITEMS.has(id), id);
   for (const f of ["mic-drop", "salt", "big-brain"]) assert.ok(!existsSync(new URL(`../client/emotes/${f}.svg`, import.meta.url)), f);
   assert.ok(existsSync(new URL("../client/emotes/drop-sack.svg", import.meta.url)));
-  assert.deepEqual(Object.keys(CUSTOM), ["drop-sack"]);
+  assert.deepEqual(Object.keys(CUSTOM), ["drop-sack", "shaka", "shave ice"]);
   for (const [, , r] of EMOTES) assert.ok(r === "free" || RARITIES.includes(r));
   assert.deepEqual(PHRASES.slice().sort(), EMOTES.filter(([k]) => !CUSTOM[k]).map(([k]) => k).sort(), "every phrase is an item and vice versa");
   assert.ok(!PHRASES.includes("Go high"));
   const loot = new Set(LOOT.map((i) => i.id));
-  const unreachable = [...ITEMS.values()].filter((it) => it.rarity !== "free" && !it.exclusive && !it.personal && !loot.has(it.id)).map((i) => i.id);
+  const unreachable = [...ITEMS.values()].filter((it) => it.rarity !== "free" && !it.exclusive && !it.personal && !it.from && !loot.has(it.id)).map((i) => i.id);
   assert.deepEqual(unreachable, [], "non-free, non-exclusive items missing from crate loot");
   for (const id of KEPT) assert.ok(ITEMS.has(id) && ITEMS.get(id).rarity !== "free", id);
   for (const id of ["bg:patio", "emote:Keep it calm", "emote:Lay it down", "emote:not calm enough"]) assert.equal(ITEMS.get(id).rarity, "free", id);
