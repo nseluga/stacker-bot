@@ -38,6 +38,8 @@ const RANK_IX = { J: 8, Q: 9, K: 10, A: 11, 2: 12 };
 // The engine card a cards-map key stands for: "0:J" → J♠.
 const faceCard = (ck) => { const [s, r] = ck.split(":"); return card(RANK_IX[r], +s); };
 // The bust a part's tile shows: a neutral mannequin wearing just that part, cropped to where the part is.
+// A slot's parts to list: a personal one (PERSONAL) shows only to whoever holds it.
+const listedParts = (slot) => partsOf(slot).filter((it) => !it.personal || owned().has(it.id));
 const MANNEQUIN = { base: "custom", skin: "light", eyes: "dots", mouth: "smile", face: "none", hair: "none", hairColor: "brown", outfit: "plain", hat: "none", glasses: "none" };
 const CROP = { skin: "6 4 52 52", eyes: "14 16 36 30", mouth: "14 20 36 30", face: "12 16 40 34", glasses: "12 16 40 30", hair: "4 -2 56 56", hairColor: "8 2 48 44", hat: "4 -6 56 52", outfit: "0 18 64 46" };
 // Bomb animations' icons: four cards under a BOMB stamp (normal), a table cracking (shatter), a mushroom cloud (nuke),
@@ -126,11 +128,11 @@ function buildPane() {
   const slots = `<div class="lkslots">${SLOTS.map((s) => `<button type="button" data-act="lkSlot" data-slot="${s}" aria-pressed="${L.slot === s}">${SLOT_NAME[s]}</button>`).join("")}</div>`;
   const skinNote = look.base !== "custom" && !["hat", "glasses"].includes(L.slot) ? `<p class="aside">You're wearing a premade skin. Picking a part here switches you to your own build.</p>` : "";
   const hatNote = L.slot === "hat" && !hatAllowed(look) ? `<p class="aside">This skin already wears a hat.</p>` : "";
-  return slots + skinNote + hatNote + `<div class="lkgrid" data-key="${L.slot}">${byRarity(partsOf(L.slot)).map((it) => tile(it.id, { on: look[L.slot] === it.key && (look.base === "custom" || ["hat", "glasses"].includes(L.slot)) })).join("")}</div>`;
+  return slots + skinNote + hatNote + `<div class="lkgrid" data-key="${L.slot}">${byRarity(listedParts(L.slot)).map((it) => tile(it.id, { on: look[L.slot] === it.key && (look.base === "custom" || ["hat", "glasses"].includes(L.slot)) })).join("")}</div>`;
 }
 function skinsPane() {
   const look = L.draft;
-  const row = (slot) => `<h3 class="kick">${SLOT_NAME[slot]}</h3><div class="lkgrid small">${byRarity(partsOf(slot)).map((it) => tile(it.id, { on: look[slot] === it.key, label: false })).join("")}</div>`;
+  const row = (slot) => `<h3 class="kick">${SLOT_NAME[slot]}</h3><div class="lkgrid small">${byRarity(listedParts(slot)).map((it) => tile(it.id, { on: look[slot] === it.key, label: false })).join("")}</div>`;
   return `<p class="aside">A premade skin instead of your own build. Hats and glasses still go on top.</p><div class="lkgrid">${byRarity(bases().filter((it) => !it.personal || owned().has(it.id))).map((it) => tile(it.id, { on: look.base === it.key, act: "lkBase" })).join("")}</div>` +
     (hatAllowed(look) ? row("hat") : "") + row("glasses");
 }

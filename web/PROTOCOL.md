@@ -126,7 +126,7 @@ Cosmetics are data in `client/cosmetics.js` (shared by server and browser), draw
 - Decks: `THEMES` in `client/cosmetics.js` (Sports, Animals, Places), each theming the J Q K A 2 of all four
   suits (`client/card-full.js` draws them). A deck comes in four pieces, its suits, pulled from crates like any other
   item. Seed 0 (the Mudd deck) is personal (`PERSONAL`): only its keepsake gives it, and the Locker lists it only to
-  whoever holds a piece; others see it when its owner hosts.
+  whoever holds a piece; others see it when its owner hosts. Personal skins and avatar parts work the same way.
 - Fragments (wild cards): any crate item you already hold, suit or not, turns into fragments (`FRAGMENTS`) when it
   comes again, and `craft` unlocks any missing crate item for `CRAFT_COST` fragments (tap a locked tile in the
   Locker). Fragments also come from a pass item you already hold. Every themed card keeps the standard

@@ -100,7 +100,8 @@ export const KEEPSAKES = [{ key: "w-bug", name: "w", items: ["base:bug"], tier: 
   { key: "macarena-casino", name: "macarena extra slowed", items: ["bg:casino"], tier: "legendary", title: "A gift for you", message: "the Casino, on the house" },
   { key: "macarena-baseball", name: "macarena extra slowed", items: ["deck:cms:2"], tier: "epic", title: "A gift for you", message: "baseball, to go with your track" },
   // Nate's own (Seed 0): the Mudd deck and Myco, keyed to his season name.
-  { key: "seed0-mudd", name: "tomwell bagworth", items: ["deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3", "base:myco"], tier: "legendary", title: "Seed 0", message: "four years at mudd, one deck" }];
+  { key: "seed0-mudd", name: "tomwell bagworth", items: ["deck:mudd:0", "deck:mudd:1", "deck:mudd:2", "deck:mudd:3", "base:myco"], tier: "legendary", title: "Seed 0", message: "four years at mudd, one deck" },
+  { key: "marsz-sharkcap", name: "marsz", items: ["hat:sharkcap"], tier: "legendary", title: "A gift for you", message: "straight from the North Shore" }];
 const REF_CAP = 10; // invites that pay the inviter a crate, per player code ever
 // The universal code said at the end of every video: typed where a new player names who invited them, it gives the
 // same Legendary crate, with no inviter to pay. Reserved as a name so no player can claim it.

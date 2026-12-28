@@ -25,7 +25,7 @@ test("every Locker grid is sorted by rarity and keeps all its items", () => {
   open("lkTab", { tab: "build" });
   for (const slot of SLOTS) {
     open("lkSlot", { slot });
-    assert.equal(grids(slot).length, [...ITEMS.values()].filter((it) => it.slot === slot).length, slot);
+    assert.equal(grids(slot).length, [...ITEMS.values()].filter((it) => it.slot === slot && !it.personal).length, slot);
   }
   for (const [tab, kind] of [["skins", "base"], ["scenes", "bg"], ["emotes", "emote"], ["bombs", "bomb"]]) {
     open("lkTab", { tab });
