@@ -11,7 +11,7 @@
 .lkmeta h2 { margin-bottom: .2rem; }
 /* Two equal pill columns, so the Stacker Pass keeps its width when the crate pill is gone (on the Crates tab, or no crates). */
 .lkmeta .actions { margin-top: .6rem; gap: 8px; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 22rem; }
-.lkmeta .lkpill { min-height: 38px; padding: .35rem 1rem; font-size: .85rem; }
+.lkmeta .lkpill { min-width: max-content; min-height: 38px; padding: .35rem 1rem; font-size: .85rem; }
 /* the way back to Profile (extras.css .backlink), over the panel's top-left corner */
 .lkback { max-width: 860px; margin: 0 auto 8px; }
 
