@@ -1830,7 +1830,7 @@ const targets = (at) => (at ? [...document.querySelectorAll(at.startsWith("seat"
 function updateCoach() {
   const c = coachNow();
   // A table link or notification tapped under the new-version popup: it goes back to waiting for home.
-  if (S.gate?.kind === "store" && !route().home) (S.store = S.gate.version), (S.gate = null), drawGate();
+  if (S.gate?.kind === "store" && !route().home) (S.store ??= S.gate.version), (S.gate = null), drawGate();
   // A waiting gift popup (locker.js) shows on home only, once the tutorial and the tour are over: never over a table or
   // a friend's invite.
   if (!c && S.tour === null && !S.quick && !S.gate && !S.joined && !S.pending && route().home && location.hash !== "#tutorial") {
@@ -1993,12 +1993,13 @@ ota?.addListener?.("updateAvailable", (e) => otaReady(e?.bundle));
 ota?.getNextBundle?.().then(otaReady).catch(() => {}); // downloaded before this listener existed
 addEventListener("hashchange", otaApply);
 // iOS app: a newer shell on the App Store gets a popup (over-the-air updates cannot change the shell), once per version
-// per launch. Checked on launch and on every return to the app, which iOS can keep in memory for days; updateCoach
-// shows it once home is calm. t= makes each URL new: Apple lets phones and its own caches keep an answer for a day.
+// per launch. Checked on launch, on every return to the app (iOS can keep it in memory for days) and every 10 minutes
+// while it stays open; updateCoach shows it once home is calm. t= makes each URL new: Apple lets phones
+// and its own caches keep an answer for a day.
 // Not on Android: the App Store's version number says nothing about the one on Google Play.
 let storeSeen = null;
 const storeCheck = () => Promise.all([
   window.Capacitor.Plugins?.CapacitorUpdater?.getBuiltinVersion?.().then((r) => r?.version),
   fetch(`https://itunes.apple.com/lookup?bundleId=org.stackerbot.app&country=us&t=${Date.now()}`).then((r) => r.json()).then((d) => d.results?.[0]?.version),
-]).then(([mine, store]) => { if (mine && store && store !== storeSeen && newerVersion(store, mine)) { S.store = storeSeen = store; updateCoach(); } }).catch(() => {});
-if (PLATFORM === "ios") storeCheck(), document.addEventListener("visibilitychange", () => { if (!document.hidden) storeCheck(); });
+]).then(([mine, store]) => { if (mine && store && newerVersion(store, storeSeen ?? mine)) { S.store = storeSeen = store; updateCoach(); } }).catch(() => {});
+if (PLATFORM === "ios") storeCheck(), setInterval(() => document.hidden || storeCheck(), 600000), document.addEventListener("visibilitychange", () => { if (!document.hidden) storeCheck(); });

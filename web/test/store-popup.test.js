@@ -1,4 +1,4 @@
-// The iOS "new version" popup: asked fresh on launch and on every return, held until home is calm, once per version.
+// The iOS "new version" popup: asked fresh on launch, on every return and every 10 minutes while open, held until home is calm, once per version.
 // app.js is browser-only, so its pieces are cut out of the source and run against stubs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ function boot({ platform = "ios", mine = "1.6", store = "1.7", S = {}, home = tr
   const e = { S: { gate: null, store: null, tour: null, quick: null, joined: null, pending: false, ...S }, home, store, urls: [], gifts: 0 };
   let back = null, now = 1;
   const document = { hidden: false, querySelector: (sel) => (e.popup && sel.includes(e.popup) ? {} : null), addEventListener: (n, f) => { assert.equal(n, "visibilitychange"); back = f; } };
-  const env = { S: e.S, document, PLATFORM: platform, newerVersion, location: { hash: "" }, Date: { now: () => now++ }, route: () => ({ home: e.home }),
+  const env = { S: e.S, document, setInterval: (f, ms) => { assert.equal(ms, 600000); e.poll = async (hidden = false) => { document.hidden = hidden; f(); await tick(); }; }, PLATFORM: platform, newerVersion, location: { hash: "" }, Date: { now: () => now++ }, route: () => ({ home: e.home }),
     window: { Capacitor: { Plugins: { CapacitorUpdater: { getBuiltinVersion: async () => ({ version: mine }) } } } },
     fetch: async (u) => { e.urls.push(u); if (!e.store) throw new Error("offline"); return { json: async () => ({ results: [{ version: e.store }] }) }; },
     drawGate: () => {}, showStacked: () => false, showGift: () => e.gifts++ };
@@ -39,6 +39,16 @@ test("a release while the app sat in memory shows on return, asked with a new UR
   assert.deepEqual(e.S.gate, popup);
   assert.equal(e.urls.length, 2); // not while going to the background
   assert.equal(new Set(e.urls).size, 2);
+});
+
+test("a release while the app stays open shows without leaving it; no asking in the background", async () => {
+  const e = boot({ store: "1.6" }); await tick();
+  e.store = "1.7"; await e.poll(true);
+  assert.deepEqual([e.S.gate, e.urls.length], [null, 1]);
+  await e.poll();
+  assert.deepEqual(e.S.gate, popup);
+  e.S.gate = null; await e.poll(); // Later: the next poll does not nag
+  assert.equal(e.S.gate, null);
 });
 
 test("Later silences that version for this launch, not the next one", async () => {
@@ -101,4 +111,17 @@ test("a table link or notification tapped while the popup is up: it leaves the t
   assert.equal(e.S.gate, null, "still covering the table");
   e.home = true; e.coach();
   assert.deepEqual(e.S.gate, popup);
+});
+
+test("two versions behind: an old answer from Apple between two new ones does not bring the popup back", async () => {
+  const e = boot({ store: "1.8" }); await tick();
+  e.S.gate = null; // Later
+  for (const v of ["1.7", "1.8"]) { e.store = v; await e.poll(); assert.equal(e.S.gate, null, v); }
+});
+
+test("a newer version found while the popup is up survives a tapped table link", async () => {
+  const e = boot(); await tick();
+  e.store = "1.8"; await e.poll();
+  e.home = false; e.coach(); e.home = true; e.coach();
+  assert.deepEqual(e.S.gate, { kind: "store", version: "1.8" });
 });
