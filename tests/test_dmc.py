@@ -1913,36 +1913,48 @@ def test_train_runs_a_match_net_with_its_blend_and_win_weight(tmp_path, monkeypa
 
 def test_saved_optimizer_continues_the_run_exactly(tmp_path, monkeypatch):
     # catches: no optimizer file at a checkpoint, or one that holds another update's memory.
-    # The run makes two updates and saves after each. A fresh net and optimizer, loaded from the
-    # files of update 1, then make update 2 themselves and must reach the run's own weights.
+    # catches: a continued run that starts the optimizer with no memory.
+    # The first run makes two updates and saves after each. A second run starts from the files of
+    # update 1 and makes one update on the same hand, so it must reach the first run's weights.
     rng = random.Random(DEV_SEED)
     samples, _ = self_play_hand(new_hand(NUM_PLAYERS, rng), seeded_net(), EPSILON, rng)
-    # The same hand fills both batches.
+    # The same hand fills every batch.
     ready_hands = [(0, 0, None, samples, 0), (0, 1, None, samples, 0)]
 
     def fake_get_context(method):
         return context_with_ready_hands(ready_hands, [])
 
     monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
+    first_dir = tmp_path / "first"
+    first_dir.mkdir()
+    with open(first_dir / "config.json", "w") as config_file:
+        json.dump(CONTROL_NET_CONFIG, config_file)
     train(
         DEV_SEED,
         SMOKE_ACTORS,
-        tmp_path,
+        first_dir,
         2,
         samples_per_update=len(samples),
         checkpoint_every=1,
         optimizer="adam",
     )
 
-    continued_net = QNet()
-    continued_net.load_state_dict(torch.load(tmp_path / "checkpoint_000001.pt"))
-    continued_optimizer = build_optimizer(continued_net, "adam")
-    continued_optimizer.load_state_dict(torch.load(tmp_path / "optimizer_000001.pt"))
-    learner_step(continued_net, continued_optimizer, samples)
+    ready_hands = [(0, 0, None, samples, 0)]
+    continued_net, _ = train(
+        DEV_SEED,
+        SMOKE_ACTORS,
+        tmp_path / "continued",
+        1,
+        samples_per_update=len(samples),
+        checkpoint_every=1,
+        optimizer="adam",
+        start_checkpoint=str(first_dir / "checkpoint_000001.pt"),
+        continue_optimizer=True,
+    )
 
-    run_net = QNet()
-    run_net.load_state_dict(torch.load(tmp_path / "checkpoint_000002.pt"))
-    assert same_weights(continued_net, run_net)
+    first_net = QNet()
+    first_net.load_state_dict(torch.load(first_dir / "checkpoint_000002.pt"))
+    assert same_weights(continued_net, first_net)
 
 
 def test_two_actors_feed_the_learner(tmp_path):
@@ -2416,6 +2428,38 @@ def test_train_script_takes_a_best_response_shape_from_its_start(monkeypatch, tm
     assert received["history_hidden"] == ARM_HISTORY_HIDDEN
     assert received["history_window"] == ARM_HISTORY_WINDOW
     assert received["head"] == HEAD_CLASSIFIER
+
+
+def test_train_script_continues_only_with_a_saved_optimizer(monkeypatch, tmp_path):
+    # catches: a run asked to continue that quietly starts the optimizer fresh, because its file is
+    #   missing or because the flag is never handed to train().
+    received = {}
+
+    def recording_train(*args, **kwargs):
+        received.update(kwargs)
+        raise TrainReached
+
+    start_folder = tmp_path / "start"
+    start_folder.mkdir()
+    checkpoint_path, _ = save_start_checkpoint(start_folder, CONTROL_NET_CONFIG)
+    runs_root = tmp_path / "runs"
+    monkeypatch.setattr(train_dmc, "RUNS_ROOT", runs_root)
+    monkeypatch.setattr(train_dmc, "train", recording_train)
+    monkeypatch.setattr(sys, "argv", [
+        "train_dmc.py", "--seed", str(DEV_SEED), "--actors", "1", "--updates", "1",
+        "--best-response-of", FIXED_POLICY_HEURISTIC, "--start-from", str(checkpoint_path),
+        "--continue-optimizer",
+    ])
+    # The start folder holds a net but no optimizer file.
+    with pytest.raises(SystemExit, match="optimizer"):
+        train_dmc.main()
+    assert not runs_root.exists()
+
+    optimizer_name = checkpoint_path.name.replace("checkpoint", "optimizer")
+    (start_folder / optimizer_name).write_bytes(b"")
+    with pytest.raises(TrainReached):
+        train_dmc.main()
+    assert received["continue_optimizer"] is True
 
 
 def script_run(monkeypatch, tmp_path, run_name, flags):

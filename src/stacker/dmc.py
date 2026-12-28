@@ -889,6 +889,17 @@ def build_optimizer(q_net, optimizer=CONTROL_OPTIMIZER, learning_rate=LEARNING_R
     raise ValueError(f'optimizer must be "rmsprop" or "adam", got {optimizer!r}')
 
 
+def optimizer_file_of(checkpoint_path):
+    """
+    The file that holds the optimizer's memory at a checkpoint: train saves optimizer_<updates>.pt
+    beside every checkpoint_<updates>.pt.
+    checkpoint_path: str or Path of a checkpoint_<updates>.pt. Returns a Path, which may not exist:
+      runs made before 2026-12-26 saved the net alone.
+    """
+    checkpoint_path = Path(checkpoint_path)
+    return checkpoint_path.with_name(checkpoint_path.name.replace("checkpoint_", "optimizer_"))
+
+
 def ramped_learning_rate(full_rate, updates_done, ramp_updates):
     """
     The learning rate of one update: it climbs in a straight line from RAMP_START_SHARE of the full
@@ -1354,6 +1365,7 @@ def train(
     reuse_pool_samples=REUSE_POOL_SAMPLES,
     fixed_policy=None,
     start_checkpoint=None,
+    continue_optimizer=False,
     oracle_ranks=NO_ORACLE,
     ramp_updates=0,
     exit_arm=False,
@@ -1416,9 +1428,14 @@ def train(
       checkpoint_*.pt whose weights (θ₀) both nets start from; its run's config.json, in the
       same folder, must name the same sizes, window and head as this run (ValueError if not). A
       match run starts from a plain net instead, copied in by load_plain_weights.
-      The optimizer is built after the load, so it starts fresh on the loaded weights.
+      The optimizer is built after the load, so it starts fresh on the loaded weights, unless
+      continue_optimizer is set.
       Without fixed_policy the run is self-play that carries on from θ₀: the ExIt arm and its
       control (stage plan specialist_arms, step 2). Refused with fast_actor and heuristic_chair.
+    continue_optimizer: True also loads the optimizer's memory saved beside start_checkpoint, so
+      the first update is the one the earlier run would have made on the same batch. The actors
+      still deal from this run's seed: the earlier run's seed would replay its deals. False starts
+      the optimizer with no memory. Not read without start_checkpoint.
     oracle_ranks: NO_ORACLE, or the ranks an oracle-input arm reveals (decision log 2026-12-10):
       every seat's decisions carry the true owners of the unseen cards of those ranks, and both
       nets read the wider state. Only the actor_loop self-play path has it, so it is refused
@@ -1550,6 +1567,13 @@ def train(
     q_net.to(device)
     # A local name of its own: the argument `optimizer` is the name, this is the object.
     run_optimizer = build_optimizer(q_net, optimizer, learning_rate)
+    # Adam sizes each weight's step from running averages of that weight's past gradients. Starting
+    # with none, its first steps can be too large and undo part of what the net learned.
+    # load_state_dict moves the averages to the device the weights are on.
+    if start_checkpoint is not None and continue_optimizer:
+        run_optimizer.load_state_dict(
+            torch.load(optimizer_file_of(start_checkpoint), map_location="cpu", weights_only=True)
+        )
 
     # The directory may exist already: the training script makes it first, to write the run's
     # config. A log in it means an earlier run, which is kept, so stop before any actor starts.

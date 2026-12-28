@@ -149,6 +149,30 @@ The three exploit nets that attacked the 300M nets were scored only at their fin
 **Limits:** diagnostic only, no claims, and the confirm's rung 4 result stands. One run against one
 target. The CIs cover luck in the deals, not luck in training. The edge is a lower bound.
 
+**Outcome at 30M (2026-12-27): unclear.** Trend +0.0034 per 10M samples [+0.0003, +0.0065], above 0.
+Gain after 20M +0.0012 [−0.0050, +0.0074], not above 0. Average edge over 22–30M +0.0067 [−0.0008,
++0.0142]. 5.8 h of training, 6.0 h with the scoring
+(`results/specialist/checks/exploit_curve_30m.json`). Nate chose to carry the run on.
+
+**Carried on to 60M (Nate, 2026-12-27; rule set before the run):** 30M more samples from the 30M net.
+- Why 30M: at the measured trend it adds about +0.010. A shorter run adds too little to see.
+- Training: the same target and settings, with the optimizer's memory loaded from the 30M checkpoint
+  (`--continue-optimizer`). Training seed 36, because seed 35 would replay the deals of the first
+  30M. 9,375 updates, a checkpoint every 625.
+- Test: the checkpoints from 22M to 60M (5 old, 15 new), all on the same 4,000 new dev deals, seed 55.
+  New deals, because the first ones are why the run was carried on. `scripts/read_exploit_climb.py`
+  reads them.
+- **Rule:** the gain is the average edge over 52–60M minus the average over 22–30M. Its 95% bootstrap
+  CI above 0 → still climbing, and Nate decides what is next. Otherwise the question closes, with
+  the 52–60M edge recorded as the size found, and there is no third extension: a run extended until
+  it looks positive will look positive by luck.
+- Rough chance that the rule reads "climbing": 95% if the climb holds its trend, 55% at half the
+  trend, 10% if the edge is flat. Estimated from the scatter of the first 30M, not measured. The
+  flat case is above 2.5% because the CI covers the deals, not the wobble from one checkpoint to
+  the next.
+- Budget: about 6 h of training from the first run's speed, plus the last scoring. Probed again
+  before launch.
+
 **Not run:** scoring the saved checkpoints of the three confirm exploit runs (59 min on teapot for 30
 checkpoints, probed 2026-12-27). Those runs attacked nets of seeds 0–2, so it needs Nate's call.
 

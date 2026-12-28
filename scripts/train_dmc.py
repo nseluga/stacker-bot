@@ -40,6 +40,10 @@ names the frozen policy (heuristic, random, greedy, or a checkpoint path); --sta
 checkpoint the net starts from. The net's sizes, window and head come from that checkpoint's
 config.json, so the net flags are refused with it; today's actor only, so --fast-actor is too:
     ... --best-response-of <ckpt> --start-from <ckpt> --optimizer adam --lr 3e-4 --epsilon 0.01
+A best response that carries on from an earlier one's checkpoint also takes --continue-optimizer,
+which loads the optimizer's memory saved beside that checkpoint. It needs a new --seed, because the
+earlier run's seed would replay its deals:
+    ... --best-response-of <ckpt> --start-from <the earlier run's ckpt> --continue-optimizer
 Self-play that carries on from a saved net (stage plan specialist_arms, step 2): --start-from
 without --best-response-of. It needs --arm, so a best response with its --best-response-of
 forgotten is refused. --ramp-updates grows the learning rate from 10% to full over that many
@@ -109,6 +113,7 @@ from stacker.dmc import (
     REUSE_POOL_SAMPLES,
     SAMPLES_PER_UPDATE,
     net_config_of,
+    optimizer_file_of,
     train,
 )
 from stacker.encode import HISTORY_WINDOW
@@ -383,6 +388,11 @@ def main():
         " --arm); sets the net's shape",
     )
     parser.add_argument(
+        "--continue-optimizer",
+        action="store_true",
+        help="also load the optimizer's memory saved beside --start-from (use a new --seed)",
+    )
+    parser.add_argument(
         "--ramp-updates",
         type=int,
         default=0,
@@ -461,6 +471,12 @@ def main():
     # A best response attacks a policy it starts from, so it needs a start net.
     if args.best_response_of is not None and args.start_from is None:
         raise SystemExit("--best-response-of needs --start-from")
+    # Checked here too, so a checkpoint saved without its optimizer leaves no run folder behind.
+    if args.continue_optimizer:
+        if args.start_from is None:
+            raise SystemExit("--continue-optimizer needs --start-from")
+        if not optimizer_file_of(args.start_from).exists():
+            raise SystemExit(f"--continue-optimizer: no {optimizer_file_of(args.start_from)}")
     # A start net alone is self-play that carries on from it. A forgotten --best-response-of
     # looks the same, so self-play must say what it is with an arm tag.
     if args.start_from is not None and args.best_response_of is None and args.arm is None:
@@ -607,6 +623,9 @@ def main():
     # Paths are recorded whole, so the record names the files used wherever the run was started.
     if args.start_from is not None:
         config["start_from"] = str(Path(args.start_from).resolve())
+    # Only a run that carries on with the earlier run's optimizer has this key.
+    if args.continue_optimizer:
+        config["continue_optimizer"] = True
     if args.best_response_of is not None:
         if args.best_response_of in NAMED_FIXED_POLICIES:
             config["best_response_of"] = args.best_response_of
@@ -716,6 +735,7 @@ def main():
         # Only a best response's config has the keys; without them the run is self-play.
         fixed_policy=config.get("best_response_of"),
         start_checkpoint=config.get("start_from"),
+        continue_optimizer=config.get("continue_optimizer", False),
         # Only a run with a ramp, and only an ExIt run, have these keys.
         ramp_updates=config.get("ramp_updates", 0),
         exit_arm=config.get("exit_arm", False),
