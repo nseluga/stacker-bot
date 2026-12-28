@@ -805,7 +805,7 @@ function peekAll() {
   const r = route();
   // The home tabs and the two pages show the leaderboard and this browser's profile; refresh on every visit.
   if (r.board || r.home) net.send({ type: "leaderboard", pid, all: S.boardAll });
-  if (r.home || (code && !S.joined)) net.send({ type: "profile", pid }); // an invite's page: does this player have a name yet?
+  if (r.home || r.howto === "ratings" || (code && !S.joined)) net.send({ type: "profile", pid }); // ratings: which season's rule to explain; an invite's page: does this player have a name yet?
   if (r.games) net.send({ type: "games", pid });
   if (r.player || r.peek) net.send({ type: "player", name: r.player ?? r.peek });
 }
@@ -1246,7 +1246,7 @@ function drawScreen() {
   }
   if (r.howto) {
     shown = null;
-    show(menuBar(r) + howtoHtml(S.howto, r.howto, !!code));
+    show(menuBar(r) + howtoHtml(S.howto, r.howto, !!code, S.profile?.season ?? S.season?.season)); // the profile is asked for on every visit here, so it is the fresher one
     return;
   }
   const back = backLink(...(S.back ?? ["#howto", "How to play"]));

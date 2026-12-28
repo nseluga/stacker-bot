@@ -28,37 +28,66 @@ const RECENT = 10;
 const FIRST_GRADER = "specialist-v0.1"; // the net behind value lines written before they named one
 const key = (name) => name.trim().toLowerCase();
 
-// Fixed points (season 2 on): every match scores as if all seats were rated the same, so change =
-// K × (result − 0.5) whoever you played. A seat's result is half its place result and half its points result.
+// A seat's result (0 to 1) is half its place result and half its points result.
 // Place: 4 players (the only rated setup) use 1, 0.5625, 0.25, 0.1875, summing to n/2; other sizes an even
 // spread from 1 to 0. Tied scores share their places' results.
 // Points: vs each opponent, your share of the two seats' points (0.5 if both scored none), averaged. Each pair's
-// shares sum to 1, so the whole thing is zero-sum. 6-4-2-0 gives about +6, +2, −2, −6, and a close
-// 6-5-5-5 about +4, −1.5, −1.5, −1.5: a near miss costs less than a blowout.
+// shares sum to 1, so a table's results sum to n/2. A near miss (6-5-5-5) costs less than a blowout.
 export const placeResults = (n) =>
   n === 4 ? [1, 0.5625, 0.25, 0.1875] : Array.from({ length: n }, (_, p) => (n - 1 - p) / (n - 1));
 // lost: seats whose player was away 1+ minute of the match (a bot played for them). They rank below every other
 // seat whatever their score, and among themselves by score.
 export const ahead = (scores, lost, j, i) => (lost.includes(j) === lost.includes(i) ? scores[j] > scores[i] : lost.includes(i));
 
-export function rateMatch(ratings, players, scores, lost = []) {
-  const n = players.length;
-  const r = players.map((p) => ratings.get(p.id) ?? START);
+function resultsOf(scores, lost) {
+  const n = scores.length;
   const S = placeResults(n);
-  const delta = r.map((_, i) => {
+  return scores.map((_, i) => {
     // Tied seats share their places: from the count of seats ahead, one place per tied seat.
     const above = scores.filter((_, j) => ahead(scores, lost, j, i)).length;
     const ties = scores.filter((_, j) => !ahead(scores, lost, j, i) && !ahead(scores, lost, i, j)).length;
     const byPlace = S.slice(above, above + ties).reduce((a, s) => a + s, 0) / ties;
     const vs = (sj, j) => (lost.includes(i) !== lost.includes(j) ? (lost.includes(i) ? 0 : 1) : scores[i] + sj > 0 ? scores[i] / (scores[i] + sj) : 0.5);
     const byPoints = scores.reduce((a, sj, j) => (j === i ? a : a + vs(sj, j)), 0) / (n - 1);
-    const got = (byPlace + byPoints) / 2;
-    return K * (got - 0.5);
+    return (byPlace + byPoints) / 2;
   });
-  // Sum per id: a bot in two seats gets both seats' changes (its games against itself cancel out).
-  const start = new Map(players.map((p, i) => [p.id, r[i]]));
-  players.forEach((p, i) => start.set(p.id, start.get(p.id) + delta[i]));
-  start.forEach((v, id) => ratings.set(id, v));
+}
+// Adds each seat's change to its id's rating. Summed per id: a bot in two seats gets both seats' changes.
+function move(ratings, players, delta) {
+  players.forEach((p, i) => ratings.set(p.id, (ratings.get(p.id) ?? START) + delta[i]));
+}
+
+// Fixed points (every season before ELO_FROM): change = K × (result − 0.5) whoever you played. Zero-sum: 6-4-2-0
+// gives about +6, +2, −2, −6. Kept because the file is replayed at every start, and finished seasons must not change.
+export function rateMatch(ratings, players, scores, lost = []) {
+  move(ratings, players, resultsOf(scores, lost).map((got) => K * (got - 0.5)));
+}
+
+// Elo (season ELO_FROM on; players see it as Season 2): change = k × (result − expected), where expected is the mean,
+// over your opponents, of 1 / (1 + 10^((theirs − yours) / ELO_SCALE)).
+// A person counts every bot as BOT_ANCHOR, the bottom of Master, wherever that bot's own rating is: playing as well as
+// the bots means settling at Master, and a bot's climb takes nothing from people. A bot counts everyone at their real
+// rating, so it climbs from START and levels off where its results put it. So a match is not zero-sum.
+// ELO_SCALE puts the average person near 1000 while the bots sit near 1500. It was fitted to Season 1's matches, where
+// people averaged 0.31 against three bots, quits included. Check it between seasons, never during one: a change re-rates
+// the whole season on the next start.
+// k: people start at 160 and settle at 40 from their 25th rated match of the season, so ratings find their level fast;
+// bots play far more, so theirs is a steady 16.
+export const ELO_FROM = 3;
+export const BOT_ANCHOR = 1500;
+const ELO_SCALE = 1450;
+const kOf = (bot, played) => (bot ? 16 : Math.max(40, 160 / (1 + played / 8)));
+// played: id → rated matches this season before this one. Updated here.
+export function rateElo(ratings, players, scores, lost = [], played = new Map()) {
+  const bot = players.map((p) => p.id.startsWith("bot:"));
+  const r = players.map((p) => ratings.get(p.id) ?? START);
+  const delta = resultsOf(scores, lost).map((got, i) => {
+    const against = r.map((rj, j) => (!bot[i] && bot[j] ? BOT_ANCHOR : rj)).filter((_, j) => j !== i);
+    const expected = against.reduce((a, rj) => a + 1 / (1 + 10 ** ((rj - r[i]) / ELO_SCALE)), 0) / against.length;
+    return kOf(bot[i], played.get(players[i].id) ?? 0) * (got - expected);
+  });
+  move(ratings, players, delta);
+  for (const id of new Set(players.map((p) => p.id))) played.set(id, (played.get(id) ?? 0) + 1);
 }
 
 // file: where lines go (null keeps everything in memory, as in tests). reserved: names nobody can claim.
@@ -75,6 +104,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const codeOwner = new Map(); // personal table code → id
   const codeOf = new Map(); // id → its personal table code
   const ratings = new Map();
+  const ratedPlayed = new Map(); // id → rated matches this season, for rateElo (rows skips deleted accounts)
   const best = new Map();
   const rows = new Map(); // id → { name, bot, matches, wins }  (rated only)
   const people = new Map(); // id → { played, won, chance, matches, recent }  (rated and casual; played/won per seat)
@@ -161,6 +191,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       nameOf.clear();
       fixes.clear();
       ratings.clear();
+      ratedPlayed.clear();
       best.clear();
       rows.clear();
       return;
@@ -196,7 +227,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     const before = line.players.map((p) => ratings.get(p.id) ?? START);
     line = { ...line, players: line.players.map((p) => (botNames[p.id] ? { ...p, name: botNames[p.id] } : p)) };
     const lost = line.lost ?? [];
-    if (rated) rateMatch(ratings, line.players, line.scores, lost);
+    if (rated && seasonNow >= ELO_FROM) rateElo(ratings, line.players, line.scores, lost, ratedPlayed);
+    else if (rated) rateMatch(ratings, line.players, line.scores, lost);
     // A bot in several seats lists the match once in its recent history, at its best seat.
     const shown = new Map();
     line.players.forEach((p, i) => shown.has(p.id) && line.scores[shown.get(p.id)] >= line.scores[i] || shown.set(p.id, i));

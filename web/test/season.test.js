@@ -1,13 +1,17 @@
-// Seasons: the reset line, fixed-points ratings, ranks, and the monthly roll (leaderboard.js, client/ranks.js).
+// Seasons: the reset line, fixed-points and Elo ratings, ranks, and the monthly roll (leaderboard.js, client/ranks.js).
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
 import { seasonEndAfter } from "../client/cosmetics.js";
 import { rankOf, rankStep } from "../client/ranks.js";
-import { openLeaderboard, rateMatch } from "../server/leaderboard.js";
+import { openLeaderboard, rateElo, rateMatch } from "../server/leaderboard.js";
+
+register("./qa-ui-hooks.mjs", import.meta.url);
+const { howtoHtml } = await import("../client/render.js");
 
 const SEASON_DAYS = 32; // seasons are calendar months: a 32-day step always crosses one month end
 
@@ -112,7 +116,7 @@ test("season roll: at the month end after the season line the next season starts
   lb.record(match([0, 2, 4, 6]));
   const third = t;
   assert.deepEqual([lb.season, lb.seasonEnds], [3, seasonEndAfter(t)]);
-  assert.deepEqual(lb.top(null).map((r) => r.rating), [1006, 1002, 998, 994]); // from 1000, not from season 2's ratings
+  assert.deepEqual(lb.top(null).map((r) => r.rating), [1063, 1020, 982, 935]); // from 1000, not from season 2's ratings, and by season 3's rule (Elo, k 160 at first)
   assert.deepEqual(lb.top(null).map((r) => r.matches), [1, 1, 1, 1]);
   assert.equal(lb.nameOf("a"), null);
   assert.equal(lb.claim("Ann", "b"), true); // first come, first served
@@ -149,4 +153,67 @@ test("profile: best finish comes from a finished season's 5+ match board and kee
   assert.deepEqual([lb.profile("a").finish.season, lb.profile("d").finish], [2, { place: 1, of: 4, season: 3 }]);
   assert.equal(lb.profile("d").streak, 7);
   assert.deepEqual([openLeaderboard(null).profile("zz").finish, openLeaderboard(null).profile("zz").streak], [null, 0]);
+});
+
+const bot = (n) => ({ id: "bot:" + n, name: n, bot: true });
+const vsBots = [players[0], bot("x"), bot("x"), bot("y")];
+// One settled person's (k 40) change against three bots, by their rating and the final scores.
+const eloChange = (rating, scores, botRating = 1500) => {
+  const r = new Map([["a", rating], ["bot:x", botRating], ["bot:y", botRating]]);
+  rateElo(r, vsBots, scores, [], new Map([["a", 100]]));
+  return r.get("a") - rating;
+};
+const FINISHES = [[6, 4, 2, 0], [4, 6, 2, 0], [2, 6, 4, 0], [0, 6, 4, 2]];
+
+// catches: a person rated against the bot's own rating, not 1500; an even result at 1500 moving them; the help's table going stale.
+test("elo: a person counts every bot as 1500, and the help's table is what the server does", () => {
+  for (const at of [1000, 3000]) assert.equal(eloChange(1200, [6, 4, 2, 0], at), eloChange(1200, [6, 4, 2, 0]));
+  const even = FINISHES.reduce((a, s) => a + eloChange(1500, s), 0);
+  assert.ok(Math.abs(even) < 1e-9, `as good as the bots at 1500: ${even}`);
+  const signed = (n) => (n < 0 ? "−" : "+") + Math.abs(Math.round(n));
+  const step = [0, 1, 2, 3, 4, 5].map((i) => howtoHtml(i, "ratings", false, 3)).find((h) => h.includes("What a match is worth"));
+  const cells = [...step.matchAll(/class="num"><b>([^<]*)</g)].map((m) => m[1]).slice(2);
+  assert.deepEqual(cells, FINISHES.flatMap((s) => [1000, 1300].map((r) => signed(eloChange(r, s)))));
+  const old = howtoHtml(2, "ratings", false, 2);
+  assert.ok(old.includes("the same whoever you play") && !old.includes("1500"), "season 1 still explains fixed points");
+});
+
+// catches: a bot counting people as 1500 (it would settle near 2000), a bot given a person's k, both seats not counted.
+test("elo: a bot counts people at their real rating, at k 16", () => {
+  const change = (person) => {
+    const r = new Map([["a", person], ["bot:x", 1500], ["bot:y", 1500]]);
+    rateElo(r, [players[0], bot("x"), bot("y"), bot("y")], [0, 6, 4, 2]);
+    return r.get("bot:x") - 1500;
+  };
+  const expected = (person) => (1 / (1 + 10 ** ((person - 1500) / 1450)) + 1) / 3;
+  const got = (1 + (1 + 0.6 + 0.75) / 3) / 2;
+  for (const p of [1000, 1500]) assert.ok(Math.abs(change(p) - 16 * (got - expected(p))) < 1e-9, `${p}: ${change(p)}`);
+  assert.ok(change(1500) > change(1000));
+});
+
+// catches: the fast start never ending, ending at once, or carrying over a season.
+test("elo: early matches move a person 4 times as much, settled by the 25th, and again each season", () => {
+  const first = (n) => { const r = new Map(); rateElo(r, players, [6, 4, 2, 0], [], new Map(players.map((p) => [p.id, n]))); return r.get("a") - 1000; };
+  assert.ok(Math.abs(first(0) / first(24) - 4) < 1e-9 && first(23) > first(24) && first(24) === first(500));
+  let t = Date.UTC(2027, 0, 5);
+  const lb = openLeaderboard(null, [], {}, 3, () => t);
+  const opener = lb.record(match([6, 4, 2, 0]))[0].change;
+  assert.ok(lb.record(match([6, 4, 2, 0]))[0].change < opener);
+  t = seasonEndAfter(t);
+  assert.equal(lb.record(match([6, 4, 2, 0]))[0].change, opener);
+  assert.equal(lb.season, 4);
+});
+
+// catches: the new rule re-rating Season 1 when the file is replayed, or a restart changing season 3's ratings.
+test("elo starts with server season 3: season 2 keeps fixed points and its final places, and a restart changes nothing", () => {
+  const file = tmp();
+  let t = Date.UTC(2026, 11, 10);
+  const lb = openLeaderboard(file, [], {}, 2, () => t);
+  for (let i = 0; i < 5; i++) assert.equal(lb.record(match([6, 4, 2, 0]))[0].change, 6);
+  t = seasonEndAfter(t);
+  assert.ok(lb.record(match([0, 2, 4, 6]))[3].change > 40);
+  const again = openLeaderboard(file, [], {}, 2, () => t);
+  assert.deepEqual([again.season, again.top(null)], [3, lb.top(null)]);
+  assert.deepEqual([...again.finals.standing], [...lb.finals.standing]);
+  assert.equal(again.finals.standing.get("a").rating, 1031); // 5 × 6.27, untouched by Elo
 });
