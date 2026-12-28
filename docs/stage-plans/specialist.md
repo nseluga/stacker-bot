@@ -182,6 +182,32 @@ Gain after 20M +0.0012 [−0.0050, +0.0074], not above 0. Average edge over 22�
 - Not yet known: whether the exploit net found a weakness in the 300M net, or only became a better
   player by training longer.
 
+**Why does the exploit net win? (Nate, 2026-12-28; rule set before the scoring)** Three explanations: it
+found a weakness of the 300M net (a hole), it became a better player, or it only trained longer. The
+last one has a net to compare with: the ExIt control, which is the same 300M net plus ordinary self-play.
+- Nets: the exploit net and the control, each averaged over its 52M, 56M and 60M checkpoints, so both
+  had the same extra training. The control's 172M, 176M and 180M checkpoints are read beside them as
+  context: they took 6.2 h of training against the exploit net's 13.2 h.
+- Test 1: each net against three copies of the 300M net, on 8,000 new dev deals, seed 56.
+- Test 2: each net on the heuristic, greedy, styles and nets tables, on 2,000 dev deals, seed 50. The
+  300M net and the 180M control already have scores there. Neither rule net has been scored on them.
+- **Rule**, on the exploit net minus the control, 95% bootstrap CI over deals:
+
+  | Test 1 | Test 2, four-table average | Reading |
+  |---|---|---|
+  | not above 0 | any | longer training is enough to explain the edge: the question closes |
+  | above 0 | below 0 | a hole: it gave up general strength to beat this net |
+  | above 0 | includes 0 | unclear, leans hole: no more training |
+  | above 0 | above 0 | a better player: attacking frozen copies may be a training method |
+
+- "A better player" must also beat the 180M control before it is worth its cost, and training on it needs
+  its own literature search first.
+- Expected error: about ±0.004 on test 2 (from the ExIt reading), ±0.004 to ±0.006 on test 1 (an
+  estimate). A test 1 gap under about 0.005 can be missed, so "not above 0" does not prove there is no hole.
+- Limits: one training run per net, dev deals. The CIs cover luck in the deals, not luck in training.
+- `scripts/read_exploit_cause.py` reads both tests. Budget: scoring only, roughly 1.5 to 2 h on
+  teapot, probed before launch.
+
 **Not run:** scoring the saved checkpoints of the three confirm exploit runs (59 min on teapot for 30
 checkpoints, probed 2026-12-27). Those runs attacked nets of seeds 0–2, so it needs Nate's call.
 
