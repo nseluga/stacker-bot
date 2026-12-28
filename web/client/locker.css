@@ -436,7 +436,7 @@ body.docked #invites .ivx::before { content: "✕"; font-size: .85rem; color: va
 /* The one-time gift popup. */
 .cvbox.gfbox { width: min(460px, 100%); padding: 22px 18px 16px; }
 .gfmsg { margin: 4px 0 14px; font: 900 1.6rem var(--display); color: var(--amber); }
-.gfcrates { display: flex; justify-content: center; gap: 14px; margin-bottom: 14px; }
+.gfcrates { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 14px; }
 .gfcrates > span { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 800 .8rem var(--display); text-transform: uppercase; letter-spacing: .06em; color: var(--rc); }
 .gfcrates .lkbox { width: 84px; }
 .flsay { margin: 0 0 14px; line-height: 1.4; }

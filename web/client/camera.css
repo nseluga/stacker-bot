@@ -264,6 +264,6 @@ html.fx-table-back .ring > .disc, html.fx-table-back .ring .pile { animation: ta
   .pod.up.tight:not(.left, .right) .cnt { top: calc(100% - 28px); }
 }
 @media (prefers-reduced-motion: reduce) { .pod .face, .pod .fan, .pod .emofx, .pod .typing i, html:root .ring .pod.turn .av::after { animation: none !important; } }
-/* a chip on the seat's foot goes down with the cards (.pod .fan) */
-@media (max-width: 600px), (orientation: landscape) and (max-height: 500px) { .pod.tight:has(.fan) .cnt, .ring[data-n="6"] .pod.up:is(.left, .right) .cnt { margin-top: calc(var(--av) * .28); } }
+/* a chip on the seat's foot goes down with the cards (.pod .fan), but not onto a passed seat's PASSED */
+@media (max-width: 600px), (orientation: landscape) and (max-height: 500px) { .pod.tight:not(.passed):has(.fan) .cnt, .ring[data-n="6"] .pod.up:is(.left, .right):not(.passed) .cnt { margin-top: calc(var(--av) * .28); } }
 @media (prefers-reduced-motion: reduce) { .pod.emo-brew .emofx { display: none; } .pod.emo-brew:has(.emofx) > .emote.say { visibility: visible; } .ring:has(.emo-brew) .disc { animation: none; } }
