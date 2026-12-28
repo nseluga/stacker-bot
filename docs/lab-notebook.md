@@ -1322,3 +1322,22 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - The plan also promised each arm's points error against the control's on the same hands. It was not run.
   - Would match training from scratch work? Not tested, and closed by the rule.
 - **Next:** check whether 20M samples was long enough for the exploit nets (`specialist`, stage 2), then settle what the bomb recheck (step 4) is for, since no arm passed.
+
+## 2026-12-28 — Exploit net carried to 60M: 20M samples was too short (`specialist`, stage 2)
+- **Did (2026-12-27 to 2026-12-28):**
+  - Trained one exploit net against three frozen copies of the seed-20 300M net, to 30M samples, scored every 2M on 2,000 dev deals (seed 54). Its rule read "unclear".
+  - Carried the same net on to 60M with its saved optimizer. Scored 22M to 60M on 4,000 new dev deals (seed 55). The rule was set before each run.
+- **Why:** The 20M budget of the confirm's exploit nets came from one curve against a 120M net. That curve could not tell a flat line from a slow climb.
+- **Learned:**
+  - **The edge still climbs after 30M.** It averages +0.0060 points per hand [+0.0005, +0.0116] over 22–30M and +0.0136 [+0.0076, +0.0196] over 52–60M. The gain is +0.0075 [+0.0024, +0.0127].
+  - **The edge is small.** It is about 1/40 of the +0.57 that a 20M exploit net wins from the heuristic.
+  - **The confirmed claim stands.** It says that a 20M exploit net finds nothing measurable, and it covers 20M only.
+- **Correction to the 2026-12-06 review, answer Q1:** it called the curve against the 120M net "flat from about 8M to 20M". The data did not show that: the interval of ±0.016 also fits a slow climb. The answer's main point holds, since an edge of 0.014 hardly changes the +0.58 margin of rung 4.
+- **Limits:**
+  - One training run against one net, on dev deals. The intervals cover luck in the deals, not luck in training.
+  - The rule had a rough 10% chance to read "climbing" on a flat edge.
+  - The edge is a lower bound. A stronger attacker could win more.
+- **Open:**
+  - Did the exploit net find a weakness in the 300M net, or is it only a better player after 60M more samples? The edge alone cannot tell.
+  - Where does the edge stop climbing? Not tested.
+- **Next:** settle the first open question by scoring alone, with no training. Then settle what the bomb recheck (`specialist_arms`, step 4) is for.

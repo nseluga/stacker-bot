@@ -173,6 +173,15 @@ Gain after 20M +0.0012 [−0.0050, +0.0074], not above 0. Average edge over 22�
 - Budget: about 6 h of training from the first run's speed, plus the last scoring. Probed again
   before launch.
 
+**Outcome at 60M (2026-12-28): still climbing after 30M.** 20M samples was too short for this exploit net.
+- Average edge over 22–30M: +0.0060 points per hand [+0.0005, +0.0116]. Over 52–60M: +0.0136
+  [+0.0076, +0.0196]. Gain: +0.0075 [+0.0024, +0.0127], above 0.
+- The edge is small: about 1/40 of what a 20M exploit net wins from the heuristic (+0.57).
+- The confirm's rung 4 result stands, because it claims only 20M samples.
+- 7.4 h of training, 7.8 h with the scoring (`results/specialist/checks/exploit_climb_60m.json`).
+- Not yet known: whether the exploit net found a weakness in the 300M net, or only became a better
+  player by training longer.
+
 **Not run:** scoring the saved checkpoints of the three confirm exploit runs (59 min on teapot for 30
 checkpoints, probed 2026-12-27). Those runs attacked nets of seeds 0–2, so it needs Nate's call.
 
