@@ -1403,3 +1403,11 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - The review covered `specialist_levers` (owed since 2026-12-21) only through its late-search claim.
   - The review checked that each cited source is on the shelf, not every quote.
 - **Next:** piece 0, then pieces 1 to 3 (score the existing players on all six configs).
+
+## 2026-12-28 — Match-aware follow-ups now have a script; two corrections to the 2026-12-27 entry (`generalist_explore`, piece 0)
+- **Did:** `scripts/match_aware/read_followups.py` recomputes the start-net, points-only and rise comparisons from the saved matches (`results/specialist/checks/match_arm_followups.json`). All logged numbers reproduce. They stay exploratory.
+- **Correction 1:** the "rise between 28M and 32M" is 32M against the average of 24M and 28M, measured against the 300M net. Against the control, only F's rise is clear on wins, and only E's and F's on Elo.
+- **Correction 2:** "At 32M they win 0.8 to 2.1 pp fewer matches than the 300M net" is the average over 24M, 28M and 32M. At 32M alone the range is 0.2 to 2.1 pp, and E's gap is not clear on wins.
+- **Why:** the Phase A review failed on these numbers having no script. The match-aware arms stay closed.
+- **Phase A review verdict: PASS.** Mistake 1 is fixed.
+- **Next:** piece 1, `--players` in `evaluate_checkpoints.py`.
