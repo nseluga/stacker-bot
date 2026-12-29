@@ -100,6 +100,7 @@ from stacker.dmc import (
     choose_action_with_scores,
     choose_actions_batched,
     collate_samples,
+    count_samples_by_config,
     draw_chair_seat,
     draw_num_players,
     fast_actor_loop,
@@ -338,13 +339,14 @@ def decision_with_actions(num_actions):
     raise AssertionError(f"no decision with {num_actions} legal actions in the dev hand")
 
 
-def dealt_hand_samples():
+def dealt_hand_samples(num_players=NUM_PLAYERS):
     """
     Plays one dev-seed hand with a fresh seeded net in every seat.
+    num_players: 3 to 8, which config the hand is.
     Returns (samples, trace) as self_play_hand gives them.
     """
     rng = random.Random(DEV_SEED)
-    state = new_hand(NUM_PLAYERS, rng)
+    state = new_hand(num_players, rng)
     return self_play_hand(state, seeded_net(), EPSILON, rng)
 
 
@@ -1205,6 +1207,21 @@ def test_config_draw_gives_each_config_about_equal_samples():
         assert samples == pytest.approx(equal_share, rel=tolerance)
 
 
+def test_samples_are_counted_under_the_config_they_came_from():
+    # catches: samples credited to the wrong config; hands counted instead of samples.
+    config_names = ("3p1d", "4p1d", "5p1d", "6p2d", "7p2d", "8p2d")
+    batch = []
+    expected_counts = {}
+    for name in config_names:
+        hand_samples, _ = dealt_hand_samples(int(name[0]))
+        batch.extend(hand_samples)
+        expected_counts[name] = len(hand_samples)
+    # Hands of different lengths, so two configs swapped cannot give the same counts.
+    assert len(set(expected_counts.values())) == len(config_names)
+
+    assert count_samples_by_config(batch) == expected_counts
+
+
 def test_training_streams_are_not_evaluation_streams():
     name = hand_stream_name(DEV_SEED, STREAM_ACTOR, STREAM_HAND)
     # The evaluation and throughput streams for the same numbers (characterize.py): one per
@@ -1920,6 +1937,35 @@ def test_train_turns_mixed_configs_on_in_every_actor(tmp_path, monkeypatch):
     assert len(actor_settings) == SMOKE_ACTORS
     for settings in actor_settings:
         assert settings["mixed_configs"] is True
+
+
+def test_train_logs_the_samples_of_each_config_trained_on(tmp_path, monkeypatch):
+    # catches: the totals restarting at each update; samples still waiting for a batch counted as
+    # trained on.
+    short_hand, _ = dealt_hand_samples(3)
+    long_hand, _ = dealt_hand_samples(6)
+    # The first batch is the whole 3p1d hand and the start of the 6p2d one. The second is all 6p2d
+    # and leaves some of that hand waiting.
+    first_batch_long = 5
+    batch_size = len(short_hand) + first_batch_long
+    assert len(long_hand) > first_batch_long + batch_size
+    ready_hands = [(0, 0, None, short_hand, 0), (0, 1, None, long_hand, 0)]
+
+    def fake_get_context(method):
+        return context_with_ready_hands(ready_hands, [])
+
+    monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
+    train(DEV_SEED, SMOKE_ACTORS, tmp_path, 2, samples_per_update=batch_size, mixed_configs=True)
+
+    logged_counts = []
+    with open(tmp_path / "log.jsonl") as log_file:
+        for line in log_file:
+            logged_counts.append(json.loads(line)["samples_by_config"])
+    no_samples = {"4p1d": 0, "5p1d": 0, "7p2d": 0, "8p2d": 0}
+    assert logged_counts == [
+        {"3p1d": len(short_hand), "6p2d": first_batch_long, **no_samples},
+        {"3p1d": len(short_hand), "6p2d": first_batch_long + batch_size, **no_samples},
+    ]
 
 
 def test_train_refuses_mixed_configs_with_the_4p1d_arms(tmp_path):

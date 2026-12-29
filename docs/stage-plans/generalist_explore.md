@@ -51,7 +51,7 @@ split when it is reached.
 | 5a | `actor_loop` takes `mixed_configs`: each hand is dealt as the config piece 4 picks | the setting ignored, or a hand dealt as another config than the one picked. A 4p1d-only run whose deals changed is caught by a test that already exists |
 | 5b | `train` hands `mixed_configs` to every actor, and refuses it with the fast actor, heuristic chair, best response, oracle input, ExIt and match play, which were built and tested on 4p1d only | the setting lost on the way, so the actors deal 4p1d; one of the six combinations allowed to run |
 | 5c | `scripts/train_dmc.py --players mixed`, saved in `config.json`; the same six refusals and `--confirm`, before a run folder exists | the config file says mixed but training gets 4p1d, or a default run's config changes; a refused run that starts or leaves a folder |
-| 6 | Samples per config in the training log, read from each state's player-count bits | a starved config that nobody sees |
+| 6 | Samples per config in the training log, read from each state's player-count bits | samples credited to the wrong config; hands counted instead of samples; a total that restarts each update; waiting samples counted as trained |
 | 7 | `/ml-engineer` gates on every config: decode a batch, start loss, overfit one batch, shuffled labels, same seed same result, an old 4p1d run unchanged | wrong seat order, broken targets, leaks, changed old behaviour |
 | **C** | **Pilot run and reading** | |
 | 8 | Reading script for the rule below, committed before the run | the rule applied to the wrong checkpoints or deal seed |
@@ -91,7 +91,9 @@ split when it is reached.
 **Checks that fail if the code is wrong.**
 - A: with `--players 4`, the first 200 deals of seed 50 match the logged per-deal rows of the 300M
   net exactly.
-- B: the gates pass on all six configs, and the probe's logged samples per config are near equal.
+- B: the gates pass on all six configs. In the pilot's teapot training probe, every config gets at
+  least 10% of the logged samples (an equal share is 17%). Below that, stop and fix the pick odds
+  before the launch: they assume the heuristic's hand lengths, and the net's may differ.
 - C: the reading script gives the right outcome on hand-made rows for each line of the table.
 
 **Budget.** Rough guesses. 2-minute teapot probes of training and eval, on every config, replace them

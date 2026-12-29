@@ -57,7 +57,13 @@ import torch
 
 from stacker.agents import greedy_agent, random_agent
 from stacker.decision_table import replay_moves
-from stacker.encode import HISTORY_WINDOW, encode_decision, unseen_cards
+from stacker.encode import (
+    HISTORY_WINDOW,
+    MIN_PLAYERS,
+    STATE_PLAYERS,
+    encode_decision,
+    unseen_cards,
+)
 from stacker.game import apply_action, legal_actions, new_hand, observe, play_out, points
 from stacker.heuristic import heuristic_agent
 from stacker.match_model import (
@@ -71,6 +77,7 @@ from stacker.match_model import (
     scores_after_hand,
 )
 from stacker.oracle import NO_ORACLE, oracle_dim_of, oracle_owner_block, oracle_ranks_of
+from stacker.sealed import config_name
 from stacker.net import (
     DEFAULT_HIDDEN_LAYERS,
     DEFAULT_HISTORY_HIDDEN,
@@ -743,6 +750,24 @@ def collate_samples(samples):
     # into a [B, B] difference and average every sample against every return.
     returns = torch.tensor(hand_returns, dtype=torch.float32)
     return net_inputs, taken_index, returns
+
+
+def count_samples_by_config(samples):
+    """
+    Counts how many of the samples come from each config. train logs it, so a generalist run that
+    hardly trains on one config shows it.
+    samples: list of samples from self_play_hand.
+    Returns a dict from config name ("3p1d" to "8p2d", always all six) to its number of samples.
+    """
+    counts = {}
+    for num_players in MOVES_PER_HAND:
+        counts[config_name(num_players)] = 0
+    for state_vector, _, _, _, _ in samples:
+        # Read from what the net is fed, not from what the actor meant to deal. One bit is on in
+        # this block, and its place is the number of players, counted from the smallest table.
+        player_bit = int(state_vector[STATE_PLAYERS].argmax())
+        counts[config_name(MIN_PLAYERS + player_bit)] += 1
+    return counts
 
 
 def shuffle_returns(samples, rng):
@@ -1493,6 +1518,7 @@ def train(
     mixed_configs: True trains a generalist: every actor deals its hands from all six configs
       (draw_num_players). Only the actor_loop self-play path does, so it is refused with fast_actor,
       heuristic_chair, fixed_policy, oracle_ranks, exit_arm and a match net. False is 4p1d only.
+      Each log line has samples_by_config: how many samples of each config were trained on so far.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1695,6 +1721,8 @@ def train(
     # ExIt's extra rows received so far. About 4% of the samples is expected of the 300M net; a
     # count of 0 in an ExIt run means the arm is not on.
     extra_rows_total = 0
+    # Fresh samples trained on so far, by config: the counts add up to samples_total.
+    samples_by_config = count_samples_by_config([])
 
     try:
         # "x": create the file, and fail if it is there after all.
@@ -1765,6 +1793,10 @@ def train(
                     batch_returns.append(hand_return)
                 return_variance = no_learning_loss(torch.tensor(batch_returns), win_loss_weight)
 
+                batch_counts = count_samples_by_config(batch)
+                for config in batch_counts:
+                    samples_by_config[config] += batch_counts[config]
+
                 # None when the run makes no extra updates.
                 reuse_loss_mean = None
                 reuse_gradient_norm_mean = None
@@ -1801,6 +1833,7 @@ def train(
                     "learner_seconds": update_end - learner_start,
                     "samples_per_second": samples_per_update / (update_end - update_start),
                     "samples_by_actor": list(samples_by_actor),
+                    "samples_by_config": samples_by_config,
                     "extra_rows_total": extra_rows_total,
                     "actor_lag_mean": actor_lag_mean,
                     "actor_lag_max": actor_lag_max,
