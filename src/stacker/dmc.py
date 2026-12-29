@@ -136,6 +136,10 @@ MATCH_ELO_TABLE = match_elo_table(MATCH_WIN_TABLE)
 
 # M3 trains a specialist for one config: 4 players, 1 deck.
 NUM_PLAYERS = 4
+# Average moves in one hand of each config, by number of players: heuristic in every seat, 1,000 dev
+# deals (results/characterization/<config>_game-shape_heuristic_dev_n1000_seed13.json, moves_mean).
+# The generalist picks its hands' configs by these (draw_num_players).
+MOVES_PER_HAND = {3: 31.9, 4: 41.0, 5: 47.7, 6: 78.8, 7: 86.3, 8: 101.5}
 
 # Samples in one update: DouZero's --batch_size 32 times --unroll_length 100.
 SAMPLES_PER_UPDATE = 3200
@@ -933,6 +937,29 @@ def hand_stream_name(seed, actor_id, hand_index):
     stream, which are f"{seed}:{hand}" and f"{seed}:{worker}:{hand}" (characterize.py).
     """
     return f"train:{seed}:{actor_id}:{hand_index}"
+
+
+def draw_num_players(seed, actor_id, hand_index):
+    """
+    Picks which config one training hand of a generalist run is played on.
+    seed, actor_id, hand_index: as in hand_stream_name.
+    Returns the number of players, 3 to 8, which also fixes the decks and the hand size.
+
+    Every move is one training sample, so a config with long hands would fill most of each batch if
+    all configs were picked equally often. Each is picked in proportion to 1 / its moves per hand
+    instead, which gives all six about the same number of samples (decision log 2026-12-07, "M6
+    config mix").
+    """
+    # A stream of its own, so the pick takes no random numbers from the stream that deals the cards
+    # and plays the hand.
+    config_rng = random.Random(hand_stream_name(seed, actor_id, hand_index) + ":config")
+    player_counts = []
+    weights = []
+    for num_players, moves_per_hand in MOVES_PER_HAND.items():
+        player_counts.append(num_players)
+        weights.append(1 / moves_per_hand)
+    # choices returns a list, here of one pick.
+    return config_rng.choices(player_counts, weights=weights)[0]
 
 
 def train_one_process(seed, num_updates, samples_per_update, head=HEAD_MSE):

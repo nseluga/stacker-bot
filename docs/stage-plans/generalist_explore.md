@@ -47,8 +47,8 @@ split when it is reached.
 | 2 | Run slugs: add `generalist_explore`; let the base run and the field net come from another slug | results filed under, or nets loaded from, the wrong stage |
 | 3 | Reader: a table per config, and the average of the paired gaps over the five new configs | configs weighted by deal count; pairs misaligned; sign flipped |
 | **B** | **Training deals all six configs** | |
-| 4 | Config draw per hand (`src/stacker/dmc.py`) | wrong shares; a draw that changes the deals of a 4p1d-only run |
-| 5 | Wire the draw through `actor_loop`, `train` and `scripts/train_dmc.py` (`--players mixed`); refuse the arms built for 4p1d | the config file says mixed but the actors deal 4p1d |
+| 4 | Config draw per hand (`src/stacker/dmc.py`), from a random stream of its own | wrong shares: equal picks, or weights turned upside down |
+| 5 | Wire the draw through `actor_loop`, `train` and `scripts/train_dmc.py` (`--players mixed`); refuse the arms built for 4p1d | the config file says mixed but the actors deal 4p1d; a 4p1d-only run whose deals changed |
 | 6 | Samples per config in the training log, read from each state's player-count bits | a starved config that nobody sees |
 | 7 | `/ml-engineer` gates on every config: decode a batch, start loss, overfit one batch, shuffled labels, same seed same result, an old 4p1d run unchanged | wrong seat order, broken targets, leaks, changed old behaviour |
 | **C** | **Pilot run and reading** | |

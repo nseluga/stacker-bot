@@ -84,6 +84,7 @@ from stacker.dmc import (
     FIXED_POLICY_RANDOM,
     LEARNING_RATE,
     MAX_GRAD_NORM,
+    MOVES_PER_HAND,
     NUM_PLAYERS,
     RMSPROP_ALPHA,
     RMSPROP_EPS,
@@ -99,6 +100,7 @@ from stacker.dmc import (
     choose_actions_batched,
     collate_samples,
     draw_chair_seat,
+    draw_num_players,
     fast_actor_loop,
     fixed_policy_agent,
     hand_stream_name,
@@ -1175,6 +1177,26 @@ def test_stream_name_uses_seed_actor_and_hand():
     assert hand_stream_name(DEV_SEED, STREAM_ACTOR, STREAM_HAND + 1) != name
     # And the name is a fixed function of them: the same hand is dealt on a rerun.
     assert hand_stream_name(DEV_SEED, STREAM_ACTOR, STREAM_HAND) == name
+
+
+def test_config_draw_gives_each_config_about_equal_samples():
+    # catches: configs picked equally often (8p2d would get 26% of the samples, 3p1d 8%), and
+    # weights turned upside down.
+    num_hands = 20_000
+    # The rarest config is picked about 1,800 times, so luck moves its share by about 2%.
+    tolerance = 0.10
+
+    # A hand's expected samples are its config's average moves.
+    samples_by_config = {}
+    for num_players in MOVES_PER_HAND:
+        samples_by_config[num_players] = 0.0
+    for hand_index in range(num_hands):
+        num_players = draw_num_players(DEV_SEED, STREAM_ACTOR, hand_index)
+        samples_by_config[num_players] += MOVES_PER_HAND[num_players]
+
+    equal_share = sum(samples_by_config.values()) / len(samples_by_config)
+    for samples in samples_by_config.values():
+        assert samples == pytest.approx(equal_share, rel=tolerance)
 
 
 def test_training_streams_are_not_evaluation_streams():
