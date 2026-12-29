@@ -1,0 +1,30 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u56250_seed24_exit-control",
+  "fields": [
+    "net"
+  ],
+  "deals": 8000,
+  "seed": 56,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    16250,
+    17500,
+    18750,
+    53750,
+    55000,
+    56250
+  ],
+  "workers": 6,
+  "total_seconds": 9344.17,
+  "git_commit": "8a82a7907ed3a988ca3b57da27d2a10010aae4cc",
+  "uncommitted_changes": false,
+  "run_git_commit": "07a2813cd629dd58a73aff539587a608e71150a7",
+  "run_uncommitted_changes": false,
+  "field_run": "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4",
+  "field_checkpoint": 93750,
+  "field_run_git_commit": "206de97497983be8037948604d3979e85d97496b"
+}

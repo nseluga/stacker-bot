@@ -1,0 +1,24 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u56250_seed24_exit-control",
+  "fields": [
+    "mixed-nets"
+  ],
+  "deals": 2000,
+  "seed": 50,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    16250,
+    17500,
+    18750
+  ],
+  "workers": 3,
+  "total_seconds": 6343.21,
+  "git_commit": "8a82a7907ed3a988ca3b57da27d2a10010aae4cc",
+  "uncommitted_changes": false,
+  "run_git_commit": "07a2813cd629dd58a73aff539587a608e71150a7",
+  "run_uncommitted_changes": false
+}

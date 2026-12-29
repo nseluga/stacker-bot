@@ -1,0 +1,27 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u9375_seed36_br-specialist_of-seed20-w1024_from-30m",
+  "fields": [
+    "net"
+  ],
+  "deals": 8000,
+  "seed": 56,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    6875,
+    8125,
+    9375
+  ],
+  "workers": 3,
+  "total_seconds": 9366.78,
+  "git_commit": "8a82a7907ed3a988ca3b57da27d2a10010aae4cc",
+  "uncommitted_changes": false,
+  "run_git_commit": "8d3d8d5e7f53691d6a2764d48d14009fa5656d87",
+  "run_uncommitted_changes": false,
+  "field_run": "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4",
+  "field_checkpoint": 93750,
+  "field_run_git_commit": "206de97497983be8037948604d3979e85d97496b"
+}

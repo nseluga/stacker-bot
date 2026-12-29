@@ -1,0 +1,24 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u9375_seed36_br-specialist_of-seed20-w1024_from-30m",
+  "fields": [
+    "mixed-nets"
+  ],
+  "deals": 2000,
+  "seed": 50,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    6875,
+    8125,
+    9375
+  ],
+  "workers": 3,
+  "total_seconds": 6290.92,
+  "git_commit": "8a82a7907ed3a988ca3b57da27d2a10010aae4cc",
+  "uncommitted_changes": false,
+  "run_git_commit": "8d3d8d5e7f53691d6a2764d48d14009fa5656d87",
+  "run_uncommitted_changes": false
+}
