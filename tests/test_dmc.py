@@ -74,6 +74,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import br_loss_scale  # noqa: E402
 import train_dmc  # noqa: E402
 
+from stacker.cards import CONFIGS
 from stacker.decision_table import net_q_values
 from stacker.dmc import (
     CONTROL_NET_CONFIG,
@@ -137,6 +138,7 @@ from stacker.agents import greedy_agent, random_agent
 from stacker.heuristic import heuristic_agent
 from stacker.match_model import match_elo_table, match_targets, match_win_table
 from stacker.net import HEAD_CLASSIFIER, HEAD_MATCH, HEAD_MSE, QNet, load_plain_weights
+from stacker.oracle import ORACLE_GROUPS
 
 # Batched-pick gate: copies of one dev hand's decisions, each copy with its own rngs, so the
 # pool is large enough that both explore and greedy picks happen at epsilon 0.3. Pairs of
@@ -240,6 +242,10 @@ STREAM_HAND = 7
 # Actor-stream gate: actors compared, and the hands each plays before the stand-in queue stops it.
 STREAM_GATE_ACTORS = 2
 STREAM_GATE_HANDS = 2
+# Mixed-config actor gate: at DEV_SEED this actor's first hands are 3p1d, 4p1d and 6p2d, so both
+# deck counts. The test checks that they still cover both.
+MIXED_GATE_ACTOR = 1
+MIXED_GATE_HANDS = 3
 
 # Match loop gate: this actor's first hands at DEV_SEED hold a tie at 6 or more that plays on, then
 # a won match, then hands of the next match. The test checks that they still do.
@@ -1256,6 +1262,33 @@ def test_actor_plays_the_hands_its_stream_names():
     assert not samples_equal(hands_by_actor[0][0], hands_by_actor[0][1])
 
 
+def test_mixed_actor_deals_the_config_picked_for_each_hand():
+    # catches: mixed_configs ignored, so every hand is 4p1d; a hand dealt as another config than
+    # the one picked for it.
+    q_net = seeded_net()
+    # actor_loop sets torch to one thread; put back afterwards, as above.
+    threads_before = torch.get_num_threads()
+    sample_queue = StoppingQueue(MIXED_GATE_HANDS)
+    try:
+        with pytest.raises(QueueFull):
+            actor_loop(
+                MIXED_GATE_ACTOR, DEV_SEED, q_net, sample_queue, 0.0, HISTORY_WINDOW,
+                mixed_configs=True,
+            )
+    finally:
+        torch.set_num_threads(threads_before)
+
+    # Every hand is dealt again here from its own stream, as the config its pick names.
+    decks_seen = set()
+    for hand_index in range(MIXED_GATE_HANDS):
+        num_players = draw_num_players(DEV_SEED, MIXED_GATE_ACTOR, hand_index)
+        decks_seen.add(CONFIGS[num_players].num_decks)
+        hand_rng = random.Random(hand_stream_name(DEV_SEED, MIXED_GATE_ACTOR, hand_index))
+        expected_samples, _ = self_play_hand(new_hand(num_players, hand_rng), q_net, 0.0, hand_rng)
+        assert samples_equal(sample_queue.items[hand_index][3], expected_samples)
+    assert decks_seen == {1, 2}
+
+
 def test_match_actor_carries_the_scores_through_whole_matches():
     # catches: scores not carried to the next hand, scores not reset after a win, a tie at 6 or
     # more ending the match, or a hand's points given to the wrong seat.
@@ -1869,6 +1902,43 @@ def test_train_turns_exit_on_in_every_actor_and_counts_its_rows(tmp_path, monkey
         for line in log_file:
             logged_totals.append(json.loads(line)["extra_rows_total"])
     assert logged_totals == EXIT_RUNNING_TOTALS
+
+
+def test_train_turns_mixed_configs_on_in_every_actor(tmp_path, monkeypatch):
+    # catches: a generalist run whose actors never got the switch, and so deal 4p1d only.
+    samples, _ = dealt_hand_samples()
+    actor_settings = []
+
+    def fake_get_context(method):
+        return context_with_ready_hands([(0, 0, None, samples, 0)], actor_settings)
+
+    monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
+    train(
+        DEV_SEED, SMOKE_ACTORS, tmp_path, 1, samples_per_update=len(samples), mixed_configs=True
+    )
+
+    assert len(actor_settings) == SMOKE_ACTORS
+    for settings in actor_settings:
+        assert settings["mixed_configs"] is True
+
+
+def test_train_refuses_mixed_configs_with_the_4p1d_arms(tmp_path):
+    # catches: an arm built for 4p1d let through on all six configs; the fast actor would deal 4p1d
+    # only.
+    refused_arms = [
+        {"fast_actor": True},
+        {"heuristic_chair": True},
+        # The file is never read: the refusal comes first.
+        {"fixed_policy": FIXED_POLICY_GREEDY, "start_checkpoint": "never-read.pt"},
+        {"oracle_ranks": ORACLE_GROUPS["2s"]},
+        {"exit_arm": True},
+        {"head": HEAD_MATCH, "match_blend": (1.0, 0.0, 0.0)},
+    ]
+    for arm_settings in refused_arms:
+        with pytest.raises(ValueError, match="mixed_configs"):
+            train(
+                DEV_SEED, SMOKE_ACTORS, tmp_path, SMOKE_UPDATES, mixed_configs=True, **arm_settings
+            )
 
 
 def test_train_runs_a_match_net_with_its_blend_and_win_weight(tmp_path, monkeypatch):
@@ -2535,6 +2605,55 @@ def test_base_run_is_read_from_the_slug_named(monkeypatch, tmp_path):
     assert config["base_slug"] == base_slug
     with pytest.raises(SystemExit, match="width"):
         script_run(monkeypatch, tmp_path, "arm-refused", arm_words, slug=arm_slug)
+
+
+def test_script_records_and_trains_the_players_asked_for(monkeypatch, tmp_path):
+    # catches: a config that says mixed while train is told 4p1d; a 4p1d config that no longer
+    # matches the runs made before --players existed, which recorded the number 4.
+    seed_words = ["--seed", str(DEV_SEED)]
+    mixed_config, mixed_settings = script_run(
+        monkeypatch, tmp_path, "mixed", seed_words + ["--players", "mixed"]
+    )
+    assert mixed_config["players"] == "mixed"
+    assert mixed_settings["mixed_configs"] is True
+
+    default_config, default_settings = script_run(monkeypatch, tmp_path, "default", seed_words)
+    assert default_config["players"] == NUM_PLAYERS
+    assert default_settings["mixed_configs"] is False
+
+
+def test_script_refuses_mixed_players_with_the_4p1d_arms(monkeypatch, tmp_path):
+    # catches: an arm built for 4p1d let through on all six configs, or refused only after its run
+    # folder was made.
+    # A saved net for the arms that start from one.
+    script_run(monkeypatch, tmp_path, "start-net", ["--seed", str(DEV_SEED)])
+    start_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / "start-net"
+    start_words = ["--start-from", str(start_dir / "checkpoint_000001.pt")]
+    tag_words = ["--arm", "refused", "--base-run", "start-net"]
+
+    # Committed code, so the confirm line gets past the check for uncommitted changes.
+    def committed_git_state():
+        return "0123456789abcdef", False
+
+    monkeypatch.setattr(train_dmc, "git_state", committed_git_state)
+
+    refused_lines = [
+        ["--seed", str(DEV_SEED), "--fast-actor"],
+        ["--seed", str(DEV_SEED), "--heuristic-chair"],
+        ["--seed", str(DEV_SEED), "--best-response-of", FIXED_POLICY_GREEDY] + start_words,
+        ["--seed", str(DEV_SEED), "--oracle-group", "2s"],
+        ["--seed", str(DEV_SEED), "--exit-arm"] + tag_words,
+        ["--seed", str(DEV_SEED), "--match-blend", "1", "0", "0"] + tag_words,
+        ["--seed", str(REFUSED_SEED), "--confirm"],
+    ]
+    for flags in refused_lines:
+        with pytest.raises(SystemExit) as refusal:
+            script_run(
+                monkeypatch, tmp_path, "refused", flags + ["--players", "mixed"],
+                slug=train_dmc.CONFIRM_SLUG,
+            )
+        assert "--players mixed" in str(refusal.value), flags
+        assert not (train_dmc.slug_runs_dir(train_dmc.CONFIRM_SLUG) / "refused").exists()
 
 
 def exit_pair_flags():

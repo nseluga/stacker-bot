@@ -16,6 +16,8 @@ The label-shuffle control (stage 4, spec part 13), the same run with the returns
 An exploration arm (stage 5, spec parts 16-17): any of --width, --layers, --history-hidden,
 --history-window, --lr, --epsilon, --optimizer, each defaulting to the control, plus --arm, a tag for the run:
     ... --width 256 --lr 3e-4 --arm width256-lr3e-4 --base-run <the base run's name>
+A generalist run (stage plan generalist_explore): each hand's config is drawn from all six:
+    ... --players mixed --slug generalist_explore
 The classifier head (set 9, spec part 18): the net predicts the chance of each placement and
 learns from smoothed placement labels instead of the score itself:
     ... --head classifier --arm head-classifier --base-run <the base run's name>
@@ -160,6 +162,10 @@ BOOKKEEPING_KEYS = (
     "git_commit",
     "uncommitted_changes",
 )
+# What --players takes: every hand 4p1d, or each hand's config drawn from all six (a generalist
+# run).
+PLAYERS_SPECIALIST = config_name(NUM_PLAYERS)
+PLAYERS_MIXED = "mixed"
 # Where fast actors play when --actor-devices is not given.
 DEFAULT_ACTOR_DEVICES = "cpu"
 # The config.json keys a fast-actor run adds. Writing --fast-actor names all three for the base
@@ -309,7 +315,8 @@ def main():
     # allow_abbrev=False: argparse would otherwise take "--wid" as --width, and a shortened
     # flag would get past the checks below that look for flags by their full name.
     parser = argparse.ArgumentParser(
-        description="Deep Monte-Carlo self-play training on 4p1d.", allow_abbrev=False
+        description="Deep Monte-Carlo self-play training on 4p1d or on all six configs.",
+        allow_abbrev=False,
     )
     parser.add_argument(
         "--seed", type=int, required=True, help=f"dev: ≥ {DEV_SEED_MIN}; confirm: {TEST_SEEDS}"
@@ -318,6 +325,13 @@ def main():
         "--confirm", action="store_true", help="the pre-registered confirm run on a test seed"
     )
     parser.add_argument("--actors", type=int, required=True, help="actor processes")
+    parser.add_argument(
+        "--players",
+        choices=(PLAYERS_SPECIALIST, PLAYERS_MIXED),
+        default=PLAYERS_SPECIALIST,
+        help=f"{PLAYERS_MIXED}: each hand's config is drawn from all six (default"
+        f" {PLAYERS_SPECIALIST})",
+    )
     parser.add_argument("--updates", type=int, required=True, help="learner updates")
     parser.add_argument("--samples-per-update", type=int, default=SAMPLES_PER_UPDATE)
     parser.add_argument("--checkpoint-every", type=int, default=CHECKPOINT_EVERY_UPDATES)
@@ -534,6 +548,15 @@ def main():
     if args.match_blend is not None and args.start_from is not None:
         if len(oracle_ranks_of(start_config)) > 0:
             raise SystemExit("--match-blend starts from a plain net, not an oracle-input one")
+    # A generalist run is plain self-play (dmc.train refuses the arms too, but only after the run's
+    # directory and config exist). The confirm run is the 4p1d specialist's.
+    if args.players == PLAYERS_MIXED:
+        if args.fast_actor or args.heuristic_chair or args.best_response_of is not None:
+            raise SystemExit(f"--players {PLAYERS_MIXED} runs on plain self-play only")
+        if args.oracle_group is not None or args.exit_arm or args.match_blend is not None:
+            raise SystemExit(f"--players {PLAYERS_MIXED} runs on plain self-play only")
+        if args.confirm:
+            raise SystemExit(f"--players {PLAYERS_MIXED}: the confirm run is 4p1d only")
     if fast_actor_settings_use_cuda(fast_entries) and not torch.cuda.is_available():
         raise SystemExit(
             "--actor-devices names a GPU: torch finds no CUDA GPU on this machine"
@@ -549,7 +572,7 @@ def main():
     run_name = args.run_name
     if run_name is None:
         run_name = (
-            f"{config_name(NUM_PLAYERS)}_dmc_{machine}_a{args.actors}_u{args.updates}"
+            f"{args.players}_dmc_{machine}_a{args.actors}_u{args.updates}"
             f"_seed{args.seed}"
         )
         # The control has the same actors, updates and seed as the run it is compared with, so
@@ -578,6 +601,12 @@ def main():
     if args.device.startswith("cuda"):
         gpu_name = torch.cuda.get_device_name(args.device)
 
+    # A 4p1d run records the number 4, as every run before --players existed did, so new runs still
+    # match those as base runs.
+    recorded_players = NUM_PLAYERS
+    if args.players == PLAYERS_MIXED:
+        recorded_players = PLAYERS_MIXED
+
     # Written before training, so a run that dies still says what it was.
     config = {
         "seed": args.seed,
@@ -591,7 +620,7 @@ def main():
         "learner_threads": torch.get_num_threads(),
         "shuffle_returns": args.shuffle_returns,
         "source": "dev",
-        "players": NUM_PLAYERS,
+        "players": recorded_players,
         "arm": args.arm,
         "base_run": args.base_run,
         "epsilon": args.epsilon,
@@ -758,6 +787,7 @@ def main():
         # Only a match run's config has the keys.
         match_blend=config.get("match_blend"),
         win_loss_weight=config.get("win_loss_weight", DEFAULT_WIN_LOSS_WEIGHT),
+        mixed_configs=config["players"] == PLAYERS_MIXED,
         # Only an oracle arm's config has the key; without it no block is built.
         oracle_ranks=oracle_ranks_of(config),
     )

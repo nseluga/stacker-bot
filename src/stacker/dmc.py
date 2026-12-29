@@ -1176,6 +1176,7 @@ def actor_loop(
     frozen_agent=None,
     oracle_ranks=NO_ORACLE,
     exit_arm=False,
+    mixed_configs=False,
 ):
     """
     Plays hands forever and queues their samples: the target function of one actor process
@@ -1200,6 +1201,8 @@ def actor_loop(
     oracle_ranks: passed to self_play_hand; NO_ORACLE except in an oracle-input arm.
     exit_arm: True adds ExIt's extra rows to every hand's samples (extra_rows_at_choice). False,
       the control, plays the same deals and makes none.
+    mixed_configs: True deals each hand as the config draw_num_players picks for it, 3p1d to 8p2d (a
+      generalist run). False deals every hand as 4p1d.
     With a match net the actor plays whole matches: each hand is played at the scores the hand
     before it left, back to 0-0-0-0 once a seat has won. The deals are the ones a plain net gets.
     Raises ValueError for heuristic_chair together with frozen_agent: they are separate arms.
@@ -1220,7 +1223,10 @@ def actor_loop(
     while True:
         # One rng per hand: no two actors of a run, and no two runs, play the same deal.
         hand_rng = random.Random(hand_stream_name(seed, actor_id, hands_played))
-        state = new_hand(NUM_PLAYERS, hand_rng)
+        num_players = NUM_PLAYERS
+        if mixed_configs:
+            num_players = draw_num_players(seed, actor_id, hands_played)
+        state = new_hand(num_players, hand_rng)
         if plays_matches:
             state.match_scores = list(match_scores)
 
@@ -1398,6 +1404,7 @@ def train(
     exit_arm=False,
     match_blend=None,
     win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT,
+    mixed_configs=False,
 ):
     """
     Runs the training loop with actors in their own processes (spec parts 7-9 and 12).
@@ -1483,6 +1490,9 @@ def train(
       refused with fast_actor, heuristic_chair, fixed_policy, oracle_ranks and exit_arm.
     win_loss_weight: how much the win output's error counts in the loss; points and Elo count 1.
       Used in every update and in the log's return_variance. Not read for the other heads.
+    mixed_configs: True trains a generalist: every actor deals its hands from all six configs
+      (draw_num_players). Only the actor_loop self-play path does, so it is refused with fast_actor,
+      heuristic_chair, fixed_policy, oracle_ranks, exit_arm and a match net. False is 4p1d only.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1521,6 +1531,13 @@ def train(
             raise ValueError("a match net trains on plain self-play only (actor_loop)")
         if exit_arm:
             raise ValueError("exit_arm and the match head are separate arms: set one of them")
+    # The fast actor deals 4p1d only, so it would train a specialist under the generalist's name.
+    # The other arms were built for 4p1d and have not been tested on another config.
+    if mixed_configs:
+        if fast_actor or heuristic_chair or fixed_policy is not None or len(oracle_ranks) > 0:
+            raise ValueError("mixed_configs runs on plain self-play only (actor_loop)")
+        if exit_arm or head == HEAD_MATCH:
+            raise ValueError("mixed_configs runs without exit_arm and the match head")
     oracle_dim = oracle_dim_of(oracle_ranks)
 
     # Built once here, before any actor starts: a frozen checkpoint that cannot be read fails
@@ -1650,6 +1667,7 @@ def train(
                     frozen_agent,
                     oracle_ranks,
                     exit_arm,
+                    mixed_configs,
                 ),
                 daemon=True,
             )
