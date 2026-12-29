@@ -570,6 +570,49 @@ def test_players_flag_scores_the_other_config(monkeypatch, tmp_path):
     assert differences == expected
 
 
+def test_field_net_is_read_from_the_slug_named(monkeypatch, tmp_path):
+    # catches: --field-slug ignored, so the wrong stage's net is the opponent. Both slugs hold a
+    # "field-net". The specialist one is the scored net itself, so every paired difference is 0;
+    # the other has different weights.
+    monkeypatch.setattr(train_dmc, "RUNS_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(evaluate_checkpoints, "RESULTS_ROOT", tmp_path / "results")
+    scored_slug = "generalist_explore"
+    scored_net = seeded_net()
+    # Made without reseeding, so its weights differ from the scored net's.
+    other_net = QNet()
+    run_config = {
+        "players": NUM_PLAYERS,
+        "samples_per_update": 1,
+        "git_commit": "gate",
+        "uncommitted_changes": False,
+    }
+    saved_nets = (
+        (scored_slug, "scored-net", scored_net),
+        (scored_slug, "field-net", other_net),
+        (M4_SLUG, "field-net", scored_net),
+    )
+    for slug, run_name, net in saved_nets:
+        run_dir = train_dmc.slug_runs_dir(slug) / run_name
+        run_dir.mkdir(parents=True)
+        torch.save(net.state_dict(), run_dir / "checkpoint_000000.pt")
+        with open(run_dir / "config.json", "w") as file:
+            json.dump(run_config, file)
+
+    monkeypatch.setattr(sys, "argv", [
+        "evaluate_checkpoints.py", "--run", "scored-net", "--slug", scored_slug,
+        "--field-run", "field-net", "--field-checkpoint", "0", "--field-slug", M4_SLUG,
+        "--deals", str(GATE_DEALS), "--seed", str(DEV_SEED), "--workers", "1",
+    ])
+    evaluate_checkpoints.main()
+
+    name = f"scored-net_eval_dev_n{GATE_DEALS}_seed{DEV_SEED}_vs_field-net_ckpt0_deals.csv"
+    differences = []
+    with open(run_results_dir(tmp_path / "results" / scored_slug, "scored-net") / name) as file:
+        for row in csv.DictReader(file):
+            differences.append(float(row["difference"]))
+    assert differences == [0.0] * GATE_DEALS
+
+
 def test_players_flag_is_refused_on_a_confirm_and_a_mixed_table(monkeypatch):
     # catches: a missing refusal, so another config's sealed deals are opened by accident, or a
     # three-seat table is played at the wrong size. The run does not exist, so only the refusal

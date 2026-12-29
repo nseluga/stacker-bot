@@ -31,6 +31,8 @@ seat's decisions are not trained on; today's actor only, so it is refused with -
 An oracle-input arm (stage plan specialist_levers, stage 2c): every seat also sees the true
 owners of one rank group's unseen cards (2s, ak, low or all); plain self-play only:
     ... --oracle-group all --arm oracle-all --base-run <the base run's name>
+--base-slug names the base run's folder when it is not --slug's own, e.g. a generalist arm whose
+base is a specialist run.
 An arm needs --base-run: before anything is made, its config is compared with the base run's
 config.json, and the run is refused if a setting differs that no flag on the command line
 named (check_against_base).
@@ -132,9 +134,10 @@ from stacker.sealed import config_name
 
 # Every training run lives under its milestone's slug (manifest: runs/<slug>/<run-name>/).
 RUNS_ROOT = REPO_ROOT / "runs"
-# The manifest slugs that hold DMC training runs: M3 exploration and the M4 specialist. --slug
-# refuses any other name, so a typo stops the run instead of starting a stray folder.
-RUN_SLUGS = ("specialist_explore", "specialist")
+# The manifest slugs that hold DMC training runs: M3 exploration, the M4 specialist and the M6
+# generalist arms. --slug refuses any other name, so a typo stops the run instead of starting a
+# stray folder.
+RUN_SLUGS = ("specialist_explore", "specialist", "generalist_explore")
 DEFAULT_SLUG = "specialist_explore"
 # The one slug a confirm run may use: M4, the pre-registered specialist.
 CONFIRM_SLUG = "specialist"
@@ -164,8 +167,9 @@ DEFAULT_ACTOR_DEVICES = "cpu"
 FAST_ACTOR_KEYS = ("fast_actor", "actor_hands", "actor_devices")
 # The config.json keys that may differ between an ExIt or match arm and its control, besides the
 # arm's own. updates: one of the two may train longer, and they are compared at equal rows or equal
-# hours. device: which GPU the learner is on, so the two can run side by side.
-PAIR_FREE_KEYS = ("arm", "base_run", "updates", "device")
+# hours. device: which GPU the learner is on, so the two can run side by side. base_slug only says
+# which folder the base run is in.
+PAIR_FREE_KEYS = ("arm", "base_run", "base_slug", "updates", "device")
 # The flags that set the net's shape. A run with --start-from takes its shape from that net's
 # run, so naming one of these with it is refused: the run would mix two shapes.
 NET_SHAPE_FLAGS = ("--width", "--layers", "--history-hidden", "--history-window", "--head")
@@ -427,6 +431,10 @@ def main():
     parser.add_argument(
         "--base-run", help="the run this arm is compared with, a name under runs/<slug>/"
     )
+    # A generalist arm starts from a specialist net, so its base run sits under another slug.
+    parser.add_argument(
+        "--base-slug", choices=RUN_SLUGS, help="the slug --base-run is under; default --slug's"
+    )
     parser.add_argument(
         "--slug",
         choices=RUN_SLUGS,
@@ -457,6 +465,8 @@ def main():
         raise SystemExit(f"--arm takes a-z, 0-9 and - only, got {args.arm!r}")
     if args.arm is not None and args.base_run is None:
         raise SystemExit("--arm needs --base-run: the run its config is checked against")
+    if args.base_slug is not None and args.base_run is None:
+        raise SystemExit("--base-slug needs --base-run")
 
     # Checked here, before the run's directory is made, so a wrong device leaves nothing behind.
     if args.device.startswith("cuda") and not torch.cuda.is_available():
@@ -670,7 +680,13 @@ def main():
     # Only a match run has these keys (match_settings).
     config.update(match_entries)
     if args.base_run is not None:
-        base_config_path = slug_runs_dir(args.slug) / args.base_run / "config.json"
+        base_slug = args.slug
+        if args.base_slug is not None:
+            base_slug = args.base_slug
+            # Only a run whose base is under another slug has this key, so other configs still
+            # match the base runs made before it existed.
+            config["base_slug"] = args.base_slug
+        base_config_path = slug_runs_dir(base_slug) / args.base_run / "config.json"
         if not base_config_path.exists():
             raise SystemExit(f"--base-run {args.base_run}: no {base_config_path}")
         with open(base_config_path) as file:

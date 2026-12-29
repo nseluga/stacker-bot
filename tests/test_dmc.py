@@ -2462,11 +2462,11 @@ def test_train_script_continues_only_with_a_saved_optimizer(monkeypatch, tmp_pat
     assert received["continue_optimizer"] is True
 
 
-def script_run(monkeypatch, tmp_path, run_name, flags):
+def script_run(monkeypatch, tmp_path, run_name, flags, slug=train_dmc.DEFAULT_SLUG):
     """
     Runs the training script's main() up to the point where it would start training.
     run_name: the run's directory name under tmp_path. flags: list of words, the command line
-      after the settings every run here shares.
+      after the settings every run here shares. slug: the run goes under runs/<slug>/.
     Returns (config, settings): the config.json the script wrote, and the keyword settings it
       handed to train. A refusal by the script (SystemExit) is passed on.
     """
@@ -2480,15 +2480,39 @@ def script_run(monkeypatch, tmp_path, run_name, flags):
     monkeypatch.setattr(train_dmc, "train", recording_train)
     shared_words = [
         "train_dmc.py", "--actors", "1", "--updates", "1", "--optimizer", "adam",
-        "--run-name", run_name,
+        "--run-name", run_name, "--slug", slug,
     ]
     monkeypatch.setattr(sys, "argv", shared_words + flags)
     with pytest.raises(TrainReached):
         train_dmc.main()
-    run_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / run_name
+    run_dir = train_dmc.slug_runs_dir(slug) / run_name
     with open(run_dir / "config.json") as config_file:
         config = json.load(config_file)
     return config, settings
+
+
+def test_base_run_is_read_from_the_slug_named(monkeypatch, tmp_path):
+    # catches: --base-slug ignored, so the arm is checked against a run of its own stage. Both
+    # slugs hold a "base-net", and only the specialist one has the arm's width: the arm is accepted
+    # against it, and refused against the other.
+    base_slug = "specialist"
+    arm_slug = "generalist_explore"
+    seed_words = ["--seed", str(DEV_SEED)]
+    script_run(monkeypatch, tmp_path, "base-net",
+               seed_words + ["--width", str(ARM_WIDTH)], slug=base_slug)
+    script_run(monkeypatch, tmp_path, "base-net", seed_words, slug=arm_slug)
+    base_dir = train_dmc.slug_runs_dir(base_slug) / "base-net"
+    arm_words = [
+        "--seed", str(DEV_SEED), "--start-from", str(base_dir / "checkpoint_000001.pt"),
+        "--arm", "from-base", "--base-run", "base-net",
+    ]
+
+    config, _ = script_run(
+        monkeypatch, tmp_path, "arm", arm_words + ["--base-slug", base_slug], slug=arm_slug
+    )
+    assert config["base_slug"] == base_slug
+    with pytest.raises(SystemExit, match="width"):
+        script_run(monkeypatch, tmp_path, "arm-refused", arm_words, slug=arm_slug)
 
 
 def exit_pair_flags():

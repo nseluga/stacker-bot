@@ -317,7 +317,8 @@ def main():
         description="Score a run's checkpoints on dev deals, or its final one on sealed deals."
     )
     parser.add_argument("--run", required=True, help="run name under runs/<slug>/")
-    # The same slug places the run (runs/<slug>/), any --field-run, and the results.
+    # The slug places the run (runs/<slug>/) and its results; also --field-run, unless
+    # --field-slug names another.
     parser.add_argument(
         "--slug",
         choices=RUN_SLUGS,
@@ -328,6 +329,10 @@ def main():
     # Net against net: a second run's checkpoint plays every field seat. Both flags or neither.
     parser.add_argument("--field-run", help="run whose checkpoint is the field")
     parser.add_argument("--field-checkpoint", type=int, help="that checkpoint's updates done")
+    # A generalist is scored against a specialist net, which sits under another slug.
+    parser.add_argument(
+        "--field-slug", choices=RUN_SLUGS, help="the slug --field-run is under; default --slug's"
+    )
     # A mixed table (MIXED_TABLES): one agent per field seat; "styles" needs --field-run's net.
     parser.add_argument("--mixed-table", choices=sorted(MIXED_TABLES), help="mixed table (stage 5)")
     parser.add_argument(
@@ -364,6 +369,8 @@ def main():
     # result in one file.
     if (args.field_run is None) != (args.field_checkpoint is None):
         raise SystemExit("--field-run and --field-checkpoint go together")
+    if args.field_slug is not None and args.field_run is None:
+        raise SystemExit("--field-slug needs --field-run")
     # Checked here as well as in the worker, so a wrong command stops before the pool starts.
     if args.mixed_table is not None:
         table_has_net = MIXED_TABLE_NET in MIXED_TABLES[args.mixed_table]
@@ -384,7 +391,10 @@ def main():
     if args.field_run is not None:
         if args.fields is not None:
             raise SystemExit("--fields and --field-run are separate evaluations; give one")
-        field_dir = slug_runs_dir(args.slug) / args.field_run
+        field_slug = args.slug
+        if args.field_slug is not None:
+            field_slug = args.field_slug
+        field_dir = slug_runs_dir(field_slug) / args.field_run
         field_path = field_dir / f"checkpoint_{args.field_checkpoint:06d}.pt"
         if not field_path.exists():
             raise SystemExit(f"{field_path} not found")
@@ -542,6 +552,7 @@ def main():
     }
     if field_checkpoint is not None:
         summary["field_run"] = args.field_run
+        summary["field_slug"] = field_slug
         summary["field_checkpoint"] = args.field_checkpoint
         summary["field_run_git_commit"] = field_checkpoint[1]["git_commit"]
     with open(out_dir / (name + ".json"), "w") as file:
