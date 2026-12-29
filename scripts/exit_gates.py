@@ -53,7 +53,6 @@ from stacker.encode import (
     STATE_LEADING,
     STATE_TABLE,
     STATE_UNSEEN,
-    relative_slot,
     unseen_cards,
 )
 from stacker.game import POINTS_BY_PLACE, apply_action, legal_actions, new_hand, observe
@@ -170,10 +169,10 @@ def move_text(cards_block, pass_flag):
     return cards_text(cards_in_grid(cards_block))
 
 
-def view_from_row(sample):
+def view_from_row(sample, moves_shown=MOVES_SHOWN):
     """
     What a training row says the seat saw, read back from its numbers only.
-    sample: one row in self_play_hand's form.
+    sample: one row in self_play_hand's form. moves_shown: int, how many of the latest moves to give.
     Returns a dict of texts: hand, unseen, to_beat, last_moves.
     """
     state_vector, history, history_mask, _, _ = sample
@@ -183,7 +182,7 @@ def view_from_row(sample):
 
     # The latest move is the last row. Padding rows, where the mask is False, are left out.
     last_moves = []
-    for row, is_real in zip(history[-MOVES_SHOWN:], history_mask[-MOVES_SHOWN:]):
+    for row, is_real in zip(history[-moves_shown:], history_mask[-moves_shown:]):
         if is_real:
             slot = int(np.argmax(row[MOVE_SEAT]))
             last_moves.append(f"+{slot}: {move_text(row[MOVE_CARDS], row[MOVE_PASS])}")
@@ -195,17 +194,19 @@ def view_from_row(sample):
     }
 
 
-def view_from_game(observation):
+def view_from_game(observation, moves_shown=MOVES_SHOWN):
     """
     The same four texts as view_from_row, read from the game's own Observation. A mover is shown
     by its slot: +0 is the seat itself, +1 the next seat to act after it.
     """
+    num_players = len(observation.cards_left)
     to_beat = LEADING_TEXT
     if observation.table is not None:
         to_beat = action_text(observation.table)
     last_moves = []
-    for seat, action in observation.history[-MOVES_SHOWN:]:
-        slot = relative_slot(seat, observation.seat, NUM_PLAYERS)
+    for seat, action in observation.history[-moves_shown:]:
+        # Counted here, not with the encoder's relative_slot, so a mistake in that one shows.
+        slot = (seat - observation.seat) % num_players
         last_moves.append(f"+{slot}: {action_text(action)}")
     return {
         "hand": cards_text(observation.hand),

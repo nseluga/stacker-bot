@@ -97,6 +97,12 @@ DETERMINISM_STEPS = 5
 OVERFIT_STEPS = 200
 OVERFIT_LEARNING_RATE = 1e-3
 OVERFIT_LOSS_CEILING = 1e-3
+# The mixed-batch gate: which decisions of each config's dev hand it takes. The first has no history,
+# the other has a full lap of it at every table size.
+MIXED_DECISION_INDEXES = (0, 12)
+# Their made-up returns, dealt out in turn, and how near each Q must come to its own.
+MIXED_RETURNS = (2.0, 0.0, 1.0)
+MIXED_SCORE_TOLERANCE = 0.05
 # The classifier's labels for returns 0, 1 and 2, as (neither, 2nd, 1st), from spec part 18
 # (sigma 0.75, bins one point wide around 0, 1, 2), rounded to 3 decimals; hence the tolerance.
 HL_GAUSS_ROWS = (
@@ -430,6 +436,34 @@ def test_net_can_memorize_eight_decisions(shape):
     # somewhere between its inputs, its output and the loss.
     losses = training_losses(OVERFIT_STEPS, shape)
     assert losses[-1] < OVERFIT_LOSS_CEILING
+
+
+def test_net_can_memorize_a_batch_of_all_six_configs():
+    # catches: configs that break each other in one batch, such as a returns shape that averages
+    # every decision against every score, or rows mixed up while padding to the longest move list.
+    decisions = []
+    returns = []
+    for num_players in CONFIGS:
+        hand_decisions = real_decisions(num_players)
+        for decision_index in MIXED_DECISION_INDEXES:
+            decisions.append(hand_decisions[decision_index])
+            returns.append(MIXED_RETURNS[len(returns) % len(MIXED_RETURNS)])
+    batch = collate_decisions(decisions)
+    taken_index = batch[4].sum(dim=1) - 1
+
+    net = seeded_net()
+    optimizer = torch.optim.Adam(net.parameters(), lr=OVERFIT_LEARNING_RATE)
+    for _ in range(OVERFIT_STEPS):
+        loss = q_loss(net(*batch), taken_index, torch.tensor(returns))
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+    # Each decision is checked alone: scored by itself, it gives its own return.
+    with torch.no_grad():
+        for decision, hand_return in zip(decisions, returns):
+            q_alone = net(*collate_decisions([decision]))[0]
+            assert abs(q_alone[-1].item() - hand_return) < MIXED_SCORE_TOLERANCE
 
 
 def test_hl_gauss_label_rows():

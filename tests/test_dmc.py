@@ -127,6 +127,7 @@ from stacker.encode import (
     unseen_cards,
 )
 from stacker.game import (
+    PASS,
     HandState,
     apply_action,
     legal_actions,
@@ -794,6 +795,27 @@ def test_samples_match_the_hand_that_was_played():
     assert returns_by_seat[last_seat] == 1.0
 
 
+@pytest.mark.parametrize("num_players", list(CONFIGS))
+def test_every_move_carries_its_own_seats_score_in_every_config(num_players):
+    # catches: scores given to the wrong seat at a table size other than 4.
+    samples, trace = dealt_hand_samples(num_players)
+
+    # Who went out first and second is worked out here by counting cards, not read from the game.
+    cards_left = [CONFIGS[num_players].hand_size] * num_players
+    expected_scores = [0.0] * num_players
+    scores_to_give = [2.0, 1.0]
+    for seat, action in trace:
+        if action != PASS:
+            cards_left[seat] -= len(action.cards)
+            if cards_left[seat] == 0:
+                expected_scores[seat] = scores_to_give.pop(0)
+    assert scores_to_give == []
+
+    assert len(samples) == len(trace)
+    for (seat, _), sample in zip(trace, samples):
+        assert sample[4] == expected_scores[seat]
+
+
 def test_extra_rows_leave_the_real_hand_unchanged(monkeypatch):
     # Every close late choice is played out, so any trace a play-out leaves on the hand shows.
     monkeypatch.setattr("stacker.dmc.EXIT_PLAY_OUT_CHANCE", 1.0)
@@ -1304,6 +1326,33 @@ def test_mixed_actor_deals_the_config_picked_for_each_hand():
         expected_samples, _ = self_play_hand(new_hand(num_players, hand_rng), q_net, 0.0, hand_rng)
         assert samples_equal(sample_queue.items[hand_index][3], expected_samples)
     assert decks_seen == {1, 2}
+
+
+def test_same_seed_gives_identical_losses_on_mixed_hands():
+    # catches: a config pick, a random move or an update that draws from an unseeded stream.
+    # A whole run cannot repeat exactly, because which actor delivers first depends on timing. So
+    # one actor plays its hands, with many random moves, and the updates run on those.
+    threads_before = torch.get_num_threads()
+    losses_by_run = []
+    try:
+        for _ in range(2):
+            sample_queue = StoppingQueue(MIXED_GATE_HANDS)
+            q_net = seeded_net()
+            with pytest.raises(QueueFull):
+                actor_loop(
+                    MIXED_GATE_ACTOR, DEV_SEED, q_net, sample_queue, BATCHED_EPSILON,
+                    HISTORY_WINDOW, mixed_configs=True,
+                )
+            # One update per hand.
+            optimizer = control_optimizer(q_net)
+            losses = []
+            for queued_item in sample_queue.items:
+                loss, _ = learner_step(q_net, optimizer, queued_item[3])
+                losses.append(loss)
+            losses_by_run.append(losses)
+    finally:
+        torch.set_num_threads(threads_before)
+    assert losses_by_run[0] == losses_by_run[1]
 
 
 def test_match_actor_carries_the_scores_through_whole_matches():
