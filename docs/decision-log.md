@@ -1895,3 +1895,14 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** None — judgment call, made in advance (2026-12-26). Own measurement: `results/specialist/checks/match_arm_reading_60m.json`.
 - **Limits:** One training seed per arm. Every arm started from a net trained on points for 300M rows, so this does not show that match training from scratch fails.
 - **Revisit if:** a from-scratch run is planned for another reason, or a cheap way to change play only at tight scores appears.
+
+## 2026-12-28 — The specialist stage closes (Phase A); next is the generalist decision point
+- **Decision (Nate):** Phase A, improving the specialist, closes. That covers `specialist_levers`, `specialist_arms` and the exploit net question. The generalist stage starts next, with the choice of its approach. That choice is not made here.
+- **Alternatives:** Find out what the exploit net's hole is. Train the exploit net further. Run the bomb recheck (`specialist_arms`, step 4) first.
+- **Rationale:**
+  - Neither trained arm beat its control: ExIt (2026-12-25) and match-aware (2026-12-27).
+  - The exploit net's hole is small, about 1 point per 130 hands, and 180M samples of ordinary self-play gain more against the same net.
+  - Claude put the chance that studying the hole clearly improves the specialist at about 5%. That is a guess, not a measurement.
+- **What this leaves:** The confirmed specialist is still the 2026-12-06 one. The bomb recheck was not run, so no bomb arm was built or ruled out by a test.
+- **Reference:** None — judgment call (order). Decision log 2026-12-07, "Long-term order". Own measurement: `results/specialist/checks/exploit_cause.json`.
+- **Revisit if:** the generalist work needs a stronger specialist to start from or to learn from.

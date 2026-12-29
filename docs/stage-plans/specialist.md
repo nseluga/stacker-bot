@@ -208,6 +208,24 @@ last one has a net to compare with: the ExIt control, which is the same 300M net
 - `scripts/read_exploit_cause.py` reads both tests. Budget: scoring only, roughly 1.5 to 2 h on
   teapot, probed before launch.
 
+**Outcome (2026-12-28): a hole.** The exploit net found a small weakness of the 300M net, and it paid for it in
+general strength. This closes the question. No more exploit training.
+
+| Exploit net minus | Test 1: against the 300M net | Test 2: four-table average |
+|---|---|---|
+| Control, same extra training (60M) | +0.0077 [+0.0031, +0.0122] | −0.0167 [−0.0207, −0.0126] |
+| Control at 180M | −0.0099 [−0.0146, −0.0053] | −0.0193 [−0.0234, −0.0154] |
+
+- **How big:** the first gap is about 1 point per 130 hands. It is a lower bound, because the exploit net was
+  still improving at 60M.
+- **Where the strength went:** about 70% of the lost average is the greedy table alone (−0.0464 [−0.0550,
+  −0.0379]). On the nets table the two are level (+0.0011 [−0.0047, +0.0068]).
+- **Not a training method:** 180M samples of ordinary self-play took 6.2 h against 13.2 h, and beat the 300M net
+  by about twice as much (+0.0212 against +0.0113).
+- **Not tested:** which situations the weakness is in, and whether the 180M control still has it.
+- 2.6 h of scoring against 1.5 to 2 h planned, because teapot was busier than in the probe
+  (`results/specialist/checks/exploit_cause.json`).
+
 **Not run:** scoring the saved checkpoints of the three confirm exploit runs (59 min on teapot for 30
 checkpoints, probed 2026-12-27). Those runs attacked nets of seeds 0–2, so it needs Nate's call.
 

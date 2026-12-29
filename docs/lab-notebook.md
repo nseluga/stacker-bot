@@ -1341,3 +1341,36 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Did the exploit net find a weakness in the 300M net, or is it only a better player after 60M more samples? The edge alone cannot tell.
   - Where does the edge stop climbing? Not tested.
 - **Next:** settle the first open question by scoring alone, with no training. Then settle what the bomb recheck (`specialist_arms`, step 4) is for.
+
+## 2026-12-28 — Why the exploit net wins: a small hole. The specialist stage closes (`specialist` stage 2, `specialist_arms`)
+- **Did:**
+  - Scored the 60M exploit net and the ExIt control, which is the same 300M net plus ordinary self-play. Test 1: each against three copies of the 300M net, 8,000 new dev deals (seed 56). Test 2: each on the heuristic, greedy, styles and nets tables, 2,000 dev deals (seed 50).
+  - Read both with a rule set before the scoring (`scripts/read_exploit_cause.py`). No training. 2.6 h on teapot.
+  - Nate then closed Phase A (decision log, 2026-12-28).
+- **Why:** The exploit net beats the 300M net, but the edge alone cannot tell a weakness in that net from a better player.
+- **Learned:**
+  - **It is a hole.** With the same extra training, the exploit net beats the 300M net by 0.0077 [+0.0031, +0.0122] more than the control does, and plays 0.0167 [0.0126, 0.0207] worse on the four-table average. This answers the first open question of the entry above.
+  - **The hole is small.** It is about 1 point per 130 hands.
+  - **"Gave up general strength" is mostly one table.** About 70% of the lost average is greedy. On the nets table the two are level.
+  - **Ordinary self-play is the better use of the time.** The control at 180M samples beats the 300M net by +0.0212 after 6.2 h of training. The exploit net gets +0.0113 after 13.2 h.
+- **Phase A in short:**
+
+  | Tried | Result |
+  |---|---|
+  | ExIt | no better than its control, stopped after one seed |
+  | Match-aware, five blends | all win fewer matches than the control, closed |
+  | Late search with honest guesses | +0.038 [+0.025, +0.051] points per hand on sealed deals, against one modelled field |
+  | Soft guesser | failed its rules |
+  | Bomb recheck | not run |
+  | 180M more samples of plain self-play (the ExIt control) | +0.0112 [+0.0060, +0.0164] over the 300M net on the four-table average; one run, dev deals |
+
+- **Limits:**
+  - One training run per net, on dev deals. The intervals cover luck in the deals, not luck in training.
+  - The hole's size is a lower bound, because the exploit net was still improving at 60M.
+- **Open:**
+  - What the hole is, and whether the 180M control still has it.
+  - Whether the new nets still waste bombs.
+  - **The phase-boundary review and the code audit of Phase A are not done.** The review was already owed for `specialist_levers` (2026-12-21).
+  - The two loose ends of the match-aware entry (2026-12-27): its points-error reading was not run, and some of its comparisons have no committed script.
+  - Which net the generalist starts from. The plan names the 300M net (2026-12-07). The ExIt control at 480M samples in total scores higher on dev deals.
+- **Next:** the generalist decision point with Nate: a net trained by self-play, a fine-tuned open-weight LLM, or a mix (decision log 2026-12-07, "Long-term order"). `generalist_explore.md` is a draft of the first option only.

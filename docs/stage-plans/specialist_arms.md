@@ -1,6 +1,6 @@
 # Stage plan — `specialist_arms`
 
-Milestone: Phase A (arms) `specialist_arms` · opened 2026-12-23 · status: open
+Milestone: Phase A (arms) `specialist_arms` · opened 2026-12-23 · status: closed 2026-12-28, no arm won
 
 ## Goal
 Find out which of three training changes makes a better specialist than the 300M net (W1024, seed 20), and train the final net with the ones that do. Every arm's result is recorded, win or loss.
@@ -19,9 +19,9 @@ Decisions and reasons: decision log, the 2026-12-23 entries on the training arms
 | 1. Remaining-mistakes check (sets which arm is built first) | done 2026-12-24: ExIt first |
 | 2. ExIt arm: 1 arm + 1 control, from the 300M net | done 2026-12-25: not promising, stopped after one seed |
 | 3. Match-aware arm: 5 small mix arms, then 1 full arm from scratch | done 2026-12-27: no arm promising at 32M or 60M rows, closed; the full arm (3b) was not run |
-| 4. Bomb recheck on the new nets | planned 2026-12-23 |
+| 4. Bomb recheck on the new nets | not run: Nate closed the stage first, 2026-12-28 |
 | 5. Joint run, only if both arms pass | not needed: neither arm passed |
-| 6. Final recipe, pre-registered, seeds 0–2 | planned later |
+| 6. Final recipe, pre-registered, seeds 0–2 | not needed: no arm to confirm |
 
 ## Rules for all steps
 - Explore runs: dev deals, seeds ≥ 10, no claims. Seeds 0–2 and sealed deals only in step 6.
@@ -306,3 +306,8 @@ Arm minus its control at the same rows, average of the two tables, 4,000 matches
 - **Loss weight test:** 0.7 minus 1 on the blended error is +0.0003 [−0.0005, +0.0011], so win's weight stayed at 1.
 - **Limit:** one training seed per arm, dev deals, all arms started from a net trained on points. The arms from scratch (3b) were never run.
 - `scripts/match_aware/read_arms.py` → `results/specialist/checks/match_arm_reading.json`; `scripts/match_aware/read_longer_arms.py` → `match_arm_reading_60m.json`; `scripts/match_aware/loss_weight_test.py` → `loss_weight_test.json`
+
+**Stage close, 2026-12-28: no arm won, so there is no final run.** The confirmed specialist stays the 300M recipe of the 2026-12-06 confirm.
+- **Bomb recheck (step 4): not run.** It is unknown whether the new nets still waste bombs. No bomb arm was built.
+- **What did help was ordinary training.** The ExIt control, which is the 300M net plus 180M samples of plain self-play, beats the 300M net by +0.0112 [+0.0060, +0.0164] on the four-table average. This is one run on dev deals, so it is a lead and not a confirmed result (`results/specialist/checks/exit_reading.json`).
+- Decision: decision log, 2026-12-28.

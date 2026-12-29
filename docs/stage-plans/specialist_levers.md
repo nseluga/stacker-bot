@@ -196,6 +196,7 @@ Hypothesis, metric, N, seeds 0–2, budget, written in the decision log before a
 Written 2026-12-22 from the decision log. The lever work ended 2026-12-21 ("Guesser work stops; next is
 a spot-finding check, then an ExIt arm and a match-aware arm"). The phase-boundary review is not done
 (notebook 2026-12-21), so the stage is not formally closed.
+**Closed 2026-12-28 with the whole of Phase A** (decision log). The phase-boundary review is still not done.
 
 - **Match-aware check:** inconclusive; kept as a lever (2026-12-09). It gets its own arm.
 - **Aux owner head:** not built (2026-12-11). The pieces above are history.
