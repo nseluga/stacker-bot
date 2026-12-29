@@ -1906,3 +1906,18 @@ plan §0 and §6, dated 2026-10-22.
 - **What this leaves:** The confirmed specialist is still the 2026-12-06 one. The bomb recheck was not run, so no bomb arm was built or ruled out by a test.
 - **Reference:** None — judgment call (order). Decision log 2026-12-07, "Long-term order". Own measurement: `results/specialist/checks/exploit_cause.json`.
 - **Revisit if:** the generalist work needs a stronger specialist to start from or to learn from.
+
+## 2026-12-28 — Generalist approach: RL only, from the 300M net; aims now rank equally (amends "Long-term order")
+- **Decision (Nate):** The generalist is one self-play network for all six configs, an MLP first and then a transformer. There is no LLM track. Training starts from the 300M dev net (W1024, seed 20, `checkpoint_093750`). ML-job skills and the best bot now count the same.
+- **Alternatives:** An LLM fine-tuned as the generalist. An LLM fine-tuned on 4p1d and compared with the specialist. RL first, with an LLM test behind a gate (Claude's recommendation). Starting from the 480M ExIt control, which scores +0.0112 [+0.0060, +0.0164] higher on dev deals.
+- **Rationale:** Self-play needs no teacher, and five of the six configs have none. A fine-tuned LLM copies its teacher, so it is unlikely to pass the specialist. The cost is that Nate gets no LLM fine-tuning practice from this project. The 300M net has matching nets for seeds 0 to 2, so the confirm can repeat the same recipe. The 480M net does not.
+- **Reference:** Wang et al. 2025 (preprint, listed as accepted at NeurIPS 2025; library `big-two-ai/wang-2025-llm-complex-card-games.md`): "with the increasing amount of training data, the performance of the LLM in Doudizhu and Guandan gradually approaches that of the teacher model". Searched for a self-play net warm-started from one player count and trained on several: nothing found.
+- **Revisit if:** the pilot fails its rule, or Nate wants the LLM practice.
+
+## 2026-12-28 — Generalist first stage: score, build, 60M pilot; reading rule set before any run
+- **Decision (Nate):** The first stage scores the existing players on all six configs, makes training deal all six, and trains one 60M pilot from the 300M net. The transformer is the next stage. The pilot is read on the average paired gap to the untrained-on-mix 300M net over the five new configs, 1,000 dev deals each. 95% CI above 0: go on. CI contains 0: Nate decides on one extension. CI below 0: stop and check the loop. The 4p1d loss is reported with no fail line.
+- **Alternatives:** Build the transformer in the same stage. Stop after the scoring. A 30M pilot. A 4p1d fail line at −0.05 or −0.02.
+- **Rationale:** The transformer reuses this loop and has the pilot's scores to beat, so a failure can be traced to the loop or the network. Some 4p1d loss is expected when practice is split six ways, so a fail line would be arbitrary. Where the heuristic does not clearly beat greedy, greedy is that config's yardstick.
+- **Reference:** None — judgment call (scope and pass rule).
+- **Limits:** One training seed on dev deals, so this is a go or no-go and not a claim. The average can hide one bad config, so any config clearly below 0 is flagged.
+- **Revisit if:** the scoring shows the 300M net already plays the five new configs well, or the probe puts the pilot far over 6 hours.

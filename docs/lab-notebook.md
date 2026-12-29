@@ -1374,3 +1374,32 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - The two loose ends of the match-aware entry (2026-12-27): its points-error reading was not run, and some of its comparisons have no committed script.
   - Which net the generalist starts from. The plan names the 300M net (2026-12-07). The ExIt control at 480M samples in total scores higher on dev deals.
 - **Next:** the generalist decision point with Nate: a net trained by self-play, a fine-tuned open-weight LLM, or a mix (decision log 2026-12-07, "Long-term order"). `generalist_explore.md` is a draft of the first option only.
+
+## 2026-12-28 — Phase A review and code audit; the generalist approach and its first stage (`generalist_explore`)
+- **Did:**
+  - Walked the Phase A review with Nate: 3 mistakes, 3 questions, all answered. A separate agent audited the Phase A model, loss and data code against its spec.
+  - Nate picked the generalist approach and approved the first stage's plan (`docs/stage-plans/generalist_explore.md`, step 1). No code was written and nothing was run on teapot.
+- **Why:** Phase A closed without its two phase-boundary checks. The generalist builds on the same code and net, so an error there would carry over.
+- **Review verdict: FAIL on one open item, mistake 1. It becomes PASS when the script exists** (piece 0 of the new stage plan). Everything else is settled.
+
+  | Item | Settled as |
+  |---|---|
+  | Mistake 1: three match-aware comparisons have no script (the 28M to 32M rise, the start net, points-only play) | the script gets written as piece 0. Until then those numbers stay exploratory |
+  | Mistake 2: the match-aware arms' points error against the control's was promised and never run | dropped: the arms are closed and the generalist trains on points only. Why the points output got worse stays unknown |
+  | Mistake 3: the exploit net and its control were said to have "the same extra training" | corrected below |
+  | Question 1: how far do one seed and one start net carry the Phase A result? | narrow claim: the arms were not worth more compute from this start net. It does not show that ExIt or match-aware training cannot work |
+  | Question 2: does the generalist inherit the 300M net's hole? | tested on the pilot, reported only: the saved exploit net sits against it on 4p1d |
+  | Question 3: what does the late-game search result show? | search helps when its model of the opponents is right, with no clear gain otherwise. Training on its moves (ExIt) gave no clear change at equal samples and was worse at equal hours |
+
+- **Correction to the entry above, "Why the exploit net wins":** "With the same extra training" is wrong. The two nets had equal samples, but the control raised its learning rate slowly over its first 750 updates and the exploit net did not. The measured gaps stand, and a small hole is still the best reading. What cost the exploit net its general play is not settled: it could be the training target or the learning-rate start. The same wording in `docs/stage-plans/specialist.md` (stage 2) is read with this correction.
+- **Audit verdict: no bug found that changes a Phase A result, but not a full pass.**
+  - 262 tests passed and 3 were skipped. All 8 bugs planted on purpose were caught. The headline numbers were recomputed and match.
+  - Not covered: the gates were not rerun, saving and resuming the optimizer was only read, and the trained match-aware and exploit nets are not on the laptop.
+  - One stale comment: `scripts/match_aware/play_matches.py:62` names deal seed 52, and the plan says 53. Fixed in piece 0.
+- **Learned:**
+  - **Equal samples is not equal training.** Two runs from one net can differ by their learning-rate start alone. Every warm-started run now sets the ramp, and its config is compared with its control's.
+  - **What fine-tuned LLMs do on card games** (Wang et al. 2025). They come close to the teacher they copy. Skill learned on one game moved to another in one direction only.
+- **Open:**
+  - The review covered `specialist_levers` (owed since 2026-12-21) only through its late-search claim.
+  - The review checked that each cited source is on the shelf, not every quote.
+- **Next:** piece 0, then pieces 1 to 3 (score the existing players on all six configs).

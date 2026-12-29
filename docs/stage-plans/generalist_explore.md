@@ -1,69 +1,115 @@
 # Stage plan — `generalist_explore`
 
-Milestone: M6 `generalist` (explore) · planned 2026-12-07 · several sittings, one stage each
+Stage: M6 (explore) · drafted 2026-12-07 · opened 2026-12-28 · status: open
 
-**Draft, on hold.** This is option (i), the RL generalist. The generalist approach (RL, `llm_tune`,
-or a mix) is chosen at the generalist decision point after Phase A, improving the specialist
-(decision log 2026-12-07, long-term order).
+## Goal
+One self-play network that plays all six configs (3p1d, 4p1d, 5p1d, 6p2d, 7p2d, 8p2d), first with
+the specialist's network (an MLP), then with a transformer. The picks from this stage go into the
+pre-registered `generalist` confirm. Everything here uses dev deals and training seeds ≥ 10, so
+nothing here is a claim.
 
-M6 (plan §5, amended by decision log 2026-12-07 "M6 `generalist` scope"): one net plays all six
-configs (3p1d, 4p1d, 5p1d, 6p2d, 7p2d, 8p2d). Arms: an MLP generalist (the specialist net and
-recipe on mixed configs), a transformer generalist over per-card tokens, and the 4p1d specialist
-(native on 4p1d, zero-shot elsewhere). The final claim is a report-only per-config table; it
-belongs to the `generalist` confirm stage, planned after explore.
+## Steps
+| Step | Status |
+|---|---|
+| 1. `mixed-config pilot`: can one network learn all six configs? | planned 2026-12-28 |
+| 2. `transformer`: spec, build, gates, speed test | planned later |
+| 3. `transformer arms` | planned later |
+| 4. `long run`: from scratch vs warm start | planned later |
 
-Dev / test split (rules 1–2): explore uses dev deals (seed 22) and seeds ≥ 10 only. The dev net
-(W1024 Adam 3e-4, seed 20, 300M, `checkpoint_093750`) is the warm start, the process-3 teacher and
-the zero-shot column. Sealed deals and test seeds 0–2 wait for the confirm.
+## 1. Mixed-config pilot
 
-## Decisions (all in the decision log, 2026-12-07, titles starting "M6")
-- Scope and arms; MLP generalist arms (scratch vs warm start, no aux heads, M3 recipe assumed).
-- Transformer tokens (split location, seat / global / CLS tokens, specialist MLP head).
-- History: window 15 vs the whole hand (arm); transcript deferred.
-- Processes: (1) vanilla, (2) + owner aux head, (3) kickstart from the 4p1d specialist; 2b only if (2) wins.
-- Size grid (d128 L2/L4/L8, d256 L4) at the lr picked from {3e-5, 1e-4, 3e-4} at (d128, L4).
-- Block form (pre-LN vs GTrXL): open, decided at stage 4 after a deep dive with Nate.
-- Mixed-config batches + padding mask; throughput floor 1/3 of the MLP actor rate per config.
-- Config mix p ∝ 1 / moves per hand; cap 600M on the long run; warm start / teacher; eval; hours; no ExIt.
+**Goal.** A score for the existing players on all six configs, a self-play loop that deals all six,
+and one short run read by a rule set in advance.
 
-## Stages
-1. **`mixed-config DMC`** — the MLP specialist loop trains on all six configs.
-   Pieces (planned in detail at the start of the sitting):
-   1. A config draw per hand (p ∝ 1 / moves) replacing the fixed `NUM_PLAYERS = 4` in
-      `deal_slot`, `actor_loop` and `train_one_process`.
-   2. Samples per config in the training log.
-   3. Warm-start option for `train` (reuse the BR's start-checkpoint path).
-   4. `scripts/evaluate_checkpoints.py`: score per config.
-   5. Gates on every config: decode one batch, shapes, determinism, overfit, loss scale.
-   6. 2-minute teapot probe per config (training + eval).
-   Check: the gates pass on all six configs; the logged sample shares sit near equal.
-2. **`ladder check + zero-shot table`** — eval only.
-   - Heuristic vs greedy 1v(n−1) on every config, dev deals; a config where the CI lower bound
-     is ≤ 0 loses the heuristic rung (logged as a Finding).
-   - The dev specialist on all six configs. Check: its 4p1d row reproduces the logged dev number.
-3. **`MLP generalist arms`** — the long run (cap 600M) that sets L, then scratch vs warm start at L,
-   seeds ≥ 10. Curves graphed per config; Nate picks.
-4. **`transformer`** — Mode 2 spec first (equations, shapes at every boundary, `model/main` on
-   the tracker), the T5 deep dive, then one piece at a time: card / seat / global / CLS / move
-   tokenizer → embeddings → encoder block → CLS pool → the existing head. Gates on every config
-   plus the padding-invariance test. Throughput probe vs the floor.
-5. **`transformer arms`** — lr sweep at (d128, L4) → size grid → history arm → processes 2 and 3,
-   each against process 1 at equal samples on the same dev deals. Graphed; Nate picks.
+**Design.**
+- Approach, start net, scope and reading rule: decision log 2026-12-28, the two entries on the
+  generalist.
+- Kept from the 2026-12-07 entries that start with "M6": config drawn per hand with p ∝ 1 / moves
+  (28 / 22 / 19 / 11.5 / 10.5 / 9%, 3p1d to 8p2d, so about equal samples per config), history window
+  15, 2/1/0 points, MSE, ε 0.01. Adam 3e-4 is the specialist's recipe.
+- Start net, and the control: the 300M dev net (W1024, seed 20, `checkpoint_093750`).
+- Already built: starting from a saved net (`--start-from` with `--arm`, `scripts/train_dmc.py`), and
+  an encoding with the same shapes on every config (`src/stacker/encode.py`).
+- A warm-started run must set `--ramp-updates`. Without it the loaded net starts at the full
+  learning rate, which is how the exploit net and its control came to differ.
+- Reused: `scripts/evaluate_agents.py` (already takes `--players`), `paired_differences` and
+  `bootstrap_ci` (`src/stacker/evaluate.py`), `check_against_base` (`scripts/train_dmc.py`), the
+  layout of `scripts/exit_reading.py`.
 
-**LLM arm (2026-12-06 candidate): open until `llm_play` finishes.** Whether a fine-tuned open
-LLM joins M6, and whose decisions it learns from, is decided from `llm_play`'s results (decision log
-2026-12-07 "M6 LLM arm"). The specialist plays 4p1d only, so its decision table alone cannot teach
-the other configs. No stage is reserved; stages 1–5 do not depend on it.
+**Pieces.** One at a time, each agreed before it is written. A piece larger than one function is
+split when it is reached.
 
-Then: pre-register the `generalist` confirm (arms, N per config, 3 test seeds, seed k → seed k).
+| # | Piece | Its test catches |
+|---|---|---|
+| 0 | Phase A cleanup: a script that recomputes the match-aware comparisons with no script (the 28M to 32M rise, the start net, the points-only net); fix the seed in the comment at `scripts/match_aware/play_matches.py:62` (52 should be 53) | a reversed difference (hand-made rows) |
+| **A** | **Score the existing players, no training** | |
+| 1 | `scripts/evaluate_checkpoints.py`: `--players`, also in the output file name; refused with `--confirm` and with the 4-player mixed tables | the flag ignored, so 4p1d deals carry an 8p2d label |
+| 2 | Run slugs: add `generalist_explore`; let the base run and the field net come from another slug | results filed under, or nets loaded from, the wrong stage |
+| 3 | Reader: a table per config, and the average of the paired gaps over the five new configs | configs weighted by deal count; pairs misaligned; sign flipped |
+| **B** | **Training deals all six configs** | |
+| 4 | Config draw per hand (`src/stacker/dmc.py`) | wrong shares; a draw that changes the deals of a 4p1d-only run |
+| 5 | Wire the draw through `actor_loop`, `train` and `scripts/train_dmc.py` (`--players mixed`); refuse the arms built for 4p1d | the config file says mixed but the actors deal 4p1d |
+| 6 | Samples per config in the training log, read from each state's player-count bits | a starved config that nobody sees |
+| 7 | `/ml-engineer` gates on every config: decode a batch, start loss, overfit one batch, shuffled labels, same seed same result, an old 4p1d run unchanged | wrong seat order, broken targets, leaks, changed old behaviour |
+| **C** | **Pilot run and reading** | |
+| 8 | Reading script for the rule below, committed before the run | the rule applied to the wrong checkpoints or deal seed |
 
-## Check that fails if the code is wrong
-Per stage above. Overall: every arm's 4p1d score is on the same ladder as the specialist's, and
-the dev specialist's zero-shot 4p1d row matches its M4 dev number.
+**A. Score the existing players.**
+- Heuristic against greedy. Then the 300M net as it is, against random, greedy and heuristic.
+- One test seat against a field of one kind, every seat rotation, 1,000 dev deals per config, deal
+  seed 57.
+- Yardstick rule: heuristic is a config's yardstick if it beats greedy there (95% CI low > 0).
+  Otherwise greedy is. Logged as a Finding before run C.
+- This sets the bar for C. It cannot pass or fail the approach.
 
-## Budget
-Per run, from 2-minute teapot probes (training + eval, every config), re-estimated before
-launch; each launch needs Nate's yes (decision log 2026-12-07 "M6 teapot hours").
+**C. Pilot.**
+- Run: 60M samples (18,750 updates), about 10M per config, from the 300M net, fresh Adam, learning
+  rate ramped over 750 updates, training seed 37, a checkpoint every 1,250 updates.
+- Control: the 300M net as it is, scored on the same deals.
+- Reading: 1,000 new dev deals per config, deal seed 58, average of the last 3 checkpoints. Score =
+  points per hand against the config's yardstick. Gap = pilot minus control, paired by deal. The
+  deals of each config are resampled separately for the 95% CI.
 
-## Outcome
+| Average gap over the five new configs | Outcome |
+|---|---|
+| CI low > 0 | **Learns.** Go on to the transformer; plan the long run |
+| CI contains 0 | **Unclear.** Show the curves; Nate decides on one extension |
+| CI high < 0 | **Fails.** Stop, and check the loop before any more training |
+
+- A config whose own CI is wholly below 0 is flagged, even on a pass.
+- Reported, not judged: every config's score against random, greedy and heuristic; the 4p1d loss
+  (some loss is expected, so no fail line); curves by samples; the saved exploit net seated against
+  the pilot on 4p1d, compared with its edge over the 300M net.
+- Limits: one training seed on dev deals. A go or no-go, never a claim.
+
+**Checks that fail if the code is wrong.**
+- A: with `--players 4`, the first 200 deals of seed 50 match the logged per-deal rows of the 300M
+  net exactly.
+- B: the gates pass on all six configs, and the probe's logged samples per config are near equal.
+- C: the reading script gives the right outcome on hand-made rows for each line of the table.
+
+**Budget.** Rough guesses. 2-minute teapot probes of training and eval, on every config, replace them
+before each launch. Each launch needs an ETA in PST and EST and Nate's yes.
+
+| Run | Guess | Basis |
+|---|---|---|
+| A, scoring | a few hours, configs in parallel | 2,000 4p1d deals took about 40 min per field; 8p2d has twice the rotations and about 2.5 times the moves |
+| C, training | 2 to 6 h | the ExIt control did 180M in 6.2 h on 4p1d; two-deck hands take longer |
+| C, scoring | a few hours | as A, with 3 checkpoints and the control |
+
+**Outcome.** —
+
+## 2. Transformer
+Written spec first, then tokens, encoder, gates and the speed floor (decision log 2026-12-07, "M6
+transformer" entries and "M6 throughput floor"). Block form (pre-LN or GTrXL) is still open.
+
+## 3. Transformer arms
+Learning-rate sweep, size grid, history arm, then the owner aux head and the kickstart from the
+specialist (decision log 2026-12-07, "M6" entries).
+
+## 4. Long run
+The MLP from scratch against warm start at equal samples, cap 600M (decision log 2026-12-07, "M6"
+entries). Then the `generalist` confirm is pre-registered: arms, N per config, 3 test seeds.
+
+## Stage outcome
 —

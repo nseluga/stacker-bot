@@ -46,7 +46,7 @@ Process rules (moved here from plan §4, 2026-10-22):
 | M7 | `dashboard` | stackerbot.org serves the strongest model through the net sidecar (replaced GitHub Pages, 2026-12-01) |
 | M8 | `writeup` | preprint-shaped, nulls included |
 
-Candidate, not yet in the map: `llm_tune` (open-weight LLM fine-tune; as the generalist, or on 4p1d vs the specialist with zero-shot transfer). Enters at the generalist decision point after Phase A (Phase A closed 2026-12-28; the approach is not chosen yet). M6 rows above are option (i), the RL generalist.
+Not chosen, no slug in the map: `llm_tune` (a fine-tuned open-weight LLM). At the generalist decision point on 2026-12-28 Nate picked the RL generalist only, the M6 rows above. When to reopen it: decision log 2026-12-28.
 
 ## Paths
 - Sealed deals + hashes: `data/sealed-deals/<config>/` (tracked)
