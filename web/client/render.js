@@ -11,7 +11,7 @@ import { RANK_MIN_MATCHES, rankOf, rankStep } from "./ranks.js";
 import { AURA_ART, avatarSvg, tableAvatars } from "./avatars.js";
 import { cardBackSvg, cardName, cardSvg, describePlay } from "./cards-svg.js";
 import { helpTip } from "./help.js";
-import { auraOf, deckOf, themeOf } from "./cosmetics.js";
+import { auraOf, deckOf, rankedSecs, themeOf } from "./cosmetics.js";
 import { MILK_PX } from "./milkfx.js";
 export { describePlay };
 
@@ -381,7 +381,7 @@ function valueHtml(v) {
 const TILE_ICON = { cards: '<rect x="4" y="6" width="9.5" height="13" rx="2" transform="rotate(-8 8.7 12.5)"/><path d="M14 5.6l4.4 1.1a1.6 1.6 0 0 1 1.2 2l-2.5 9"/>', bots: '<rect x="4.5" y="8.5" width="15" height="11" rx="3.5"/><path d="M12 8.5V5M9 13v1.6M15 13v1.6M2.2 12.5v3M21.8 12.5v3"/><circle cx="12" cy="3.8" r="1.2"/>', join: '<rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><path d="M7.5 10.5v3M11 10.5v3M14.5 12h3"/>', learn: '<path d="M4 5.5c3-1 5.5-1 8 1 2.5-2 5-2 8-1v13c-3-1-5.5-1-8 1-2.5-2-5-2-8-1zM12 6.5v13"/>' };
 const GEAR = '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>';
 // seat: a table you still have to finish or give up (app.js). One table at a time, so going back to it is all Play can do.
-function playPane({ name, code, target, numPlayers, numDecks, clock, botWait, pending, dealing, bots, fold, err, seat }) {
+function playPane({ name, code, target, numPlayers, numDecks, clock, rankedSecs: secs = 30, botWait, pending, dealing, bots, fold, err, seat }) {
   const learn = `<a class="ptile" href="#howto">${icon(TILE_ICON.learn, "pti")}<b>How to play</b><small>${seat ? "The rules" : "Rules and practice"}</small></a>`;
   if (seat) return `${seat.here ? `<a class="btn bigplay" href="#lobby=${esc(seat.code)}">` : `<button type="button" data-act="rejoin" class="btn bigplay"${pending ? " disabled" : ""}>`}<b>Continue</b><small>${seat.lobby?.tutorial ? "Your tutorial" : `Table ${esc(seat.code)}${esc(tableNow(seat.lobby))}`}</small>${seat.here ? "</a>" : "</button>"}
 ${seat.here ? "" : `<p class="seatnote"><span>${awayNote(seat.lobby)}</span>${btn("forfeit", "Forfeit", { cls: "ghost" })}</p>`}
@@ -389,7 +389,7 @@ ${ferr(err, "create")}<div class="ptiles">${learn}</div>`;
   const seg = [3, 4, 5, 6, 7, 8].map((n) => `<label><input type="radio" name="numPlayers" value="${n}"${n === numPlayers ? " checked" : ""}><span>${n}</span></label>`).join("");
   const decks = [1, 2].map((d) => `<label><input type="radio" name="numDecks" value="${d}"${d === numDecks ? " checked" : ""}><span>${d} deck${d > 1 ? "s" : ""}</span></label>`).join("");
   const opt = (v, t, now) => `<option value="${v}"${String(v) === String(now) ? " selected" : ""}>${t}</option>`;
-  const ranked = isRankedSetup({ numPlayers, target, moveSecs: clock });
+  const ranked = isRankedSetup({ numPlayers, target, moveSecs: clock, rankedSecs: secs });
   if (err.at === "name") fold = "setup";
   if (err.at === "code") fold = "join";
   const slide = (id, body, open = fold === id) => `<div class="fold${open ? " open" : ""}" id="fold-${id}"${open ? "" : " inert"}><div>${body}</div></div>`;
@@ -402,7 +402,7 @@ ${slide("setup", `<fieldset class="field"><legend>Players</legend><div class="se
 <label class="field"><span>Move time</span><select id="clock" class="clock">${[0, 10, 15, 20, 30, 45, 60].map((v) => opt(v, v ? `${v} sec` : "None", clock)).join("")}</select></label>
 <label class="field"><span>Bots think</span><select id="botwait" class="clock">${[["1", "1 sec"], ["3-5", "3-5 sec"], ["6-8", "6-8 sec"]].map(([v, t]) => opt(v, t, botWait)).join("")}</select></label></div>
 ${nameField("name", name, err)}
-<p class="aside">${ranked ? "Counts toward your rank." : "Won't count toward your rank. Ranked is 4 players, first to 6, 30 seconds."}</p>`)}</div>
+<p class="aside">${ranked ? "Counts toward your rank." : `Won't count toward your rank. Ranked is 4 players, first to 6, ${secs} seconds.`}</p>`)}</div>
 ${ferr(err, "create")}
 ${slide("ways", `<div class="ptiles">${tile("bots", `data-act="quick"${bots ? "" : " data-why"}`, "Play bots", dealing ? "Dealing…" : bots ? "Starts right away" : `None play ${numPlayers} players yet`, pending || !bots)}${tile("join", `data-act="fold" data-fold="join" aria-expanded="${fold === "join"}" aria-controls="fold-join"`, "Join a table", "Enter a code")}${learn}</div>`, fold !== "setup")}
 ${slide("join", `<div class="joinrow"><input id="code" value="${esc(code)}" maxlength="12" autocapitalize="characters" autocomplete="off" enterkeyhint="go" placeholder="Table code" aria-label="Table code"${err.at === "code" ? ' aria-invalid="true"' : ""}>${btn("join", "Join", { pending })}</div>${ferr(err, "code")}`)}`;
@@ -430,13 +430,14 @@ function panes(form) {
 }
 // Whether a match will count, as a chip. Shown before it is too late to change: the target on the home form,
 // the bots in the lobby. The server's lobby.rated is the answer once every chair is filled.
-// The one ranked setup; must match RANKED in server/index.js.
-export const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
-export const isRankedSetup = (s) => Object.entries(RANKED).every(([k, v]) => Number(s[k]) === v);
+// The one ranked setup; must match RANKED in server/index.js. s.rankedSecs: the ranked move time there (cosmetics.js
+// rankedSecs); an older server sends none, and ranks 30.
+export const RANKED = { numPlayers: 4, target: 6 };
+export const isRankedSetup = (s) => Number(s.numPlayers) === RANKED.numPlayers && Number(s.target) === RANKED.target && Number(s.moveSecs) === (s.rankedSecs ?? 30);
 const casual = (why) => `<span class="rankchip">Casual · ${why}</span>`;
 const clockChip = (lobby) => (lobby.moveSecs ? `${lobby.moveSecs}s a move${lobby.rated ? " · ranked" : ""}` : "no move clock") + (lobby.botWait ? ` · bots ${lobby.botWait.replace("-", "–")}s` : "");
 function rankChip(lobby, full) {
-  if (!isRankedSetup(lobby)) return casual("only 4 players, first to 6, 30s a move ranks");
+  if (!isRankedSetup(lobby)) return casual(`only 4 players, first to 6, ${lobby.rankedSecs ?? 30}s a move ranks`);
   if (full && lobby.rated) return `<span class="rankchip ranked">Ranked match</span>`;
   if (lobby.seats.some((s) => s.kind === "bot")) return casual("only the hardest bot ranks");
   return "";
@@ -528,7 +529,7 @@ export const HOWTO = [
 ];
 const place = (rows) => `<table class="standings"><tbody>${rows.map(([p, ...ds]) => `<tr><td>${p}</td>${ds.map((d) => `<td class="num"><b>${d}</b></td>`).join("")}</tr>`).join("")}</tbody></table>`;
 export const RATINGS = [
-  ["Which matches count", `<p>A ranked match is 4 players, first to 6 points, with 30 seconds a move. Every seat has to be a real person or the strongest bot.</p><p>Everyone starts each season at <b>1000</b>.</p>`],
+  ["Which matches count", (season) => `<p>A ranked match is 4 players, first to 6 points, with ${rankedSecs(season)} seconds a move. Every seat has to be a real person or the strongest bot.</p><p>Everyone starts each season at <b>1000</b>.</p>`],
   ["Place and points", `<p>Every match gives you a result. Half of it is your final place. The other half is your points: against each opponent, your share of the points you two scored.</p><p>A close loss costs less than a blowout, and a big win pays more than a narrow one.</p>`],
   // The server's rule changes with its season 3 (leaderboard.js, ELO_FROM), so the text does too.
   ["What a match is worth", (season) => season < 3
@@ -588,7 +589,7 @@ export function joinHtml({ code, name, first = false, fresh = false, pending, pe
 function settingsHtml(lobby, bots) {
   const n = lobby.numPlayers, people = lobby.seats.filter((s) => s.kind === "human").length;
   const opts = (list, cur) => list.map(([v, t]) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${t}</option>`).join("");
-  return `<h3 class="sthd">${(([b, pop]) => `Table settings ${b}${pop}`)(helpTip("help-tablesettings", "Table settings", ["Only the host can change these.", "Ranked needs 4 players, first to 6, 30 seconds."]))}</h3>
+  return `<h3 class="sthd">${(([b, pop]) => `Table settings ${b}${pop}`)(helpTip("help-tablesettings", "Table settings", ["Only the host can change these.", `Ranked needs 4 players, first to 6, ${lobby.rankedSecs ?? 30} seconds.`]))}</h3>
 <fieldset class="field"><legend>Players</legend><div class="seg">${[3, 4, 5, 6, 7, 8].map((k) => `<label><input type="radio" name="tableSize" value="${k}"${k === n ? " checked" : ""}${k < people ? " disabled" : ""}><span>${k}</span></label>`).join("")}</div></fieldset>
 ${DECK_CHOICE.includes(n) ? `<fieldset class="field"><legend>Decks</legend><div class="seg seg2">${[1, 2].map((d) => `<label><input type="radio" name="tableDecks" value="${d}"${d === lobby.numDecks ? " checked" : ""}><span>${d} deck${d > 1 ? "s" : ""}</span></label>`).join("")}</div></fieldset>` : ""}
 <label class="field"><span>Play to</span><input id="sttarget" type="number" min="1" max="1000" value="${lobby.target}"></label>

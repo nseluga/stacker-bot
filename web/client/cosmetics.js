@@ -364,6 +364,8 @@ for (const [season, { tiers }] of Object.entries(PASSES)) for (const { item } of
 const PLAIN_TRACK = Array.from({ length: 30 }, (_, i) => ({ crate: (i + 1) % 10 === 0 ? "epic" : (i + 1) % 3 === 0 ? "rare" : "common" }));
 // The number players see: December 2026 is Season 1 (the ladder's season line, render.js sn, counts the same way).
 export function seasonNo(season) { const [y, m] = season.split("-").map(Number); return (y - 2026) * 12 + m - 11; }
+// Seconds a move at a ranked table, by the server's season number: 20 from season 3 (shown as Season 2), 30 before.
+export const rankedSecs = (season) => (season >= 3 ? 20 : 30);
 export const passFor = (season) => ({ name: `Season ${seasonNo(season)}`, tiers: PASSES[season]?.tiers ?? PLAIN_TRACK });
 // Tier n's reward and the XP it needs; past the track, the repeating Common crate. null for n < 1.
 export function tierOf(season, n) {

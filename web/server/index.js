@@ -19,7 +19,7 @@ import { isEmote, isPhrase, isCustom, isText, NUTS, RENAMED } from "../client/em
 import { openGames } from "./games.js";
 import { ahead, openLeaderboard } from "./leaderboard.js";
 import { openLocker } from "./locker.js";
-import { ITEMS, KEEP_SEASON, SORRY, WATCHED, WATCH_MS, XP, dayOf, hourOf, rollDrop, seasonNo, seasonOf, stockCrates } from "../client/cosmetics.js";
+import { ITEMS, KEEP_SEASON, SORRY, WATCHED, WATCH_MS, XP, dayOf, hourOf, rankedSecs, rollDrop, seasonNo, seasonOf, stockCrates } from "../client/cosmetics.js";
 import { makePusher } from "./push.js";
 import { openRecaps, recapView } from "./recap.js";
 import { unsafeName, maskText } from "./names.js";
@@ -81,8 +81,11 @@ const RANKED_BOTS = { "specialist-v1.0": "stackerbot v1.0", "specialist-v0.1": "
 // The season a net starts playing in, so it and the others start level. Until then it only grades and analyses.
 // Server season 3 is January 2027, shown as Season 2.
 const DEBUTS = { "specialist-v1.0": 3 };
-// The one ranked setup; any other table is casual. The client's RANKED (render.js) must match.
-const RANKED = { numPlayers: 4, target: 6, moveSecs: 30 };
+// The one ranked setup, with the season's move time (cosmetics.js rankedSecs); any other table is casual. The client's
+// RANKED (render.js) must match. A table keeps the ranked time it opened with (l.rankedSecs) until its next match is
+// dealt (dealBots), so a match running when the season turns still counts.
+const RANKED = { numPlayers: 4, target: 6 };
+const rankedSetup = (l) => !l.scenario && !l.tutorial && l.numPlayers === RANKED.numPlayers && l.target === RANKED.target && l.moveSecs === l.rankedSecs;
 const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "results.jsonl") : null;
 const GAMES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "games.jsonl") : null;
 const REPORTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "reports.jsonl") : null;
@@ -294,7 +297,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   // tables now in play included (ties and seat order random), so every version plays the same amount. Whoever was picked in the lobby is replaced.
   const versions = (numPlayers) => onDuty(numPlayers).filter((a) => Object.hasOwn(rankedBots, a));
   function dealBots(l) {
-    board.roll(); // a new season may bring in a new bot
+    board.roll(); // a new season may bring in a new bot, and a new ranked move time
+    if (rankedSetup(l)) l.moveSecs = l.rankedSecs = rankedSecs(board.season);
     if (!rated(l)) return;
     const bots = versions(l.numPlayers);
     const seats = l.seats.map((s, i) => [random(), s, i]).filter(([, s]) => s.kind === "bot").sort((a, b) => a[0] - b[0]);
@@ -309,7 +313,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   }
 
   // A ranked lobby whose bots dealBots will choose: until then their seats are sent as "stackerbot #2", no version.
-  const undealt = (l) => l.phase === "lobby" && !l.scenario && !l.tutorial && Object.entries(RANKED).every(([k, v]) => l[k] === v) && versions(l.numPlayers).length > 1;
+  const undealt = (l) => l.phase === "lobby" && rankedSetup(l) && versions(l.numPlayers).length > 1;
 
   // /status: how many matches are mid-play, so a deploy can wait for them instead of dropping them.
   const midMatch = (l) => l.phase === "hand" || l.phase === "handOver";
@@ -417,6 +421,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     rated: rated(l),
     bots: onDuty(l.numPlayers),
     moveSecs: moveSecs(l),
+    rankedSecs: l.rankedSecs,
     botWait: l.botWait,
     seats: l.seats.map((s, i) => ({ kind: s.kind, name: s.kind === "bot" && undealt(l) ? `stackerbot #${i + 1}` : s.name, lb: (s.kind === "human" && s.pid && board.nameOf(s.pid)) || null, agent: s.agent ?? null, look: (s.kind === "human" && s.pid && locker.lookOf(s.pid)) || null, bomb: (s.kind === "human" && s.pid && locker.bombOf(s.pid)) || "normal", frame: (s.kind === "human" && s.pid && board.frameOf(s.pid)) || null, connected: s.kind === "bot" ? true : s.kind === "human" && !!s.ws })),
     scores: [...l.scores],
@@ -931,7 +936,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
 
   // A match counts when it is a normal deal in the ranked setup and every seat is a person (one seat per browser) or a ranked bot.
   function rated(l) {
-    if (l.scenario || l.tutorial || Object.entries(RANKED).some(([k, v]) => l[k] !== v)) return false;
+    if (!rankedSetup(l)) return false;
     const ids = l.seats.filter((s) => s.kind === "human").map((s) => s.pid);
     return (
       ids.every(Boolean) && new Set(ids).size === ids.length &&
@@ -1082,6 +1087,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       numDecks,
       target,
       moveSecs,
+      rankedSecs: rankedSecs(board.season),
       botWait,
       phase: "lobby",
       host: 0,
@@ -1154,6 +1160,9 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       }
       const l = newLobby(numPlayers, target, moveSecs, numDecks, mine, botWait);
       l.scenario = scenario ?? null;
+      // A ranked table asked for with an older ranked time (a page open since last season, a phone build that sends no
+      // rankedSecs: 30) is still meant as ranked: it gets the time that counts now.
+      if (rankedSetup({ ...l, rankedSecs: m.rankedSecs ?? 30 })) l.moveSecs = l.rankedSecs;
       takeHuman(l.seats[0], m.name, m.pid);
       attach(ws, l, 0);
       sendLobby(l);
@@ -1488,7 +1497,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
     ws.binding = null;
     ws.on("pong", () => (ws.alive = true));
     const opened = Date.now();
-    sendTo(ws, { type: "hello", agents: Object.keys(agents), models, build: BUILD, locker: true });
+    sendTo(ws, { type: "hello", agents: Object.keys(agents), models, build: BUILD, locker: true, season: board.season });
     ws.on("error", () => {});
     ws.on("close", (code) => {
       if (ws.binding) console.log(`ws closed: table ${ws.binding.l.code} seat ${ws.binding.seat}, code ${code}, after ${Math.round((Date.now() - opened) / 1000)}s`);

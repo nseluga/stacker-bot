@@ -10,7 +10,7 @@ import { CARD_CSS, cardSvg } from "./cards-svg.js";
 import { BOMB_FX, bombFx } from "./bombfx.js";
 import { END as MILK_MS, refill, spill } from "./milkfx.js";
 import { earned, earnedHtml, lockerHtml, peekHtml, showGift, lockerLook, lockerOpen, myBg, myCards, onLocker, onLockerClick, ownedBgs, ownsEmote, lockerSummary, rewardsRow, setBg } from "./locker.js";
-import { BACKGROUNDS } from "./cosmetics.js";
+import { BACKGROUNDS, rankedSecs } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, milkSplat, out, passed, press, slap } from "./sfx.js";
 import { onTradeInv, onTradeSent, onTraded, onTrades, openTrades, tradeBadge } from "./trades.js";
@@ -19,7 +19,7 @@ import { PLATFORM, clearSession, createNet, inApp, isLive, loadSession, newerVer
 import { offeredBots } from "./bots.js";
 import { PICKERS, arrive, glide, homeParts, replay, settle, turnPage, whenCalm } from "./motion.js";
 import { paint } from "./patch.js";
-import { RANKED, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, backLink, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
+import { RANKED, isRankedSetup, APP_STORE_WEB, CAMS, GUIDES, NAV, TABS, TAB_LABEL, backLink, esc, fitTitle, inviteAskHtml, invitesHtml, boardHtml, gamesHtml, handOverHtml, homeHtml, profileHtml, howtoHtml, joinHtml, keepReview, lobbyHtml, navHtml, onlineCount, seatBanner, seasonNameHtml, seatSpot, storeUpdateHtml, tableHtml, updateHtml } from "./render.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${CARD_CSS}</style>`);
 
@@ -527,6 +527,7 @@ const net = createNet({
       // over the air instead, and a reload there would only bring back its built-in copy.
       if (S.build && S.build !== m.build && !inApp()) return void location.reload();
       S.build = m.build;
+      syncRanked(m.season);
       if (String(S.agents) !== String(m.agents)) shown = null; // remount the editor so its bot picker gets the list
       S.agents = m.agents;
       S.models = m.models ?? [];
@@ -714,6 +715,7 @@ const net = createNet({
       if (S.friends && S.friends.name !== m.name) net.send({ type: "friends", pid }); // a new name: friends can find you now
       if (S.profile && S.profile.name !== m.name) lockerOpen((x) => net.send({ ...x, pid }), pid); // a first name can bring kept items (cosmetics.js KEPT)
       S.profile = m;
+      syncRanked(m.season);
       if (S.wonNow) { S.wonNow = false; askRating(m.played); }
       else if (m.played) askPush(); // past the first match: crates and invites are worth hearing about
       if (["rename", "setCode", "setBio"].includes(S.lastAct)) { S.saved = S.justSaved = S.lastAct; S.lastAct = null; }
@@ -934,8 +936,17 @@ function slideMarker(draw) {
 }
 
 // The setup you played last (players, decks, target, clock, bot speed), kept on this device. Every change to the form lands here.
-S.setup = { numPlayers: 4, numDecks: CONFIGS[4].numDecks, target: 6, clock: 30, botWait: "1" };
+S.setup = { numPlayers: 4, numDecks: CONFIGS[4].numDecks, target: 6, clock: 30, rankedSecs: 30, botWait: "1" };
 try { const was = JSON.parse(pref.get("setup")); if (CONFIGS[was?.numPlayers]) Object.assign(S.setup, was); } catch { /* the usual setup */ }
+// A new season can change the ranked move time: a kept setup that was the ranked one stays the ranked one, once, so a
+// 30 picked by hand afterwards is left alone. Called with every message that says the season.
+function syncRanked(season) {
+  const secs = rankedSecs(season), s = S.setup;
+  if (!season || s.rankedSecs === secs) return;
+  if (isRankedSetup({ ...s, moveSecs: s.clock })) s.clock = secs;
+  s.rankedSecs = secs;
+  pref.set("setup", JSON.stringify(s));
+}
 const SETUP_FIELD = { numPlayers: "numPlayers", numDecks: "numDecks", target: "target", clock: "clock", botwait: "botWait" };
 const setupChange = (e) => {
   if (e.target.id === "name") store.set(e.target.value.trim());
@@ -1665,13 +1676,13 @@ screen.addEventListener("click", (e) => {
   if (act === "again") {
     // The table that just finished, dealt afresh: same players, target and clocks.
     const { numPlayers, numDecks, target, moveSecs: clock, botWait } = S.lobby, b = e.target.closest("[data-act]");
-    Object.assign(S.setup, { numPlayers, numDecks, target, clock, botWait });
+    Object.assign(S.setup, { numPlayers, numDecks, target, clock, rankedSecs: S.lobby.rankedSecs ?? 30, botWait });
     b.disabled = true; b.textContent = "Dealing…";
     S.again = true; S.quick = "open"; act = "quick";
     leaveTable();
   }
   if (act === "pickName") { S.gate = { kind: "name", retry: null, name: store.get() ?? "", err: "", pending: false }; return render(); }
-  if (act === "ranked") { Object.assign(S.setup, { numPlayers: RANKED.numPlayers, target: RANKED.target, clock: RANKED.moveSecs }); act = "quick"; } // Play, with the one setup that ranks
+  if (act === "ranked") { Object.assign(S.setup, { numPlayers: RANKED.numPlayers, target: RANKED.target, clock: S.setup.rankedSecs }); act = "quick"; } // Play, with the one setup that ranks
   if (act === "create" || act === "join" || act === "quick") {
     // No name needed yet: a player without one is asked once, by the server's season-name rule, and that name does for both.
     const typed = val(act === "join" && $("jname") ? "jname" : "name");
@@ -1683,9 +1694,9 @@ screen.addEventListener("click", (e) => {
     const mine = tableCode();
     if (mine && freeToGo()) dropSeat();
     else if (mine) { S.error = oneTable(mine); S.errAt = "create"; return render(); }
-    const { numPlayers, numDecks, target, clock, botWait } = S.setup;
+    const { numPlayers, numDecks, target, clock, rankedSecs, botWait } = S.setup;
     S.quick = act === "quick" && quickBot(numPlayers) ? "open" : null;
-    send({ type: "create", name, pid, numPlayers, numDecks, target, moveSecs: clock, botWait });
+    send({ type: "create", name, pid, numPlayers, numDecks, target, moveSecs: clock, rankedSecs, botWait });
   } else if (act === "rejoin") rejoin();
   else if (act === "forfeit") {
     // Give the saved seat up for good, so this browser is free to sit at another table. First click arms.
