@@ -12,6 +12,7 @@ Seeds start at 10: seeds 0-2 are kept for confirm runs.
 """
 
 import csv
+import functools
 import json
 import os
 import random
@@ -520,6 +521,67 @@ def test_slug_places_a_run_and_its_results_under_that_slug(monkeypatch, tmp_path
     assert (runs_root / M4_SLUG / run_name / "checkpoint_000000.pt").exists()
     curve_name = f"{run_name}_eval_dev_n{GATE_DEALS}_seed{DEV_SEED}.csv"
     assert (run_results_dir(results_root / M4_SLUG, run_name) / curve_name).exists()
+
+
+# A config the net did not train on: 8p2d, two decks.
+OTHER_PLAYERS = 8
+
+
+def test_players_flag_scores_the_other_config(monkeypatch, tmp_path):
+    # catches: --players parsed and then ignored, so 4p1d deals are saved under an 8p2d label.
+    monkeypatch.setattr(train_dmc, "RUNS_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(evaluate_checkpoints, "RESULTS_ROOT", tmp_path / "results")
+    run_name = "players-gate"
+    run_dir = train_dmc.slug_runs_dir(M4_SLUG) / run_name
+    run_dir.mkdir(parents=True)
+    net = seeded_net()
+    torch.save(net.state_dict(), run_dir / "checkpoint_000000.pt")
+    run_config = {
+        "players": NUM_PLAYERS,
+        "samples_per_update": 1,
+        "git_commit": "gate",
+        "uncommitted_changes": False,
+    }
+    with open(run_dir / "config.json", "w") as file:
+        json.dump(run_config, file)
+
+    monkeypatch.setattr(sys, "argv", [
+        "evaluate_checkpoints.py", "--run", run_name, "--slug", M4_SLUG,
+        "--players", str(OTHER_PLAYERS), "--fields", FIELD_NAME,
+        "--deals", str(GATE_DEALS), "--seed", str(DEV_SEED), "--workers", "1",
+    ])
+    evaluate_checkpoints.main()
+
+    name = f"{run_name}_eval_dev_n{GATE_DEALS}_seed{DEV_SEED}_on-8p2d_deals.csv"
+    differences = []
+    with open(run_results_dir(tmp_path / "results" / M4_SLUG, run_name) / name) as file:
+        for row in csv.DictReader(file):
+            differences.append(float(row["difference"]))
+
+    # The known answer: the same net scored on 8-player deals without going through the script.
+    net.eval()
+    test_agent = functools.partial(
+        evaluate_checkpoints.checkpoint_agent, net, CONTROL_NET_CONFIG["history_window"]
+    )
+    expected = paired_differences(
+        select_deals(OTHER_PLAYERS, GATE_DEALS, DEV_SEED, False), OTHER_PLAYERS, test_agent,
+        AGENTS[FIELD_NAME], evaluate_checkpoints.TEST_SEATS, DEV_SEED,
+    )
+    assert differences == expected
+
+
+def test_players_flag_is_refused_on_a_confirm_and_a_mixed_table(monkeypatch):
+    # catches: a missing refusal, so another config's sealed deals are opened by accident, or a
+    # three-seat table is played at the wrong size. The run does not exist, so only the refusal
+    # can raise these messages.
+    common = ["evaluate_checkpoints.py", "--run", "players-gate-refused",
+              "--players", str(OTHER_PLAYERS)]
+    monkeypatch.setattr(sys, "argv", common + ["--confirm", "--seed", "0"])
+    with pytest.raises(SystemExit, match="--players does not go with --confirm"):
+        evaluate_checkpoints.main()
+    monkeypatch.setattr(sys, "argv", common + ["--mixed-table", "weak"])
+    with pytest.raises(SystemExit, match="--players does not go with --mixed-table"):
+        evaluate_checkpoints.main()
 
 
 # Linux refuses a file name longer than this many bytes.

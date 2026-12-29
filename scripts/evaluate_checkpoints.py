@@ -22,6 +22,11 @@ results/<slug>/runs/<run-name>/, three files named
 A rerun with the same run, deals and seed replaces the three files. With --checkpoints the
 name ends _ckpt<numbers> (or first, last, count and a hash for a long list), so scoring a few
 checkpoints never replaces the full curve.
+
+--players scores the net on another config than the one it trained on, e.g. --players 8 for
+8p2d (stage plan generalist_explore, piece 1). It works because the encoding has the same shape
+on every config. The name then gains _on-<config>: a run's name starts with the config it
+trained on, so without it an 8p2d score would look like, and could replace, the 4p1d one.
 """
 
 import argparse
@@ -40,9 +45,11 @@ from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, TEST_SEEDS, git
                              run_results_dir, select_deals)
 from train_dmc import CONFIRM_SLUG, DEFAULT_SLUG, RUN_SLUGS, RUNS_DIR, slug_runs_dir
 
+from stacker.cards import CONFIGS
 from stacker.dmc import OracleCheckpointAgent, checkpoint_agent, load_checkpoint_net
 from stacker.evaluate import bootstrap_ci, mixed_table_differences, paired_differences
 from stacker.oracle import oracle_ranks_of
+from stacker.sealed import config_name
 
 # The format: the checkpoint holds seat 0 at rotation 0 and the field agent the other seats
 # (1v3 at four players). paired_differences plays every rotation of it.
@@ -323,6 +330,10 @@ def main():
     parser.add_argument("--field-checkpoint", type=int, help="that checkpoint's updates done")
     # A mixed table (MIXED_TABLES): one agent per field seat; "styles" needs --field-run's net.
     parser.add_argument("--mixed-table", choices=sorted(MIXED_TABLES), help="mixed table (stage 5)")
+    parser.add_argument(
+        "--players", type=int, choices=sorted(CONFIGS),
+        help="players at the table; default the run's own config",
+    )
     parser.add_argument("--deals", type=int, default=1000, help="deals per (checkpoint, field)")
     parser.add_argument("--seed", type=int, default=22, help=f"dev seed, ≥ {DEV_SEED_MIN}")
     parser.add_argument("--checkpoints", help="updates-done numbers, e.g. 0,3125; default all")
@@ -332,6 +343,16 @@ def main():
         help="the pre-registered M4 confirm: sealed deals, test seed, final checkpoint only",
     )
     args = parser.parse_args()
+
+    # The pre-registered confirm is 4p1d, so --players there could only open sealed deals that are
+    # still unused. A mixed table names three field agents, which fits four players only.
+    if args.players is not None:
+        if args.confirm:
+            raise SystemExit("--players does not go with --confirm: the confirm plays the run's "
+                             "own config")
+        if args.mixed_table is not None:
+            raise SystemExit("--players does not go with --mixed-table: a mixed table has "
+                             "exactly three field seats")
 
     # select_deals refuses a wrong seed too, but inside a worker, after the pool has started.
     if args.confirm:
@@ -391,6 +412,12 @@ def main():
     with open(config_path) as file:
         run_config = json.load(file)
 
+    # The table size to score on: the run's own config unless --players names another.
+    if args.players is None:
+        num_players = run_config["players"]
+    else:
+        num_players = args.players
+
     # checkpoint_<updates done>.pt, zero-padded, so sorting the names sorts by updates done.
     updates_by_path = {}
     for path in sorted(run_dir.glob("checkpoint_*.pt")):
@@ -421,7 +448,7 @@ def main():
                 (
                     str(path),
                     field_name,
-                    run_config["players"],
+                    num_players,
                     args.deals,
                     args.seed,
                     run_config,
@@ -454,6 +481,10 @@ def main():
     else:
         source = "dev"
     name = f"{args.run}_eval_{source}_n{args.deals}_seed{args.seed}"
+    # The config scored on is in the name whenever --players is given. Without the flag the name
+    # is unchanged, so earlier result files are still found.
+    if args.players is not None:
+        name += f"_on-{config_name(num_players)}"
     # A net-against-net result gets its own name, so it cannot replace the curve against agents.
     # A mixed table's result names its table, so two tables never share a file.
     if args.mixed_table is not None:
@@ -494,6 +525,7 @@ def main():
     summary = {
         "run": args.run,
         "fields": field_names,
+        "players": num_players,
         "deals": args.deals,
         "seed": args.seed,
         "source": source,
