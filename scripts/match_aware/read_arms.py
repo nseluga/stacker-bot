@@ -67,12 +67,21 @@ NOT_PROMISING = "not promising"
 
 
 def check_file(
-    rows_path, run_name, table, num_matches, blend, checkpoints, match_seed, settings, rows
+    rows_path,
+    run_name,
+    table,
+    num_matches,
+    blend,
+    checkpoints,
+    match_seed,
+    points_only,
+    settings,
+    rows,
 ):
     """
     Refuses a result that is not the one asked for. Raises ValueError.
-    rows_path: named in the message. run_name, table, num_matches, blend, checkpoints, match_seed: what
-      the file should hold.
+    rows_path: named in the message. run_name, table, num_matches, blend, checkpoints, match_seed,
+      points_only: what the file should hold.
     settings: its .json as a dict. rows: its .csv as a list of dicts of text.
     """
     expected_settings = {
@@ -81,7 +90,7 @@ def check_file(
         "matches": num_matches,
         "match_seed": match_seed,
         "checkpoints": list(checkpoints),
-        "points_only": False,
+        "points_only": points_only,
         # Catches arms given in the wrong order, and a plain net given as an arm.
         "match_blend": blend,
     }
@@ -100,27 +109,43 @@ def check_file(
 
 
 def read_net(
-    run_name, num_matches, blend, checkpoints=ARM_CHECKPOINTS, match_seed=MATCH_SEED
+    run_name,
+    num_matches,
+    blend,
+    checkpoints=ARM_CHECKPOINTS,
+    match_seed=MATCH_SEED,
+    points_only=False,
 ):
     """
     One net's result in every match, at each table and averaged over the two.
     run_name: the net's run. blend: the blend it must have been trained with, or None for a plain net.
     checkpoints, match_seed: which test to read, the 32M arms' test by default. checkpoints: the
       tested checkpoints in updates, in the order they took turns. match_seed: names the deals.
+    points_only: True reads the matches where the net picked moves by its points guess alone, not by
+      its blend. blend is still the one it was trained with.
     Returns (scores, win_loss_weight). scores[table][measure] is a list of num_matches floats, position
       i = match i; table is one of TABLES or BOTH_TABLES. win_loss_weight is None for a plain net.
     """
     scores = {}
     for table in TABLES:
         rows_path = result_path(
-            run_name, checkpoints, table, match_seed, num_matches, points_only=False
+            run_name, checkpoints, table, match_seed, num_matches, points_only
         )
         with open(rows_path, newline="") as rows_file:
             rows = list(csv.DictReader(rows_file))
         with open(rows_path.with_suffix(".json")) as settings_file:
             settings = json.load(settings_file)
         check_file(
-            rows_path, run_name, table, num_matches, blend, checkpoints, match_seed, settings, rows
+            rows_path,
+            run_name,
+            table,
+            num_matches,
+            blend,
+            checkpoints,
+            match_seed,
+            points_only,
+            settings,
+            rows,
         )
 
         scores[table] = {}

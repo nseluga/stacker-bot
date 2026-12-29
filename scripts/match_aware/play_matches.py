@@ -59,8 +59,8 @@ STYLES_NET_CHECKPOINT = 18750
 
 # An arm's checkpoints after 24M, 28M and 32M decisions.
 ARM_CHECKPOINTS = (7500, 8750, 10000)
-# The deals of the arms' first test. The recheck of the finalists uses seed 52. Seed 50 is taken: the
-# loss weight test and earlier checks read its matches.
+# The deals of the arms' first test. Other seeds are taken: 50 by the loss weight test and earlier
+# checks, 52 by the 60M arms' test, 53 by the recheck of the finalists.
 MATCH_SEED = 51
 
 MATCHES_PER_TASK = 10

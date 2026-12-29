@@ -41,7 +41,7 @@ split when it is reached.
 
 | # | Piece | Its test catches |
 |---|---|---|
-| 0 | Phase A cleanup: a script that recomputes the match-aware comparisons with no script (the 28M to 32M rise, the start net, the points-only net); fix the seed in the comment at `scripts/match_aware/play_matches.py:62` (52 should be 53) | a reversed difference (hand-made rows) |
+| 0 | Phase A cleanup: `scripts/match_aware/read_followups.py` recomputes the match-aware comparisons with no script: the rise (32M against the average of 24M and 28M, measured against the 300M net and against the control), the start net, the points-only net. In three parts: 0a, `read_arms.py` reads points-only files, and the seed comment at `scripts/match_aware/play_matches.py:62` is fixed (52 should be 53); 0b, the rise function and its test; 0c, the script | a reversed difference, or matches put under the wrong checkpoint (hand-made rows) |
 | **A** | **Score the existing players, no training** | |
 | 1 | `scripts/evaluate_checkpoints.py`: `--players`, also in the output file name; refused with `--confirm` and with the 4-player mixed tables | the flag ignored, so 4p1d deals carry an 8p2d label |
 | 2 | Run slugs: add `generalist_explore`; let the base run and the field net come from another slug | results filed under, or nets loaded from, the wrong stage |
