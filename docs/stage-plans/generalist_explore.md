@@ -11,7 +11,7 @@ nothing here is a claim.
 ## Steps
 | Step | Status |
 |---|---|
-| 1. `mixed-config pilot`: can one network learn all six configs? | planned 2026-12-28 |
+| 1. `mixed-config pilot`: can one network learn all six configs? | part A done 2026-12-28; part B next |
 | 2. `transformer`: spec, build, gates, speed test | planned later |
 | 3. `transformer arms` | planned later |
 | 4. `long run`: from scratch vs warm start | planned later |
@@ -61,6 +61,10 @@ split when it is reached.
 - Yardstick rule: heuristic is a config's yardstick if it beats greedy there (95% CI low > 0).
   Otherwise greedy is. Logged as a Finding before run C.
 - This sets the bar for C. It cannot pass or fail the approach.
+- **Outcome (2026-12-28, 2 h on teapot):** done. Heuristic is the yardstick on all six configs. The
+  300M net averages −0.045 [−0.052, −0.037] against it over the five new configs: ahead on 3p1d and
+  5p1d, behind on all three two-deck configs. Numbers: `results/generalist_explore/existing_players.json`
+  (`scripts/read_config_scores.py`); lab notebook 2026-12-28, "Existing players scored".
 
 **C. Pilot.**
 - Run: 60M samples (18,750 updates), about 10M per config, from the 300M net, fresh Adam, learning

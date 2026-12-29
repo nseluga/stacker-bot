@@ -1,0 +1,190 @@
+{
+  "net_run": "4p1d_dmc_teapot_a24_u93750_seed20_width1024-adam-lr3e-4",
+  "net_checkpoint": 93750,
+  "deals_per_config": 1000,
+  "deal_seed": 57,
+  "configs": {
+    "3p1d": {
+      "heuristic_vs_greedy": {
+        "mean": 0.55,
+        "low": 0.5296583333333332,
+        "high": 0.570675
+      },
+      "yardstick": "heuristic",
+      "net_vs_random": {
+        "mean": 0.942,
+        "low": 0.9323333333333332,
+        "high": 0.951
+      },
+      "net_vs_greedy": {
+        "mean": 0.7676666666666666,
+        "low": 0.7493333333333334,
+        "high": 0.7853333333333333
+      },
+      "net_vs_heuristic": {
+        "mean": 0.14866666666666667,
+        "low": 0.12299999999999997,
+        "high": 0.17366666666666666
+      },
+      "net_minus_heuristic_vs_greedy": {
+        "mean": 0.21766666666666665,
+        "low": 0.19466666666666665,
+        "high": 0.24033333333333337
+      }
+    },
+    "4p1d": {
+      "heuristic_vs_greedy": {
+        "mean": 0.64625,
+        "low": 0.6245,
+        "high": 0.6685000000000001
+      },
+      "yardstick": "heuristic",
+      "net_vs_random": {
+        "mean": 1.116,
+        "low": 1.10325,
+        "high": 1.12825
+      },
+      "net_vs_greedy": {
+        "mean": 0.8825,
+        "low": 0.8635000000000002,
+        "high": 0.9012499999999999
+      },
+      "net_vs_heuristic": {
+        "mean": 0.25975,
+        "low": 0.23825000000000002,
+        "high": 0.2815
+      },
+      "net_minus_heuristic_vs_greedy": {
+        "mean": 0.23625,
+        "low": 0.21449374999999998,
+        "high": 0.258
+      }
+    },
+    "5p1d": {
+      "heuristic_vs_greedy": {
+        "mean": 0.416,
+        "low": 0.3932,
+        "high": 0.4378
+      },
+      "yardstick": "heuristic",
+      "net_vs_random": {
+        "mean": 1.0708,
+        "low": 1.0548,
+        "high": 1.0866
+      },
+      "net_vs_greedy": {
+        "mean": 0.7258,
+        "low": 0.7038,
+        "high": 0.7482050000000001
+      },
+      "net_vs_heuristic": {
+        "mean": 0.23520000000000002,
+        "low": 0.21640000000000006,
+        "high": 0.2538
+      },
+      "net_minus_heuristic_vs_greedy": {
+        "mean": 0.3098,
+        "low": 0.28700000000000003,
+        "high": 0.3325999999999999
+      }
+    },
+    "6p2d": {
+      "heuristic_vs_greedy": {
+        "mean": 0.8621666666666666,
+        "low": 0.8388333333333333,
+        "high": 0.8853333333333335
+      },
+      "yardstick": "heuristic",
+      "net_vs_random": {
+        "mean": 0.5661666666666666,
+        "low": 0.5466666666666666,
+        "high": 0.5865
+      },
+      "net_vs_greedy": {
+        "mean": 0.030166666666666658,
+        "low": 0.011666666666666657,
+        "high": 0.048499999999999995
+      },
+      "net_vs_heuristic": {
+        "mean": -0.23650000000000002,
+        "low": -0.2511666666666667,
+        "high": -0.22166666666666668
+      },
+      "net_minus_heuristic_vs_greedy": {
+        "mean": -0.832,
+        "low": -0.8608333333333332,
+        "high": -0.8031666666666666
+      }
+    },
+    "7p2d": {
+      "heuristic_vs_greedy": {
+        "mean": 0.5881428571428571,
+        "low": 0.5641428571428571,
+        "high": 0.6121428571428571
+      },
+      "yardstick": "heuristic",
+      "net_vs_random": {
+        "mean": 0.4767142857142857,
+        "low": 0.45742857142857146,
+        "high": 0.4961428571428571
+      },
+      "net_vs_greedy": {
+        "mean": 0.04028571428571429,
+        "low": 0.02342857142857143,
+        "high": 0.05714285714285714
+      },
+      "net_vs_heuristic": {
+        "mean": -0.18457142857142855,
+        "low": -0.1977142857142857,
+        "high": -0.1712857142857143
+      },
+      "net_minus_heuristic_vs_greedy": {
+        "mean": -0.5478571428571428,
+        "low": -0.5765714285714285,
+        "high": -0.52
+      }
+    },
+    "8p2d": {
+      "heuristic_vs_greedy": {
+        "mean": 0.76325,
+        "low": 0.7435,
+        "high": 0.78325
+      },
+      "yardstick": "heuristic",
+      "net_vs_random": {
+        "mean": 0.451,
+        "low": 0.43362187499999993,
+        "high": 0.468875
+      },
+      "net_vs_greedy": {
+        "mean": 0.02825,
+        "low": 0.013625000000000002,
+        "high": 0.042875
+      },
+      "net_vs_heuristic": {
+        "mean": -0.18575,
+        "low": -0.196875,
+        "high": -0.174375
+      },
+      "net_minus_heuristic_vs_greedy": {
+        "mean": -0.735,
+        "low": -0.757628125,
+        "high": -0.711875
+      }
+    }
+  },
+  "new_config_averages": {
+    "net_vs_yardstick": {
+      "mean": -0.04459095238095238,
+      "low": -0.05244763690476192,
+      "high": -0.036767315476190485
+    },
+    "net_minus_heuristic_vs_greedy": {
+      "mean": -0.3174780952380952,
+      "low": -0.32905997023809525,
+      "high": -0.30616141666666663
+    }
+  },
+  "git_commit": "35171993322f3666b9fb08a34fdd25a49b803fe6",
+  "uncommitted_changes": false
+}

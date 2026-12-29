@@ -1,0 +1,20 @@
+{
+  "players": 6,
+  "test": "heuristic",
+  "field": "greedy",
+  "test_seats": [
+    0
+  ],
+  "deals": 1000,
+  "seed": 57,
+  "source": "dev",
+  "mean": 0.8621666666666666,
+  "ci_low": 0.8383333333333333,
+  "ci_high": 0.8853333333333335,
+  "standard_deviation": 0.37845545852800855,
+  "bootstrap_resamples_seed": "57:bootstrap",
+  "git_commit": "35171993322f3666b9fb08a34fdd25a49b803fe6",
+  "uncommitted_changes": false,
+  "play_seconds": 1727.14,
+  "bootstrap_seconds": 0.57
+}

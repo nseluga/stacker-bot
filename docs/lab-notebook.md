@@ -1411,3 +1411,30 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Why:** the Phase A review failed on these numbers having no script. The match-aware arms stay closed.
 - **Phase A review verdict: PASS.** Mistake 1 is fixed.
 - **Next:** piece 1, `--players` in `evaluate_checkpoints.py`.
+
+## 2026-12-28 — Existing players scored on all six configs: the 4p1d net holds with one deck and fails with two (`generalist_explore`, step 1 part A)
+- **Did:** scored the heuristic against greedy, and the 300M net (trained on 4p1d only) against random, greedy and the heuristic. 1,000 dev deals per config, deal seed 57, one test seat, every seat rotation. 2 h on teapot, commit `3517199`.
+- **Why:** the pilot needs an opponent to be judged against on each config, and a starting score to beat.
+- **Finding, the yardstick:** the heuristic beats greedy on every config (95% CI low > 0), so by the rule set in the stage plan it is the yardstick on all six.
+- **Results:** points per hand above an equal share.
+
+  | Config | Heuristic vs greedy | Net vs random | Net vs greedy | Net vs heuristic, 95% CI |
+  |---|---|---|---|---|
+  | 3p1d | +0.550 | +0.942 | +0.768 | +0.149 [+0.123, +0.174] |
+  | 4p1d (trained on) | +0.646 | +1.116 | +0.882 | +0.260 [+0.238, +0.281] |
+  | 5p1d | +0.416 | +1.071 | +0.726 | +0.235 [+0.216, +0.254] |
+  | 6p2d | +0.862 | +0.566 | +0.030 | −0.237 [−0.251, −0.222] |
+  | 7p2d | +0.588 | +0.477 | +0.040 | −0.185 [−0.198, −0.171] |
+  | 8p2d | +0.763 | +0.451 | +0.028 | −0.186 [−0.197, −0.174] |
+
+  - Average over the five new configs, each counted once: −0.045 [−0.052, −0.037] against the heuristic.
+  - Files: `results/generalist_explore/existing_players.json`, made by `scripts/read_config_scores.py`.
+- **Learned:**
+  - The net beats the heuristic at 3 and 5 players with no training there.
+  - With two decks it beats random, barely beats greedy, and loses to the heuristic.
+  - Most of the room to improve is in the two-deck configs. The pilot's five-config average could pass on those alone while 3p1d or 5p1d gets worse, so the plan's per-config flag matters.
+- **Limits:**
+  - One training seed, dev deals. This sets the bar for the pilot and is not a claim.
+  - The intervals cover luck in the deals, not luck in training.
+- **Open:** why two decks break the net. Deck count and player count both change between 5p1d and 6p2d, so this run cannot separate them.
+- **Next:** part B, training deals all six configs. Piece 4 draws the config of each hand.
