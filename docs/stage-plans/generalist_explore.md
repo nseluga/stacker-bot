@@ -52,9 +52,10 @@ split when it is reached.
 | 5b | `train` hands `mixed_configs` to every actor, and refuses it with the fast actor, heuristic chair, best response, oracle input, ExIt and match play, which were built and tested on 4p1d only | the setting lost on the way, so the actors deal 4p1d; one of the six combinations allowed to run |
 | 5c | `scripts/train_dmc.py --players mixed`, saved in `config.json`; the same six refusals and `--confirm`, before a run folder exists | the config file says mixed but training gets 4p1d, or a default run's config changes; a refused run that starts or leaves a folder |
 | 6 | Samples per config in the training log, read from each state's player-count bits | samples credited to the wrong config; hands counted instead of samples; a total that restarts each update; waiting samples counted as trained |
-| 7 | `/ml-engineer` gates on every config: decode a batch, start loss, overfit one batch, shuffled labels, same seed same result, an old 4p1d run unchanged | wrong seat order, broken targets, leaks, changed old behaviour |
+| 7a | Fast gates as tests: each move carries its own seat's score in every config; a new net memorizes one batch holding all six; the same mixed hands and seed give the same losses | scores given to the wrong seat; configs that break each other in one batch; unseeded randomness |
+| 7b | Slow gates, `scripts/generalist_gates.py`: start loss, one row per config as cards, shuffled scores, an old 4p1d run unchanged (pass lines under "Checks") | wrong score scale or net not loaded; wrong seat order or a lost second deck; leaks; changed old behaviour |
 | **C** | **Pilot run and reading** | |
-| 8 | Reading script for the rule below, committed before the run | the rule applied to the wrong checkpoints or deal seed |
+| 8 | Reading script for the rule below, `scripts/read_generalist_pilot.py`, committed before the run | the rule applied to the wrong checkpoints or deal seed; 4p1d counted in the average; an outcome read off the mean, not the interval |
 
 **A. Score the existing players.**
 - Heuristic against greedy. Then the 300M net as it is, against random, greedy and heuristic.
@@ -86,12 +87,29 @@ split when it is reached.
 - Reported, not judged: every config's score against random, greedy and heuristic; the 4p1d loss
   (some loss is expected, so no fail line); curves by samples; the saved exploit net seated against
   the pilot on 4p1d, compared with its edge over the 300M net.
+- What gets scored, set before the run:
+  - The pilot at 12M, 24M, 36M, 48M, 52M, 56M and 60M samples (checkpoints 3750, 7500, 11250, 15000,
+    16250, 17500, 18750), and the control, against random, greedy and heuristic on all six configs,
+    deal seed 58. The rule reads the last three. The other four are only for the curve.
+  - The exploit net's checkpoints 6875, 8125 and 9375 against three copies of the pilot's last
+    checkpoint, on the 8,000 deals of seed 56, because its edge over the 300M net was measured there.
+    A bigger edge can also mean the pilot is weaker on 4p1d, so it does not prove the same hole.
 - Limits: one training seed on dev deals. A go or no-go, never a claim.
 
 **Checks that fail if the code is wrong.**
 - A: with `--players 4`, the first 200 deals of seed 50 match the logged per-deal rows of the 300M
   net exactly.
-- B: the gates pass on all six configs. In the pilot's teapot training probe, every config gets at
+- B: the gates pass (piece 7). Shapes, repeated scoring and separate training deals are older tests.
+  The slow ones, written to `results/generalist_explore/checks/generalist_gates.json`:
+  - Start loss of a new net: in each config within 0.1 of the loss of always answering 0.
+  - Start loss of the 300M net: 4p1d within 0.21 to 0.38, the range used for ExIt. The other five
+    are reported with no pass line: it never trained on them, so the right value is not known.
+  - One row per config turned back into cards equals the game: hand, unseen cards, play to beat,
+    last lap of moves, cards left per seat, move and score. A person reads them too.
+  - Shuffled scores: 150 mixed updates, loss at least 0.95 of the score variance over the last 50.
+  - Old 4p1d run: the code from before piece 4 (`70be647`) and today's give the same hands and the
+    same losses.
+- B, before the launch: in the pilot's teapot training probe, every config gets at
   least 10% of the logged samples (an equal share is 17%). Below that, stop and fix the pick odds
   before the launch: they assume the heuristic's hand lengths, and the net's may differ.
 - C: the reading script gives the right outcome on hand-made rows for each line of the table.
