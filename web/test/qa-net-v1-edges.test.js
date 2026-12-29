@@ -216,7 +216,7 @@ test("January: ranked and casual switched with bots seated, and a size round tri
   await playOut(casual);
   assert.deepEqual(s.seats(), { [NEW]: 0, [OLD]: 0 }, "a casual table is not counted");
   // picked casual, switched to ranked: dealt
-  const ranked = await table(s.server, { i: 1, pick: OLD, settings: { target: 3 } });
+  const ranked = await table(s.server, { i: 1, pick: OLD, settings: { target: 3, moveSecs: 20 } });
   await ranked.host.ask({ type: "setTable", target: 6 }, "lobby");
   let dealt = await start(ranked);
   assert.deepEqual([...new Set(versions(dealt))].sort(), [OLD, NEW]);

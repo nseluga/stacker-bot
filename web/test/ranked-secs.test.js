@@ -42,8 +42,12 @@ async function boot(t0) {
   });
   c.hello = await c.until((m) => m.type === "hello");
   c.create = async (more = {}) => {
-    let l = await c.ask({ type: "create", name: "Racer", pid: PID, ...OLD, ...more });
-    for (const seat of [1, 2, 3]) l = await c.ask({ type: "setSeat", seat, agent: "greedy" });
+    c.leave?.();
+    await c.ask({ type: "create", name: "Racer", pid: PID, ...OLD, ...more }, (m) => m.type === "joined"); // past the last table's messages
+    const full = c.until((m) => m.type === "lobby" && m.seats[3].kind === "bot");
+    for (const seat of [1, 2, 3]) c.send({ type: "setSeat", seat, agent: "greedy" });
+    const l = await full;
+    c.leave = () => c.send({ type: "leave" });
     return [l.moveSecs, l.rankedSecs, l.rated];
   };
   return c;
