@@ -58,7 +58,7 @@ test("STACK: not-quite codes are an unknown name; refused for repeat, referred-b
   writeFileSync(path.join(dir, "results.jsonl"), matchLine("promo-veteran-1"));
   const s = await boot(dir);
   const err = async (m) => { const r = await ask(s, { type: "refer", ...m }); assert.equal(r.type, "error"); return r.message; };
-  for (const bad of ["stacks", "stack1", "s tack", "stack.", "stac", "STACK STACK", ""]) assert.equal(await err({ pid: "promo-badtry-01", name: bad }), "no player goes by that name", bad);
+  for (const bad of ["stacks", "stack12345", "s tack", "stack.", "stac", "STACK STACK", ""]) assert.equal(await err({ pid: "promo-badtry-01", name: bad }), "no player goes by that name", bad);
   assert.equal(await err({ pid: "promo-badtry-01", name: null }), "no player goes by that name");
   assert.equal(await err({ pid: "promo-veteran-1", name: "STACK" }), "invites are for new players", "finished a match");
   assert.equal(await err({ pid: "short", name: "STACK" }), "bad pid");
@@ -90,7 +90,8 @@ test("STACK: nobody can take it as a leaderboard name, in any case or with space
     assert.equal(r.type, "error", n); assert.equal(r.message, "that name is taken", n);
   }
   assert.equal((await ask(s, { type: "rename", pid: "promo-namer-ok", name: "Stacker" })).type, "profile", "Stacker is still free");
-  assert.equal((await ask(s, { type: "rename", pid: "promo-namer-ok2", name: "Stack2" })).type, "profile", "Stack2 is still free");
+  assert.equal((await ask(s, { type: "rename", pid: "promo-namer-ok2", name: "Stack2" })).message, "that name is taken", "Stack2 is a post's code");
+  assert.equal((await ask(s, { type: "rename", pid: "promo-namer-ok3", name: "Stack2x" })).type, "profile", "Stack2x is still free");
   const lb = await ask(s, { type: "leaderboard", all: true });
   assert.ok(!lb.rows.some((r) => String(r.name).toLowerCase() === "stack"), "no Stack row");
 });

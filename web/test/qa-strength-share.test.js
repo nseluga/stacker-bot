@@ -108,7 +108,7 @@ test("failed shared job: every waiter answers null, nothing cached, a later ask 
 });
 
 test("queue cap: 12 distinct hands at once, 8 get a job, the rest null; sharing a key does not use a slot", async () => {
-  const agent = fakeAgent({ delayMs: 1 });
+  const agent = fakeAgent({ delayMs: 100 }); // long enough that no job ends before all 12 asks arrive
   const server = await startServer({ botDelayMs: 0, agents: { fake: agent }, models, rulers, controlModel: model });
   after(() => server.close());
   const c = await connect(server.port);
