@@ -90,6 +90,7 @@ const RESULTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_D
 const GAMES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "games.jsonl") : null;
 const REPORTS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "reports.jsonl") : null;
 const SOURCES_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "sources.jsonl") : null;
+const CLICKS_FILE = process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY, "clicks.jsonl") : null;
 // The season a fresh deploy starts: an older results file is reset to it once. Later seasons start by themselves
 // (each calendar month, leaderboard.js), so this only moves for a reset by hand.
 const SEASON = 2;
@@ -110,6 +111,9 @@ const REF_CAP = 10; // invites that pay the inviter a crate, per player code eve
 // The universal code said at the end of every video: typed where a new player names who invited them, it gives the
 // same Legendary crate, with no inviter to pay. Reserved as a name so no player can claim it.
 const PROMO = "stack";
+// A post's own code: STACK and the post's number (STACK51), said in that video and sent in its comment-to-DM reply. It gives the
+// same crate as STACK, and the referral line keeps which post it came from (by "code:stack51"). Players can't take one as a name.
+const POST_CODE = /^stack(\d{1,4})?$/;
 const GIFT = { key: "xmas-s1", crates: ["common", "rare", "epic"], title: "Season 1 early Christmas gift", message: "Grateful for those who stack." };
 
 // The one-time apology (cosmetics.js SORRY) to every phone, in the crate notice's evening hours and in place of that day's
@@ -138,6 +142,22 @@ async function serveAppUpdate(res) {
     body = JSON.stringify({ error: "no_new_version_available", message: "no bundle on this server" });
   }
   res.writeHead(200, { "content-type": "application/json" }).end(body);
+}
+
+// Tracked links (PROTOCOL.md, "Tracked links"): stackerbot.org/go/TAG, for a bio or a comment-to-DM reply (TAG like ig, tt51).
+// An iPhone or iPad goes to the App Store under Apple campaign TAG (App Store Connect, Analytics > Campaigns), which needs the
+// provider token (APP_STORE_PT); without it, the plain App Store page. Anything else, link-preview robots included, gets the web
+// game tagged src=go-TAG. Each tap (not HEAD) is logged as { at, tag, to, app, bot }: no address and no user agent kept.
+export const APP_STORE_ID = "6843182837";
+const GO_PATH = /^\/go\/([a-z0-9-]{1,24})\/?$/;
+const BOT_UA = /bot\b|bot\/|crawl|spider|preview|facebookexternalhit|facebot|meta-external|embedly|slack|discord|whatsapp|telegram|skype|curl|wget|python|go-http|headless|^$/i;
+export function goTarget(tag, ua = "", pt = "") {
+  const bot = BOT_UA.test(ua), ios = !bot && /iPhone|iPad|iPod/.test(ua);
+  const app = /Instagram/.test(ua) ? "instagram" : /musical_ly|Bytedance|TikTok/i.test(ua) ? "tiktok" : /YouTube|com\.google\.ios\.youtube/.test(ua) ? "youtube" : null;
+  const to = ios ? "app-store" : "web";
+  const location = !ios ? `/?src=go-${tag}` : /^\d{4,12}$/.test(pt)
+    ? `https://apps.apple.com/app/apple-store/id${APP_STORE_ID}?pt=${pt}&ct=${tag}&mt=8` : `https://apps.apple.com/app/id${APP_STORE_ID}`;
+  return { location, to, app, bot };
 }
 
 // Apple reads this to let the iPhone app (team id + bundle id) open stackerbot.org/t/CODE links itself.
@@ -248,7 +268,7 @@ const withTimeout = (promise) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, debuts = DEBUTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, notice = null, keepsake = null, sourcesFile = SOURCES_FILE, heartbeatMs = 20_000 } = {}) {
+export async function startServer({ port = 0, agents = AGENTS, models = readModels(), random = Math.random, botDelayMs = 1000, resultsFile = RESULTS_FILE, gamesFile = GAMES_FILE, rankedBots = RANKED_BOTS, debuts = DEBUTS, clockMs = 1000, rulers = readRulers(), controlModel = readControl(), abandonMs = ABANDON_MS, push = makePusher(), now = Date.now, reportsFile = REPORTS_FILE, trollChance = 0.4, trollDelayMs = 700, calmRandom = Math.random, awayLossMs = AWAY_LOSS_MS, soloAbandonMs = SOLO_ABANDON_MS, lockerFile, crateRandom = Math.random, crateWatchMs = WATCH_MS, gift = null, notice = null, keepsake = null, sourcesFile = SOURCES_FILE, clicksFile = CLICKS_FILE, appStorePt = process.env.APP_STORE_PT ?? "", heartbeatMs = 20_000 } = {}) {
   const games = openGames(gamesFile);
   const board = openLeaderboard(resultsFile, [...Object.keys(agents), BOT_NAME, PROMO, ...Object.entries(rankedBots).flat()],
     Object.fromEntries(Object.entries(rankedBots).map(([agent, name]) => ["bot:" + agent, name])), SEASON, now,
@@ -374,8 +394,16 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   }
   // Which run of the server this is: a deploy restarts it, so a browser that sees a new one reloads for the new client.
   const BUILD = randomUUID();
+  const serveGo = (req, res, tag) => {
+    const hit = goTarget(tag, req.headers["user-agent"] ?? "", appStorePt);
+    if (req.method === "GET" && clicksFile) mkdirSync(path.dirname(clicksFile), { recursive: true }), appendFileSync(clicksFile, JSON.stringify({ at: now(), tag, to: hit.to, app: hit.app, bot: hit.bot }) + "\n");
+    res.writeHead(302, { location: hit.location, "cache-control": "no-store" }).end();
+  };
+  const goTag = (url) => { try { return GO_PATH.exec(new URL(url, "http://x").pathname.toLowerCase())?.[1]; } catch { return undefined; } };
   const http = createServer((req, res) =>
-    req.url === "/status"
+    (req.method === "GET" || req.method === "HEAD") && goTag(req.url)
+      ? serveGo(req, res, goTag(req.url))
+      : req.url === "/status"
       ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ playing: playing() }))
       : req.url === "/app/update" && req.method === "POST"
         ? serveAppUpdate(res).catch((e) => (log(e), res.destroy()))
@@ -1556,13 +1584,13 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         // Referrals (PROTOCOL.md, "Locker"): a new player names who invited them; both get a Legendary crate.
         if (m.type === "refer") {
           if (typeof m.pid !== "string" || m.pid.length < 8 || m.pid.length > 64) return fail(ws, "bad pid");
-          const promo = typeof m.name === "string" && m.name.trim().toLowerCase() === PROMO;
-          const by = promo ? "code:" + PROMO : typeof m.name === "string" && board.ownerOf(m.name);
+          const typed = typeof m.name === "string" ? m.name.trim().toLowerCase() : "", promo = POST_CODE.test(typed);
+          const by = promo ? "code:" + typed : typeof m.name === "string" && board.ownerOf(m.name);
           if (!by || by.startsWith("bot:")) return fail(ws, "no player goes by that name");
           if (by === m.pid) return fail(ws, "you can't invite yourself");
           if (locker.referredBy(m.pid) || board.profile(m.pid).played) return fail(ws, "invites are for new players");
           const paid = locker.refer(m.pid, by, promo ? 0 : REF_CAP, now()), name = promo ? "" : board.lastNameOf(by) ?? m.name.trim();
-          sendTo(ws, { ...lockerMsg(m.pid), referred: true, gift: { title: "Welcome to Stacker", message: promo ? `Code ${PROMO.toUpperCase()} worked. Here's a Legendary crate.` : `${name} invited you. Here's a Legendary crate.`, crates: ["legendary"] } });
+          sendTo(ws, { ...lockerMsg(m.pid), referred: true, gift: { title: "Welcome to Stacker", message: promo ? `Code ${typed.toUpperCase()} worked. Here's a Legendary crate.` : `${name} invited you. Here's a Legendary crate.`, crates: ["legendary"] } });
           if (paid && !online.has(by)) notify(by, { title: "You have a gift crate", body: "A new player joined with your link. Tap to open your Legendary crate.", data: { open: "#locker" } });
           if (paid) for (const s of online.get(by) ?? []) sendTo(s, { ...lockerMsg(by), gift: { title: "Your invite worked", message: "A new player joined with your link. Here's a Legendary crate.", crates: ["legendary"] } });
           return;
@@ -1644,7 +1672,7 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         if (m.type === "rename") {
           if (typeof m.pid !== "string") return fail(ws, "bad pid");
           if (board.nameOf(m.pid)) return fail(ws, "your name is locked until next season");
-          if (!board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
+          if (POST_CODE.test(m.name.toLowerCase()) || !board.claim(m.name, m.pid)) return fail(ws, "that name is taken");
           return sendTo(ws, profileMsg(m.pid));
         }
         // A short bio on your profile, seen by anyone who opens it. "" clears it. Masked like a typed table message.

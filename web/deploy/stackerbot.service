@@ -10,6 +10,8 @@ Environment=PORT=8080
 EnvironmentFile=-/etc/stackerbot/apns.env
 # Google push settings (the Android app), written by deploy/android-setup.sh.
 EnvironmentFile=-/etc/stackerbot/fcm.env
+# App Store campaign links (/go/TAG): APP_STORE_PT=<provider token from App Store Connect>; absent = plain App Store link.
+EnvironmentFile=-/etc/stackerbot/appstore.env
 ExecStart=/snap/node/current/bin/node web/server
 Restart=always
 MemoryMax=600M

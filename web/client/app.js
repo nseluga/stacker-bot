@@ -122,11 +122,13 @@ else if (location.hash.startsWith("#ref=")) {
 }
 if (!pref.get("pid") && !location.hash) history.replaceState(null, "", "#tutorial");
 // A first visit from a tagged link (?src=TAG: our videos, bios and web pages) skips the invite screen below, now and later.
-// The videos promise the code STACK, so a video's or a bio's visitor is sent it for them, the way an invite link sends a name.
+// The videos promise the code STACK, so a video's, a bio's or a tracked link's (go-TAG) visitor is sent it for them, the way an
+// invite link sends a name: for a tracked link with a post's number (go-ig51), that post's own code (STACK51).
 const srcTag = (new URLSearchParams(location.search).get("src") ?? "").toLowerCase().slice(0, 32);
 if (!pref.get("pid") && srcTag) {
   pref.set("invAsked", "1");
-  if (/^v\d{1,4}$|-bio$/.test(srcTag) && !pref.get("ref")) pref.set("ref", "STACK");
+  const post = /^go-[a-z]+(\d{1,4})$/.exec(srcTag)?.[1];
+  if (/^v\d{1,4}$|-bio$|^go-/.test(srcTag) && !pref.get("ref")) pref.set("ref", post ? `STACK${post}` : "STACK");
 }
 // A first visit headed for the tutorial, not from an invite link: ask first whether a friend invited you.
 if (!pref.get("pid") && !pref.get("ref") && !srcTag && location.hash === "#tutorial") S.gate = { kind: "invite", name: "", err: "", pending: false }, pref.set("invAsked", "1");
