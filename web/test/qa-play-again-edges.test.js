@@ -102,8 +102,8 @@ test("ready, then dropped, and the others are slow: the seat is still kept", asy
   assert.deepEqual([on.seats[1].kind, on.seats[1].name], ["human", "Q1"]);
 });
 
-// catches: a table stuck at "1/1 ready": they pressed, dropped, the other went home, and coming back deals nothing.
-test("ready, dropped, the other leaves, then back: the new match starts without pressing again", async () => {
+// catches: a match against a bot dealt on return, when the other person's leaving cancelled it; a table stuck after that.
+test("ready, dropped, the other leaves, then back: cancelled, and pressing again starts", async () => {
   const t = await finished();
   t.c[1].send({ type: "nextHand" });
   await t.c[0].until(lobby((m) => m.ready.length === 1));
@@ -114,8 +114,10 @@ test("ready, dropped, the other leaves, then back: the new match starts without 
   const back = await client(t.server);
   back.send({ type: "rejoin", code: t.code, token: t.tokens[1] });
   await back.until((m) => m.type === "joined");
-  // The first table message on return: a fresh deal. (This client plays at once, so that match soon ends too.)
-  const on = await back.until(lobby(() => true));
+  const off = await back.until(lobby(() => true));
+  assert.deepEqual([off.phase, off.ready], ["matchOver", []]);
+  back.send({ type: "nextHand" });
+  const on = await back.until(lobby((m) => m.phase === "hand"));
   assert.deepEqual([on.phase, on.scores, on.handNumber, on.seats[0].kind, on.seats[1].kind, on.host], ["hand", [0, 0, 0], 1, "bot", "human", 1]);
   await back.until((m) => m.type === "state");
 });
@@ -166,13 +168,16 @@ test("after leaving, the old socket and token can do nothing at the new match", 
 });
 
 // catches: a forfeit at the results leaving the forfeiter's seat in the next match, or blocking the others.
-test("forfeit at the results: the others go on, a bot takes the chair", async () => {
+test("forfeit at the results: play again is cancelled; asking again goes on, a bot takes the chair", async () => {
   const t = await finished();
   t.c[0].send({ type: "nextHand" });
   await t.c[0].until(lobby((m) => m.ready.length === 1));
   const other = await client(t.server);
   other.send({ type: "forfeit", code: t.code, token: t.tokens[1] });
   await other.until((m) => m.type === "forfeited");
+  const off = await t.c[0].until(lobby((m) => !m.seats[1].connected));
+  assert.deepEqual([off.phase, off.ready], ["matchOver", []]);
+  t.c[0].send({ type: "nextHand" });
   const on = await t.c[0].until(lobby((m) => m.phase === "hand"));
   assert.equal(on.seats[1].kind, "bot");
 });

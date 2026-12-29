@@ -1028,11 +1028,15 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
   // drive() auto-passes for them meanwhile. free: give the seat up instead (a guest leaving before the deal).
   // dropped: the socket closed rather than a Leave or forfeit, so the first auto-pass waits DROP_GRACE beats.
   function away(l, seat, free = false, dropped = false) {
+    const counted = !!l.seats[seat].ws || l.ready.has(seat); // false: gone already, now giving up the seat
     if (free) Object.assign(l.seats[seat], { kind: "open", name: "", token: null, agent: null });
     Object.assign(l.seats[seat], { ws: null, droppedAt: dropped ? Date.now() : 0 });
     if (!dropped) l.ready.delete(seat); // they chose to go: Play again does not hold the chair
     if (l.phase !== "lobby" && !solo(l) && !l.seats[seat].awayFrom) l.seats[seat].awayFrom = Date.now(); // for the away-loss rule
-    // Fewer people here: the ones still waiting may now be enough.
+    // Someone who had not said "play again" (or took it back by leaving) is gone: the new match is off for everyone,
+    // and whoever is left can ask again. A dropped connection after saying it keeps its chair, so it cancels nothing.
+    if (l.phase === "matchOver" && counted && !l.ready.has(seat)) l.ready.clear();
+    // Fewer people here: between hands, the ones still waiting may now be enough.
     if (!dealIfReady(l)) sendLobby(l);
     if (l.phase === "hand") drive(l).catch(log);
     if (!present(l)) {

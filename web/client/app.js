@@ -553,6 +553,8 @@ const net = createNet({
       S.watch = m.code; S.error = "";
     } else if (m.type === "lobby") {
       if (m.phase === "hand" && matchDone(S.lobby)) S.handScores.clear(); // Play again: a new match, a new average
+      // You had said play again and the server took it back: someone left (see nextHand in PROTOCOL.md).
+      if (m.phase === "matchOver" && matchDone(S.lobby) && S.lobby.code === m.code && S.lobby.ready?.includes(S.joined?.seat) && !m.ready.includes(S.joined.seat)) notice("Someone left, so the new match was cancelled.");
       S.lobby = m;
       if (m.phase === "hand" || m.phase === "lobby") {
         if (S.final) (S.pile = []), (S.trick = []), (S.milk = []); // the finished hand's: a set-up position deals onto a table that isn't empty

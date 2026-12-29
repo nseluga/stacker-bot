@@ -90,18 +90,41 @@ test("four people: three saying yes is not enough", async () => {
   await t.c[3].until(lobby((x) => x.phase === "hand"));
 });
 
-// catches: the others stuck behind someone who went home; a match with an empty chair; no host left to run the table.
-test("the host leaves: the one waiting plays on, a bot takes the chair, the host role moves and the old seat is gone", async () => {
+// catches: a leaver tipping the count, which would start a match against a bot that nobody agreed to; after that, the
+// others stuck behind someone who went home; a match with an empty chair; no host left to run the table.
+test("the host leaves: the waiting one's play again is cancelled; asking again plays on, a bot takes the chair, the host role moves and the old seat is gone", async () => {
   const t = await finished();
   t.c[1].send({ type: "nextHand" });
   await t.c[1].until(lobby((m) => m.ready.length === 1));
+  t.c[1].fresh();
   t.c[0].send({ type: "leave" });
+  const off = await t.c[1].until(lobby((m) => !m.seats[0].connected));
+  assert.deepEqual([off.phase, off.ready], ["matchOver", []]);
+  t.c[1].send({ type: "nextHand" });
   const on = await t.c[1].until(lobby((m) => m.phase === "hand"));
   assert.deepEqual([on.seats[0].kind, on.seats[0].name, on.host, on.seats[1].name], ["bot", "stackerbot #1", 1, "P1"]);
   t.c[0].fresh();
   t.c[0].send({ type: "rejoin", code: t.code, token: t.tokens[0] });
   assert.equal((await t.c[0].until((m) => m.type === "error")).message, "unknown lobby or token");
   await t.c[1].until(ended);
+});
+
+// catches: a drop (not a Leave) of the one who had not answered starting the match; one who said yes and then left
+// keeping the others' yes standing.
+test("cancelled too when the undecided one drops, and when one of two who said yes leaves", async () => {
+  const t = await finished();
+  t.c[0].send({ type: "nextHand" });
+  await t.c[0].until(lobby((m) => m.ready.length === 1));
+  t.c[1].ws.terminate();
+  const off = await t.c[0].until(lobby((m) => !m.seats[1].connected));
+  assert.deepEqual([off.phase, off.ready], ["matchOver", []]);
+
+  const u = await finished({ people: 3 });
+  for (const i of [0, 1]) u.c[i].send({ type: "nextHand" });
+  await u.c[0].until(lobby((m) => m.ready.length === 2));
+  u.c[1].send({ type: "leave" });
+  const gone = await u.c[0].until(lobby((m) => !m.seats[1].connected));
+  assert.deepEqual([gone.phase, gone.ready, gone.readyNeeded], ["matchOver", [], 2]);
 });
 
 // catches: a lost connection after saying yes costing the seat; saying yes and then leaving still holding it.
