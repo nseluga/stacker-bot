@@ -613,16 +613,34 @@ FAST_ACTOR_MUTATIONS = (
     (
         "fast actor reuses a hand index on refill",
         DMC,
-        "                slots[position] = deal_slot(seed, actor_id, next_hand_index)\n"
+        "                slots[position] = deal_slot(seed, actor_id, next_hand_index, mixed_configs)\n"
         "                next_hand_index += 1\n",
-        "                slots[position] = deal_slot(seed, actor_id, next_hand_index)\n",
+        "                slots[position] = deal_slot(seed, actor_id, next_hand_index, mixed_configs)\n",
     ),
     (
         "fast actor's stream leaves out the actor id",
         DMC,
-        "    rng = random.Random(hand_stream_name(seed, actor_id, hand_index))\n"
-        "    return HandSlot",
-        "    rng = random.Random(hand_stream_name(seed, 0, hand_index))\n    return HandSlot",
+        "    rng = random.Random(hand_stream_name(seed, actor_id, hand_index))\n",
+        "    rng = random.Random(hand_stream_name(seed, 0, hand_index))\n",
+    ),
+    (
+        "fast actor refills with 4p1d in a mixed run",
+        DMC,
+        "slots[position] = deal_slot(seed, actor_id, next_hand_index, mixed_configs)",
+        "slots[position] = deal_slot(seed, actor_id, next_hand_index, False)",
+    ),
+    (
+        "fast actors never told the run is mixed",
+        DMC,
+        "                    actor_hands,\n                    mixed_configs,\n",
+        "                    actor_hands,\n                    False,\n",
+    ),
+    (
+        "fast actors start from random weights, not the saved net",
+        DMC,
+        "        shared_nets, version = make_shared_nets(context, list(actor_devices), q_net)",
+        "        random_net = QNet(width, hidden_layers, history_hidden, head)\n"
+        "        shared_nets, version = make_shared_nets(context, list(actor_devices), random_net)",
     ),
     (
         "fast actor never refreshes",

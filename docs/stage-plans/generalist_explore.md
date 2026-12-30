@@ -12,7 +12,7 @@ nothing here is a claim.
 | Step | Status |
 |---|---|
 | 1. `mixed-config pilot`: can one network learn all six configs? | done 2026-12-29: learns |
-| 2. `long runs`: from scratch vs from the 300M net | probed 2026-12-29; not launched |
+| 2. `long runs`: from scratch vs from the 300M net | GPU players built, gates and probes passed 2026-12-29; not launched |
 | 3. `transformer`: spec, build, gates, speed test | planning opens now, in its own window and branch, alongside step 2 |
 | 4. `transformer arms` | planned later |
 
@@ -132,30 +132,58 @@ table in the notebook entry of 2026-12-29. By the rule, the transformer is next.
 **Goal.** The MLP baseline the transformer must beat, the best MLP bot so far, and the run length for
 the transformer steps.
 
-**Design.** Decision log 2026-12-29, "Generalist long runs".
+**Design.** Decision log 2026-12-29, the two entries that start with "Generalist long runs".
 - Two runs, one difference: the start (scratch, or the 300M net). Both use training seed 38, W1024,
-  Adam 3e-4, a 750-update ramp, 24 actors, 187,500 updates (600M new samples) and a checkpoint every
-  1,250 updates.
+  Adam 3e-4, a 750-update ramp, 187,500 updates (600M new samples) and a checkpoint every 1,250
+  updates.
+- Both use GPU players: 32 processes, 16 hands each (`--fast-actor`), on the GPU the learner uses.
 - The scratch run ramps too, so the learning-rate start is not a second difference.
-- One at a time, scratch first. Teapot allows about 39 CPU cores in all and one run uses about 28.
-- No new training code. Launch script: `scratch/teapot_long/train.sh`.
+- One run per GPU at the same time if GPU 1 is free and a probe shows both keep their speed. If not,
+  one at a time, scratch first.
+- Launch script: `scratch/teapot_long/train.sh`.
 
-**Reading (proposed; fixed before launch).** 1,000 new dev deals per config, deal seed 59, points per
+**Reading (approved by Nate 2026-12-29, before launch).** 1,000 new dev deals per config, deal seed 59, points per
 hand against the heuristic. Scored at 150M, 300M, 450M and 600M new samples, each point the average of
 the last 3 checkpoints up to it. Random and greedy are scored at 600M only.
 - **Which start is better:** the paired gap at 600M, all six configs weighted equally, 95% CI.
 - **Flat or still climbing:** a config is flat if the 95% CI of its gain from 450M to 600M contains 0.
 - Reported, not judged: each config's scores and curve, and 4p1d against the 300M net.
 
-**Pieces.** The reading script and its tests, planned with Nate and written before any scoring.
+**Pieces.** 1 and 2 are built together (Nate, 2026-12-29).
 
-**Budget.** Probes on teapot, 2026-12-29: scratch 9,506 samples/s, from the 300M net 8,195 (the pilot
-held 8,724 over 60M).
+| # | Piece | Its test catches |
+|---|---|---|
+| 1 | GPU players deal all six configs: `fast_actor_loop` and `deal_slot` take `mixed_configs`; `train` and `scripts/train_dmc.py` stop refusing the pair | GPU players dealing other hands than the CPU players for the same seed |
+| 2 | GPU players start from a saved net: `train` and `scripts/train_dmc.py` stop refusing the pair | GPU players playing with random weights instead of the saved net |
+| 3 | The reading script, planned with Nate and written before any scoring | set when it is planned |
+
+**Checks before launch.** The generalist gates (step 1, piece 7), with shuffled scores also run
+through the GPU players. Then a teapot probe of the finished code, from both starts: at least ×1.5 the
+CPU players' speed, at least 10% of samples per config, and a loss in the CPU players' range.
+
+**Check results, 2026-12-29.** Gates passed on the laptop and on teapot's GPU
+(`results/generalist_explore/checks/generalist_gates_fast_actor.json` and `..._teapot.json`). Probes of
+the finished code, 1,000 updates each, speed taken after the first third:
+
+| Probe | Samples/s | Against CPU players | Smallest config share | Loss, updates 251 to 350 (CPU players) |
+|---|---|---|---|---|
+| Scratch, alone | 25,704 | ×2.8 | 15.5% | 0.387 (0.383) |
+| Scratch, both runs at once | 22,696 | ×2.4 | 15.5% | 0.389 (0.383) |
+| From the 300M net, both at once | 22,170 | ×2.7 | 13.4% | 0.343 (0.346) |
+
+The standard error of each loss is about 0.003, so these gaps are within noise. Over updates 351 to
+400, the last ones the CPU probes reached, GPU players' loss is higher from both starts: 0.381 against
+0.371 from scratch (2.1 standard errors) and 0.346 against 0.332 from the 300M net (2.9). These probes
+are too short to say whether that gap is real. Playing strength with GPU players is not measured yet.
+
+Two runs at once cost the scratch run about 12% of its speed, and both still finish far sooner than
+one after the other.
+
+**Budget.** From those probes, with both runs at once, one per GPU.
 
 | Run | Time | Basis |
 |---|---|---|
-| Training, scratch | 18 to 20 h | the probe, and the pilot's rate once the net plays better |
-| Training, from the 300M net | 19 to 20 h | the probe and the pilot |
+| Training, both at once | 7.5 to 8 h | 600M samples at the slower run's 22,170/s is 7.5 h |
 | Scoring, both | about 11 h | the pilot's scoring: 7 checkpoints in 3.1 h, here 12 for each run |
 
 **Outcome.** —

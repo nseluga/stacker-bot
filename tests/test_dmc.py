@@ -51,10 +51,12 @@ Seeds start at 10: seeds 0-2 are kept for confirm runs.
 """
 
 import argparse
+import copy
 import functools
 import inspect
 import json
 import math
+import multiprocessing
 import os
 import random
 import shutil
@@ -653,10 +655,13 @@ def any_in_play(slots):
     return False
 
 
-def test_fast_actor_plays_its_own_streams():
+@pytest.mark.parametrize("mixed_configs", [False, True])
+def test_fast_actor_plays_its_own_streams(mixed_configs):
     # catches: a hand index reused when a slot refills, two actors playing the same deal (the
     # actor id missing from the stream), an actor scoring with weights other than the shared
     # net's, and the queue item packed in the wrong order.
+    # catches (mixed): a hand dealt as another config than actor_loop deals for the same seed, in
+    # the first slots or on a refill.
     net = seeded_net()
     context = torch.multiprocessing.get_context("spawn")
     device_names = []
@@ -679,6 +684,7 @@ def test_fast_actor_plays_its_own_streams():
                 BATCHED_EPSILON,
                 HISTORY_WINDOW,
                 FAST_GATE_HANDS,
+                mixed_configs,
             ),
             daemon=True,
         )
@@ -696,6 +702,7 @@ def test_fast_actor_plays_its_own_streams():
 
     seen = set()
     actors_seen = set()
+    configs_seen = set()
     for actor_id, hand_index, held_updates, samples, num_extra_rows in items:
         assert (actor_id, hand_index) not in seen
         seen.add((actor_id, hand_index))
@@ -705,9 +712,16 @@ def test_fast_actor_plays_its_own_streams():
         # The fast actor makes no ExIt rows.
         assert num_extra_rows == 0
         rng = random.Random(hand_stream_name(LOCKSTEP_SEED, actor_id, hand_index))
-        expected, _ = self_play_hand(new_hand(NUM_PLAYERS, rng), net, BATCHED_EPSILON, rng)
+        num_players = NUM_PLAYERS
+        if mixed_configs:
+            num_players = draw_num_players(LOCKSTEP_SEED, actor_id, hand_index)
+        configs_seen.add(num_players)
+        expected, _ = self_play_hand(new_hand(num_players, rng), net, BATCHED_EPSILON, rng)
         assert samples_equal(samples, expected)
     assert actors_seen == set(range(FAST_GATE_ACTORS))
+    # The mixed case proves nothing if every hand drawn happened to be 4p1d.
+    if mixed_configs:
+        assert len(configs_seen) > 1
 
 
 def test_fast_actor_run_learns_from_fresh_weights(tmp_path):
@@ -1758,6 +1772,38 @@ def test_self_play_from_a_checkpoint_starts_from_its_weights(tmp_path):
     assert same_weights(first_net, start_net)
 
 
+def test_fast_actors_start_from_the_checkpoints_weights(tmp_path, monkeypatch):
+    # catches: a fast-actor run from a saved net whose actors play their first hands with the
+    # seed's random weights. The learner's own copy cannot show it: its first write would replace
+    # the random weights, so the actors' nets are copied here as train makes them.
+    start_folder = tmp_path / "start"
+    start_folder.mkdir()
+    checkpoint_path, start_net = save_start_checkpoint(start_folder, CONTROL_NET_CONFIG)
+    nets_at_start = []
+
+    def recording_make_shared_nets(context, device_names, net):
+        shared_nets, version = make_shared_nets(context, device_names, net)
+        for shared_net in shared_nets:
+            nets_at_start.append(copy.deepcopy(shared_net))
+        return shared_nets, version
+
+    monkeypatch.setattr("stacker.dmc.make_shared_nets", recording_make_shared_nets)
+    train(
+        DEV_SEED,
+        SMOKE_ACTORS,
+        tmp_path / "run",
+        1,
+        samples_per_update=SMOKE_SAMPLES_PER_UPDATE,
+        start_checkpoint=str(checkpoint_path),
+        fast_actor=True,
+        actor_hands=FAST_GATE_HANDS,
+        actor_devices=("cpu",),
+    )
+
+    assert len(nets_at_start) == 1
+    assert same_weights(nets_at_start[0], start_net)
+
+
 def test_learning_rate_climbs_to_full_and_stays_there(tmp_path, monkeypatch):
     # catches: a ramp that never reaches the full rate or goes past it; a rate worked out but never
     #   given to the optimizer, or given after the step; a log that names another rate.
@@ -1932,6 +1978,9 @@ def context_with_ready_hands(ready_hands, actor_settings):
     class FakeContext:
         Queue = FilledQueue
         Process = ActorNeverStarted
+        # The real shared counter: a fast-actor run's learner raises it at every update. Taken from
+        # the standard library, since the tests replace torch's get_context with this stand-in.
+        Value = staticmethod(multiprocessing.get_context("spawn").Value)
 
     return FakeContext()
 
@@ -1970,17 +2019,29 @@ def test_train_turns_exit_on_in_every_actor_and_counts_its_rows(tmp_path, monkey
     assert logged_totals == EXIT_RUNNING_TOTALS
 
 
-def test_train_turns_mixed_configs_on_in_every_actor(tmp_path, monkeypatch):
-    # catches: a generalist run whose actors never got the switch, and so deal 4p1d only.
+@pytest.mark.parametrize("fast_actor", [False, True])
+def test_train_turns_mixed_configs_on_in_every_actor(tmp_path, monkeypatch, fast_actor):
+    # catches: a generalist run whose actors, of either kind, never got the switch, and so deal
+    # 4p1d only.
     samples, _ = dealt_hand_samples()
+    # A fast actor's queue item says which update its weights came from; actor_loop's says None.
+    held_updates = None
+    if fast_actor:
+        held_updates = 0
     actor_settings = []
 
     def fake_get_context(method):
-        return context_with_ready_hands([(0, 0, None, samples, 0)], actor_settings)
+        return context_with_ready_hands([(0, 0, held_updates, samples, 0)], actor_settings)
 
     monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
     train(
-        DEV_SEED, SMOKE_ACTORS, tmp_path, 1, samples_per_update=len(samples), mixed_configs=True
+        DEV_SEED,
+        SMOKE_ACTORS,
+        tmp_path,
+        1,
+        samples_per_update=len(samples),
+        mixed_configs=True,
+        fast_actor=fast_actor,
     )
 
     assert len(actor_settings) == SMOKE_ACTORS
@@ -2018,10 +2079,8 @@ def test_train_logs_the_samples_of_each_config_trained_on(tmp_path, monkeypatch)
 
 
 def test_train_refuses_mixed_configs_with_the_4p1d_arms(tmp_path):
-    # catches: an arm built for 4p1d let through on all six configs; the fast actor would deal 4p1d
-    # only.
+    # catches: an arm built for 4p1d let through on all six configs.
     refused_arms = [
-        {"fast_actor": True},
         {"heuristic_chair": True},
         # The file is never read: the refusal comes first.
         {"fixed_policy": FIXED_POLICY_GREEDY, "start_checkpoint": "never-read.pt"},
@@ -2733,7 +2792,6 @@ def test_script_refuses_mixed_players_with_the_4p1d_arms(monkeypatch, tmp_path):
     monkeypatch.setattr(train_dmc, "git_state", committed_git_state)
 
     refused_lines = [
-        ["--seed", str(DEV_SEED), "--fast-actor"],
         ["--seed", str(DEV_SEED), "--heuristic-chair"],
         ["--seed", str(DEV_SEED), "--best-response-of", FIXED_POLICY_GREEDY] + start_words,
         ["--seed", str(DEV_SEED), "--oracle-group", "2s"],
@@ -2749,6 +2807,28 @@ def test_script_refuses_mixed_players_with_the_4p1d_arms(monkeypatch, tmp_path):
             )
         assert "--players mixed" in str(refusal.value), flags
         assert not (train_dmc.slug_runs_dir(train_dmc.CONFIRM_SLUG) / "refused").exists()
+
+
+def test_script_takes_a_long_run_and_still_refuses_a_fast_best_response(monkeypatch, tmp_path):
+    # catches: the long run's own flags refused, or one of them lost on the way to train; the
+    # fast actor let through for a best response, whose frozen seats it cannot play.
+    script_run(monkeypatch, tmp_path, "start-net", ["--seed", str(DEV_SEED)])
+    start_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / "start-net"
+    start_path = start_dir / "checkpoint_000001.pt"
+    fast_words = ["--seed", str(DEV_SEED), "--start-from", str(start_path), "--fast-actor"]
+
+    _, settings = script_run(
+        monkeypatch, tmp_path, "long-run",
+        fast_words + ["--players", "mixed", "--arm", "from-net", "--base-run", "start-net"],
+    )
+    assert settings["fast_actor"] is True
+    assert settings["mixed_configs"] is True
+    assert settings["start_checkpoint"] == str(start_path.resolve())
+
+    with pytest.raises(SystemExit, match="--best-response-of"):
+        script_run(
+            monkeypatch, tmp_path, "refused", fast_words + ["--best-response-of", "greedy"]
+        )
 
 
 def exit_pair_flags():

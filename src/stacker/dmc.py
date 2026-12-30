@@ -1331,6 +1331,7 @@ def fast_actor_loop(
     epsilon,
     history_window,
     hands=FAST_ACTOR_HANDS,
+    mixed_configs=False,
 ):
     """
     Plays hands forever and queues their samples: the target function of one fast actor
@@ -1354,6 +1355,8 @@ def fast_actor_loop(
       ExIt's extra rows: the fast actor makes none.
     epsilon, history_window: as in actor_loop.
     hands: int, hands kept in play at once.
+    mixed_configs: as in actor_loop. True deals each hand as the config draw_num_players picks for
+      it, so the hands in play at once can be of different configs. False deals 4p1d only.
     """
     # One thread per actor, as in actor_loop: many actors share the cores.
     torch.set_num_threads(1)
@@ -1371,7 +1374,7 @@ def fast_actor_loop(
     slots = []
     next_hand_index = 0
     for _ in range(hands):
-        slots.append(deal_slot(seed, actor_id, next_hand_index))
+        slots.append(deal_slot(seed, actor_id, next_hand_index, mixed_configs))
         next_hand_index += 1
 
     while True:
@@ -1388,14 +1391,22 @@ def fast_actor_loop(
         # Every finished slot gets the next hand of the stream, so the actor stays at `hands`.
         for position in range(len(slots)):
             if slots[position].state.turn is None:
-                slots[position] = deal_slot(seed, actor_id, next_hand_index)
+                slots[position] = deal_slot(seed, actor_id, next_hand_index, mixed_configs)
                 next_hand_index += 1
 
 
-def deal_slot(seed, actor_id, hand_index):
-    """A HandSlot holding hand `hand_index` of an actor's stream, dealt and ready to play."""
+def deal_slot(seed, actor_id, hand_index, mixed_configs):
+    """
+    Deals one hand of a fast actor's stream: the same config and cards actor_loop deals for it.
+    seed, actor_id, hand_index: as in hand_stream_name.
+    mixed_configs: True deals the config draw_num_players picks for this hand. False deals 4p1d.
+    Returns a HandSlot, dealt and ready to play.
+    """
     rng = random.Random(hand_stream_name(seed, actor_id, hand_index))
-    return HandSlot(hand_index, rng, new_hand(NUM_PLAYERS, rng))
+    num_players = NUM_PLAYERS
+    if mixed_configs:
+        num_players = draw_num_players(seed, actor_id, hand_index)
+    return HandSlot(hand_index, rng, new_hand(num_players, rng))
 
 
 def train(
@@ -1447,8 +1458,8 @@ def train(
     num_updates: how many learner_step calls to make.
     samples_per_update: batch size B of each update.
     checkpoint_every: a checkpoint is saved after every this many updates, and after the last.
-    device: where the learner's net lives and the updates run, e.g. "cpu" or "cuda". The actors
-      always play on the CPU.
+    device: where the learner's net lives and the updates run, e.g. "cpu" or "cuda". Where the
+      actors play is separate: on the CPU, or on actor_devices with fast_actor.
     shuffle_control: True runs the label-shuffle control: every batch goes through
       shuffle_returns before its update. False (a normal run) leaves the batches alone.
     The rest are what the exploration arms vary (spec parts 16-17); the defaults are the control.
@@ -1490,7 +1501,8 @@ def train(
       The optimizer is built after the load, so it starts fresh on the loaded weights, unless
       continue_optimizer is set.
       Without fixed_policy the run is self-play that carries on from θ₀: the ExIt arm and its
-      control (stage plan specialist_arms, step 2). Refused with fast_actor and heuristic_chair.
+      control (stage plan specialist_arms, step 2), and a generalist run. Either kind of actor can
+      play it. Refused with heuristic_chair.
     continue_optimizer: True also loads the optimizer's memory saved beside start_checkpoint, so
       the first update is the one the earlier run would have made on the same batch. The actors
       still deal from this run's seed: the earlier run's seed would replay its deals. False starts
@@ -1516,8 +1528,9 @@ def train(
     win_loss_weight: how much the win output's error counts in the loss; points and Elo count 1.
       Used in every update and in the log's return_variance. Not read for the other heads.
     mixed_configs: True trains a generalist: every actor deals its hands from all six configs
-      (draw_num_players). Only the actor_loop self-play path does, so it is refused with fast_actor,
-      heuristic_chair, fixed_policy, oracle_ranks, exit_arm and a match net. False is 4p1d only.
+      (draw_num_players), with either kind of actor. The arms were built for 4p1d only, so it is
+      refused with heuristic_chair, fixed_policy, oracle_ranks, exit_arm and a match net. False is
+      4p1d only.
       Each log line has samples_by_config: how many samples of each config were trained on so far.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
@@ -1535,10 +1548,9 @@ def train(
         raise ValueError("heuristic_chair and fixed_policy are separate arms: set one of them")
     if fixed_policy is not None and start_checkpoint is None:
         raise ValueError("a best response starts from the policy it attacks: give start_checkpoint")
-    # Self-play from a saved net runs on the plain actor only (ExIt arm, decision log 2026-12-24).
-    # No run needs these two with a saved start, so neither is tested with one.
-    if start_checkpoint is not None and (fast_actor or heuristic_chair):
-        raise ValueError("start_checkpoint runs without fast_actor and heuristic_chair")
+    # No run needs the chair with a saved start, so the pair is not tested.
+    if start_checkpoint is not None and heuristic_chair:
+        raise ValueError("start_checkpoint runs without heuristic_chair")
     # The oracle block is built in self_play_hand only. On any other path the arm would train
     # without it while its config says it had it.
     if len(oracle_ranks) > 0:
@@ -1557,11 +1569,10 @@ def train(
             raise ValueError("a match net trains on plain self-play only (actor_loop)")
         if exit_arm:
             raise ValueError("exit_arm and the match head are separate arms: set one of them")
-    # The fast actor deals 4p1d only, so it would train a specialist under the generalist's name.
-    # The other arms were built for 4p1d and have not been tested on another config.
+    # These arms were built for 4p1d and have not been tested on another config.
     if mixed_configs:
-        if fast_actor or heuristic_chair or fixed_policy is not None or len(oracle_ranks) > 0:
-            raise ValueError("mixed_configs runs on plain self-play only (actor_loop)")
+        if heuristic_chair or fixed_policy is not None or len(oracle_ranks) > 0:
+            raise ValueError("mixed_configs runs on plain self-play only")
         if exit_arm or head == HEAD_MATCH:
             raise ValueError("mixed_configs runs without exit_arm and the match head")
     oracle_dim = oracle_dim_of(oracle_ranks)
@@ -1625,7 +1636,8 @@ def train(
     context = torch.multiprocessing.get_context("spawn")
 
     # Fast actors: one net per actor device that the learner writes into and the actors copy
-    # from, made while q_net still holds the seeded weights, so every actor starts from them.
+    # from, made while q_net still holds the run's starting weights (the seed's, or θ₀),
+    # so every actor starts from them.
     shared_nets = None
     version = None
     if fast_actor:
@@ -1676,6 +1688,7 @@ def train(
                     epsilon,
                     history_window,
                     actor_hands,
+                    mixed_configs,
                 ),
                 daemon=True,
             )

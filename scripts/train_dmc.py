@@ -505,11 +505,13 @@ def main():
     # looks the same, so self-play must say what it is with an arm tag.
     if args.start_from is not None and args.best_response_of is None and args.arm is None:
         raise SystemExit("--start-from without --best-response-of is self-play: name it with --arm")
-    # A run from a saved net: never with the fast actor or the chair, and the net's shape is
-    # read from the start checkpoint's run.
+    # A best response needs seats that play the frozen policy, and the fast actor has none
+    # (dmc.train refuses the pair too, but only after the run's directory and config exist).
+    if args.best_response_of is not None and args.fast_actor:
+        raise SystemExit("--best-response-of runs on today's actor only; drop --fast-actor")
+    # A run from a saved net: never with the chair, and the net's shape is read from the start
+    # checkpoint's run.
     if args.start_from is not None:
-        if args.fast_actor:
-            raise SystemExit("--start-from runs on today's actor only; drop --fast-actor")
         if args.heuristic_chair:
             raise SystemExit("--start-from and --heuristic-chair are separate arms")
         for word in sys.argv[1:]:
@@ -551,7 +553,7 @@ def main():
     # A generalist run is plain self-play (dmc.train refuses the arms too, but only after the run's
     # directory and config exist). The confirm run is the 4p1d specialist's.
     if args.players == PLAYERS_MIXED:
-        if args.fast_actor or args.heuristic_chair or args.best_response_of is not None:
+        if args.heuristic_chair or args.best_response_of is not None:
             raise SystemExit(f"--players {PLAYERS_MIXED} runs on plain self-play only")
         if args.oracle_group is not None or args.exit_arm or args.match_blend is not None:
             raise SystemExit(f"--players {PLAYERS_MIXED} runs on plain self-play only")

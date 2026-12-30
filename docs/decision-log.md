@@ -1929,3 +1929,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Own measurements: decision log 2026-11-29 Finding (sets 5–9), 2026-12-06 Finding (width), `results/generalist_explore/pilot_reading.json`. Literature: none for a self-play net warm-started from one player count (searched, 2026-12-28 entry).
 - **Limits:** One training seed each on dev deals, so this picks a direction and is not a claim. Nets wider than 1024 and other learning rates were not tested on the mix.
 - **Revisit if:** the two-deck configs flatten early, which would point at net size or history.
+
+## 2026-12-29 — Generalist long runs use GPU players (reopens "the arms run on today's actor", notebook 2026-11-25)
+- **Decision (Nate):** Both long runs play their training hands with the fast actor: 32 processes, 16 hands each, each process with its own copy of the net on the GPU. The fast actor gets two additions. It deals all six configs, and it can start from a saved net.
+- **Alternatives:** Keep the CPU players, at about 18 to 20 hours per run. Fewer hands per process (32 × 8). More hands per process (24 × 32).
+- **Rationale:** In November the fast actor was slower than the CPU players (×0.63 to ×0.86), so it stayed off by the ×1.5 rule. That test used 4p1d and more hands per process. On the long run's own settings it is now about ×2.7 from scratch and ×3.0 from the 300M net, which passes the rule. 32 × 16 was the fastest of the three settings.
+- **Reference:** "Actor throughput: build with a net in each actor" (2026-11-25), which cites DouZero for this placement. Own measurement: a short teapot probe on a throwaway patched copy, 2026-12-29. The probe of the finished code replaces it before launch.
+- **Limits:** Only speed and a normal loss were measured. The playing strength of a net trained this way was not. Its hands are finished by weights about 2 updates old. GPU memory reached 21.8 of 24 GB, so another job on the same GPU could stop a run.
+- **Revisit if:** the finished code is under ×1.5, a config gets under 10% of the samples, or the loss leaves the CPU players' range.

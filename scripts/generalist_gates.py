@@ -1,7 +1,7 @@
 """
 The generalist's slow gates (stage plan generalist_explore, step 1, piece 7b): is training on all
 six configs wired correctly? The fast ones are tests, in tests/test_net.py and tests/test_dmc.py.
-All must pass before the pilot trains on teapot.
+All must pass before a generalist run trains on teapot.
 
 1. Start loss. The loss is the average squared gap between the net's answer and the score. A new net
    answers about 0, so in each config its loss must be about the average squared score. The 300M net,
@@ -12,16 +12,18 @@ All must pass before the pilot trains on teapot.
 3. Shuffled scores. A new net trains on all six configs while each batch's scores are dealt out again
    at random, so there is nothing to learn. The best it can do is answer the mean score every time,
    and the loss of that answer is the variance of the scores. A lower loss is a loss measured
-   wrongly, or rows that can see each other.
+   wrongly, or rows that can see each other. Run twice: with the CPU actors, and with the fast actors
+   the long runs use, which score on the GPU where there is one.
 4. Old 4p1d run. The code from before the generalist and today's code play the same 4p1d hands and
    train on them. Every hand and every loss must be the same.
 
 Exploration only (rule 2): dev seeds >= 10, no sealed deals.
 
-Run from the repo root, on the laptop, a few minutes:
+Run from the repo root, on the laptop (a few minutes) or on teapot:
     PYTHONPATH=src .venv/bin/python scripts/generalist_gates.py
 Trains in fresh folders under scratch/ (gitignored), so runs/ is untouched. Writes
-results/generalist_explore/checks/generalist_gates.json. Exits 1 if a gate fails.
+results/generalist_explore/checks/generalist_gates_fast_actor.json; the pilot's record, made before the
+fast actors dealt all six configs, is generalist_gates.json beside it. Exits 1 if a gate fails.
 """
 
 import hashlib
@@ -90,7 +92,10 @@ OLD_RUN_HANDS = 5
 OLD_RUN_UPDATES = 5
 OLD_RUN_SAMPLES_PER_UPDATE = 640
 
-RESULTS_PATH = REPO_ROOT / "results/generalist_explore/checks/generalist_gates.json"
+# Hands each fast actor keeps in play, as in the long runs.
+LONG_RUN_ACTOR_HANDS = 16
+
+RESULTS_PATH = REPO_ROOT / "results/generalist_explore/checks/generalist_gates_fast_actor.json"
 
 
 def loss_on(net, samples):
@@ -242,13 +247,18 @@ def decoded_row_gate(net, num_players, history_window):
     }
 
 
-def shuffle_gate():
+def shuffle_gate(fast_actor):
     """
     Gate 3: a new net trained on all six configs, scores shuffled inside every batch.
+    fast_actor: True plays the hands with fast actors, False with actor_loop on the CPU.
     Returns the gate's record, a dict with "passed".
     """
     SCRATCH_DIR.mkdir(exist_ok=True)
     run_dir = Path(tempfile.mkdtemp(prefix="generalist_gates_", dir=SCRATCH_DIR))
+    # The fast actors score where they will in the long runs, on the GPU. The laptop has none.
+    actor_device = "cpu"
+    if torch.cuda.is_available():
+        actor_device = "cuda:0"
     train(
         GATE_SEED,
         ACTORS,
@@ -258,6 +268,9 @@ def shuffle_gate():
         epsilon=EPSILON,
         shuffle_control=True,
         mixed_configs=True,
+        fast_actor=fast_actor,
+        actor_hands=LONG_RUN_ACTOR_HANDS,
+        actor_devices=(actor_device,),
     )
     log_lines = []
     with open(run_dir / "log.jsonl") as log_file:
@@ -274,7 +287,11 @@ def shuffle_gate():
     ratio = loss_sum / variance_sum
     # A config with no samples would make this a check of fewer than six.
     samples_by_config = log_lines[-1]["samples_by_config"]
+    # actor_loop always plays on the CPU, whatever the fast actors would use.
+    if not fast_actor:
+        actor_device = "cpu"
     return {
+        "actor_device": actor_device,
         "loss_over_variance": ratio,
         "minimum": SHUFFLE_MIN_RATIO,
         "updates": SHUFFLE_UPDATES,
@@ -408,14 +425,21 @@ def main():
             print(f"  from the game: {decoded_row['from_game'][field]}")
     print(f"rows as cards passed: {decoded_passed}")
 
-    shuffle = shuffle_gate()
+    shuffle = shuffle_gate(fast_actor=False)
     print(f"shuffled loss / variance: {shuffle['loss_over_variance']:.3f}")
     print(f"shuffled scores passed: {shuffle['passed']}")
+    fast_shuffle = shuffle_gate(fast_actor=True)
+    print(
+        f"shuffled loss / variance, fast actors on {fast_shuffle['actor_device']}: "
+        f"{fast_shuffle['loss_over_variance']:.3f}"
+    )
+    print(f"shuffled scores passed, fast actors: {fast_shuffle['passed']}")
 
     old_run = old_run_gate()
     print(f"old 4p1d run unchanged: {old_run['passed']}")
 
-    passed = start_loss["passed"] and decoded_passed and shuffle["passed"] and old_run["passed"]
+    shuffles_passed = shuffle["passed"] and fast_shuffle["passed"]
+    passed = start_loss["passed"] and decoded_passed and shuffles_passed and old_run["passed"]
     record = {
         "gate": "Generalist gates on all six configs (stage plan generalist_explore, piece 7b)",
         "start_checkpoint": str(START_CHECKPOINT.relative_to(REPO_ROOT)),
@@ -423,6 +447,7 @@ def main():
         "start_loss": start_loss,
         "decoded_rows": decoded_rows,
         "shuffled_scores": shuffle,
+        "shuffled_scores_fast_actors": fast_shuffle,
         "old_4p1d_run": old_run,
         "passed": passed,
         "git_commit": commit,
