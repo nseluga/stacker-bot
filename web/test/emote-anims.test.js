@@ -37,3 +37,35 @@ test("emote anims: the sender's seat gets its class and glyph, others don't", as
   // catches: a ready-made phrase staying centred on a side seat, so its bubble runs off a phone's edge
   assert.match(html, /class="emote say [lr]"[^>]*>beech/);
 });
+
+// catches: a phrase typed by hand animating like the tapped one, the server dropping (or inventing) the `typed` mark,
+// or the message box not sending it.
+test("emote anims: a typed phrase shows its bubble but doesn't animate; a tapped one does", async () => {
+  const { default: WebSocket } = await import("ws");
+  const { startServer } = await import("../server/index.js");
+  const { lobbyHtml } = await import("../client/render.js");
+  const server = await startServer({ botDelayMs: 0 });
+  const ws = new WebSocket(`ws://localhost:${server.port}/ws`), msgs = [];
+  ws.on("message", (d) => msgs.push(JSON.parse(d)));
+  const emotes = async (n) => { for (let i = 0; i < 300; i++) { const e = msgs.filter((m) => m.type === "emote"); if (e.length >= n) return e; await new Promise((r) => setTimeout(r, 10)); } throw new Error("timeout"); };
+  try {
+    await new Promise((r) => ws.once("open", r));
+    const send = (m) => ws.send(JSON.stringify(m));
+    send({ type: "create", name: "host", numPlayers: 4 });
+    send({ type: "emote", emoji: "Lay it down", typed: true });
+    await emotes(1);
+    await new Promise((r) => setTimeout(r, 1050)); // one a second
+    send({ type: "emote", emoji: "Lay it down" });
+    const [typed, tapped] = await emotes(2);
+    assert.deepEqual(typed, { type: "emote", seat: 0, emoji: "Lay it down", typed: true });
+    assert.deepEqual(tapped, { type: "emote", seat: 0, emoji: "Lay it down" });
+    const lobby = msgs.find((m) => m.type === "lobby");
+    const draw = (e) => lobbyHtml({ lobby, seat: 0, agents: [], link: "x", friends: null, emotes: { 0: { ...e, el: 0 } } });
+    assert.doesNotMatch(draw(typed), /emo-slam/);
+    assert.match(draw(typed), /class="emote say[^>]*>Lay it down/);
+    assert.match(draw(tapped), /emo-slam/);
+  } finally { ws.close(); await server.close(); }
+  const app = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
+  assert.match(app, /if \(isText\(t\)\) sendEmote\(t, true\)/);
+  assert.match(app, /live\[seat\] = \{ emoji: e\.emoji, typed: e\.typed,/); // liveEmotes copies field by field
+});

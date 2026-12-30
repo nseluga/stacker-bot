@@ -130,7 +130,7 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   const sideOf = (sx) => (sx > 55 ? "right" : sx < 45 ? "left" : ""), side = sideOf(x), up = y < 35;
   const near = [pos((d + 1) % n, n), pos((d + n - 1) % n, n)];
   const tight = side ? !up && near.some(([nx, ny]) => sideOf(nx) === side && ny > y && ny - y < 40) : near.some(([nx]) => Math.abs(nx - x) < (y < 50 ? 40 : 36));
-  const aura = auraOf(avatar), anim = emote && Object.hasOwn(ANIMS, emote.emoji) ? ANIMS[emote.emoji] : null, glyph = anim?.[0] === "brew" ? BREW : anim?.[1];
+  const aura = auraOf(avatar), anim = emote && !emote.typed && Object.hasOwn(ANIMS, emote.emoji) ? ANIMS[emote.emoji] : null, glyph = anim?.[0] === "brew" ? BREW : anim?.[1];
   const more = [aura && `aura-${aura}`, fx && `fx-${fx.kind}`, typing && "typing", emote && "talking", anim && `emo-${anim[0]}`, side, y < 15 && "far", up && "up", y > 60 && "down", tight && "tight"].filter(Boolean).map((c) => " " + c).join("");
   // --ux/--uy: the unit step from the table's centre out through this seat, so a skin can set its seats further back
   const outA = (angle(d, n) * Math.PI) / 180;

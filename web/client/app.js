@@ -315,14 +315,14 @@ function emotePicker(open) {
 }
 $("emoteedit").addEventListener("click", () => { emoteEditing = !emoteEditing; drawEmotes(); placeEmotePop(); });
 $("emotefold").addEventListener("click", () => { pref.set("emoteFold", pref.get("emoteFold") === "1" ? "0" : "1"); drawEmotes(); placeEmotePop(); });
-function sendEmote(emoji) {
+function sendEmote(emoji, typed = false) { // typed: from the message box, not a picker button (a typed phrase doesn't animate)
   typingOn = false; // the emote ends it on the server too
-  net.send({ type: "emote", emoji });
+  net.send({ type: "emote", emoji, ...(typed && { typed }) });
   if (isEmote(emoji)) pref.set("emoteRecent", JSON.stringify([emoji, ...recentEmotes().filter((e) => e !== emoji)].slice(0, 8)));
   emotePicker(false);
 }
 emoteIn.addEventListener("input", () => { const e = emoteIn.value.trim(); if (isEmote(e)) sendEmote(e); else setTyping(e !== ""); });
-$("emoteform").addEventListener("submit", (e) => { e.preventDefault(); const t = emoteIn.value.trim(); if (isText(t)) sendEmote(t); });
+$("emoteform").addEventListener("submit", (e) => { e.preventDefault(); const t = emoteIn.value.trim(); if (isText(t)) sendEmote(t, true); });
 emotePop.addEventListener("click", (e) => { const b = e.target.closest("[data-emoji]"); if (!b) return; if (!emoteEditing) return sendEmote(b.dataset.emoji); emoteFavs = toggleFav(emoteFavs, b.dataset.emoji); pref.set("emoteFav", serializeFavs(emoteFavs)); drawEmotes(); });
 addEventListener("keydown", (e) => e.key === "Escape" && !emotePop.hidden && emotePicker(false));
 // Seat menu: a click anywhere else, or Escape, closes it.
@@ -520,7 +520,7 @@ const net = createNet({
   },
   onMessage(m) {
     // Before pending is cleared: someone's emoji must not re-enable a button you just pressed.
-    if (m.type === "emote") return void (bubble(), S.typing.delete(m.seat), S.emotes.set(m.seat, { emoji: m.emoji, name: m.name, at: performance.now() }), setTimeout(render, emoteMs(m.emoji) + 50), render());
+    if (m.type === "emote") return void (bubble(), S.typing.delete(m.seat), S.emotes.set(m.seat, { emoji: m.emoji, typed: m.typed, name: m.name, at: performance.now() }), setTimeout(render, emoteMs(m.emoji) + 50), render());
     if (m.type === "typing") return void (m.on ? S.typing.set(m.seat, performance.now()) : S.typing.delete(m.seat), setTimeout(render, TYPING_MS + 50), render());
     S.pending = false;
     if (m.type === "hello") {
@@ -1182,7 +1182,7 @@ function liveEmotes() {
   const now = performance.now(), live = {};
   for (const [seat, e] of S.emotes) {
     if (now - e.at >= emoteMs(e.emoji)) S.emotes.delete(seat);
-    else if (!(isSaid(e.emoji) && S.muted.has(muteKey(seat)))) live[seat] = { emoji: e.emoji, name: e.name, el: now - e.at };
+    else if (!(isSaid(e.emoji) && S.muted.has(muteKey(seat)))) live[seat] = { emoji: e.emoji, typed: e.typed, name: e.name, el: now - e.at };
   }
   return live;
 }

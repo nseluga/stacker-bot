@@ -42,7 +42,8 @@ cd web && npm test                               # then fix web/engine/ until it
 
 ## Emotes
 
-Every phrase emote (`PHRASES` in `client/emote.js`) also animates the sender's avatar while its bubble is up:
+Every phrase emote (`PHRASES` in `client/emote.js`) also animates the sender's avatar while its bubble is up
+(only when tapped in the picker; typed out by hand, it is just a bubble):
 `ANIMS` maps it to a `camera.css` `.pod.emo-<key>` animation (2.5 s, the bubble's time) and an optional glyph over
 the face. A new phrase emote ships with its animation, not later, and `test/emote-anims.test.js` fails without one.
 Prototype the animation first: a throwaway page under `client/` that imports `avatars.js`, one card per candidate,

@@ -1299,7 +1299,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
       // The last few typed messages stay with the seat, for a report.
       if (!fixed) s.said = [...(s.said ?? []), emoji].slice(-SAID_KEPT);
       s.typing = false; // the emote ends a typing indicator (browsers drop it on the emote)
-      broadcast(l, { type: "emote", seat, emoji });
+      // A phrase typed out by hand: browsers show it without its avatar animation.
+      broadcast(l, { type: "emote", seat, emoji, ...(m.typed === true && isPhrase(emoji) && { typed: true }) });
     },
     // typing: this seat has text in its message box (on) or not (off). Relayed to the table only when it changes, so
     // the browsers can show a typing bubble over the seat.
