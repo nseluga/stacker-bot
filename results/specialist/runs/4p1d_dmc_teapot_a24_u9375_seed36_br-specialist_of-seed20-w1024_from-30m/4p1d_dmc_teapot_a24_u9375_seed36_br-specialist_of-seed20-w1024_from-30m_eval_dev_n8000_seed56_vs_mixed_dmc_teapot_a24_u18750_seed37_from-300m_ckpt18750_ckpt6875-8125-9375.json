@@ -1,0 +1,29 @@
+{
+  "run": "4p1d_dmc_teapot_a24_u9375_seed36_br-specialist_of-seed20-w1024_from-30m",
+  "fields": [
+    "net"
+  ],
+  "players": 4,
+  "deals": 8000,
+  "seed": 56,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    6875,
+    8125,
+    9375
+  ],
+  "workers": 3,
+  "total_seconds": 5798.64,
+  "git_commit": "4ef69801c89bb045e4d957c1a16cd537b4caf587",
+  "uncommitted_changes": false,
+  "run_git_commit": "8d3d8d5e7f53691d6a2764d48d14009fa5656d87",
+  "run_uncommitted_changes": false,
+  "field_run": "mixed_dmc_teapot_a24_u18750_seed37_from-300m",
+  "field_slug": "generalist_explore",
+  "field_checkpoint": 18750,
+  "field_run_git_commit": "4ef69801c89bb045e4d957c1a16cd537b4caf587"
+}

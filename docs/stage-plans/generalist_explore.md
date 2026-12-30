@@ -11,7 +11,7 @@ nothing here is a claim.
 ## Steps
 | Step | Status |
 |---|---|
-| 1. `mixed-config pilot`: can one network learn all six configs? | part A done 2026-12-28; part B next |
+| 1. `mixed-config pilot`: can one network learn all six configs? | done 2026-12-29: learns |
 | 2. `transformer`: spec, build, gates, speed test | planned later |
 | 3. `transformer arms` | planned later |
 | 4. `long run`: from scratch vs warm start | planned later |
@@ -123,7 +123,10 @@ before each launch. Each launch needs an ETA in PST and EST and Nate's yes.
 | C, training | 2 to 6 h | the ExIt control did 180M in 6.2 h on 4p1d; two-deck hands take longer |
 | C, scoring | a few hours | as A, with 3 checkpoints and the control |
 
-**Outcome.** —
+**Outcome (2026-12-29, 1.9 h training and 3.1 h scoring on teapot, commit `4ef6980`): learns.** The
+average gap over the five new configs is +0.283 [+0.274, +0.292]. No config is flagged, and 4p1d shows
+no clear loss (+0.006 [−0.012, +0.024]). Result: `results/generalist_explore/pilot_reading.json`; full
+table in the notebook entry of 2026-12-29. By the rule, the transformer is next.
 
 ## 2. Transformer
 Written spec first, then tokens, encoder, gates and the speed floor (decision log 2026-12-07, "M6

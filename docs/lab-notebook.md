@@ -1438,3 +1438,33 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - The intervals cover luck in the deals, not luck in training.
 - **Open:** why two decks break the net. Deck count and player count both change between 5p1d and 6p2d, so this run cannot separate them.
 - **Next:** part B, training deals all six configs. Piece 4 draws the config of each hand.
+
+## 2026-12-29 — Mixed-config pilot: one net learns all six configs; the rule says go on (`generalist_explore`, step 1 parts B and C)
+- **Did:** trained the 300M net for 60M more samples with each hand dealt from one of the six configs. Scored it and the unchanged 300M net on the same 1,000 new dev deals per config, deal seed 58, average of the last 3 checkpoints. Training 1.9 h and scoring 3.1 h on teapot, commit `4ef6980`, training seed 37.
+- **Why:** before paying for a long run, check that this training loop can teach one net the configs it has never seen.
+- **Checks before launch:** full suite passed; the gates passed on all six configs (`results/generalist_explore/checks/generalist_gates.json`). In the 2-minute probe the config with the fewest samples had 12.9% (limit 10%). Over the whole run the lowest was 14.6%.
+- **Finding, by the rule set before the run: learns.** The average gap over the five new configs is +0.283 [+0.274, +0.292] points per hand. No config is flagged.
+- **Results:** points per hand above an equal share, against the heuristic, with 95% CIs.
+
+  | Config | 300M net | Pilot | Pilot minus 300M net |
+  |---|---|---|---|
+  | 3p1d | +0.147 | +0.184 | +0.037 [+0.011, +0.063] |
+  | 4p1d (already trained on) | +0.268 | +0.274 | +0.006 [−0.012, +0.024] |
+  | 5p1d | +0.223 | +0.253 | +0.030 [+0.014, +0.046] |
+  | 6p2d | −0.248 | +0.231 | +0.479 [+0.459, +0.499] |
+  | 7p2d | −0.183 | +0.264 | +0.447 [+0.428, +0.465] |
+  | 8p2d | −0.188 | +0.233 | +0.421 [+0.405, +0.437] |
+
+  - Average gap at 12M, 24M, 36M, 48M, 52M, 56M and 60M samples: +0.185, +0.194, +0.232, +0.247, +0.281, +0.286, +0.282.
+  - Exploit net on 4p1d, 8,000 deals of seed 56: it beats the pilot by +0.021 [+0.016, +0.025] and the 300M net by +0.011 [+0.007, +0.016]. The difference is +0.010 [+0.004, +0.016].
+  - File: `results/generalist_explore/pilot_reading.json`, made by `scripts/read_generalist_pilot.py`. The headline was recomputed separately from the raw rows and matches.
+- **Learned:**
+  - Nearly all of the gain is on two decks, where the 300M net lost to the heuristic. The pilot now beats the heuristic there by about as much as it does on 4p1d.
+  - No clear 4p1d loss shows against the heuristic. The exploit net does win more from the pilot than from the 300M net, so the hole was not closed. This cannot tell a bigger hole from slightly weaker 4p1d play.
+- **Limits:**
+  - One training seed, dev deals: a go or no-go, not a claim. The intervals cover luck in the deals, not luck in training.
+  - Every opponent is a fixed simple player. Beating the heuristic does not show how close the pilot is to strong play on the new configs.
+- **Open:**
+  - Whether more samples would still help. The average is flat over the last three checkpoints, which span only 8M samples.
+  - Why two decks broke the 300M net (carried over from part A).
+- **Next:** Nate reviews this. By the rule, the transformer stage comes next; it is not started.

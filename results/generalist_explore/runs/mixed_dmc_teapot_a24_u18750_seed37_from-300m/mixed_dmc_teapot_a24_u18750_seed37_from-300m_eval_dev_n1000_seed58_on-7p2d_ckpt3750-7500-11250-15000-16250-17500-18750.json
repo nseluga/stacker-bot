@@ -1,0 +1,31 @@
+{
+  "run": "mixed_dmc_teapot_a24_u18750_seed37_from-300m",
+  "fields": [
+    "random",
+    "greedy",
+    "heuristic"
+  ],
+  "players": 7,
+  "deals": 1000,
+  "seed": 58,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    3750,
+    7500,
+    11250,
+    15000,
+    16250,
+    17500,
+    18750
+  ],
+  "workers": 8,
+  "total_seconds": 9877.4,
+  "git_commit": "4ef69801c89bb045e4d957c1a16cd537b4caf587",
+  "uncommitted_changes": false,
+  "run_git_commit": "4ef69801c89bb045e4d957c1a16cd537b4caf587",
+  "run_uncommitted_changes": false
+}
