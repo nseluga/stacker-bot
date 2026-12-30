@@ -120,7 +120,8 @@ export const BACKGROUNDS = [["patio", "Patio", "free"], ["light", "Light", "free
 export const EMOTES = [["Keep it calm", "Keep it calm", "free"], ["Lay it down", "Lay it down", "free"], ["not calm enough", "not calm enough", "free"],
   ["beech", "beech", "rare"], ["chajo", "chajo", "epic"], ["cyp", "cyp", "rare"], ["water", "water", "epic"], ["nudie watch", "nudie watch", "rare"],
   ["drop-sack", "Drop sack", "rare"], ["yes king", "yes king", "epic"], ["guau", "guau", "epic"],
-  ["shave ice", "Shave ice", "common"], ["shaka", "Shaka", "rare"], ["cold brew", "Cold brew", "legendary"]];
+  ["shave ice", "Shave ice", "common"], ["shaka", "Shaka", "rare"], ["cold brew", "Cold brew", "legendary"],
+  ["I hate you stackerbot", "I hate you stackerbot", "common"]];
 // TODO: more picture emotes (Mic drop, Salty and Big brain were cut; new ones to come).
 
 // Bomb animations: what everyone at the table sees when you play a bomb (client/bombfx.js; milk is
@@ -146,6 +147,7 @@ export const EXCLUSIVE = { "hat:frostcrown": "2026-12", "base:luau": "2027-01" }
 // New items with a date: the Pacific day crates start to hold each one (and fragments and trades with them: LOOT). A
 // pass item listed here is on its season's pass first and joins the crates when that season is over.
 const CRATES_FROM = {
+  "2027-01-01": ["emote:I hate you stackerbot"],
   "2027-01-15": ["hat:straw", "hat:visor", "glasses:snorkel", "emote:shave ice", "hat:palm", "bomb:coconut", "base:pineapple", "base:volcano"],
   "2027-02-01": ["emote:shaka", "hairColor:sunset", "face:sunscreen", "glasses:plumeria", "outfit:lei", "hat:sunflower", "face:hibiscus", "base:surfer", "bg:falls", "emote:cold brew"],
 };

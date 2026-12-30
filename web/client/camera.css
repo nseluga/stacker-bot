@@ -97,10 +97,13 @@ html:root .ring .pod.fx-out { animation: stepaway 1.5s ease-in-out var(--fel) bo
 .pod.emo-nod { --emo: nod .625s ease-in-out 4; }
 .pod.emo-jelly { --emo: jelly 2.5s ease-in-out both; }
 .pod.emo-reel { --emo: reel 2.5s ease-in-out both; }
+.pod.emo-huff { --emo: huff 2.5s ease-in-out both; }
+.pod.left.emo-huff { --lean: 13deg; } /* always toward the table, never off a phone's edge */
 .pod .emofx { position: absolute; z-index: 2; pointer-events: none; font-size: calc(var(--av) * .3); opacity: 0; }
 .pod.emo-rage .emofx { right: -22%; top: -30%; animation: vein 2.5s var(--tel, 0ms) both; }
 .pod.emo-jelly .emofx { left: 35%; top: 0; animation: drip 1.25s ease-in var(--tel, 0ms) 2; }
 .pod.emo-reel .emofx { left: 35%; top: -4%; animation: orbit 2.5s linear var(--tel, 0ms) both; }
+.pod.emo-huff .emofx { left: 28%; top: 0; font-size: calc(var(--av) * .4); animation: heartbreak 2.5s ease-in var(--tel, 0ms) both; }
 @keyframes bounce-up { 0%, 100% { transform: none; } 20% { transform: scale(1.08, .88); } 55% { transform: translateY(-22px) scale(.95, 1.08); } 85% { transform: scale(1.06, .92); } }
 /* beech: grows in three angry pulses, redder each time, shakes at full size, then shrinks back */
 @keyframes rage { 0% { transform: none; filter: none; }
@@ -126,6 +129,10 @@ html:root .ring .pod.fx-out { animation: stepaway 1.5s ease-in-out var(--fel) bo
   56% { transform: rotate(13deg); } 67% { transform: rotate(-8deg); } 77% { transform: rotate(4deg); } 87%, 100% { transform: none; } }
 @keyframes orbit { 0%, 12% { opacity: 0; translate: 0 0; scale: .3; } 18% { opacity: 1; translate: 1.4em 0; scale: 1; } 26% { translate: 0 .4em; scale: 1.25; } 34% { translate: -1.4em 0; scale: 1; } 42% { translate: 0 -.4em; scale: .7; }
   50% { translate: 1.4em 0; scale: 1; } 58% { translate: 0 .4em; scale: 1.25; } 66% { translate: -1.4em 0; scale: 1; } 74% { translate: 0 -.4em; scale: .7; } 82% { opacity: 1; translate: 1.4em 0; scale: 1; } 92%, 100% { opacity: 0; translate: 1.8em -.6em; scale: .3; } }
+/* I hate you stackerbot: a broken heart drops out, and they turn their back in a huff until it is gone */
+@keyframes huff { 0% { transform: none; } 8% { transform: scale(1.1, .88); } 18% { transform: translateY(-6px) scale(.08, 1.08); } 28% { transform: rotate(var(--lean, -13deg)) scale(-1, 1); } 40% { transform: rotate(var(--lean, -13deg)) translateY(3px) scale(-1.05, .94); } 52% { transform: rotate(var(--lean, -13deg)) scale(-1, 1); }
+  64% { transform: rotate(var(--lean, -13deg)) translateY(3px) scale(-1.05, .94); } 78% { transform: rotate(var(--lean, -13deg)) scale(-1, 1); } 88% { transform: scale(.08, 1.05); } 100% { transform: none; } }
+@keyframes heartbreak { 0%, 6% { opacity: 0; transform: scale(.2); } 14% { opacity: 1; transform: scale(1.5); } 20%, 34% { opacity: 1; transform: none; } 24% { transform: rotate(-12deg); } 29% { transform: rotate(12deg); } 70% { opacity: 1; } 80%, 100% { opacity: 0; transform: translateY(2.2em) rotate(35deg) scale(.8); } }
 @keyframes chatter { from { transform: none; } to { transform: translateY(-3px) rotate(3deg) scale(1.03); } }
 @keyframes lunge { 0% { transform: none; } 30% { transform: translateY(-8px) scale(1.14); } 60% { transform: translateY(2px) scale(.97); } 100% { transform: none; } }
 @keyframes toss { 0% { translate: 0 0; scale: 1; } 25% { translate: 0 -10px; scale: 1.2; } 100% { translate: 0 0; scale: 1; } }

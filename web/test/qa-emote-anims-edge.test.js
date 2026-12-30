@@ -25,7 +25,7 @@ test("qa emote anims: every phrase's total animation time is the bubble's 2.5 s"
 });
 
 // catches: each phrase landing the wrong class, a glyph on a phrase that has none, or glyphs missing on beech / water / guau.
-test("qa emote anims: each phrase renders its own class; only beech, water, guau and cold brew carry a drawing", () => {
+test("qa emote anims: each phrase renders its own class; only beech, water, guau, I hate you stackerbot and cold brew carry a drawing", () => {
   for (const [phrase, [key, glyph]] of Object.entries(ANIMS)) {
     const html = render({ 1: { emoji: phrase, el: 0 } });
     assert.match(podOf(html, 1), new RegExp(`\\btalking emo-${key}\\b`), phrase);
@@ -33,7 +33,7 @@ test("qa emote anims: each phrase renders its own class; only beech, water, guau
     assert.equal((html.match(/class="emofx"/g) ?? []).length, glyph || key === "brew" ? 1 : 0, phrase); // cold brew draws its can (brew.js)
     if (glyph) assert.match(html, new RegExp(`class="emofx"[^>]*>${glyph}<`));
   }
-  assert.deepEqual(Object.entries(ANIMS).filter(([, a]) => a[1]).map(([p, a]) => [p, a[1]]), [["beech", "💢"], ["water", "💧"], ["guau", "⭐"]]);
+  assert.deepEqual(Object.entries(ANIMS).filter(([, a]) => a[1]).map(([p, a]) => [p, a[1]]), [["beech", "💢"], ["water", "💧"], ["guau", "⭐"], ["I hate you stackerbot", "💔"]]);
 });
 
 // catches: emoji, picture, typed text, a typed look-alike, or Object.prototype names getting a phrase animation or a crash.

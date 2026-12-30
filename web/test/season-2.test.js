@@ -21,6 +21,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIDNIGHT = Date.UTC(2027, 0, 1, 8), HOUR = 3600_000; // Jan 1, Pacific
 const EARLY = ["hat:straw", "hat:visor", "glasses:snorkel", "emote:shave ice", "hat:palm", "bomb:coconut", "base:pineapple", "base:volcano"];
 const PASS = ["emote:shaka", "hairColor:sunset", "face:sunscreen", "glasses:plumeria", "outfit:lei", "hat:sunflower", "face:hibiscus", "base:surfer", "bg:falls", "emote:cold brew"];
+const HATE = "emote:I hate you stackerbot"; // straight to the crates, no pass
 
 test("the pass: 30 tiers, Nate's rewards where he put them, only the last one pass-only", () => {
   const { tiers } = PASSES["2027-01"];
@@ -32,15 +33,15 @@ test("the pass: 30 tiers, Nate's rewards where he put them, only the last one pa
   assert.equal(AURAS["base:luau"], "bloom");
 });
 
-test("the days: nothing new before Jan 1; crates take the eight on Jan 15 and the pass's ten on Feb 1, never Luau", () => {
-  const all = [...EARLY, ...PASS, "base:luau"];
+test("the days: nothing new before Jan 1; crates take one emote that day, the eight on Jan 15 and the pass's ten on Feb 1, never Luau", () => {
+  const all = [...EARLY, ...PASS, "base:luau", HATE];
   const at = (day) => { stockCrates(day); return [all.filter((id) => isOut(ITEMS.get(id))), all.filter(craftable), LOOT.length]; };
   const [, , base] = at("2026-12-31");
   assert.deepEqual(at("2026-12-31"), [[], [], base]);
-  assert.deepEqual(at("2027-01-01"), [[...PASS, "base:luau"], [], base]);
-  assert.deepEqual(at("2027-01-14"), [[...PASS, "base:luau"], [], base]);
-  assert.deepEqual(at("2027-01-15"), [all, EARLY, base + 8]);
-  assert.deepEqual(at("2027-02-01"), [all, [...EARLY, ...PASS], base + 18]);
+  assert.deepEqual(at("2027-01-01"), [[...PASS, "base:luau", HATE], [HATE], base + 1]);
+  assert.deepEqual(at("2027-01-14"), [[...PASS, "base:luau", HATE], [HATE], base + 1]);
+  assert.deepEqual(at("2027-01-15"), [all, [...EARLY, HATE], base + 9]);
+  assert.deepEqual(at("2027-02-01"), [all, [...EARLY, ...PASS, HATE], base + 19]);
   stockCrates();
 });
 

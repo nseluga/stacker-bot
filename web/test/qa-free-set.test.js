@@ -39,7 +39,7 @@ const at = (iso) => Date.parse(iso);
 const parts = (l) => [l.eyes, l.mouth, l.face, l.hair];
 
 test("catalog: exact rarities, and the exact free set of every slot that changed", () => {
-  const want = { "emote:yes king": "epic", "emote:beech": "rare", "emote:cyp": "rare", "emote:chajo": "epic", "emote:water": "epic", "emote:guau": "epic",
+  const want = { "emote:yes king": "epic", "emote:beech": "rare", "emote:cyp": "rare", "emote:chajo": "epic", "emote:water": "epic", "emote:guau": "epic", "emote:I hate you stackerbot": "common",
     "bg:beach": "epic", "bg:alpine": "epic", "bg:rooftop": "rare", "bg:moon": "rare",
     "eyes:wide": "common", "mouth:grin": "common", "face:blush": "common", "hair:part": "common" };
   for (const [id, r] of Object.entries(want)) assert.equal(ITEMS.get(id).rarity, r, id);
