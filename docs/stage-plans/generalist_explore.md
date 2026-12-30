@@ -12,9 +12,9 @@ nothing here is a claim.
 | Step | Status |
 |---|---|
 | 1. `mixed-config pilot`: can one network learn all six configs? | done 2026-12-29: learns |
-| 2. `transformer`: spec, build, gates, speed test | planned later |
-| 3. `transformer arms` | planned later |
-| 4. `long run`: from scratch vs warm start | planned later |
+| 2. `long runs`: from scratch vs from the 300M net | probed 2026-12-29; not launched |
+| 3. `transformer`: spec, build, gates, speed test | planning opens now, in its own window and branch, alongside step 2 |
+| 4. `transformer arms` | planned later |
 
 ## 1. Mixed-config pilot
 
@@ -128,17 +128,66 @@ average gap over the five new configs is +0.283 [+0.274, +0.292]. No config is f
 no clear loss (+0.006 [−0.012, +0.024]). Result: `results/generalist_explore/pilot_reading.json`; full
 table in the notebook entry of 2026-12-29. By the rule, the transformer is next.
 
-## 2. Transformer
-Written spec first, then tokens, encoder, gates and the speed floor (decision log 2026-12-07, "M6
-transformer" entries and "M6 throughput floor"). Block form (pre-LN or GTrXL) is still open.
+## 2. Long runs
+**Goal.** The MLP baseline the transformer must beat, the best MLP bot so far, and the run length for
+the transformer steps.
 
-## 3. Transformer arms
+**Design.** Decision log 2026-12-29, "Generalist long runs".
+- Two runs, one difference: the start (scratch, or the 300M net). Both use training seed 38, W1024,
+  Adam 3e-4, a 750-update ramp, 24 actors, 187,500 updates (600M new samples) and a checkpoint every
+  1,250 updates.
+- The scratch run ramps too, so the learning-rate start is not a second difference.
+- One at a time, scratch first. Teapot allows about 39 CPU cores in all and one run uses about 28.
+- No new training code. Launch script: `scratch/teapot_long/train.sh`.
+
+**Reading (proposed; fixed before launch).** 1,000 new dev deals per config, deal seed 59, points per
+hand against the heuristic. Scored at 150M, 300M, 450M and 600M new samples, each point the average of
+the last 3 checkpoints up to it. Random and greedy are scored at 600M only.
+- **Which start is better:** the paired gap at 600M, all six configs weighted equally, 95% CI.
+- **Flat or still climbing:** a config is flat if the 95% CI of its gain from 450M to 600M contains 0.
+- Reported, not judged: each config's scores and curve, and 4p1d against the 300M net.
+
+**Pieces.** The reading script and its tests, planned with Nate and written before any scoring.
+
+**Budget.** Probes on teapot, 2026-12-29: scratch 9,506 samples/s, from the 300M net 8,195 (the pilot
+held 8,724 over 60M).
+
+| Run | Time | Basis |
+|---|---|---|
+| Training, scratch | 18 to 20 h | the probe, and the pilot's rate once the net plays better |
+| Training, from the 300M net | 19 to 20 h | the probe and the pilot |
+| Scoring, both | about 11 h | the pilot's scoring: 7 checkpoints in 3.1 h, here 12 for each run |
+
+**Outcome.** —
+
+## 3. Transformer
+**Goal:** a transformer that plugs into the same training loop as the MLP, correct on all six configs
+and fast enough to train. No training arm runs in this step.
+
+**Runs alongside step 2.** Own window, branch `transformer`, laptop only, so it cannot slow or change
+the long runs. The transformer window edits sections 3 and 4 of this file; the long-run window edits 2.
+
+**Already decided** (decision log 2026-12-07, "M6 transformer" entries, "M6 throughput floor" and "M6
+run length"): the tokens, history window 15 first, mixed batches with a padding mask, AdamW, the size
+grid, the Q head, and the vanilla / owner head / kickstart order.
+
+**Still open, Nate decides**
+- Block form: pre-LN or GTrXL gating. Settled before the encoder is written.
+- Speed floor baseline: the logged floor is 1/3 of the MLP actor rate on the same config. If step 2
+  moves to GPU actors, that rate changes, so Nate restates the floor before the speed test.
+
+**Order:** written spec and model page, then one function at a time, then the gates on every config
+plus the padding test, then the speed test.
+
+**Waits on step 2:** the teapot speed test needs a gap between runs. The arms need the run length,
+which is read from the long runs. If step 2 changes the actors in `src/stacker/dmc.py`, that change
+lands first and this branch takes it in before wiring the transformer into training.
+
+**Pieces, budget, outcome:** — (filled when the plan is approved)
+
+## 4. Transformer arms
 Learning-rate sweep, size grid, history arm, then the owner aux head and the kickstart from the
 specialist (decision log 2026-12-07, "M6" entries).
-
-## 4. Long run
-The MLP from scratch against warm start at equal samples, cap 600M (decision log 2026-12-07, "M6"
-entries). Then the `generalist` confirm is pre-registered: arms, N per config, 3 test seeds.
 
 ## Stage outcome
 —

@@ -1921,3 +1921,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** None — judgment call (scope and pass rule).
 - **Limits:** One training seed on dev deals, so this is a go or no-go and not a claim. The average can hide one bad config, so any config clearly below 0 is flagged.
 - **Revisit if:** the scoring shows the 300M net already plays the five new configs well, or the probe puts the pilot far over 6 hours.
+
+## 2026-12-29 — Generalist long runs: both starts, no tuning arms, before the transformer arms
+- **Decision (Nate):** Two MLP runs on all six configs, up to 600M new samples each: one from scratch, one from the 300M dev net. They keep the specialist's settings (W1024, Adam 3e-4, window 15, ε 0.01, MSE) with no tuning arms first. They are compared at equal new samples. If teapot can only run one at a time, the scratch run goes first. The runs move ahead of the transformer steps in the stage plan.
+- **Alternatives:** Tuning arms on the mix first (net size, learning rate, history). Only the run from the 300M net. Only the scratch run. Freezing the specialist and training a small added part.
+- **Rationale:** The pilot learned all six configs with these settings. On 4p1d, changes to depth, history, random moves and the output head gave no overall win. The scratch run is the fair baseline for a transformer that also starts from scratch, and the other run is the likelier best bot. A frozen specialist mainly protects 4p1d play, where the pilot showed no clear loss against the heuristic.
+- **Reference:** Own measurements: decision log 2026-11-29 Finding (sets 5–9), 2026-12-06 Finding (width), `results/generalist_explore/pilot_reading.json`. Literature: none for a self-play net warm-started from one player count (searched, 2026-12-28 entry).
+- **Limits:** One training seed each on dev deals, so this picks a direction and is not a claim. Nets wider than 1024 and other learning rates were not tested on the mix.
+- **Revisit if:** the two-deck configs flatten early, which would point at net size or history.
