@@ -1,4 +1,4 @@
-# Stacker: App Store listing (version 1.8)
+# Stacker: App Store listing (version 1.9)
 
 Everything to paste into App Store Connect. Screenshots are in `screenshots/6.3/` (1206 x 2622, the 6.3 inch size, which is what was uploaded). On the 1.7 draft, in order: `2-table`, `4-review`, `6-ranks`, `1-home`, `3-friends`, `5-learn`, `7-profile`, `8-pass` (demo data from a local server). The live 1.6 listing keeps the old pictures until 1.7 is released.
 
@@ -148,10 +148,9 @@ Stacker 是類似大老二（鋤大弟）的線上紙牌遊戲，最先出完手
 
 ## What's New
 
-• Quieter notifications: one alert per table when a friend invites you, and a heads-up when a free crate is ready.
-• Your Locker is sorted by rarity, from free to Legendary.
-• The app tells you when a new version is out.
-• The tab bar stays put on every menu page, and pages open faster.
+• Feel the game: gentle vibration when you pick cards, throw a play, drop a bomb or win a trick. Turn it off any time in Settings.
+• Cards jump when you pick them, land with weight and sweep to whoever wins the trick.
+• A bolder look for cards, buttons and the table, drawn to match the avatars.
 • Bug fixes.
 
 ## App Review notes
