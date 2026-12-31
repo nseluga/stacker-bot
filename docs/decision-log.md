@@ -1937,3 +1937,39 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** "Actor throughput: build with a net in each actor" (2026-11-25), which cites DouZero for this placement. Own measurement: a short teapot probe on a throwaway patched copy, 2026-12-29. The probe of the finished code replaces it before launch.
 - **Limits:** Only speed and a normal loss were measured. The playing strength of a net trained this way was not. Its hands are finished by weights about 2 updates old. GPU memory reached 21.8 of 24 GB, so another job on the same GPU could stop a run.
 - **Revisit if:** the finished code is under ×1.5, a config gets under 10% of the samples, or the loss leaves the CPU players' range.
+
+## 2026-12-30 — M6 transformer block: pre-LN first, GTrXL gate on three triggers (closes the block form left open in "M6 transformer size probe", 2026-12-07)
+- **Decision (Nate):** Blocks are pre-LN. The gate is built and raced only if a pre-LN arm diverges, the best pre-LN arm trails the MLP at equal samples, or 8 layers score worse than 4. The triggers are read from round 2 of the search, never round 1.
+- **Alternatives:** Gate from the start. Build both and race them now. Add the gate only on divergence, which misses a net that learns slowly.
+- **Rationale:** The two closest papers disagree on whether the gate helps. It about doubles the weights per layer. Our fixed end-of-hand targets, warmup and clipping should lower the risk of divergence (inference, not tested).
+- **Reference:** Parisotto 2020, arXiv 1910.06764, Table 1: pre-LN 107.0, GRU gate 117.6. Table 3, "Percentage of the 25 parameter settings where the training loss diverged": pre-LN 16%, GRU gate 0%. Against: Esslinger 2022 (DTQN), arXiv 2206.01078, §5.3: "the version with both identity map reordering and GRU-like gating performs worst on hallway." The same paper found pre-LN alone "significantly worse than the other versions". Library: `parisotto-2020-gtrxl-stabilizing-transformers.md`, `esslinger-2022-deep-transformer-q-networks.md`.
+- **Revisit if:** a trigger fires.
+
+## 2026-12-30 — M6 speed floor: 1/3 of the W1024 MLP on the whole training loop (replaces the measure in "M6 throughput floor", 2026-12-07)
+- **Decision (Nate):** The transformer must reach 1/3 of the W1024 MLP's samples/s on the whole training loop. Both run the six-config mix, back to back, on the same box with the same players, for at least 10 minutes each. The 2026-12-07 fallbacks stand.
+- **Alternatives:** Player rate per config (the old measure). No floor.
+- **Rationale:** GPU players share the GPU with the learner, so player rate alone no longer predicts run time. The MLP long runs reach about 21,400/s, which puts the floor near 7,100/s.
+- **Reference:** None — judgment call (budget).
+- **Revisit if:** the player design changes, or hours stop being plentiful.
+
+## 2026-12-30 — M6 transformer tokens are built inside the net; the last-move block is dropped (details for "M6 transformer tokens", 2026-12-07)
+- **Decision (Nate):** The net builds its tokens from the existing inputs, and `encode.py` does not change. My played cards = deck − hand − unseen − opponents' played. Unseen cards get no owner vector.
+- **Alternatives:** A new encoding in `encode.py`. A "no owner" vector. One extra token per opponent's last move.
+- **Rationale:** Both nets read the same inputs, so the comparison stays fair. The "unseen" vector already says there is no owner. Of 177,544 last moves checked, 100 (0.06%) were older than the 15-move window and came from a player still in the hand.
+- **Reference:** Own measurement: a throwaway laptop check, script not committed. `test_sort_cards_matches_the_real_game` covers my played cards. Outside sources: see the 2026-12-07 entry.
+- **Revisit if:** the window drops below 15.
+
+## 2026-12-30 — M6 transformer starting sizes and weight decay
+- **Decision (Nate):** 4 heads of 32 numbers, feed-forward 512, no dropout, summary 128, Q head 512 wide, AdamW weight decay 0.01. All are starting points for the search.
+- **Alternatives:** 2 heads of 64 or 8 of 16. Smaller feed-forward. Dropout 0.1. Q head 1024, like the MLP.
+- **Rationale:** Published nets use 16 to 64 numbers per head, and 32 is in the middle. Four times the width is a common feed-forward size. Dropout helps translation but is rare in RL.
+- **Reference:** Turc 2019, arXiv 1908.08962, §5: "We always fix the number of self-attention heads to H/64 and the feed-forward/filter size to 4H." Monroe 2024, arXiv 2409.12272, §III: "an embedding depth of 1024, a head count of 32, and a feedforward depth of 4096" (32 per head). DTQN, Table 2: 8 heads, width 128 (16 per head). Vaswani 2017, arXiv 1706.03762, §6.2: "quality also drops off with too many heads." Hausknecht 2022, arXiv 2202.11818, §1: "dropout is rarely applied." Weight decay: PyTorch's AdamW default. Library: `turc-2019-compact-bert-models.md`, `monroe-2024-chessformer.md`, `esslinger-2022-deep-transformer-q-networks.md`, `vaswani-2017-attention-is-all-you-need.md`, `hausknecht-2022-consistent-dropout.md`.
+- **Revisit if:** the search favors another value.
+
+## 2026-12-30 — M6 transformer search: many short runs first (replaces "lr sweep at (d128, L4), then the size grid", 2026-12-07)
+- **Decision (Nate):** Round 1 runs about 16 random setting mixes for 20M samples each. Round 2 continues about 5 to 100M and keeps at least one slow starter. Round 3 repeats the best 2 on 3 new training seeds. Run counts are fixed after the speed test.
+- **Alternatives:** Learning rate first, then size (the old plan). A few longer arms.
+- **Rationale:** Learning rate and size can interact, and the old order misses that. Early leads can fade: W1024 led W512 by 0.025 at 120M and by nothing at 300M. The cost is that we learn which mix wins, not exactly why.
+- **Reference:** Li 2020 (ASHA), arXiv 1810.05934, §3.1: "allocate a small budget to each configuration, evaluate all configurations and keep the top 1/η". §4.1, benchmark 2: "all methods comfortably beat random search". It does not test self-play RL. Andrychowicz 2021, §3.7: "the learning rate influences the performance very strongly". Eimer 2023, abstract: "separation of tuning and testing seeds". Fading lead: decision log 2026-12-06 Finding (M4 confirm). Library: `li-2020-asha-hyperparameter-tuning.md`, `andrychowicz-2021-what-matters-on-policy-rl.md`, `eimer-2023-hyperparameters-in-rl.md`.
+- **Limits:** This is more tuning than the MLP had, so any "transformer wins" claim states both budgets.
+- **Revisit if:** round 1 and round 2 rankings disagree strongly.

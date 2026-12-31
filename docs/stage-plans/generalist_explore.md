@@ -13,7 +13,7 @@ nothing here is a claim.
 |---|---|
 | 1. `mixed-config pilot`: can one network learn all six configs? | done 2026-12-29: learns |
 | 2. `long runs`: from scratch vs from the 300M net | GPU players built, gates and probes passed 2026-12-29; not launched |
-| 3. `transformer`: spec, build, gates, speed test | planning opens now, in its own window and branch, alongside step 2 |
+| 3. `transformer`: spec, build, gates, speed test | plan approved 2026-12-30, building in its own window and branch, alongside step 2 |
 | 4. `transformer arms` | planned later |
 
 ## 1. Mixed-config pilot
@@ -192,30 +192,166 @@ one after the other.
 **Goal:** a transformer that plugs into the same training loop as the MLP, correct on all six configs
 and fast enough to train. No training arm runs in this step.
 
-**Runs alongside step 2.** Own window, branch `transformer`, laptop only, so it cannot slow or change
-the long runs. The transformer window edits sections 3 and 4 of this file; the long-run window edits 2.
+**Runs alongside step 2.** Own window, worktree `~/stacker-bot-transformer`, branch `transformer`,
+laptop only, so it cannot slow or change the long runs. The transformer window edits sections 3 and 4
+of this file; the long-run window edits 2. Base: `4f93a57`, which already has step 2's GPU players.
 
-**Already decided** (decision log 2026-12-07, "M6 transformer" entries, "M6 throughput floor" and "M6
-run length"): the tokens, history window 15 first, mixed batches with a padding mask, AdamW, the size
-grid, the Q head, and the vanilla / owner head / kickstart order.
+**Already decided** (decision log 2026-12-07, "M6 transformer" entries and "M6 run length"): the
+tokens, history window 15 first, mixed batches with a padding mask, AdamW, the Q head, and the
+vanilla / owner head / kickstart order.
 
-**Still open, Nate decides**
-- Block form: pre-LN or GTrXL gating. Settled before the encoder is written.
-- Speed floor baseline: the logged floor is 1/3 of the MLP actor rate on the same config. If step 2
-  moves to GPU actors, that rate changes, so Nate restates the floor before the speed test.
+**Decided with Nate, plan approved 2026-12-30**
 
-**Order:** written spec and model page, then one function at a time, then the gates on every config
-plus the padding test, then the speed test.
+| # | Decision |
+|---|---|
+| 1 | **Block form:** pre-LN. Build and race the GTrXL gate only if (a) a pre-LN arm diverges, (b) the best pre-LN arm trails the MLP at equal samples, or (c) 8 layers score worse than 4. Judged from round 2 of the search in section 4, never from the short round |
+| 2 | **Speed floor:** 1/3 of the W1024 MLP's samples/s, timed on the **whole training loop**, six-config mix, back to back on the same box with the same player design, at least 10 minutes each. Replaces "player rate per config" (log 2026-12-07) |
+| 3 | **Tokens:** built inside the net, no `encode.py` change. Own played cards = deck − hand − unseen − opponents' played. Unseen cards get no owner vector. The last-move block is dropped |
+| 4 | **Sizes:** 4 heads × 32, feed-forward 512, no dropout, summary 128, Q head 512 wide |
+| 5 | **AdamW weight decay:** 0.01 |
+| 6 | **Every setting is a starting point to tinker with, not a final pick.** Section 4 opens with a wide round of short runs, then gives longer runs to the survivors. Replaces "learning rate at (d128, L4), then the size grid" (log 2026-12-07) |
 
-**Waits on step 2:** the teapot speed test needs a gap between runs. The arms need the run length,
-which is read from the long runs. If step 2 changes the actors in `src/stacker/dmc.py`, that change
-lands first and this branch takes it in before wiring the transformer into training.
+**Set by convention, approved with the plan:**
+- GELU inside the blocks. The Q head keeps ReLU, like the MLP.
+- Starting weights in the transformer part: normal with standard deviation 0.02, biases 0 (the BERT/GPT-2 habit). PyTorch's own start would make card tokens far larger than seat and move tokens. The Q head keeps PyTorch's start, like the MLP.
+- The 1,000-update warmup reuses `ramped_learning_rate`, which starts at 10% of the full rate, not 0.
+- Weight decay applies to every weight.
 
-**Pieces, budget, outcome:** — (filled when the plan is approved)
+### Spec
+B = decisions, K = legal moves, T = tokens, d = 128, L = layers (2, 4 or 8). Width d = 256 also has to work, with 8 heads × 32.
+
+**Tokens**
+```
+card c   = E_rank[c] + E_suit[c] + E_copy[c] + E_kind[mine|unseen|played]
+           + E_slot[owner]   (mine and played only)
+           + E_table         (only if c is on the table now)
+seat k   = E_slot[k] + W_seat · [cards left 18, passed 1, finished 1, owns table 1]          (21)
+global   = W_glob · [players 6, decks 2, bombs 7, leading 1, kind 3, group 8, span 13]       (40)
+move j   = W_move · move row (113) + E_slot[mover] + E_age[14 − j]       (newest has age 0)
+CLS      = one learned vector
+```
+Mask: True = real token. 3p1d has 72 tokens, 4p1d 73, 8p2d 129. Columns that no decision in the batch uses are cut.
+
+**Block, L times** (LN = layer norm, 4 heads side by side)
+```
+x = x + Attention(LN(x), mask)        softmax(Q·Kᵀ / √32)·V per head, joined to 128, then mixed
+x = x + FF(LN(x))                     128 → 512 → GELU → 128
+```
+**Output:** `h = LN(x_L)[CLS]`; `Q(s, a) = MLP5([h ; a])`, 257 → 512 ×5 → 1. Padded moves get exactly 0.
+**Loss:** unchanged `q_loss`, the mean over the batch of (Q(s, a taken) − return)².
+
+| Term | Module or function | Shape out |
+|---|---|---|
+| card facts | `sort_cards` | exists, kind, owner, on_table: [B, 104] each |
+| seat and global facts | `sort_seats_and_table` | [B, 8, 21], [B, 8], [B, 40] |
+| tokens and mask | `TokenBuilder` | [B, T, d], [B, T] |
+| one layer | `TransformerBlock` | [B, T, d] |
+| h and Q | `TransformerNet` | [B, d], [B, K] |
+
+Size at L = 4: 2,005,249 weights (token builder 28,672; blocks 793,088; final norm 256; Q head 1,183,233).
+
+`TransformerNet` keeps `QNet`'s call, `forward(state, history, history_mask, actions, action_mask) -> Q [B, K]`, and has `.head = HEAD_MSE`.
+
+### Pieces
+One function at a time: plan, write, Nate checks. Tests come with their piece.
+
+**The net: `src/stacker/transformer_net.py`, `tests/test_transformer_net.py`**
+
+| # | Piece | Its test catches |
+|---|---|---|
+| 1 | `sort_cards` | Turns the facts back into cards and compares them with the real game, all six configs. Catches a wrong slice, swapped decks, an owner off by one, own played cards missing |
+| 2 | `sort_seats_and_table` | Same comparison for seats and table. Catches a wrong block, wrong seat order, an empty seat marked real |
+| 3 | `TokenBuilder` | The 7♠ token equals its hand-added vectors; an unseen card has no owner vector; the newest move gets age 0. Catches a missing or extra term and reversed ages |
+| 4 | `TransformerBlock` | Same output as PyTorch's `nn.TransformerEncoderLayer(norm_first=True)` with copied weights and a mask. Catches a misplaced norm, wrong scaling, a flipped mask, mixed-up heads |
+| 5 | `TransformerNet.__init__` | Weight count matches the spec at L = 2, 4, 8 and d = 256. Catches an extra, missing or wrongly sized layer |
+| 6 | `TransformerNet.forward` | The net tests below |
+
+Lazier option for piece 4: use PyTorch's layer directly. I'd write our own (about 25 lines) because you can read it and the gate can be added to it later. PyTorch's version then serves as the answer key.
+
+**Net tests with piece 6**
+
+| Test | Catches |
+|---|---|
+| A 4p1d decision scores the same alone (73 tokens) and beside an 8p2d one (129), within float rounding | padding leaking into real tokens |
+| Junk in padded moves or masked history changes nothing | a missing mask |
+| Every weight gets a gradient on a six-config batch | a term built but never used |
+| Starting loss is near the mean squared return | bad starting scale |
+| Same seed gives identical losses; two eval passes are bit-identical | hidden randomness |
+| Memorizes one batch covering all six configs | a net that cannot learn, or cannot tell decisions apart |
+
+**Early memory check, after piece 6.** On the laptop, measure how much one 3,200-sample mixed batch keeps in memory. My rough estimate is 12 GB at L = 4, and the MLP's 24 players already reached 19.8 of 24 GB. **It may well not fit on one GPU.** If the measurement agrees, we stop and pick a fix together (split the learner's batch, lower precision, or players on the second GPU) before any teapot slot.
+
+**Wiring: `src/stacker/dmc.py`, `scripts/train_dmc.py`**
+
+| # | Piece | Its test catches |
+|---|---|---|
+| 7 | `build_net`: one place that builds either net from a run's config. `load_checkpoint_net` and `train` use it. A config with no net-kind key is an MLP | a saved transformer that plays differently after loading; an old config no longer giving the same MLP |
+| 8 | `build_optimizer` takes `"adamw"` | weight decay silently missing (a weight with no gradient must shrink by lr × 0.01) |
+| 9 | `learner_step` takes the clip length; default stays 40.0 | the 1.0 setting not reaching the clip |
+| 10 | `train` and `train_dmc.py` take the transformer's settings. Every setting in the section 4 table except the last row is a flag, saved in the run's config. Refused with the match and classifier heads, oracle, ExIt and best-response arms | players using a different net from the learner's, with CPU and GPU-style players |
+
+Every default stays bit-identical: same starting-weight draws, and gate 4 still matches `70be647`. `scripts/mutation_check.py` matches `dmc.py` text, so its patterns change in the same piece as the code.
+
+**Gates and speed test**
+
+| # | Piece | Check |
+|---|---|---|
+| 11 | `scripts/generalist_gates.py --net transformer` | start loss, decoded rows and shuffled scores on the new net; the old 4p1d run unchanged |
+| 12 | `scripts/read_speed_test.py`: reads two training logs, gives samples/s after the first third, the ratio, pass or fail at 1/3, and shares per config | a hand-made pair of logs just above and just below 1/3 |
+| 13 | `scripts/throughput.py`: choice of net, per-config player speed (reported only, not pass/fail) | none: it only times existing code |
+
+The teapot launch script goes in `scratch/`. It also records GPU memory.
+
+**Check that fails if the code is wrong**
+- Full suite: `PYTHONPATH=src ~/stacker-bot/.venv/bin/python -m pytest` in the worktree. All old tests pass, plus the new file.
+- `scripts/generalist_gates.py` for the MLP (unchanged result) and with `--net transformer` (all six configs pass).
+- `scripts/mutation_check.py` still finds its patterns, and planted bugs in the new net (dropped mask, owner off by one, missing age) each fail a test.
+- A 2-update laptop training run of the transformer through both kinds of player, then load its checkpoint and play a hand.
+- Speed test: ready to launch, and run only in an approved slot. Pass is at least 1/3 of the MLP's samples/s in the same session (about 7,100/s against 21,400/s).
+
+**Budget:** laptop only. The speed test is two back-to-back runs of at least 10 minutes in a gap
+between step 2's runs, with Nate's yes.
+
+**Outcome:** —
 
 ## 4. Transformer arms
-Learning-rate sweep, size grid, history arm, then the owner aux head and the kickstart from the
-specialist (decision log 2026-12-07, "M6" entries).
+Not planned yet. Sizes and run counts are fixed with Nate once section 3's speed test gives a real
+speed. Then the history arm, the owner aux head and the kickstart from the specialist (decision log
+2026-12-07, "M6" entries).
+
+**The GTrXL gate** is built and raced only on the triggers in section 3, decision 1.
+
+### Settings to tinker with
+| Priority | Setting | Start | Values to try |
+|---|---|---|---|
+| High | Learning rate | 1e-4 | 3e-5 to 1e-3, drawn on a log scale |
+| High | Layers | 4 | 2, 4, 8 |
+| High | Width | 128 | 128, 256 |
+| Medium | Warmup updates | 1,000 | 300, 1,000, 3,000 |
+| Medium | Gradient clip | 1.0 | 0.5, 1, 10 |
+| Medium | Q head width | 512 | 256, 512, 1024 |
+| Medium | History window | 15 | 15, longer |
+| Low | Heads | 4 × 32 | 2, 4, 8 |
+| Low | Feed-forward | 4× | 1×, 2×, 4× |
+| Low | Weight decay | 0.01 | 0, 0.01, 0.1 |
+| Needs new code first | Dropout, GTrXL gate | none | only if a result points at them |
+
+The priorities are my judgment. Learning rate comes first because our library's largest study of these settings found it had a very strong effect (Andrychowicz 2021).
+
+**Shape of the search** (sizes are a sketch; fixed with Nate when section 4 is planned, from the measured speed)
+
+| Round | Runs | Samples each | Job |
+|---|---|---|---|
+| 1. Wide | about 16 random mixes of the high and medium settings | 20M | drop clear losers |
+| 2. Narrow | about 5 survivors, continued | 100M | find the 2 best |
+| 3. Repeat | 2 best, 3 new training seeds each | set later | check that the win was not luck |
+
+Rounds 1 and 2 are about 720M new samples: about 28 GPU-hours at the speed floor.
+
+- **Random mixes, not one setting at a time.** Settings interact, and random draws try more values of each one. The cost: we learn which mix wins, not exactly why.
+- **Guard against fast starters.** High learning rates and small nets often lead early. Our W1024 net led W512 by 0.025 points per hand at 120M samples and that lead was gone at 300M. So round 1 only drops clear losers, and round 2 always keeps at least one slow starter (low rate or 8 layers) that is still improving.
+- **Luck.** The best of 16 runs is partly lucky, which is why round 3 uses new seeds. All of this uses dev deals and dev seeds. Test seeds 0 to 2 stay untouched.
+- **Fairness.** This is more tuning than the MLP had on six configs. Any claim that the transformer wins states both tuning budgets, or the MLP gets a matching search.
 
 ## Stage outcome
 —
