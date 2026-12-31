@@ -4,13 +4,21 @@
 
 /* ---- motion: every theme, only when motion is on ---- */
 @media (prefers-reduced-motion: no-preference) and (max-width: 700px) and (orientation: portrait), (prefers-reduced-motion: no-preference) and (orientation: landscape) and (max-height: 500px) {
-  /* picking: the card gives under the finger, springs up when picked, settles back without a bounce */
-  .hand .cbtn .card { transition: scale .2s var(--ease); transform-origin: 50% 80%; }
+  /* picking: the card jumps clear of the finger, stretched tall, squashes as it lands on its new height and settles;
+     put back, it dips past its place and returns. The same rubber as the avatars' bounce (gotit). */
+  .hand .cbtn .card { transition: scale .2s var(--ease); transform-origin: 50% 100%; }
+  .hand:not(.dealing) .cbtn[aria-pressed="true"] .card { animation: hop .42s linear both; }
   .hand .cbtn:active .card { scale: .94; transition-duration: .05s; }
-  .hand:not(.dealing) .cbtn { transition: transform .2s var(--ease); }
-  .hand:not(.dealing) .cbtn[aria-pressed="true"] { transition: transform .3s var(--pop); }
-  /* what you picked can be played */
-  .actions .btn[data-act="play"]:not(:disabled) { animation: canplay .32s var(--ease); }
+  /* a jumping card passes in front of the clock, so its rank never hides; the chat button and queued moves stay on top */
+  .handtop { z-index: auto; }
+  .handtop > :not(.turnbar) { position: relative; z-index: 2; }
+  .hand:not(.dealing) .cbtn { transition: transform .26s cubic-bezier(.3, 1.9, .5, 1); }
+  .hand:not(.dealing) .cbtn[aria-pressed="true"] { transition: transform .16s var(--ease); }
+  /* what you picked can be played: the button jumps once and a shine crosses it. It starts when the button comes alive,
+     so adding cards to a legal pick does not repeat it. */
+  .actions .btn:is([data-act="play"], [data-act="premove"]):not(:disabled) { position: relative; overflow: hidden; transform-origin: 50% 100%; animation: canplay .5s linear .06s both; }
+  .actions .btn:is([data-act="play"], [data-act="premove"]):not(:disabled)::after { content: ""; position: absolute; inset: -10% 0; pointer-events: none;
+    background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .75) 47% 55%, transparent 64%); transform: translateX(-100%); animation: shine .45s ease-in .12s both; }
 
   /* throwing: the stack fans, trails the finger and leans with its speed (--tilt, app.js swing) */
   .throwghost .stack { rotate: var(--tilt, 0deg); transform-origin: 50% 90%; }
@@ -30,9 +38,26 @@
 
   /* a won trick: its plays gather, then go to the winner, whose avatar bounces as they arrive */
   .pile > .play.out[data-out="sweep"] { animation: sweep .4s linear both; }
+  .pod.fx-play .face { animation: hopon .5s ease-out var(--fel, 0ms) both; } /* and whoever plays hops, a little less */
   .pod.fx-win .face { animation: gotit .45s ease-out calc(var(--fel, 0ms) + 260ms) both; }
 }
-@keyframes canplay { 40% { scale: 1.06; } }
+@keyframes hop {
+  0% { translate: 0 0; scale: 1.06 .9; animation-timing-function: ease-out; }
+  32% { translate: 0 -13px; scale: .92 1.13; animation-timing-function: ease-in; }
+  58% { translate: 0 2px; scale: 1.08 .92; animation-timing-function: ease-out; }
+  79% { translate: 0 -3px; scale: .98 1.03; animation-timing-function: ease-in-out; }
+  100% { translate: 0 0; scale: 1; }
+}
+@keyframes canplay {
+  0% { transform: none; animation-timing-function: ease-out; }
+  16% { transform: scale(1.06, .86); animation-timing-function: ease-out; }
+  44% { transform: translateY(-9px) scale(.96, 1.12); animation-timing-function: ease-in; }
+  68% { transform: scale(1.07, .9); animation-timing-function: ease-out; }
+  86% { transform: translateY(-2px) scale(.99, 1.03); }
+  100% { transform: none; }
+}
+@keyframes shine { to { transform: translateX(100%); } }
+@keyframes hopon { 0% { transform: none; } 14% { transform: translateY(2px) scale(1.1, .9); } 42% { transform: translateY(-10px) scale(.95, 1.14); } 68% { transform: translateY(1px) scale(1.09, .92); } 100% { transform: none; } }
 @keyframes thud {
   0% { transform: translate(-50%, -50%) translate(calc(var(--dx) + var(--fx)), calc(var(--dy) + var(--fy))) rotate(calc(var(--rot) + var(--fr, 0deg))) scale(var(--fs, .8)); opacity: var(--fo, .4); animation-timing-function: cubic-bezier(.35, .1, .7, 1); }
   14% { opacity: 1; }
@@ -59,6 +84,9 @@
   html:not([data-skin]) .card :is(.cf, .rim) { rx: 7px; }
   html:not([data-skin]) .card:not(.selected) .cf { stroke: #56434a; stroke-width: 2.2; }
   html:not([data-skin]) .card:not(.small, .back) { box-shadow: 0 2.5px 0 #56434a; }
+  /* picked: the outline turns amber and thicker, so it reads with your thumb over the rest */
+  html:not([data-skin]) .hand .cbtn[aria-pressed="true"] .card:not(.back) { box-shadow: 0 0 0 2.5px #b8651f, 0 5px 0 1px #7a3f14; }
+  html:not([data-skin]) .hand .cbtn[aria-pressed="true"] .card:not(.back) .cf { stroke: #b8651f; stroke-width: 4; }
   html:not([data-skin]) .play .card { filter: none; box-shadow: 0 2.5px 0 #56434a, 0 6px 5px rgba(20, 8, 12, .38); }
 
   /* buttons: a solid edge under them that the press takes away */
@@ -82,4 +110,19 @@
   /* table: one flat shape, one highlight, one shadow */
   html:not([data-skin]) .tablecol .disc { background: radial-gradient(60% 34% at 40% 17%, rgba(255, 226, 184, .13) 0 98%, transparent), #3a2f33; border: 8px solid #7d5236;
     box-shadow: inset 0 0 0 3px #3f2719, inset 0 -14px 0 rgba(20, 8, 12, .22), 0 0 0 3px #3f2719, 0 9px 0 3px #2c1a13, 0 22px 26px rgba(20, 8, 12, .4); }
+
+  /* home, the sheets and the emote panel: the same outline and edge (rings, not borders, so nothing moves) */
+  html:root:not([data-skin]) .home .panel .bigplay { --edge: #7a4a22; box-shadow: inset 0 0 0 3px var(--edge), inset 0 7px 0 rgba(255, 255, 255, .34), 0 6px 0 var(--edge), 0 14px 18px rgba(20, 8, 12, .35); }
+  html:root:not([data-skin]) .home .panel .bigplay:active:not(:disabled) { translate: 0 6px; scale: 1; box-shadow: inset 0 0 0 3px var(--edge), inset 0 7px 0 rgba(255, 255, 255, .2); }
+  html:root:not([data-skin]) :is(.home :is(.ptile, .setline), .sheet .tog, .sheet .segrow button, .sheet .stx, .seatmenu > button, .emoterecent button.phrase) { --edge: #2a1a20; border-color: transparent; background: #4b3840;
+    box-shadow: inset 0 0 0 2.5px var(--edge), inset 0 5px 0 rgba(255, 255, 255, .12), 0 3px 0 var(--edge); }
+  html:root:not([data-skin]) :is(.home :is(.ptile, .setline), .sheet .segrow button, .seatmenu > button, .emoterecent button.phrase):active:not(:disabled) { translate: 0 3px; scale: 1; box-shadow: inset 0 0 0 2.5px var(--edge), inset 0 5px 0 rgba(255, 255, 255, .06); }
+  html:root:not([data-skin]) .home .ptile:not(#_) { background: #4b3840; } /* outranks home.css's panel colour, whose :is() holds an id */
+  html:root:not([data-skin]) .home .ptile[aria-expanded="true"] { box-shadow: inset 0 0 0 2.5px var(--amber), 0 3px 0 #7a4a22; }
+  html:root:not([data-skin]) .home :is(.passcard, .cratetile) { box-shadow: 0 0 0 2px #2a1a20, 0 5px 0 1px #2a1a20; }
+  html:root:not([data-skin]) .sheet .segrow button[aria-pressed="true"] { --edge: #7a4a22; background: var(--amber); }
+  html:root:not([data-skin]) .tog i { box-shadow: inset 0 0 0 2.5px #2a1a20; }
+  html:root:not([data-skin]) .tog i::after { box-shadow: 0 0 0 2px #2a1a20; width: 20px; height: 20px; top: 5px; left: 5px; }
+  html:root:not([data-skin]) .seatmenu { gap: 7px; }
+  html:not([data-skin]) .home .demo .disc { background: radial-gradient(60% 34% at 40% 17%, rgba(255, 226, 184, .13) 0 98%, transparent), #3a2f33; border: 6px solid #7d5236; box-shadow: inset 0 0 0 2.5px #3f2719, 0 0 0 2.5px #3f2719, 0 7px 0 2.5px #2c1a13, 0 16px 20px rgba(20, 8, 12, .4); }
 }
