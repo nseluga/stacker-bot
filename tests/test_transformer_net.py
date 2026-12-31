@@ -8,12 +8,14 @@ Card facts: sort_cards' answer, turned back into cards, equals what the game its
 Seat and table facts: sort_seats_and_table's numbers equal the game's own records, seat by seat.
 Tokens: every token TokenBuilder makes equals its parts added by hand, and the mask keeps exactly
 the tokens each decision should have.
+One layer: TransformerBlock gives the same output as PyTorch's own pre-LN layer with equal weights.
 """
 
 import random
 
 import pytest
 import torch
+from torch import nn
 
 from stacker.cards import CONFIGS, GOOD_DECK, build_deck
 from stacker.encode import encode_history, encode_state
@@ -25,6 +27,7 @@ from stacker.transformer_net import (
     CARD_UNSEEN,
     NO_OWNER,
     TokenBuilder,
+    TransformerBlock,
     sort_cards,
     sort_seats_and_table,
 )
@@ -61,6 +64,10 @@ MOVE_ROW_SIZE = 113
 MOVES_KEPT = 15
 # A small token width keeps the token tests fast; the sums are the same at any width.
 TEST_WIDTH = 16
+# Sizes for the layer test. Heads (4) and numbers per head (8) differ, so swapping them shows.
+BLOCK_WIDTH = 32
+BLOCK_HEADS = 4
+BLOCK_FEED_FORWARD = 64
 
 
 def real_observations(num_players, num_hands=1):
@@ -340,3 +347,54 @@ def test_mask_and_cut_keep_exactly_the_tokens_in_use():
     # The first decision of a hand has no moves behind it.
     tokens, _ = builder(*encoded_batch(real_observations(4)[:1]))
     assert tokens.shape == (1, 52 + 4 + 1 + 0 + 1, TEST_WIDTH)
+
+
+def pytorch_layer_like(block):
+    """
+    Builds PyTorch's own pre-LN transformer layer and copies the block's weights into it.
+    block: TransformerBlock with the BLOCK_ sizes.
+    """
+    layer = nn.TransformerEncoderLayer(
+        d_model=BLOCK_WIDTH,
+        nhead=BLOCK_HEADS,
+        dim_feedforward=BLOCK_FEED_FORWARD,
+        dropout=0.0,
+        activation="gelu",
+        batch_first=True,
+        norm_first=True,
+    )
+    # PyTorch keeps Q, K and V stacked in one matrix too, in that order.
+    with torch.no_grad():
+        layer.self_attn.in_proj_weight.copy_(block.query_key_value.weight)
+        layer.self_attn.in_proj_bias.copy_(block.query_key_value.bias)
+    layer.self_attn.out_proj.load_state_dict(block.attention_output.state_dict())
+    layer.norm1.load_state_dict(block.attention_norm.state_dict())
+    layer.norm2.load_state_dict(block.feed_forward_norm.state_dict())
+    layer.linear1.load_state_dict(block.feed_forward[0].state_dict())
+    layer.linear2.load_state_dict(block.feed_forward[2].state_dict())
+    return layer
+
+
+def test_block_matches_pytorchs_own_layer():
+    """
+    catches: LayerNorm in the wrong place, a missing add, wrong attention scaling, a flipped or
+    missing mask, mixed-up heads, Q K V in the wrong order, the wrong activation.
+    """
+    # The last decision of a hand in each config. 3p1d has 72 tokens and 8p2d has 129, so all but
+    # the longest have empty tokens that attention must skip.
+    observations = []
+    for num_players in sorted(CONFIGS):
+        observations.append(real_observations(num_players)[-1])
+
+    torch.manual_seed(DEV_SEED)
+    tokens, is_real = TokenBuilder(BLOCK_WIDTH)(*encoded_batch(observations))
+    block = TransformerBlock(BLOCK_WIDTH, BLOCK_HEADS, BLOCK_FEED_FORWARD)
+    layer = pytorch_layer_like(block)
+
+    found = block(tokens, is_real)
+    # PyTorch's mask is the other way round: True means skip this token.
+    expected = layer(tokens, src_key_padding_mask=~is_real)
+
+    # Output at empty tokens is meaningless, so only the real ones are compared.
+    assert found.shape == tokens.shape
+    assert torch.allclose(found[is_real], expected[is_real], atol=1e-5)

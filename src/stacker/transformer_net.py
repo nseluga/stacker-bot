@@ -14,10 +14,13 @@ The pieces, in build order:
   who leads, the type of play to beat).
 - Tokens: TokenBuilder turns all of that, plus the recent moves, into one vector per card, seat,
   move and table, with a mask saying which ones are real.
+- One layer: TransformerBlock lets every token attend to the real tokens, then runs a small MLP on
+  each token by itself.
 """
 
 import torch
 from torch import nn
+from torch.nn import functional
 
 from stacker.encode import (
     ACTION_CARDS,
@@ -276,3 +279,79 @@ class TokenBuilder(nn.Module):
         # The on-table vector is added only to the cards of the play to beat.
         table_marks = on_table.unsqueeze(2) * self.on_table_vector
         return exists, card_names + self.kind_vectors(kind) + owner_vectors + table_marks
+
+
+class TransformerBlock(nn.Module):
+    """
+    One transformer layer in pre-LN form: self-attention, where tokens read each other, then a
+    feed-forward MLP that works on each token by itself.
+
+        x = x + Attention(LayerNorm(x))
+        x = x + FeedForward(LayerNorm(x))
+
+    Pre-LN means each step normalizes its own input and adds its output to the untouched x. So x
+    has a direct path from the first layer to the last, which keeps gradients steady.
+    """
+
+    def __init__(self, width, num_heads, feed_forward_width):
+        """
+        width: int, numbers per token (d in the plan). num_heads must divide it.
+        num_heads: int, attention heads; each works with width / num_heads numbers.
+        feed_forward_width: int, hidden size of the feed-forward MLP.
+        """
+        super().__init__()
+        self.num_heads = num_heads
+
+        self.attention_norm = nn.LayerNorm(width)
+        # One layer makes the queries, keys and values of all heads at once, side by side.
+        self.query_key_value = nn.Linear(width, 3 * width)
+        # Mixes the heads' answers after they are joined back into one vector.
+        self.attention_output = nn.Linear(width, width)
+
+        self.feed_forward_norm = nn.LayerNorm(width)
+        self.feed_forward = nn.Sequential(
+            nn.Linear(width, feed_forward_width),
+            nn.GELU(),
+            nn.Linear(feed_forward_width, width),
+        )
+
+    def forward(self, tokens, is_real):
+        """
+        Runs one layer.
+        tokens [B, T, width]: B decisions, T tokens each.
+        is_real bool [B, T]: True for a real token, False for an empty one. No token reads an
+          empty one. Empty tokens still get output, but it is meaningless.
+        Returns the updated tokens [B, T, width].
+        """
+        tokens = tokens + self.attend(self.attention_norm(tokens), is_real)
+        tokens = tokens + self.feed_forward(self.feed_forward_norm(tokens))
+        return tokens
+
+    def attend(self, tokens, is_real):
+        """
+        Multi-head self-attention: softmax(Q·Kᵀ / √head_size) · V in each head.
+        tokens [B, T, width], is_real bool [B, T]: as in forward, tokens already normalized.
+        Returns [B, T, width].
+        """
+        batch_size, num_tokens, width = tokens.shape
+        head_size = width // self.num_heads
+
+        # Split the big row into Q, K and V, and each of those into heads. Attention works on the
+        # last two axes, so the heads move in front of the tokens: [B, heads, T, head_size].
+        projected = self.query_key_value(tokens)
+        projected = projected.reshape(batch_size, num_tokens, 3, self.num_heads, head_size)
+        queries, keys, values = projected.permute(2, 0, 3, 1, 4)
+
+        # The mask says which keys may be read. It is the same for every head and every query, so
+        # those two axes have size 1: [B, 1, 1, T].
+        readable = is_real.reshape(batch_size, 1, 1, num_tokens)
+
+        # PyTorch's function computes the formula above. It can avoid storing the T × T weights,
+        # which would be the largest thing in GPU memory.
+        head_answers = functional.scaled_dot_product_attention(
+            queries, keys, values, attn_mask=readable
+        )
+
+        # Put each token's heads back side by side, then mix them.
+        joined = head_answers.transpose(1, 2).reshape(batch_size, num_tokens, width)
+        return self.attention_output(joined)
