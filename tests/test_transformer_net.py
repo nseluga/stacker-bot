@@ -9,8 +9,11 @@ Seat and table facts: sort_seats_and_table's numbers equal the game's own record
 Tokens: every token TokenBuilder makes equals its parts added by hand, and the mask keeps exactly
 the tokens each decision should have.
 One layer: TransformerBlock gives the same output as PyTorch's own pre-LN layer with equal weights.
+The whole net: TransformerNet has the spec's weight count, and its weights start at the planned
+size.
 """
 
+import math
 import random
 
 import pytest
@@ -28,6 +31,7 @@ from stacker.transformer_net import (
     NO_OWNER,
     TokenBuilder,
     TransformerBlock,
+    TransformerNet,
     sort_cards,
     sort_seats_and_table,
 )
@@ -68,6 +72,9 @@ TEST_WIDTH = 16
 BLOCK_WIDTH = 32
 BLOCK_HEADS = 4
 BLOCK_FEED_FORWARD = 64
+# The spec's default number of heads, and the spread of its starting weights.
+SPEC_HEADS = 4
+SPEC_WEIGHT_STD = 0.02
 
 
 def real_observations(num_players, num_hands=1):
@@ -398,3 +405,68 @@ def test_block_matches_pytorchs_own_layer():
     # Output at empty tokens is meaningless, so only the real ones are compared.
     assert found.shape == tokens.shape
     assert torch.allclose(found[is_real], expected[is_real], atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "settings, expected_weights",
+    [
+        ({"num_layers": 2}, 1_608_705),
+        ({"num_layers": 4}, 2_005_249),
+        ({"num_layers": 8}, 2_798_337),
+        ({"width": 256, "num_heads": 8, "feed_forward_width": 1024}, 4_465_665),
+        # Every setting away from its default, so one that is ignored gives another count.
+        (
+            {
+                "width": 256,
+                "num_layers": 2,
+                "num_heads": 8,
+                "feed_forward_width": 768,
+                "q_head_width": 1024,
+                "window": 20,
+            },
+            5_970_689,
+        ),
+    ],
+)
+def test_net_has_the_weight_count_of_the_spec(settings, expected_weights):
+    """
+    catches: an extra, missing or wrongly sized layer, one block reused for every layer, a
+    setting that is ignored. The counts were worked out by hand from the spec's formulas.
+    """
+    net = TransformerNet(**settings)
+    num_weights = 0
+    for weight in net.parameters():
+        num_weights += weight.numel()
+    assert num_weights == expected_weights
+
+    # The number of heads does not change the weight count, so it is checked by itself.
+    for block in net.blocks:
+        assert block.num_heads == settings.get("num_heads", SPEC_HEADS)
+
+
+def test_starting_weights_have_the_planned_size():
+    """
+    catches: a transformer weight left at PyTorch's start (the summary and on-table vectors are
+    not in a layer, so they are easy to miss), a LayerNorm redrawn, the Q head redrawn.
+    """
+    torch.manual_seed(DEV_SEED)
+    net = TransformerNet()
+
+    for name, weight in net.named_parameters():
+        if name.startswith("q_head"):
+            continue
+        if name.endswith("bias"):
+            assert torch.all(weight == 0), name
+        elif "norm" in name:
+            assert torch.all(weight == 1), name
+        else:
+            # The smallest of these has 128 numbers, so its measured spread is off by about 6%.
+            assert weight.std().item() == pytest.approx(SPEC_WEIGHT_STD, rel=0.2), name
+
+    # PyTorch draws a linear layer evenly from ±1/√inputs, which has spread 1/√(3 · inputs). For
+    # 512 inputs that is 0.0255, close to 0.02, so the allowed error is smaller here.
+    for layer in net.q_head:
+        if isinstance(layer, nn.Linear):
+            pytorch_std = 1 / math.sqrt(3 * layer.in_features)
+            assert layer.weight.std().item() == pytest.approx(pytorch_std, rel=0.1)
+            assert torch.all(layer.bias != 0)

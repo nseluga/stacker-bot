@@ -16,6 +16,8 @@ The pieces, in build order:
   move and table, with a mask saying which ones are real.
 - One layer: TransformerBlock lets every token attend to the real tokens, then runs a small MLP on
   each token by itself.
+- The whole net: TransformerNet stacks the layers and ends in a Q head, an MLP that reads the
+  summary token and one move, and gives that move's score.
 """
 
 import torch
@@ -24,6 +26,7 @@ from torch.nn import functional
 
 from stacker.encode import (
     ACTION_CARDS,
+    ACTION_DIM,
     ACTION_GROUP,
     ACTION_KIND,
     ACTION_SPAN,
@@ -57,6 +60,7 @@ from stacker.encode import (
     STATE_TABLE_SEAT,
     STATE_UNSEEN,
 )
+from stacker.net import HEAD_MSE
 
 # Where a card is, as seen by the seat to act. Each value is a row in the card-kind embedding.
 CARD_MINE = 0
@@ -92,6 +96,18 @@ TABLE_FACTS_DIM = (
     + MAX_GROUP_SIZE
     + MAX_SPAN
 )
+
+# Starting sizes of the net (decision log 2026-12-30). The search varies them.
+DEFAULT_WIDTH = 128
+DEFAULT_NUM_LAYERS = 4
+DEFAULT_NUM_HEADS = 4
+DEFAULT_FEED_FORWARD_WIDTH = 512
+DEFAULT_Q_HEAD_WIDTH = 512
+# Hidden layers in the Q head, the same number as in the MLP net.
+Q_HEAD_HIDDEN_LAYERS = 5
+
+# Spread of the transformer part's starting weights, the GPT-1 value (decision log 2026-12-30).
+STARTING_WEIGHT_STD = 0.02
 
 
 def sort_cards(state):
@@ -355,3 +371,83 @@ class TransformerBlock(nn.Module):
         # Put each token's heads back side by side, then mix them.
         joined = head_answers.transpose(1, 2).reshape(batch_size, num_tokens, width)
         return self.attention_output(joined)
+
+
+def set_starting_weights(part):
+    """
+    Redraws a transformer part's weights from a normal distribution with mean 0 and standard
+    deviation STARTING_WEIGHT_STD, and sets its biases to 0. LayerNorms are left as they are.
+    part: nn.Module; its weights are changed in place, including those of the modules inside it.
+    """
+    for module in part.modules():
+        # A LayerNorm starts at scale 1 and shift 0, so at first it only normalizes.
+        if isinstance(module, nn.LayerNorm):
+            continue
+        # recurse=False gives only the weights this module holds itself; the modules inside it
+        # get their own turn. This also reaches single vectors such as the summary vector.
+        for name, weight in module.named_parameters(recurse=False):
+            if name == "bias":
+                nn.init.zeros_(weight)
+            else:
+                nn.init.normal_(weight, std=STARTING_WEIGHT_STD)
+
+
+class TransformerNet(nn.Module):
+    """
+    Scores each legal move of a decision with one Q value: the predicted final score of the hand
+    if that move is played. The same weights read every config.
+
+        tokens = TokenBuilder(decision)
+        tokens = each TransformerBlock in turn
+        h      = LayerNorm(tokens)[summary token]
+        Q(move) = MLP([h ; move])
+    """
+
+    def __init__(
+        self,
+        width=DEFAULT_WIDTH,
+        num_layers=DEFAULT_NUM_LAYERS,
+        num_heads=DEFAULT_NUM_HEADS,
+        feed_forward_width=DEFAULT_FEED_FORWARD_WIDTH,
+        q_head_width=DEFAULT_Q_HEAD_WIDTH,
+        window=HISTORY_WINDOW,
+    ):
+        """
+        Creates the parts and their starting weights; nothing is computed here.
+        width: int, numbers per token (d in the plan). num_heads must divide it.
+        num_layers: int, TransformerBlocks run one after the other (L).
+        num_heads: int, attention heads in each block.
+        feed_forward_width: int, hidden size of the feed-forward MLP in each block.
+        q_head_width: int, units in every hidden layer of the Q head.
+        window: int, the most moves a history can hold.
+        The defaults give 2,005,249 weights.
+        """
+        super().__init__()
+        # The training loop reads this to pick the loss: one Q per move, squared error.
+        self.head = HEAD_MSE
+
+        self.token_builder = TokenBuilder(width, window)
+        blocks = []
+        for _ in range(num_layers):
+            blocks.append(TransformerBlock(width, num_heads, feed_forward_width))
+        self.blocks = nn.ModuleList(blocks)
+        # A pre-LN block adds to its tokens without normalizing the sum, so the last block's
+        # output needs one more LayerNorm before the Q head reads it.
+        self.final_norm = nn.LayerNorm(width)
+
+        # The Q head has the MLP net's form: hidden (Linear, ReLU) layers, then one number. Its
+        # first layer reads the summary token and one move joined end to end.
+        q_head_layers = []
+        layer_input_size = width + ACTION_DIM
+        for _ in range(Q_HEAD_HIDDEN_LAYERS):
+            q_head_layers.append(nn.Linear(layer_input_size, q_head_width))
+            q_head_layers.append(nn.ReLU())
+            layer_input_size = q_head_width
+        q_head_layers.append(nn.Linear(q_head_width, 1))
+        self.q_head = nn.Sequential(*q_head_layers)
+
+        # PyTorch starts embedding vectors about 50 times larger than this. The tokens would then
+        # be so large that what the blocks add hardly changes them. The Q head is not redrawn: it
+        # keeps PyTorch's start, like the MLP net.
+        set_starting_weights(self.token_builder)
+        set_starting_weights(self.blocks)

@@ -213,7 +213,7 @@ vanilla / owner head / kickstart order.
 
 **Set by convention, approved with the plan:**
 - GELU inside the blocks. The Q head keeps ReLU, like the MLP.
-- Starting weights in the transformer part: normal with standard deviation 0.02, biases 0 (the BERT/GPT-2 habit). PyTorch's own start would make card tokens far larger than seat and move tokens. The Q head keeps PyTorch's start, like the MLP.
+- Starting weights in the transformer part: normal with standard deviation 0.02, biases 0 (the BERT/GPT-2 habit). With PyTorch's own start the embeddings are so large that the layers hardly change the tokens (log 2026-12-30). The Q head keeps PyTorch's start, like the MLP.
 - The 1,000-update warmup reuses `ramped_learning_rate`, which starts at 10% of the full rate, not 0.
 - Weight decay applies to every weight.
 
@@ -263,7 +263,7 @@ One function at a time: plan, write, Nate checks. Tests come with their piece.
 | 2 | `sort_seats_and_table` | Same comparison for seats and table. Catches a wrong block, wrong seat order, an empty seat marked real |
 | 3 | `TokenBuilder` | The 7♠ token equals its hand-added vectors; an unseen card has no owner vector; the newest move gets age 0. Catches a missing or extra term and reversed ages |
 | 4 | `TransformerBlock` | Same output as PyTorch's `nn.TransformerEncoderLayer(norm_first=True)` with copied weights and a mask. Catches a misplaced norm, wrong scaling, a flipped mask, mixed-up heads |
-| 5 | `TransformerNet.__init__` | Weight count matches the spec at L = 2, 4, 8 and d = 256. Catches an extra, missing or wrongly sized layer |
+| 5 | `TransformerNet.__init__` | Weight count matches the spec at L = 2, 4, 8, at d = 256, and with every setting changed. Catches an extra, missing or wrongly sized layer, or an ignored setting. Starting weights have the planned spread. Catches a weight left at PyTorch's start, or a redrawn Q head |
 | 6 | `TransformerNet.forward` | The net tests below |
 
 Lazier option for piece 4: use PyTorch's layer directly. I'd write our own (about 25 lines) because you can read it and the gate can be added to it later. PyTorch's version then serves as the answer key.

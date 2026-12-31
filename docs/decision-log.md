@@ -1973,3 +1973,18 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Li 2020 (ASHA), arXiv 1810.05934, §3.1: "allocate a small budget to each configuration, evaluate all configurations and keep the top 1/η". §4.1, benchmark 2: "all methods comfortably beat random search". It does not test self-play RL. Andrychowicz 2021, §3.7: "the learning rate influences the performance very strongly". Eimer 2023, abstract: "separation of tuning and testing seeds". Fading lead: decision log 2026-12-06 Finding (M4 confirm). Library: `li-2020-asha-hyperparameter-tuning.md`, `andrychowicz-2021-what-matters-on-policy-rl.md`, `eimer-2023-hyperparameters-in-rl.md`.
 - **Limits:** This is more tuning than the MLP had, so any "transformer wins" claim states both budgets.
 - **Revisit if:** round 1 and round 2 rankings disagree strongly.
+
+## 2026-12-30 — M6 transformer starting weights
+- **Decision (Nate):** Weights in the transformer part start at N(0, 0.02²) and biases at 0. LayerNorm and the Q head keep PyTorch's defaults.
+- **Alternatives:** PyTorch's defaults everywhere. GPT-2's extra 1/√(2L) scaling on each block's outputs.
+- **Rationale:** With PyTorch's defaults, 4 untrained layers add only 0.27 times the size of the starting tokens. With 0.02 they add 3.1 times.
+- **Reference:** Radford 2018 (GPT-1, technical report), §4.1: "Since layernorm [2] is used extensively throughout the model, a simple weight initialization of N (0, 0.02) was sufficient." Searched for a source at width 128 or in RL: nothing found. Own measurement: 585 real 4p1d decisions, 5 seeds, laptop script not committed; 8p2d gave the same picture. Library: `radford-2018-gpt1-generative-pre-training.md`.
+- **Limits:** The measurement shows a healthier start, not better learning.
+- **Revisit if:** the starting-loss gate fails, or 8 layers train unstably.
+
+## 2026-12-30 — M6 transformer blocks use GELU
+- **Decision (Nate):** The feed-forward part of each block uses GELU. The Q head keeps ReLU.
+- **Alternatives:** ReLU everywhere.
+- **Rationale:** GELU is a common choice in transformers. ReLU keeps the Q head the same as the MLP net's layers.
+- **Reference:** Radford 2018, §4.1: "For the activation function, we used the Gaussian Error Linear Unit (GELU)". Hendrycks 2016, arXiv 1606.08415, defines it. Library: `radford-2018-gpt1-generative-pre-training.md`, `hendrycks-2016-gelu.md`.
+- **Revisit if:** a search result points at the activation.
