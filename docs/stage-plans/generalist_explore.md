@@ -278,6 +278,7 @@ Lazier option for piece 4: use PyTorch's layer directly. I'd write our own (abou
 | Starting loss is near the mean squared return | bad starting scale |
 | Same seed gives identical losses; two eval passes are bit-identical | hidden randomness |
 | Memorizes one batch covering all six configs | a net that cannot learn, or cannot tell decisions apart |
+| With 0 layers, Q equals the Q head run by hand on [LayerNorm(CLS vector); move] | reading a token other than CLS, a skipped final norm, moves in the wrong place |
 
 **Early memory check, after piece 6.** On the laptop, measure how much one 3,200-sample mixed batch keeps in memory. My rough estimate is 12 GB at L = 4, and the MLP's 24 players already reached 19.8 of 24 GB. **It may well not fit on one GPU.** If the measurement agrees, we stop and pick a fix together (split the learner's batch, lower precision, or players on the second GPU) before any teapot slot.
 

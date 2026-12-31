@@ -451,3 +451,33 @@ class TransformerNet(nn.Module):
         # keeps PyTorch's start, like the MLP net.
         set_starting_weights(self.token_builder)
         set_starting_weights(self.blocks)
+
+    def forward(self, state, history, history_mask, actions, action_mask):
+        """
+        Scores every legal move of each decision. Same inputs and output as QNet.forward, so the
+        training loop can call either net.
+        state [B, S]: B decisions, S state features (encode_state's layout, S >= STATE_DIM).
+        history [B, H, MOVE_DIM]: the last H moves, oldest first, H <= window.
+        history_mask bool [B, H]: True for a real move, False for padding.
+        actions [B, K, ACTION_DIM]: K legal moves, padded to the longest list in the batch.
+        action_mask bool [B, K]: True for a real legal move, False for padding.
+        Returns Q [B, K]. A padded slot holds exactly 0, which is not a score: code that picks
+        the best move must apply action_mask itself.
+        """
+        tokens, is_real = self.token_builder(state, history, history_mask)
+        for block in self.blocks:
+            tokens = block(tokens, is_real)
+
+        # The summary token is always last. By now it has read the other tokens, so it stands for
+        # the whole decision, and the rest are not needed any more.
+        summary = self.final_norm(tokens[:, -1])  # [B, width]
+
+        # Every move of a decision is scored against the same summary, so the blocks run once per
+        # decision however many legal moves it has.
+        num_actions = actions.shape[1]
+        summary_per_action = summary.unsqueeze(1).expand(-1, num_actions, -1)  # [B, K, width]
+        q_head_input = torch.cat([summary_per_action, actions], dim=-1)
+
+        # The Q head works on the last axis, so it scores each move by itself.
+        q_values = self.q_head(q_head_input).squeeze(-1)  # [B, K, 1] -> [B, K]
+        return q_values * action_mask

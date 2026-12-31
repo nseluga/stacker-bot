@@ -11,6 +11,10 @@ the tokens each decision should have.
 One layer: TransformerBlock gives the same output as PyTorch's own pre-LN layer with equal weights.
 The whole net: TransformerNet has the spec's weight count, and its weights start at the planned
 size.
+Scores: a decision's Q does not depend on padding or on the rest of the batch, and the Q head reads
+the summary token.
+Training: the loss starts where it should, every weight gets a gradient, the same seed gives the
+same losses, and the net can memorize a batch of all six configs.
 """
 
 import math
@@ -23,6 +27,7 @@ from torch import nn
 from stacker.cards import CONFIGS, GOOD_DECK, build_deck
 from stacker.encode import encode_history, encode_state
 from stacker.game import PASS, new_hand, play_out
+from stacker.net import collate_decisions, q_loss
 from stacker.patterns import BOMB, RUN, SET
 from stacker.transformer_net import (
     CARD_MINE,
@@ -35,6 +40,7 @@ from stacker.transformer_net import (
     sort_cards,
     sort_seats_and_table,
 )
+from test_net import real_decisions
 
 # Dev seed for dealing hands and creating nets (rule 2: seeds >= 10 outside confirm runs).
 DEV_SEED = 10
@@ -75,6 +81,29 @@ BLOCK_FEED_FORWARD = 64
 # The spec's default number of heads, and the spread of its starting weights.
 SPEC_HEADS = 4
 SPEC_WEIGHT_STD = 0.02
+# The mixed batch: which decisions of each config's hand it takes. The first has no history yet;
+# by the other, every seat has had a turn.
+MIXED_DECISIONS = (0, 12)
+# Made-up returns for its 12 decisions, dealt out in turn.
+MIXED_RETURNS = (2.0, 0.0, 1.0)
+# Largest allowed gap between a decision's Q alone and in a batch. Another batch shape adds floats
+# in another order, so the two differ by rounding.
+BATCH_TOLERANCE = 1e-6
+# An untrained net's Q is near 0, so its loss is near mean(return^2); this is how near.
+STARTING_LOSS_TOLERANCE = 0.1
+# A small net for the tests that train, to keep them fast.
+SMALL_NET = {
+    "width": 32,
+    "num_layers": 2,
+    "num_heads": 4,
+    "feed_forward_width": 64,
+    "q_head_width": 128,
+}
+TRAINING_RATE = 1e-3
+REPEAT_STEPS = 5
+MEMORIZE_STEPS = 300
+# How near each decision's Q must come to its own return after memorizing.
+MEMORIZED_TOLERANCE = 0.05
 
 
 def real_observations(num_players, num_hands=1):
@@ -470,3 +499,168 @@ def test_starting_weights_have_the_planned_size():
             pytorch_std = 1 / math.sqrt(3 * layer.in_features)
             assert layer.weight.std().item() == pytest.approx(pytorch_std, rel=0.1)
             assert torch.all(layer.bias != 0)
+
+
+def mixed_batch():
+    """
+    Builds one batch with two decisions from each of the six configs.
+    Returns (decisions, batch, taken_index, returns): decisions is the list of 12 encoded
+    decisions; batch is collate_decisions' 5 tensors, the net's inputs; taken_index int64 [12] is
+    each decision's last legal move, so it differs between rows; returns float32 [12].
+    """
+    decisions = []
+    returns = []
+    for num_players in sorted(CONFIGS):
+        hand_decisions = real_decisions(num_players)
+        for decision_index in MIXED_DECISIONS:
+            decisions.append(hand_decisions[decision_index])
+            returns.append(MIXED_RETURNS[len(returns) % len(MIXED_RETURNS)])
+    batch = collate_decisions(decisions)
+    action_mask = batch[4]
+    taken_index = action_mask.sum(dim=1) - 1
+    return decisions, batch, taken_index, torch.tensor(returns)
+
+
+def seeded_net(**settings):
+    """Returns a TransformerNet whose starting weights are the same on every run."""
+    torch.manual_seed(DEV_SEED)
+    return TransformerNet(**settings)
+
+
+def train_small_net(steps):
+    """
+    Trains a small seeded net on the mixed batch.
+    Returns (net, losses): losses holds one float per step, measured before that step's update.
+    """
+    _, batch, taken_index, returns = mixed_batch()
+    net = seeded_net(**SMALL_NET)
+    optimizer = torch.optim.Adam(net.parameters(), lr=TRAINING_RATE)
+    losses = []
+    for _ in range(steps):
+        loss = q_loss(net(*batch), taken_index, returns)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        losses.append(loss.item())
+    return net, losses
+
+
+def test_q_is_the_same_alone_and_beside_a_longer_decision():
+    """
+    catches: empty tokens read by real ones, or the summary read from the wrong place when a
+    decision has empty tokens.
+    """
+    # Alone, the 4p1d decision has 73 tokens. Beside the 8p2d one it is padded to 129.
+    short_decision = real_decisions(4)[-1]
+    long_decision = real_decisions(8)[-1]
+    net = seeded_net()
+
+    with torch.no_grad():
+        q_alone = net(*collate_decisions([short_decision]))[0]
+        q_beside = net(*collate_decisions([short_decision, long_decision]))[0]
+    num_actions = len(q_alone)
+    assert torch.allclose(q_alone, q_beside[:num_actions], rtol=0, atol=BATCH_TOLERANCE)
+
+
+def test_padding_cannot_change_q():
+    """catches: a missing action mask or history mask, or an input that is never read."""
+    _, batch, _, _ = mixed_batch()
+    state, history, history_mask, actions, action_mask = batch
+    # There must be padding to fill with junk.
+    assert not action_mask.all()
+    assert not history_mask.all()
+    net = seeded_net()
+
+    with torch.no_grad():
+        q_before = net(*batch)
+        assert torch.all(q_before[~action_mask] == 0)
+
+        # Junk in the padded rows changes nothing, not even by rounding.
+        junk_actions = actions.clone()
+        junk_actions[~action_mask] = 1.0
+        junk_history = history.clone()
+        junk_history[~history_mask] = 1.0
+        q_junk = net(state, junk_history, history_mask, junk_actions, action_mask)
+        assert torch.equal(q_before, q_junk)
+
+        # The same change in the real rows does change Q, so the net reads both inputs.
+        changed_actions = actions.clone()
+        changed_actions[action_mask] += 1.0
+        q_changed = net(state, history, history_mask, changed_actions, action_mask)
+        assert not torch.equal(q_before, q_changed)
+
+        changed_history = history.clone()
+        changed_history[history_mask] += 1.0
+        q_changed = net(state, changed_history, history_mask, actions, action_mask)
+        assert not torch.equal(q_before, q_changed)
+
+
+def test_q_head_reads_the_summary_token_and_the_move():
+    """
+    catches: reading a token other than the summary, a skipped final LayerNorm, summary and move
+    joined in the wrong order. With 0 layers nothing has been added to the summary token yet, so
+    the Q head's input can be written by hand.
+    """
+    decisions, batch, _, _ = mixed_batch()
+    net = seeded_net(num_layers=0)
+
+    with torch.no_grad():
+        q_values = net(*batch)
+        summary = net.final_norm(net.token_builder.summary_vector)
+        for row, decision in enumerate(decisions):
+            action_matrix = torch.from_numpy(decision[3])
+            for column, move in enumerate(action_matrix):
+                expected = net.q_head(torch.cat([summary, move])).item()
+                found = q_values[row, column].item()
+                assert found == pytest.approx(expected, abs=BATCH_TOLERANCE)
+
+
+def test_starting_loss_is_near_the_mean_squared_return():
+    """catches: a wrong starting scale, which would make the first Q values far from 0."""
+    _, batch, taken_index, returns = mixed_batch()
+    net = seeded_net()
+    with torch.no_grad():
+        loss = q_loss(net(*batch), taken_index, returns).item()
+    assert loss == pytest.approx((returns**2).mean().item(), abs=STARTING_LOSS_TOLERANCE)
+
+
+def test_every_weight_gets_a_gradient():
+    """catches: a block that is built but skipped, a token part that never reaches Q."""
+    _, batch, taken_index, returns = mixed_batch()
+    net = seeded_net()
+    q_loss(net(*batch), taken_index, returns).backward()
+    for name, weight in net.named_parameters():
+        assert weight.grad is not None, name
+        assert weight.grad.abs().sum() > 0, name
+
+
+def test_same_seed_and_same_input_give_the_same_numbers():
+    """catches: hidden randomness, such as dropout left on."""
+    _, first_losses = train_small_net(REPEAT_STEPS)
+    _, second_losses = train_small_net(REPEAT_STEPS)
+    assert first_losses == second_losses
+
+    # The net has no dropout, so scoring in training mode gives the same numbers too.
+    _, batch, _, _ = mixed_batch()
+    net = seeded_net()
+    with torch.no_grad():
+        q_training_mode = net(*batch)
+        net.eval()
+        assert torch.equal(net(*batch), q_training_mode)
+        assert torch.equal(net(*batch), q_training_mode)
+
+
+def test_net_can_memorize_a_batch_of_all_six_configs():
+    """
+    catches: a net that cannot learn, or that cannot tell decisions apart, such as rows mixed up
+    between the summary and the moves.
+    """
+    net, _ = train_small_net(MEMORIZE_STEPS)
+    decisions, _, taken_index, returns = mixed_batch()
+
+    # Each decision is scored alone, so its answer cannot come from another row of the batch.
+    with torch.no_grad():
+        for row, decision in enumerate(decisions):
+            q_alone = net(*collate_decisions([decision]))[0]
+            found = q_alone[taken_index[row]].item()
+            assert found == pytest.approx(returns[row].item(), abs=MEMORIZED_TOLERANCE)
