@@ -1,6 +1,7 @@
 // Haptics (client/haptics.js): the phone app's plugin when it has one, else the browser's vibration, else nothing;
 // the Vibration toggle silences all of it.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const calls = [], store = new Map();
@@ -32,4 +33,16 @@ test("the Vibration toggle silences it, in the app and the browser", () => {
   for (const has of [true, false]) { set("Capacitor", app(has)); assert.deepEqual(run("heavy"), []); }
   store.clear();
   assert.equal(run("heavy").length, 1);
+});
+test("a throw let go at the table warns only when its cards can't go", () => {
+  const src = readFileSync(new URL("../client/app.js", import.meta.url), "utf8").match(/^function endThrow\(\) \{[\s\S]*?^\}/m)[0];
+  const felt = (t, act) => {
+    const out = [];
+    new Function("t", "act", "buzz", `let thrown = t; const throwAct = () => act, feels = () => true, dropBack = () => {}, sendThrow = () => {}, screen = { querySelector: () => null }; ${src} endThrow();`)(t, act, (k) => out.push(k));
+    return out;
+  };
+  assert.deepEqual(felt({ ready: true }, null), ["bad"]);
+  assert.deepEqual(felt({ ready: true }, "play"), []); // legal
+  assert.deepEqual(felt({ ready: false }, null), []); // dropped back in the hand
+  assert.deepEqual(felt({ ready: true, cancel: true }, null), []); // the system took the touch away
 });

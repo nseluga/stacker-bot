@@ -1578,6 +1578,7 @@ function endThrow() {
   thrown = null;
   t.act = throwAct();
   const go = t.ready && t.act && !t.cancel;
+  if (t.ready && !t.act && !t.cancel) buzz("bad"); // let go up at the table with cards that can't go
   if (feels() && !go) return dropBack(t);
   if (feels() && t.act === "play") return sendThrow(t, screen.querySelector(".ring .pile")?.getBoundingClientRect());
   screen.classList.remove("throwing");
