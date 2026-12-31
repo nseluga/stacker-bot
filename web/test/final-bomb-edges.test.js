@@ -16,7 +16,7 @@ function end({ own = "milk", after = [], st = { history: [{}], table: {} }, redu
   const S = { st, lobby: { seats: [{}, {}, { bomb: own }] }, joined: { seat: 0 }, pile: [{ seat: 1, cards: [5] }], trick: [5], milk: [] };
   run(handOver, { S, m: { record: { history: [{}, last, ...after] } }, BOMB: "bomb", BOMB_FX: ["nuke", "crack", "milk"], FORCE_BOMB: null, HOLD_MS: 1600, MILK_MS: 3000,
     finalState: () => ({ table: { cards: last.action, pattern: { kind: "bomb" } }, tableSeat: 2 }),
-    slap: say("slap"), boom: say("boom"), milkSplat: say("milkSplat"), spill: say("spill"), bombFx: say("fx"), out() {}, scoreMyHand() {}, render() {}, earned() {}, fanfare() {}, aww() {},
+    slap: say("slap"), boom: say("boom"), milkSplat: say("milkSplat"), spill: say("spill"), bombFx: say("fx"), out() {}, takeThrow: () => null, scoreMyHand() {}, render() {}, earned() {}, fanfare() {}, aww() {},
     AppReview: false, podOf() {}, document: { querySelector() {} }, requestAnimationFrame: (f) => f(), matchMedia: () => ({ matches: reduced }), setTimeout: (f, ms) => log.push(ms) });
   return { S, log };
 }
@@ -45,7 +45,7 @@ test("a new deal that already has a card on the table drops the finished hand's 
   assert.equal(S.milk.length, 1);
   const m = { history: [], table: { cards: [3], pattern: { kind: "single" } }, tableSeat: 1, hand: [] };
   run(cut('if (m.phase === "hand" || m.phase === "lobby")', 'if (m.phase === "lobby") (S.st'), { S, m: { phase: "hand" } }); // the lobby message comes first
-  run(cut("const key = (c) =>", "S.selected = new Set("), { S, m, prev: S.st, BOMB: "bomb", TOP_CARD: 999, HOLD_MS: 1600, rareFx: () => "", playBomb() {}, render() {}, setTimeout() {} });
+  run(cut("const key = (c) =>", "S.selected = new Set("), { S, m, prev: S.st, BOMB: "bomb", TOP_CARD: 999, HOLD_MS: 1600, rareFx: () => "", takeThrow: () => null, playBomb() {}, render() {}, setTimeout() {} });
   assert.deepEqual(S.pile.map((p) => p.cards), [[3]]);
   assert.deepEqual(S.milk, []);
 });

@@ -597,7 +597,7 @@ const net = createNet({
         // A play with everyone else already passed ends the round at once (the table comes back empty):
         // land it on the pile and hold it HOLD_MS before clearing, so it doesn't look skipped.
         if (prev && m.history.length === prev.history.length + 1 && last.action !== "pass") {
-          S.pile = [...(prev.table ? S.pile : []), { seat: last.seat, cards: last.action, fx: fx(last.action, null, last.seat) }];
+          S.pile = [...(prev.table ? S.pile : []), { seat: last.seat, cards: last.action, fx: fx(last.action, null, last.seat), from: takeThrow(last.seat, last.action) }];
           S.landAt = performance.now(); S.holdUntil = S.landAt + HOLD_MS; setTimeout(render, HOLD_MS + 20);
         } else if (prev?.table && m.history.length > prev.history.length) {
           // The round ended on passes: the winning play stays HOLD_MS, so you see who took it before the lead.
@@ -607,7 +607,7 @@ const net = createNet({
         if (!prev?.table) (S.pile = []), (S.trick = []), (S.milk = []), (S.holdUntil = 0); // a new trick: drop a held one
         if (key(S.pile.at(-1)?.cards ?? []) !== key(m.table.cards)) {
           const winning = S.pile.at(-1)?.seat ?? null; // who held the trick before this play
-          S.pile = [...S.pile, { seat: m.tableSeat, cards: m.table.cards, fx: fx(m.table.cards, m.table.pattern.kind, m.tableSeat) }]; S.landAt = performance.now();
+          S.pile = [...S.pile, { seat: m.tableSeat, cards: m.table.cards, fx: fx(m.table.cards, m.table.pattern.kind, m.tableSeat), from: takeThrow(m.tableSeat, m.table.cards) }]; S.landAt = performance.now();
           S.trick = [...S.trick, ...m.table.cards];
           if (m.table.pattern.kind === BOMB) playBomb(m.table.cards, winning, m.tableSeat); // full screen, after this render
         }
@@ -636,7 +636,7 @@ const net = createNet({
         const { cards } = S.final.table, seat = S.final.tableSeat;
         if (!S.st.table) (S.pile = []), (S.trick = []), (S.milk = []); // it led a new trick: drop a held one
         const winning = S.pile.at(-1)?.seat ?? null;
-        S.pile = [...S.pile, { seat, cards, fx: bomb ? "bomb" : "" }]; S.trick = [...S.trick, ...cards];
+        S.pile = [...S.pile, { seat, cards, fx: bomb ? "bomb" : "", from: takeThrow(seat, cards) }]; S.trick = [...S.trick, ...cards];
         if (bomb) playBomb(cards, winning, seat);
         if (!matchMedia("(prefers-reduced-motion: reduce)").matches) S.final.hold = BOMB_HOLD[show];
         S.landAt = S.revealAt; setTimeout(render, holdMs() + 20);
@@ -672,6 +672,7 @@ const net = createNet({
       fetchLocker(); // yours already (another tab, or an answer that got lost): show it as claimed
     } else if (m.type === "error") {
       S.quick = null; // the table it got to, if any, shows as it is
+      throwBack(); // a throw the server refused
       S.error = friendly(m.message);
       S.errAt = S.lastAct === "addFriend" ? "friend" : ["rename", "setCode", "setBio"].includes(S.lastAct) ? null : m.message === "that name is taken" || m.message === "that name isn't allowed" ? "name" : S.lastAct === "join" ? "code" : S.lastAct === "create" ? "create" : null;
       if (["not your turn", "illegal move", "bad action", "no hand in progress", "tutorial: play the highlighted cards",
@@ -1187,6 +1188,9 @@ function liveEmotes() {
   return live;
 }
 // Avatar animations still running, as { seat: { kind, el } }, and the seats typing, for the pods (camera views).
+// The feel layer (feel.css) is for phones, and never with motion turned off.
+const FEEL = matchMedia("(max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px)"), STILL = matchMedia("(prefers-reduced-motion: reduce)");
+const feels = () => FEEL.matches && !STILL.matches;
 function liveFx() {
   const now = performance.now(), live = {};
   for (const [seat, f] of S.seatFx) if (now - f.at < FX_MS) live[seat] = { kind: f.kind, el: now - f.at }; else S.seatFx.delete(seat);
@@ -1477,12 +1481,62 @@ function startThrow(e) {
   const cards = [...S.selected].sort((a, b) => a - b);
   const ghost = document.createElement("div");
   ghost.className = "throwghost";
-  ghost.innerHTML = `<div class="stack">${cards.map((id) => cardSvg(id)).join("")}</div><b></b>`;
+  ghost.innerHTML = `<div class="stack">${cards.map((id) => cardSvg(id, { themes: S.lobby?.deck ?? {} })).join("")}</div><b></b>`;
+  const stack = ghost.firstChild;
+  [...stack.children].forEach((c, i, all) => c.style.setProperty("--j", i - (all.length - 1) / 2)); // its place in the fan
+  throwBack();
   document.body.append(ghost);
   screen.classList.add("throwing");
   thrown = { ghost, cards, x: e.clientX, y: e.clientY, act: null, ready: false };
   navigator.vibrate?.(8);
   moveThrow(e);
+  if (feels()) swing(thrown);
+}
+// The stack leans the way it is dragged and its cards trail, as far as the finger has got ahead of a slower follower.
+const THROW_LAG_MS = 70, TILT_MAX = 16;
+function swing(t, last = performance.now()) {
+  if (thrown !== t) return;
+  const now = performance.now();
+  t.slow = (t.slow ?? t.px) + (t.px - (t.slow ?? t.px)) * (1 - Math.exp((last - now) / THROW_LAG_MS));
+  t.tilt = Math.max(-TILT_MAX, Math.min(TILT_MAX, (t.px - t.slow) * 0.4));
+  t.ghost.style.setProperty("--tilt", `${t.tilt.toFixed(2)}deg`);
+  requestAnimationFrame(() => swing(t, now));
+}
+// A thrown play on its way to the server. The stack glides on toward the pile meanwhile; when the play comes back
+// (takeThrow) it lands from wherever the stack has got to, so the two are one movement. Refused, or no answer in
+// THROW_WAIT_MS: it goes back to the hand (throwBack).
+const THROW_WAIT_MS = 1500;
+let sent = null; // { ghost, cards, x, y (where it was picked up), tilt, timer }
+function sendThrow(t, pile) {
+  sent = t;
+  t.ghost.classList.add("sent");
+  const to = pile ? [t.px + (pile.left - t.px) * 0.5, t.py + (pile.top - t.py) * 0.5] : [t.px, t.py - 40];
+  t.ghost.animate([{ translate: `${t.px}px ${t.py}px` }, { translate: `${to[0]}px ${to[1]}px` }], { duration: 420, easing: "cubic-bezier(.15, .7, .4, 1)", fill: "forwards" });
+  t.timer = setTimeout(throwBack, THROW_WAIT_MS);
+  send({ type: "move", action: t.cards });
+}
+function takeThrow(seat, cards) {
+  const t = sent;
+  if (!t || seat !== S.joined?.seat || t.cards.join() !== [...cards].sort((a, b) => a - b).join()) return null;
+  const pile = screen.querySelector(".ring .pile")?.getBoundingClientRect(), r = t.ghost.firstChild.getBoundingClientRect();
+  sent = null;
+  clearTimeout(t.timer);
+  t.ghost.remove();
+  screen.classList.remove("throwing");
+  return pile ? { x: r.left + r.width / 2 - pile.left, y: r.top + r.height / 2 - pile.top, r: t.tilt ?? 0 } : null;
+}
+function throwBack() {
+  const t = sent;
+  if (!t) return;
+  sent = null;
+  clearTimeout(t.timer);
+  dropBack(t);
+}
+// Back to the hand, settling where it was picked up; the cards show there again once it has arrived.
+function dropBack(t) {
+  const here = getComputedStyle(t.ghost).translate;
+  t.ghost.animate([{ translate: here }, { translate: `${t.x}px ${t.y}px`, scale: 1.04, offset: 0.7, easing: "ease-in" }, { translate: `${t.x}px ${t.y}px`, scale: 1 }],
+    { duration: 300, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "forwards" }).finished.then(() => { t.ghost.remove(); if (!thrown && !sent) screen.classList.remove("throwing"); });
 }
 // What letting go would do, checked as you move and again on letting go: the turn can change mid-drag.
 const throwAct = () => S.st?.turn === S.st?.seat ? (legality().canPlay && !S.pending ? "play" : null) : premoveable().canPremove ? "premove" : null;
@@ -1499,9 +1553,11 @@ function moveThrow(e) {
 function endThrow() {
   const t = thrown;
   thrown = null;
-  screen.classList.remove("throwing");
   t.act = throwAct();
   const go = t.ready && t.act && !t.cancel;
+  if (feels() && !go) return dropBack(t);
+  if (feels() && t.act === "play") return sendThrow(t, screen.querySelector(".ring .pile")?.getBoundingClientRect());
+  screen.classList.remove("throwing");
   const away = (to, frames) => t.ghost.animate(frames, { duration: to, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "forwards" }).finished.then(() => t.ghost.remove());
   if (!go) return void away(220, [{ translate: `${t.px}px ${t.py}px` }, { translate: `${t.x}px ${t.y}px`, opacity: 0.4 }]);
   if (t.act === "play") {

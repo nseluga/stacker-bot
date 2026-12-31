@@ -95,11 +95,11 @@ test("bar(): only a move error gets the fading class", () => {
 });
 
 // The socket's error branch, run as a function of the incoming message.
-const onError = new Function("m", "S", "friendly", "moveError", "peekAll", "location",
+const onError = new Function("m", "S", "friendly", "moveError", "peekAll", "location", "throwBack",
   `if (false) {\n${cut('} else if (m.type === "error") {\n      S.quick = null', '} else if (m.type === "friends")')}}`);
 const errorAfter = (lastAct, message) => {
   const faded = [], S = { lastAct };
-  onError({ type: "error", message }, S, (x) => x, (t) => faded.push(t), () => {}, {});
+  onError({ type: "error", message }, S, (x) => x, (t) => faded.push(t), () => {}, {}, () => {});
   return faded;
 };
 

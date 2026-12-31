@@ -11,5 +11,31 @@
   .hand:not(.dealing) .cbtn[aria-pressed="true"] { transition: transform .3s var(--pop); }
   /* what you picked can be played */
   .actions .btn[data-act="play"]:not(:disabled) { animation: canplay .32s var(--ease); }
+
+  /* throwing: the stack fans, trails the finger and leans with its speed (--tilt, app.js swing) */
+  .throwghost .stack { rotate: var(--tilt, 0deg); transform-origin: 50% 90%; }
+  .throwghost .stack svg { transform-origin: 50% 130%; rotate: calc(var(--j, 0) * 4deg + var(--j, 0) * var(--tilt, 0deg) * .12); }
+  .throwghost.sent b { display: none; }
+  .throwghost.sent .stack { filter: drop-shadow(0 12px 16px rgba(0, 0, 0, .45)); }
+  .throwghost.sent .stack svg { rotate: 0deg; transition: rotate .2s var(--ease); }
+
+  /* landing: it arrives a little big, hits at 28% (.14s, the thwump in sfx.js slap), squashes and settles. --wt: how many
+     cards, so a five-card hand hits harder. A play you threw starts where you let go (render.js --fs, --fr, --fo). */
+  .play.land:not([class*="fx-"]) { animation: thud .5s linear calc(-1 * var(--el, 0ms)) both; }
+  .play.land:not([class*="fx-"])::before { content: ""; position: absolute; inset: -12px -20px; z-index: -1; pointer-events: none;
+    background: radial-gradient(circle at 9% 78%, var(--puff) 0 9px, transparent 10px), radial-gradient(circle at 3% 58%, var(--puff) 0 6px, transparent 7px), radial-gradient(circle at 20% 93%, var(--puff) 0 7px, transparent 8px),
+      radial-gradient(circle at 91% 78%, var(--puff) 0 9px, transparent 10px), radial-gradient(circle at 97% 58%, var(--puff) 0 6px, transparent 7px), radial-gradient(circle at 80% 93%, var(--puff) 0 7px, transparent 8px);
+    --puff: rgba(255, 244, 224, .55); animation: puff .34s ease-out calc(130ms - var(--el, 0ms)) both; }
+  .pile > .play.old { animation: nudged .26s ease-out calc(140ms - var(--sk, 99s)) both; }
 }
 @keyframes canplay { 40% { scale: 1.06; } }
+@keyframes thud {
+  0% { transform: translate(-50%, -50%) translate(calc(var(--dx) + var(--fx)), calc(var(--dy) + var(--fy))) rotate(calc(var(--rot) + var(--fr, 0deg))) scale(var(--fs, .8)); opacity: var(--fo, .4); animation-timing-function: cubic-bezier(.35, .1, .7, 1); }
+  14% { opacity: 1; }
+  28% { transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1.12); animation-timing-function: ease-out; }
+  40% { transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(calc(1.02 + .008 * var(--wt, 1)), calc(.95 - .012 * var(--wt, 1))); animation-timing-function: ease-in-out; }
+  66% { transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.99, calc(1.015 + .004 * var(--wt, 1))); animation-timing-function: ease-in-out; }
+  100% { transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 1; }
+}
+@keyframes puff { 0% { transform: scale(.8); opacity: 0; } 12% { opacity: 1; } 100% { transform: scale(1.18); opacity: 0; } }
+@keyframes nudged { 35% { translate: 0 3px; scale: 1.015; } }

@@ -154,7 +154,8 @@ function jitter(seed) {
 // land: ms since the top play arrived (null: no animation). It slides in from the seat that played it. The plays under
 // it get the same clock as --sk (the Pool scene sinks them a step when a play lands on them).
 // deck: the table's deck (lobby.deck, the host's): every card on the pile is drawn in it.
-function pileHtml(pile, land, me = 0, n = 4, deck = {}) {
+// p.from: a play you threw (app.js takeThrow): { x, y, r }, px from the pile's middle and degrees. It lands from there, not from your seat.
+export function pileHtml(pile, land, me = 0, n = 4, deck = {}) {
   return pile.map((p, k) => {
     const top = k === pile.length - 1;
     const r = jitter(p.cards[0] * 31 + p.cards.length); // by its cards, not its place: only the last few plays are drawn, so places shift
@@ -163,7 +164,8 @@ function pileHtml(pile, land, me = 0, n = 4, deck = {}) {
     let from = "";
     if (top && land !== null && p.seat != null) {
       const [x, y] = flat((p.seat - me + n) % n, n);
-      from = `;--fx:${(x - 50).toFixed(1)}cqw;--fy:${(y - 48).toFixed(1)}cqw;--el:${Math.round(land)}ms`;
+      const at = p.from ? `;--fx:${(p.from.x - dx).toFixed(1)}px;--fy:${(p.from.y - dy).toFixed(1)}px;--fr:${(p.from.r - rot).toFixed(1)}deg;--fs:1.16;--fo:1` : `;--fx:${(x - 50).toFixed(1)}cqw;--fy:${(y - 48).toFixed(1)}cqw`;
+      from = `${at};--wt:${Math.min(p.cards.length, 5)};--el:${Math.round(land)}ms`;
     } else if (!top && land !== null) from = `;--sk:${Math.round(land)}ms`;
     // a landing plays once, as it lands; a dart (Casino) stays stuck in its cards for as long as they are on the pile
     const fx = p.fx && ((top && from) || p.fx === "dart") ? ` fx-${p.fx}` : "";

@@ -289,7 +289,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 /* ---- round 4 ---- */
 /* a play slides from the seat that made it onto the pile */
 .play.land { animation: slidein .55s cubic-bezier(.2,.8,.25,1) both; animation-delay: calc(-1 * var(--el, 0ms)); }
-@keyframes slidein { from { translate: var(--fx) var(--fy); scale: .6; opacity: .4; } }
+@keyframes slidein { from { translate: var(--fx) var(--fy); scale: var(--fs, .6); opacity: var(--fo, .4); } }
 
 /* side panel: scores on top, recent plays (newest first) fill the rest, no scrolling */
 .tablegrid aside { display: flex; flex-direction: column; height: calc(100svh - 122px); min-height: 22rem; overflow: hidden; }
