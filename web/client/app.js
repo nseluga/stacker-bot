@@ -1199,9 +1199,8 @@ function liveEmotes() {
   return live;
 }
 // Avatar animations still running, as { seat: { kind, el } }, and the seats typing, for the pods (camera views).
-// The feel layer (feel.css) is for phones, and never with motion turned off.
-const FEEL = matchMedia("(max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px)"), STILL = matchMedia("(prefers-reduced-motion: reduce)");
-const feels = () => FEEL.matches && !STILL.matches;
+// The feel layer's motion (feel.css) is off when motion is turned off.
+const feels = () => !calm.matches;
 // The hold on a won trick is over: its plays sweep to the winner, whose avatar bounces as they arrive. pile: the plays
 // held; if another has landed since, there is nothing left to sweep.
 function trickWon(pile) {
