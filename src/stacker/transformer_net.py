@@ -9,22 +9,43 @@ The pieces, in build order:
 
 - Card facts: sort_cards works out, for every card in the game, where it is (my hand, played, or
   not seen yet), who had it, and whether it is on the table now.
+- Seat and table facts: sort_seats_and_table collects what belongs to one player (cards left,
+  passed, finished, owns the table) and what belongs to the whole table (players, decks, bombs,
+  who leads, the type of play to beat).
 """
 
 import torch
 
 from stacker.encode import (
     ACTION_CARDS,
+    ACTION_GROUP,
+    ACTION_KIND,
+    ACTION_SPAN,
     BAD_CHANNEL,
+    BOMB_BITS,
     CARD_GRID_SHAPE,
     CARD_GRID_SIZE,
+    CARDS_LEFT_BITS,
     GOOD_CHANNEL,
+    MAX_GROUP_SIZE,
     MAX_PLAYERS,
+    MAX_SPAN,
+    MIN_PLAYERS,
+    NUM_DECK_COUNTS,
     NUM_OPPONENT_SLOTS,
+    NUM_PLAYER_COUNTS,
+    PATTERN_KINDS,
+    STATE_BOMBS,
+    STATE_CARDS_LEFT,
     STATE_DECKS,
+    STATE_FINISHED,
     STATE_HAND,
+    STATE_LEADING,
+    STATE_PASSED,
     STATE_PLAYED,
+    STATE_PLAYERS,
     STATE_TABLE,
+    STATE_TABLE_SEAT,
     STATE_UNSEEN,
 )
 
@@ -44,6 +65,22 @@ BAD_DECK_CARDS = slice(BAD_CHANNEL * CARDS_PER_DECK, (BAD_CHANNEL + 1) * CARDS_P
 
 # STATE_DECKS is a one-hot over (1 deck, 2 decks), so its second number is 1 in a 2-deck game.
 STATE_HAS_TWO_DECKS = STATE_DECKS.start + 1
+
+# Numbers per seat: cards left (one-hot 18), then passed, finished, and owns the table (1 each).
+SEAT_FACTS_DIM = CARDS_LEFT_BITS + 3
+
+# Numbers for the whole table: player count (one-hot 6), deck count (one-hot 2), bombs played so
+# far (one-hot 7), I am leading (1), then the play to beat: its kind (one-hot 3), cards per rank
+# (one-hot 8) and ranks in a row (one-hot 13).
+TABLE_FACTS_DIM = (
+    NUM_PLAYER_COUNTS
+    + NUM_DECK_COUNTS
+    + BOMB_BITS
+    + 1
+    + len(PATTERN_KINDS)
+    + MAX_GROUP_SIZE
+    + MAX_SPAN
+)
 
 
 def sort_cards(state):
@@ -83,3 +120,46 @@ def sort_cards(state):
     owner = (opponents_played.long() * opponent_slots).sum(dim=1)
     owner = owner.masked_fill(unseen, NO_OWNER)
     return exists, kind, owner, on_table
+
+
+def sort_seats_and_table(state):
+    """
+    Collects the facts that belong to one player, and those that belong to the whole table.
+    state float [B, S]: B decisions, S state features (encode_state's layout, S >= STATE_DIM).
+    Returns three tensors. Seats are in slot order: slot 0 = me, then in turn order after me.
+      seat_facts float [B, MAX_PLAYERS, SEAT_FACTS_DIM]: one row per slot, laid out as listed at
+        SEAT_FACTS_DIM. Rows of empty slots are all 0.
+      is_real_seat, bool [B, MAX_PLAYERS]: the slot has a player. A player who is already out
+        still counts, because the cards they played still point to that slot.
+      table_facts float [B, TABLE_FACTS_DIM]: laid out as listed at TABLE_FACTS_DIM. The play to
+        beat is all 0 when I am leading. Its cards are not here: sort_cards marks them.
+    """
+    # The state keeps each fact as its own block over the 8 slots. Turning every block into one
+    # column per number and joining the columns gives one row per slot.
+    cards_left = state[:, STATE_CARDS_LEFT].reshape(-1, MAX_PLAYERS, CARDS_LEFT_BITS)
+    passed = state[:, STATE_PASSED].unsqueeze(2)
+    finished = state[:, STATE_FINISHED].unsqueeze(2)
+    owns_table = state[:, STATE_TABLE_SEAT].unsqueeze(2)
+    seat_facts = torch.cat([cards_left, passed, finished, owns_table], dim=2)
+
+    # The player count is a one-hot that starts at 3 players. Slots fill from 0 up, so the real
+    # ones are those below the count.
+    num_players = state[:, STATE_PLAYERS].argmax(dim=1, keepdim=True) + MIN_PLAYERS
+    slot_numbers = torch.arange(MAX_PLAYERS, device=state.device)
+    is_real_seat = slot_numbers < num_players
+
+    # The table block is a whole encoded action. Only its kind, group and span are needed here.
+    table_play = state[:, STATE_TABLE]
+    table_facts = torch.cat(
+        [
+            state[:, STATE_PLAYERS],
+            state[:, STATE_DECKS],
+            state[:, STATE_BOMBS],
+            state[:, STATE_LEADING].unsqueeze(1),
+            table_play[:, ACTION_KIND],
+            table_play[:, ACTION_GROUP],
+            table_play[:, ACTION_SPAN],
+        ],
+        dim=1,
+    )
+    return seat_facts, is_real_seat, table_facts
