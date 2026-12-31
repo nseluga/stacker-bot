@@ -1,0 +1,15 @@
+/* The feel of play on a phone: picking, throwing, landing and winning cards, and (default Patio look only) cards, buttons
+   and table drawn the way the avatars are: a thick outline in a dark shade of the fill, one highlight, one solid shadow edge.
+   Phones only, last in index.html: take the link out and the game looks as it did before. */
+
+/* ---- motion: every theme, only when motion is on ---- */
+@media (prefers-reduced-motion: no-preference) and (max-width: 700px) and (orientation: portrait), (prefers-reduced-motion: no-preference) and (orientation: landscape) and (max-height: 500px) {
+  /* picking: the card gives under the finger, springs up when picked, settles back without a bounce */
+  .hand .cbtn .card { transition: scale .2s var(--ease); transform-origin: 50% 80%; }
+  .hand .cbtn:active .card { scale: .94; transition-duration: .05s; }
+  .hand:not(.dealing) .cbtn { transition: transform .2s var(--ease); }
+  .hand:not(.dealing) .cbtn[aria-pressed="true"] { transition: transform .3s var(--pop); }
+  /* what you picked can be played */
+  .actions .btn[data-act="play"]:not(:disabled) { animation: canplay .32s var(--ease); }
+}
+@keyframes canplay { 40% { scale: 1.06; } }
