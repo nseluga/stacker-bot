@@ -598,10 +598,10 @@ const net = createNet({
         // land it on the pile and hold it HOLD_MS before clearing, so it doesn't look skipped.
         if (prev && m.history.length === prev.history.length + 1 && last.action !== "pass") {
           S.pile = [...(prev.table ? S.pile : []), { seat: last.seat, cards: last.action, fx: fx(last.action, null, last.seat), from: takeThrow(last.seat, last.action) }];
-          S.landAt = performance.now(); S.holdUntil = S.landAt + HOLD_MS; setTimeout(render, HOLD_MS + 20);
+          S.landAt = performance.now(); S.holdUntil = S.landAt + HOLD_MS; setTimeout(trickWon, HOLD_MS + 20, S.pile);
         } else if (prev?.table && m.history.length > prev.history.length) {
           // The round ended on passes: the winning play stays HOLD_MS, so you see who took it before the lead.
-          S.holdUntil = performance.now() + HOLD_MS; setTimeout(render, HOLD_MS + 20);
+          S.holdUntil = performance.now() + HOLD_MS; setTimeout(trickWon, HOLD_MS + 20, S.pile);
         } else if (!(performance.now() < S.holdUntil)) (S.pile = []), (S.milk = []);
       } else {
         if (!prev?.table) (S.pile = []), (S.trick = []), (S.milk = []), (S.holdUntil = 0); // a new trick: drop a held one
@@ -1191,6 +1191,13 @@ function liveEmotes() {
 // The feel layer (feel.css) is for phones, and never with motion turned off.
 const FEEL = matchMedia("(max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px)"), STILL = matchMedia("(prefers-reduced-motion: reduce)");
 const feels = () => FEEL.matches && !STILL.matches;
+// The hold on a won trick is over: its plays sweep to the winner, whose avatar bounces as they arrive. pile: the plays
+// held; if another has landed since, there is nothing left to sweep.
+function trickWon(pile) {
+  const seat = pile.at(-1)?.seat;
+  if (feels() && S.pile === pile && seat != null && !S.st?.table && !Object.hasOwn(liveFx(), seat)) S.seatFx.set(seat, { kind: "win", at: performance.now() });
+  render();
+}
 function liveFx() {
   const now = performance.now(), live = {};
   for (const [seat, f] of S.seatFx) if (now - f.at < FX_MS) live[seat] = { kind: f.kind, el: now - f.at }; else S.seatFx.delete(seat);
@@ -1334,6 +1341,7 @@ function drawScreen() {
         land: performance.now() - S.landAt < PILE_FX_MS ? performance.now() - S.landAt : null,
         // a finished trick held on the table: ms since it ended (render.js marks it .burn, a hook for a scene)
         burn: !ending && !st.table && performance.now() < S.holdUntil ? performance.now() - (S.holdUntil - HOLD_MS) : null,
+        sweep: feels() && !ending && !st.table, // the trick is won: its plays leave for the winner's seat
         milk: ending || st.table || performance.now() < S.holdUntil ? S.milk : [],
         dealt: !ending && dealt < 2500 ? dealt : null, ending: ending ? sinceReveal : null, hold: holdMs() - HOLD_MS, tray: { up: trayUp, el: trayEl },
         watch: S.view !== null && st.hands ? { view: S.view, you: joined.seat } : null,

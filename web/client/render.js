@@ -155,7 +155,10 @@ function jitter(seed) {
 // it get the same clock as --sk (the Pool scene sinks them a step when a play lands on them).
 // deck: the table's deck (lobby.deck, the host's): every card on the pile is drawn in it.
 // p.from: a play you threw (app.js takeThrow): { x, y, r }, px from the pile's middle and degrees. It lands from there, not from your seat.
-export function pileHtml(pile, land, me = 0, n = 4, deck = {}) {
+// sweep: the trick is over, so when these plays leave they go to the top one's seat (feel.css "sweep") instead of fading.
+export function pileHtml(pile, land, me = 0, n = 4, deck = {}, sweep = false) {
+  const won = sweep && pile.at(-1)?.seat != null ? flat((pile.at(-1).seat - me + n) % n, n) : null;
+  const to = won ? `;--wx:${(won[0] - 50).toFixed(1)}cqw;--wy:${(won[1] - 48).toFixed(1)}cqw` : "";
   return pile.map((p, k) => {
     const top = k === pile.length - 1;
     const r = jitter(p.cards[0] * 31 + p.cards.length); // by its cards, not its place: only the last few plays are drawn, so places shift
@@ -169,7 +172,7 @@ export function pileHtml(pile, land, me = 0, n = 4, deck = {}) {
     } else if (!top && land !== null) from = `;--sk:${Math.round(land)}ms`;
     // a landing plays once, as it lands; a dart (Casino) stays stuck in its cards for as long as they are on the pile
     const fx = p.fx && ((top && from) || p.fx === "dart") ? ` fx-${p.fx}` : "";
-    return `<div class="play${top ? " top" : " old"}${top && from ? " land" : ""}${fx}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}" data-out="fade" data-key="${p.seat}:${p.cards.join()}">${cardsHtml(p.cards, { themes: deck })}</div>`;
+    return `<div class="play${top ? " top" : " old"}${top && from ? " land" : ""}${fx}" style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--rot:${rot.toFixed(1)}deg;z-index:${k}${from}${to}" data-out="${won ? "sweep" : "fade"}" data-key="${p.seat}:${p.cards.join()}">${cardsHtml(p.cards, { themes: deck })}</div>`;
   }).join("");
 }
 
@@ -682,7 +685,7 @@ export function roundStarts(history, cardsLeft) {
 
 // pile: [{ seat, cards }] plays of the current trick, oldest first (tracked by app.js); land: animate the top play.
 // ending: ms since the hand ended (its last play is on the table), else null. hold: ms a bomb's show keeps it there past the usual.
-export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premoves = [], passAll = false, pending, sheet = null, prefs = {}, holding = null, status = "", clockLeft = null, sheetEl = 0, pmEl = null, pile = [], land = null, burn = null, milk = [], history = 5, dealt = null, ending = null, hold = 0, watch = null, emotes = {}, menu = null, fx = {}, typing = new Set(), tray = { up: true, el: null } }) {
+export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false, autoPass = false, combos = false, order = null, canPremove = false, premoves = [], passAll = false, pending, sheet = null, prefs = {}, holding = null, status = "", clockLeft = null, sheetEl = 0, pmEl = null, pile = [], land = null, burn = null, sweep = false, milk = [], history = 5, dealt = null, ending = null, hold = 0, watch = null, emotes = {}, menu = null, fx = {}, typing = new Set(), tray = { up: true, el: null } }) {
   // watch (spectate): { view: the seat drawn at the bottom with its hand open, you: your own seat or null }.
   // tray: your hand's tray (a scene draws it: Casino's), up (you hold a hand or watch one) or down (you're out); el: ms
   // since it started to slide there, null once it has (the column is marked trayin / trayout, settled down trayaway)
@@ -723,7 +726,7 @@ export function tableHtml({ lobby, st, selected, canPlay, canPass, stuck = false
     return [0, 1, 2].map((k) => `<span class="fly" style="--tx:${(x - 50).toFixed(1)}cqw;--ty:${(y - 50).toFixed(1)}cqw;--d:${(k * n + i) * 40}ms">${cardBackSvg(back)}</span>`).join("");
   }).join("");
   const deck = dealt === null ? "" : `<div class="deck" style="${el}" aria-hidden="true">${cardBackSvg(back)}${cardBackSvg(back)}${cardBackSvg(back)}${flies}</div>`;
-  const center = `${messHtml(seedOf(lobby.code), 11)}${deck}<div class="pile${burn === null ? "" : " burn"}"${burn === null ? "" : ` style="--bel:${Math.round(burn)}ms"`}>${milkHtml(milk)}${pileHtml(plays, land, me, n, lobby.deck ?? {})}</div>`;
+  const center = `${messHtml(seedOf(lobby.code), 11)}${deck}<div class="pile${burn === null ? "" : " burn"}"${burn === null ? "" : ` style="--bel:${Math.round(burn)}ms"`}>${milkHtml(milk)}${pileHtml(plays, land, me, n, lobby.deck ?? {}, sweep)}</div>`;
 
   const hist = st.history.slice(-history);
   const start = st.history.length - hist.length;

@@ -29,3 +29,11 @@ test("a redraw mid-landing keeps the start and moves the clock on", () => {
   assert.equal(b["--el"], "120ms");
   assert.deepEqual({ ...b, "--el": 0 }, { ...a, "--el": 0 });
 });
+
+test("a won trick leaves for the winner; any other pile fades", () => {
+  const pile = [{ seat: 1, cards: [4], fx: "" }, { seat: 2, cards: [9], fx: "" }];
+  const won = pileHtml(pile, null, 0, 4, {}, true), seat = css(pileHtml(pile.slice(1), 0));
+  assert.equal(won.match(/data-out="sweep"/g).length, 2);
+  for (const k of [0, 1]) { assert.equal(css(won, k)["--wx"], seat["--fx"]); assert.equal(css(won, k)["--wy"], seat["--fy"]); }
+  assert.ok(!pileHtml(pile, null).includes("sweep"));
+});

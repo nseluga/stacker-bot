@@ -27,6 +27,10 @@
       radial-gradient(circle at 91% 78%, var(--puff) 0 9px, transparent 10px), radial-gradient(circle at 97% 58%, var(--puff) 0 6px, transparent 7px), radial-gradient(circle at 80% 93%, var(--puff) 0 7px, transparent 8px);
     --puff: rgba(255, 244, 224, .55); animation: puff .34s ease-out calc(130ms - var(--el, 0ms)) both; }
   .pile > .play.old { animation: nudged .26s ease-out calc(140ms - var(--sk, 99s)) both; }
+
+  /* a won trick: its plays gather, then go to the winner, whose avatar bounces as they arrive */
+  .pile > .play.out[data-out="sweep"] { animation: sweep .4s linear both; }
+  .pod.fx-win .face { animation: gotit .45s ease-out calc(var(--fel, 0ms) + 260ms) both; }
 }
 @keyframes canplay { 40% { scale: 1.06; } }
 @keyframes thud {
@@ -39,3 +43,10 @@
 }
 @keyframes puff { 0% { transform: scale(.8); opacity: 0; } 12% { opacity: 1; } 100% { transform: scale(1.18); opacity: 0; } }
 @keyframes nudged { 35% { translate: 0 3px; scale: 1.015; } }
+@keyframes sweep {
+  0% { transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--rot)); animation-timing-function: ease-out; }
+  35% { transform: translate(-50%, -50%) translate(calc(var(--wx) * -.06), calc(var(--wy) * -.06)) rotate(calc(var(--rot) * .3)) scale(.94); opacity: 1; animation-timing-function: cubic-bezier(.5, 0, .9, .7); }
+  85% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) translate(var(--wx), var(--wy)) rotate(0deg) scale(.3); opacity: .01; }
+}
+@keyframes gotit { 30% { transform: translateY(1px) scale(1.12, .92); } 60% { transform: translateY(-5px) scale(.96, 1.07); } 100% { transform: none; } }
