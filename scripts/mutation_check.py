@@ -137,6 +137,18 @@ MUTATIONS = (
         "",
     ),
     (
+        "batch parts averaged as if equal in size",
+        DMC,
+        "share_of_batch = len(part) / len(samples)",
+        "share_of_batch = 1 / len(range(0, len(samples), samples_per_backward))",
+    ),
+    (
+        "last batch part left out",
+        DMC,
+        "for start in range(0, len(samples), samples_per_backward):",
+        "for start in range(0, len(samples) - samples_per_backward + 1, samples_per_backward):",
+    ),
+    (
         "one-process loop reuses its samples",
         DMC,
         "\n        waiting_samples = waiting_samples[samples_per_update:]\n",

@@ -832,65 +832,85 @@ class ReusePool:
         return rng.choices(self.samples, k=batch_size)
 
 
-def learner_step(q_net, optimizer, samples, win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT):
+def learner_step(
+    q_net, optimizer, samples, win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT, samples_per_backward=None
+):
     """
     Updates q_net once from one batch of samples (spec part 9, equations 10-11).
-    q_net: a QNet; its weights are changed in place.
+    q_net: a QNet or a TransformerNet; its weights are changed in place.
     optimizer: a torch optimizer built over q_net.parameters(). Passed in, so the caller picks
       the optimizer and its settings.
     samples: list of B samples from self_play_hand.
     win_loss_weight: float, how much a match net's win error counts; other heads ignore it.
+    samples_per_backward: int >= 1, how many samples go through the net at once (gradient
+      accumulation). It lowers the memory an update needs and leaves the update the same up to
+      float rounding. None sends the whole batch through at once.
     Returns (loss, gradient_norm), both floats: the loss on this batch before the update (the
       mean squared error for an mse head, the cross-entropy for a classifier head, the three
       squared errors added for a match head), and the length of the gradient before clipping.
     The update runs on the device q_net's weights are on (spec part 12, equation 13).
     """
-    net_inputs, taken_index, returns = collate_samples(samples)
-
-    # The batch is built on the CPU. PyTorch cannot combine tensors on different devices, so
-    # every tensor of the batch is moved to where the weights are. When that is the CPU, .to()
-    # hands back the same tensor and nothing is copied.
+    if samples_per_backward is None:
+        samples_per_backward = len(samples)
     device = next(q_net.parameters()).device
-    inputs_on_device = []
-    for tensor in net_inputs:
-        inputs_on_device.append(tensor.to(device))
-    net_inputs = inputs_on_device
-    taken_index = taken_index.to(device)
-    returns = returns.to(device)
 
     # backward() adds to the gradients already stored on the weights, so the ones from the last
     # update are cleared first. Clearing here, not after the step, leaves this update's
     # gradients readable once the function returns.
     optimizer.zero_grad()
 
-    # Equation 10: Q of each played action against its hand's return. A classifier head (spec
-    # part 18, eq. 5') is trained on its three placement logits instead: Q folds them into one
-    # number, which would give the three classes no separate signal.
-    if q_net.head == HEAD_CLASSIFIER:
-        # head_outputs takes every input but the action mask, which comes last. The mask is not
-        # needed: the loss only reads the taken action, which is always a real one.
-        state, history, history_mask, actions, _ = net_inputs
-        logits = q_net.head_outputs(state, history, history_mask, actions)  # [B, 1, 3]
-        loss = placement_loss(logits, taken_index, returns)  # scalar
-    elif q_net.head == HEAD_MATCH:
-        # The same holds for a match net: Q is its three outputs blended, and an error on the blend
-        # would not say which output was wrong. returns holds the three targets, [B, 3].
-        state, history, history_mask, actions, _ = net_inputs
-        outputs = q_net.head_outputs(state, history, history_mask, actions)  # [B, 1, 3]
-        loss = match_loss(outputs, taken_index, returns, win_loss_weight)  # scalar
-    else:
-        q_values = q_net(*net_inputs)  # [B, 1]
-        loss = q_loss(q_values, taken_index, returns)  # scalar
-    loss.backward()
+    # The batch goes through in parts, and that same adding builds the whole batch's gradient.
+    # Each part's backward() frees what its forward pass kept, so memory holds one part at a time.
+    batch_loss = 0.0
+    for start in range(0, len(samples), samples_per_backward):
+        part = samples[start:start + samples_per_backward]
+        net_inputs, taken_index, returns = collate_samples(part)
+
+        # The part is built on the CPU. PyTorch cannot combine tensors on different devices, so
+        # every tensor is moved to where the weights are. When that is the CPU, .to() hands back
+        # the same tensor and nothing is copied.
+        inputs_on_device = []
+        for tensor in net_inputs:
+            inputs_on_device.append(tensor.to(device))
+        net_inputs = inputs_on_device
+        taken_index = taken_index.to(device)
+        returns = returns.to(device)
+
+        # Equation 10: Q of each played action against its hand's return. A classifier head (spec
+        # part 18, eq. 5') is trained on its three placement logits instead: Q folds them into one
+        # number, which would give the three classes no separate signal.
+        if q_net.head == HEAD_CLASSIFIER:
+            # head_outputs takes every input but the action mask, which comes last. The mask is
+            # not needed: the loss only reads the taken action, which is always a real one.
+            state, history, history_mask, actions, _ = net_inputs
+            logits = q_net.head_outputs(state, history, history_mask, actions)  # [part, 1, 3]
+            loss = placement_loss(logits, taken_index, returns)  # scalar
+        elif q_net.head == HEAD_MATCH:
+            # The same holds for a match net: Q is its three outputs blended, and an error on the
+            # blend would not say which output was wrong. returns holds the three targets,
+            # [part, 3].
+            state, history, history_mask, actions, _ = net_inputs
+            outputs = q_net.head_outputs(state, history, history_mask, actions)  # [part, 1, 3]
+            loss = match_loss(outputs, taken_index, returns, win_loss_weight)  # scalar
+        else:
+            q_values = q_net(*net_inputs)  # [part, 1]
+            loss = q_loss(q_values, taken_index, returns)  # scalar
+
+        # loss is the mean over this part. Weighted by the part's share of the batch, the parts
+        # add up to the mean over the batch, also when the last part is smaller than the others.
+        share_of_batch = len(part) / len(samples)
+        (loss * share_of_batch).backward()
+        # detach(): the loss is only reported from here on, so it is cut loose from the gradient
+        # record.
+        batch_loss += float(loss.detach()) * share_of_batch
 
     # Equation 11: treat all the weights' gradients as one long vector. If it is longer than
     # MAX_GRAD_NORM, every gradient is scaled by the same factor so the length is exactly
     # MAX_GRAD_NORM: the direction is kept and one odd batch cannot cause a huge step. The call
-    # returns the length it measured before scaling.
+    # returns the length it measured before scaling. It runs once, on the whole batch's gradient.
     gradient_norm = torch.nn.utils.clip_grad_norm_(q_net.parameters(), MAX_GRAD_NORM)
     optimizer.step()
-    # detach(): the loss is only reported from here on, so it is cut loose from the gradient record.
-    return float(loss.detach()), float(gradient_norm)
+    return batch_loss, float(gradient_norm)
 
 
 def build_optimizer(q_net, optimizer=CONTROL_OPTIMIZER, learning_rate=LEARNING_RATE):

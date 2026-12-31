@@ -1988,3 +1988,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Rationale:** GELU is a common choice in transformers. ReLU keeps the Q head the same as the MLP net's layers.
 - **Reference:** Radford 2018, §4.1: "For the activation function, we used the Gaussian Error Linear Unit (GELU)". Hendrycks 2016, arXiv 1606.08415, defines it. Library: `radford-2018-gpt1-generative-pre-training.md`, `hendrycks-2016-gelu.md`.
 - **Revisit if:** a search result points at the activation.
+
+## 2026-12-30 — M6 transformer learner uses gradient accumulation
+- **Decision (Nate):** The learner sends its 3,200-sample batch through the transformer in parts of 400. It adds up the gradients, then clips and steps once. The MLP still takes the whole batch at once.
+- **Alternatives:** bf16 autocast, which about halves memory and changes the numerics. Activation checkpointing, which is slower. Players on the second GPU, which halves how many arms run at once.
+- **Rationale:** One update of the 4-layer net grew laptop memory by 14.3 GB, and by 1.9 GB in parts of 400. The card has 24 GB, and the MLP run with 24 players already used 19.8. The net has no batch norm or dropout, so the gradient is the same up to float rounding (relative gap 4e-5).
+- **Reference:** Huang 2019 (GPipe), arXiv 1811.06965, §2.2: "gradients from all M micro-batches are accumulated and applied to update the model parameters". Weighting a smaller last part by its share of the batch is our own arithmetic. Own measurement: one real six-config batch, laptop CPU, script not committed. Library: `ml-research/huang-2019-gpipe.md`.
+- **Limits:** GPU memory with the transformer's players is not measured yet. The speed test records it.
+- **Revisit if:** the speed test shows that 400 is slow or still does not fit, or a layer that mixes samples (batch norm) is added.

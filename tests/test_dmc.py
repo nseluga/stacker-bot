@@ -237,6 +237,10 @@ CLIP_TOLERANCE = 1e-3
 # net's 2.3 million weights that is a gradient about 1,500 long, far above a real one.
 STALE_GRADIENT_VALUE = 1.0
 STALE_GRADIENT_TOLERANCE = 1e-6
+# Batch-in-parts test: how many full parts come before the last part of one sample, and the gap
+# float rounding may leave between adding up the parts and doing the whole batch at once.
+FULL_PARTS = 3
+PARTS_TOLERANCE = 1e-4
 # Determinism test: a small loop, about a second per run.
 LOOP_UPDATES = 3
 LOOP_SAMPLES_PER_UPDATE = 64
@@ -1080,13 +1084,18 @@ def test_one_step_moves_every_parameter():
         assert not torch.equal(parameter, old_value), name
 
 
-def test_large_gradient_is_clipped_to_the_cap():
+def dealt_large_return_samples():
+    """The dealt hand's samples with returns scaled up, so their gradient is longer than the cap."""
     samples, _ = dealt_hand_samples()
     large_samples = []
     for state_vector, history, history_mask, taken_action, hand_return in samples:
         scaled_return = hand_return * LARGE_RETURN_SCALE
         large_samples.append((state_vector, history, history_mask, taken_action, scaled_return))
+    return large_samples
 
+
+def test_large_gradient_is_clipped_to_the_cap():
+    large_samples = dealt_large_return_samples()
     net = seeded_net()
     _, norm_before_clip = learner_step(net, control_optimizer(net), large_samples)
 
@@ -1112,6 +1121,53 @@ def test_old_gradients_are_cleared_before_an_update():
 
     # Same weights and same batch, so the same gradient: the leftover had no effect.
     assert stale_norm == pytest.approx(clean_norm, rel=STALE_GRADIENT_TOLERANCE)
+
+
+def test_a_batch_in_parts_makes_the_same_update_as_the_whole_batch():
+    # catches: the parts averaged as if they were equal in size, gradients cleared or clipped
+    # part by part, a part left out, the wrong loss reported, and backward() called only after the
+    # last part, which gives the right gradient but saves no memory.
+    # Large returns, so clipping changes the gradient and clipping at the wrong moment shows.
+    samples = dealt_large_return_samples()
+    # The last part gets one sample: the most uneven split there is.
+    samples_per_backward = (len(samples) - 1) // FULL_PARTS
+    samples = samples[:samples_per_backward * FULL_PARTS + 1]
+
+    whole_net = seeded_net()
+    whole_loss, whole_norm = learner_step(whole_net, control_optimizer(whole_net), samples)
+
+    # Notes each pass through the net and each pass back, in the order they happen.
+    passes = []
+
+    def note_forward(net, inputs, q_values):
+        passes.append(("forward", len(q_values)))
+        q_values.register_hook(note_backward)
+
+    def note_backward(gradient):
+        passes.append(("backward", len(gradient)))
+
+    parts_net = seeded_net()
+    parts_net.register_forward_hook(note_forward)
+    parts_loss, parts_norm = learner_step(
+        parts_net, control_optimizer(parts_net), samples, samples_per_backward=samples_per_backward
+    )
+
+    # Every part's backward() comes right after its own forward pass.
+    expected_passes = []
+    for part_size in [samples_per_backward] * FULL_PARTS + [1]:
+        expected_passes.append(("forward", part_size))
+        expected_passes.append(("backward", part_size))
+    assert passes == expected_passes
+
+    assert whole_norm > MAX_GRAD_NORM
+    assert parts_loss == pytest.approx(whole_loss, rel=PARTS_TOLERANCE)
+    assert parts_norm == pytest.approx(whole_norm, rel=PARTS_TOLERANCE)
+    # learner_step leaves the update's gradients on the weights, so they can be compared directly.
+    for (name, parts_weight), whole_weight in zip(
+        parts_net.named_parameters(), whole_net.parameters()
+    ):
+        gap = (parts_weight.grad - whole_weight.grad).norm()
+        assert gap <= PARTS_TOLERANCE * MAX_GRAD_NORM, name
 
 
 def test_optimizer_is_built_as_named():
