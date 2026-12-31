@@ -1,0 +1,294 @@
+{
+  "gate": "Generalist gates on all six configs (stage plan generalist_explore, piece 7b)",
+  "net": "transformer",
+  "train_settings": {
+    "transformer_shape": {
+      "width": 128,
+      "num_layers": 4,
+      "num_heads": 4,
+      "feed_forward_width": 512,
+      "q_head_width": 512
+    },
+    "learning_rate": 0.0001,
+    "optimizer": "adamw",
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "samples_per_backward": 400,
+    "device": "cpu"
+  },
+  "start_checkpoint": null,
+  "seed": 10,
+  "start_loss": {
+    "samples_at_least": 12800,
+    "3p1d": {
+      "hands": 236,
+      "new_net_loss": 1.5224668979644775,
+      "always_zero_loss": 1.576908114837003,
+      "score_variance": 0.6455547240429607,
+      "passed": true
+    },
+    "4p1d": {
+      "hands": 176,
+      "new_net_loss": 1.0998485088348389,
+      "always_zero_loss": 1.139115566954224,
+      "score_variance": 0.6438680493051663,
+      "passed": true
+    },
+    "5p1d": {
+      "hands": 158,
+      "new_net_loss": 0.8588705658912659,
+      "always_zero_loss": 0.890456884453454,
+      "score_variance": 0.5849735787587826,
+      "passed": true
+    },
+    "6p2d": {
+      "hands": 81,
+      "new_net_loss": 0.7314021587371826,
+      "always_zero_loss": 0.7583179297597042,
+      "score_variance": 0.5404826415107233,
+      "passed": true
+    },
+    "7p2d": {
+      "hands": 78,
+      "new_net_loss": 0.6389511227607727,
+      "always_zero_loss": 0.6618327676643011,
+      "score_variance": 0.49695818225316424,
+      "passed": true
+    },
+    "8p2d": {
+      "hands": 73,
+      "new_net_loss": 0.5583541393280029,
+      "always_zero_loss": 0.5778831946496618,
+      "score_variance": 0.45229649009568756,
+      "passed": true
+    },
+    "passed": true
+  },
+  "decoded_rows": {
+    "3p1d": {
+      "hand_stream": "train:10:3:0",
+      "turn_index": 13,
+      "from_row": {
+        "hand": "3♥ 5♣ 5♥ 6♣ 7♣ 7♦ 9♠ 9♣ 10♣ J♣ Q♥ K♣ K♦ 2♠",
+        "unseen": "3♣ 4♣ 4♥ 6♠ 6♦ 6♥ 7♠ 7♥ 8♠ 8♣ 8♦ 8♥ 9♦ 9♥ 10♠ J♠ J♦ J♥ Q♠ 2♥",
+        "to_beat": "10♦ 10♥",
+        "last_moves": "+0: pass, +1: pass, +2: 10♦ 10♥",
+        "cards_left": "+0: 14, +1: 11, +2: 8",
+        "played": "K♣ K♦",
+        "score": 1.0
+      },
+      "from_game": {
+        "hand": "3♥ 5♣ 5♥ 6♣ 7♣ 7♦ 9♠ 9♣ 10♣ J♣ Q♥ K♣ K♦ 2♠",
+        "unseen": "3♣ 4♣ 4♥ 6♠ 6♦ 6♥ 7♠ 7♥ 8♠ 8♣ 8♦ 8♥ 9♦ 9♥ 10♠ J♠ J♦ J♥ Q♠ 2♥",
+        "to_beat": "10♦ 10♥",
+        "last_moves": "+0: pass, +1: pass, +2: 10♦ 10♥",
+        "cards_left": "+0: 14, +1: 11, +2: 8",
+        "played": "K♣ K♦",
+        "score": 1.0
+      },
+      "passed": true
+    },
+    "4p1d": {
+      "hand_stream": "train:10:4:0",
+      "turn_index": 17,
+      "from_row": {
+        "hand": "3♣ 4♠ 6♦ 7♦ 8♣ 9♦ K♠ K♦ K♥ 2♣",
+        "unseen": "3♥ 4♦ 5♣ 5♥ 6♠ 6♣ 6♥ 7♠ 7♣ 7♥ 8♦ 9♠ 9♣ 10♠ 10♦ J♠ J♦ Q♠ Q♥ A♥ 2♦ 2♥",
+        "to_beat": "Q♦",
+        "last_moves": "+3: A♣ A♦, +0: pass, +1: pass, +3: Q♦",
+        "cards_left": "+0: 10, +1: 5, +2: 10, +3: 7",
+        "played": "K♠",
+        "score": 2.0
+      },
+      "from_game": {
+        "hand": "3♣ 4♠ 6♦ 7♦ 8♣ 9♦ K♠ K♦ K♥ 2♣",
+        "unseen": "3♥ 4♦ 5♣ 5♥ 6♠ 6♣ 6♥ 7♠ 7♣ 7♥ 8♦ 9♠ 9♣ 10♠ 10♦ J♠ J♦ Q♠ Q♥ A♥ 2♦ 2♥",
+        "to_beat": "Q♦",
+        "last_moves": "+3: A♣ A♦, +0: pass, +1: pass, +3: Q♦",
+        "cards_left": "+0: 10, +1: 5, +2: 10, +3: 7",
+        "played": "K♠",
+        "score": 2.0
+      },
+      "passed": true
+    },
+    "5p1d": {
+      "hand_stream": "train:10:5:0",
+      "turn_index": 26,
+      "from_row": {
+        "hand": "3♥ 5♥ 7♥ 10♦ J♣ Q♠ Q♥ A♦",
+        "unseen": "3♦ 4♠ 4♣ 5♠ 6♠ 6♣ 6♦ 7♠ 7♦ 8♠ 8♣ 8♦ 9♠ 9♣ 9♦ 9♥ 10♠ 10♣ 10♥ J♠ J♦ J♥ Q♣ K♣ K♦ A♥",
+        "to_beat": "6♥ 7♣ 8♥",
+        "last_moves": "+0: pass, +1: pass, +2: pass, +3: pass, +4: 6♥ 7♣ 8♥",
+        "cards_left": "+0: 8, +1: 5, +2: 7, +3: 9, +4: 3",
+        "played": "10♦ J♣ Q♠",
+        "score": 1.0
+      },
+      "from_game": {
+        "hand": "3♥ 5♥ 7♥ 10♦ J♣ Q♠ Q♥ A♦",
+        "unseen": "3♦ 4♠ 4♣ 5♠ 6♠ 6♣ 6♦ 7♠ 7♦ 8♠ 8♣ 8♦ 9♠ 9♣ 9♦ 9♥ 10♠ 10♣ 10♥ J♠ J♦ J♥ Q♣ K♣ K♦ A♥",
+        "to_beat": "6♥ 7♣ 8♥",
+        "last_moves": "+0: pass, +1: pass, +2: pass, +3: pass, +4: 6♥ 7♣ 8♥",
+        "cards_left": "+0: 8, +1: 5, +2: 7, +3: 9, +4: 3",
+        "played": "10♦ J♣ Q♠",
+        "score": 1.0
+      },
+      "passed": true
+    },
+    "6p2d": {
+      "hand_stream": "train:10:6:0",
+      "turn_index": 27,
+      "from_row": {
+        "hand": "4♦' 8♠' 8♦' 8♦ 10♠ 10♥ J♠ Q♠ Q♦ 2♠'",
+        "unseen": "3♠ 3♣' 3♣ 3♦' 3♦ 3♥' 3♥ 4♠' 4♠ 4♣' 4♣ 4♥' 4♥ 5♠' 5♣' 5♦' 5♦ 5♥' 5♥ 6♠' 6♠ 6♣' 6♦' 6♦ 6♥' 6♥ 7♠' 7♠ 7♣' 7♣ 7♦' 7♦ 7♥' 8♠ 8♣' 8♣ 8♥' 8♥ 9♠' 9♠ 9♣' 9♣ 9♦' 9♦ 9♥' 9♥ 10♠' 10♣' 10♣ 10♦' 10♦ 10♥' J♥ Q♠' Q♣' Q♣ Q♥ K♠' K♦' K♥' A♥ 2♣' 2♣ 2♦' 2♦",
+        "to_beat": "J♣ J♦'",
+        "last_moves": "+2: pass, +3: pass, +4: pass, +5: Q♦' Q♥', +0: pass, +5: J♣ J♦'",
+        "cards_left": "+0: 10, +1: 9, +2: 12, +3: 12, +4: 17, +5: 13",
+        "played": "Q♠ Q♦",
+        "score": 1.0
+      },
+      "from_game": {
+        "hand": "4♦' 8♠' 8♦' 8♦ 10♠ 10♥ J♠ Q♠ Q♦ 2♠'",
+        "unseen": "3♠ 3♣' 3♣ 3♦' 3♦ 3♥' 3♥ 4♠' 4♠ 4♣' 4♣ 4♥' 4♥ 5♠' 5♣' 5♦' 5♦ 5♥' 5♥ 6♠' 6♠ 6♣' 6♦' 6♦ 6♥' 6♥ 7♠' 7♠ 7♣' 7♣ 7♦' 7♦ 7♥' 8♠ 8♣' 8♣ 8♥' 8♥ 9♠' 9♠ 9♣' 9♣ 9♦' 9♦ 9♥' 9♥ 10♠' 10♣' 10♣ 10♦' 10♦ 10♥' J♥ Q♠' Q♣' Q♣ Q♥ K♠' K♦' K♥' A♥ 2♣' 2♣ 2♦' 2♦",
+        "to_beat": "J♣ J♦'",
+        "last_moves": "+2: pass, +3: pass, +4: pass, +5: Q♦' Q♥', +0: pass, +5: J♣ J♦'",
+        "cards_left": "+0: 10, +1: 9, +2: 12, +3: 12, +4: 17, +5: 13",
+        "played": "Q♠ Q♦",
+        "score": 1.0
+      },
+      "passed": true
+    },
+    "7p2d": {
+      "hand_stream": "train:10:7:0",
+      "turn_index": 11,
+      "from_row": {
+        "hand": "3♣' 4♦ 5♠' 6♣' 7♠' 8♥' 9♠' 9♥' 10♣ J♥ Q♣ A♠' 2♣ 2♦'",
+        "unseen": "3♠ 3♣ 3♦' 3♦ 3♥' 3♥ 4♠ 4♣' 4♣ 4♦' 4♥' 4♥ 5♠ 5♣' 5♣ 5♦' 5♥' 5♥ 6♠' 6♠ 6♣ 6♦' 6♦ 6♥' 6♥ 7♠ 7♣' 7♣ 7♦' 7♦ 7♥' 7♥ 8♠' 8♠ 8♣' 8♣ 8♦' 8♦ 8♥ 9♠ 9♣' 9♣ 9♦' 9♦ 9♥ 10♠' 10♠ 10♣' 10♦ 10♥' J♠' J♠ J♣' J♣ J♦' J♦ J♥' Q♠' Q♠ Q♣' Q♥' Q♥ K♠' K♠ K♣' K♦' K♦ K♥ A♠ A♣' A♦ A♥' A♥ 2♠' 2♠ 2♥' 2♥",
+        "to_beat": "Q♦' Q♦",
+        "last_moves": "+5: K♣ A♦' 2♦, +6: pass, +0: pass, +1: pass, +2: pass, +5: 10♦' 10♥, +6: Q♦' Q♦",
+        "cards_left": "+0: 14, +1: 11, +2: 11, +3: 14, +4: 14, +5: 9, +6: 12",
+        "played": "2♣ 2♦'",
+        "score": 2.0
+      },
+      "from_game": {
+        "hand": "3♣' 4♦ 5♠' 6♣' 7♠' 8♥' 9♠' 9♥' 10♣ J♥ Q♣ A♠' 2♣ 2♦'",
+        "unseen": "3♠ 3♣ 3♦' 3♦ 3♥' 3♥ 4♠ 4♣' 4♣ 4♦' 4♥' 4♥ 5♠ 5♣' 5♣ 5♦' 5♥' 5♥ 6♠' 6♠ 6♣ 6♦' 6♦ 6♥' 6♥ 7♠ 7♣' 7♣ 7♦' 7♦ 7♥' 7♥ 8♠' 8♠ 8♣' 8♣ 8♦' 8♦ 8♥ 9♠ 9♣' 9♣ 9♦' 9♦ 9♥ 10♠' 10♠ 10♣' 10♦ 10♥' J♠' J♠ J♣' J♣ J♦' J♦ J♥' Q♠' Q♠ Q♣' Q♥' Q♥ K♠' K♠ K♣' K♦' K♦ K♥ A♠ A♣' A♦ A♥' A♥ 2♠' 2♠ 2♥' 2♥",
+        "to_beat": "Q♦' Q♦",
+        "last_moves": "+5: K♣ A♦' 2♦, +6: pass, +0: pass, +1: pass, +2: pass, +5: 10♦' 10♥, +6: Q♦' Q♦",
+        "cards_left": "+0: 14, +1: 11, +2: 11, +3: 14, +4: 14, +5: 9, +6: 12",
+        "played": "2♣ 2♦'",
+        "score": 2.0
+      },
+      "passed": true
+    },
+    "8p2d": {
+      "hand_stream": "train:10:8:0",
+      "turn_index": 13,
+      "from_row": {
+        "hand": "3♥' 8♣ 8♦' 8♦ 9♠' 9♣ J♣ J♦ Q♠' Q♠ K♣ K♥ 2♣",
+        "unseen": "3♠ 3♦' 3♥ 4♠' 4♠ 4♣' 4♣ 4♦' 4♦ 4♥' 4♥ 5♠' 5♠ 5♣' 5♣ 5♦' 5♦ 5♥' 5♥ 6♠' 6♠ 6♣' 6♣ 6♦' 6♦ 6♥' 6♥ 7♠' 7♠ 7♣' 7♣ 7♦' 7♦ 7♥' 7♥ 8♠' 8♠ 8♣' 8♥' 8♥ 9♠ 9♣' 9♦' 9♦ 9♥' 9♥ 10♠' 10♠ 10♣' 10♣ 10♦' 10♦ 10♥' 10♥ J♠' J♠ J♣' J♦' J♥' J♥ Q♣' Q♣ Q♦' Q♦ Q♥' Q♥ K♠' K♠ K♣' K♦' K♦ K♥' A♠' A♠ A♦ A♥ 2♠' 2♠ 2♣'",
+        "to_beat": "3♣' 3♣",
+        "last_moves": "+3: pass, +4: pass, +5: pass, +6: 2♦' 2♦, +7: 2♥' 2♥, +2: pass, +6: pass, +7: 3♣' 3♣",
+        "cards_left": "+0: 13, +1: 13, +2: 11, +3: 13, +4: 13, +5: 13, +6: 9, +7: 7",
+        "played": "J♣ J♦",
+        "score": 1.0
+      },
+      "from_game": {
+        "hand": "3♥' 8♣ 8♦' 8♦ 9♠' 9♣ J♣ J♦ Q♠' Q♠ K♣ K♥ 2♣",
+        "unseen": "3♠ 3♦' 3♥ 4♠' 4♠ 4♣' 4♣ 4♦' 4♦ 4♥' 4♥ 5♠' 5♠ 5♣' 5♣ 5♦' 5♦ 5♥' 5♥ 6♠' 6♠ 6♣' 6♣ 6♦' 6♦ 6♥' 6♥ 7♠' 7♠ 7♣' 7♣ 7♦' 7♦ 7♥' 7♥ 8♠' 8♠ 8♣' 8♥' 8♥ 9♠ 9♣' 9♦' 9♦ 9♥' 9♥ 10♠' 10♠ 10♣' 10♣ 10♦' 10♦ 10♥' 10♥ J♠' J♠ J♣' J♦' J♥' J♥ Q♣' Q♣ Q♦' Q♦ Q♥' Q♥ K♠' K♠ K♣' K♦' K♦ K♥' A♠' A♠ A♦ A♥ 2♠' 2♠ 2♣'",
+        "to_beat": "3♣' 3♣",
+        "last_moves": "+3: pass, +4: pass, +5: pass, +6: 2♦' 2♦, +7: 2♥' 2♥, +2: pass, +6: pass, +7: 3♣' 3♣",
+        "cards_left": "+0: 13, +1: 13, +2: 11, +3: 13, +4: 13, +5: 13, +6: 9, +7: 7",
+        "played": "J♣ J♦",
+        "score": 1.0
+      },
+      "passed": true
+    }
+  },
+  "shuffled_scores": {
+    "actor_device": "cpu",
+    "loss_over_variance": 1.0039998493477966,
+    "minimum": 0.95,
+    "maximum": 1.1,
+    "updates": 150,
+    "judged_updates": 50,
+    "samples_by_config": {
+      "3p1d": 78208,
+      "4p1d": 79040,
+      "5p1d": 72907,
+      "6p2d": 85990,
+      "7p2d": 86201,
+      "8p2d": 77654
+    },
+    "passed": true
+  },
+  "shuffled_scores_fast_actors": {
+    "actor_device": "cpu",
+    "loss_over_variance": 1.003814571598161,
+    "minimum": 0.95,
+    "maximum": 1.1,
+    "updates": 150,
+    "judged_updates": 50,
+    "samples_by_config": {
+      "3p1d": 80154,
+      "4p1d": 80555,
+      "5p1d": 74189,
+      "6p2d": 84622,
+      "7p2d": 83382,
+      "8p2d": 77098
+    },
+    "passed": true
+  },
+  "old_4p1d_run": {
+    "old_commit": "70be647",
+    "hands": 5,
+    "same_hands": true,
+    "old_updates_loss_and_gradient_norm": [
+      [
+        1.2125588655471802,
+        1.804124116897583
+      ],
+      [
+        1.0925815105438232,
+        1.6162580251693726
+      ],
+      [
+        1.0239485502243042,
+        1.5897116661071777
+      ],
+      [
+        0.8859672546386719,
+        1.5489106178283691
+      ],
+      [
+        0.6840460300445557,
+        0.7688515782356262
+      ]
+    ],
+    "new_updates_loss_and_gradient_norm": [
+      [
+        1.2125588655471802,
+        1.804124116897583
+      ],
+      [
+        1.0925815105438232,
+        1.6162580251693726
+      ],
+      [
+        1.0239485502243042,
+        1.5897116661071777
+      ],
+      [
+        0.8859672546386719,
+        1.5489106178283691
+      ],
+      [
+        0.6840460300445557,
+        0.7688515782356262
+      ]
+    ],
+    "passed": true
+  },
+  "passed": true,
+  "git_commit": "d71b7388e4bb3dc3dea5bb4b3c239147569e8597",
+  "uncommitted_changes": true
+}

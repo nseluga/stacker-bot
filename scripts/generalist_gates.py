@@ -12,20 +12,29 @@ All must pass before a generalist run trains on teapot.
 3. Shuffled scores. A new net trains on all six configs while each batch's scores are dealt out again
    at random, so there is nothing to learn. The best it can do is answer the mean score every time,
    and the loss of that answer is the variance of the scores. A lower loss is a loss measured
-   wrongly, or rows that can see each other. Run twice: with the CPU actors, and with the fast actors
-   the long runs use, which score on the GPU where there is one.
+   wrongly, or rows that can see each other. A loss still well above it is a net that has not
+   learned even the mean yet, so it could not have shown a leak: that fails too. Run twice: with the
+   CPU actors, and with the fast actors the long runs use, which score on the GPU where there is one.
 4. Old 4p1d run. The code from before the generalist and today's code play the same 4p1d hands and
    train on them. Every hand and every loss must be the same.
 
+With --net transformer, gates 1 to 3 run on a new transformer at its agreed start settings (no
+transformer has trained yet, so gate 1 has no trained net to judge), and gate 4 runs as it is. Gate 2
+checks the encoder, which both nets share; how the transformer reads a row is checked in
+tests/test_transformer_net.py.
+
 Exploration only (rule 2): dev seeds >= 10, no sealed deals.
 
-Run from the repo root, on the laptop (a few minutes) or on teapot:
+Run from the repo root, on the laptop (a few minutes; about 20 for the transformer) or on teapot:
     PYTHONPATH=src .venv/bin/python scripts/generalist_gates.py
+    PYTHONPATH=src .venv/bin/python scripts/generalist_gates.py --net transformer
 Trains in fresh folders under scratch/ (gitignored), so runs/ is untouched. Writes
-results/generalist_explore/checks/generalist_gates_fast_actor.json; the pilot's record, made before the
-fast actors dealt all six configs, is generalist_gates.json beside it. Exits 1 if a gate fails.
+results/generalist_explore/checks/generalist_gates_fast_actor.json, or generalist_gates_transformer.json
+for the transformer; the pilot's record, made before the fast actors dealt all six configs, is
+generalist_gates.json beside it. Exits 1 if a gate fails.
 """
 
+import argparse
 import hashlib
 import json
 import os
@@ -95,7 +104,13 @@ OLD_RUN_SAMPLES_PER_UPDATE = 640
 # Hands each fast actor keeps in play, as in the long runs.
 LONG_RUN_ACTOR_HANDS = 16
 
-RESULTS_PATH = REPO_ROOT / "results/generalist_explore/checks/generalist_gates_fast_actor.json"
+# The shuffled-scores loss must end at most this far above the variance. The MLP ends at 1.005 to
+# 1.008 of it; a net that has only begun to train sits far higher.
+SHUFFLE_MAX_RATIO = 1.10
+
+CHECKS_DIR = REPO_ROOT / "results/generalist_explore/checks"
+MLP_RESULTS_PATH = CHECKS_DIR / "generalist_gates_fast_actor.json"
+TRANSFORMER_RESULTS_PATH = CHECKS_DIR / "generalist_gates_transformer.json"
 
 
 def loss_on(net, samples):
@@ -108,15 +123,21 @@ def loss_on(net, samples):
 def start_loss_gate(start_net, new_net, history_window):
     """
     Gate 1: the first loss of a new net and of the 300M net, config by config.
-    start_net: the 300M net. new_net: a QNet of the same sizes with random weights.
-    history_window: int, the 300M net's history length.
+    start_net: the 300M net, or None to judge the new net alone, which then plays the hands too.
+    new_net: a QNet or a TransformerNet with random weights.
+    history_window: int, the history length of the net that plays.
     Returns the gate's record, a dict with "passed".
     """
-    record = {"samples_at_least": START_LOSS_SAMPLES, "range_4p1d": START_LOSS_RANGE}
+    record = {"samples_at_least": START_LOSS_SAMPLES}
+    # The 300M net plays the hands, as it will at the start of the pilot.
+    if start_net is None:
+        playing_net = new_net
+    else:
+        playing_net = start_net
+        record["range_4p1d"] = START_LOSS_RANGE
     passed = True
     for num_players in CONFIGS:
-        # The 300M net plays the hands, as it will at the start of the pilot. Both nets are scored
-        # on the same samples.
+        # Both nets are scored on the same samples.
         samples = []
         hand_index = 0
         while len(samples) < START_LOSS_SAMPLES:
@@ -124,7 +145,7 @@ def start_loss_gate(start_net, new_net, history_window):
             hand_rng = random.Random(hand_stream_name(GATE_SEED, num_players, hand_index))
             state = new_hand(num_players, hand_rng)
             hand_samples, _ = self_play_hand(
-                state, start_net, EPSILON, hand_rng, history_window=history_window
+                state, playing_net, EPSILON, hand_rng, history_window=history_window
             )
             samples.extend(hand_samples)
             hand_index += 1
@@ -135,23 +156,25 @@ def start_loss_gate(start_net, new_net, history_window):
             scores.append(sample[4])
             squared_scores.append(sample[4] ** 2)
         new_net_loss = loss_on(new_net, samples)
-        start_net_loss = loss_on(start_net, samples)
         always_zero_loss = float(np.mean(squared_scores))
 
         config_passed = abs(new_net_loss - always_zero_loss) < NEW_NET_LOSS_TOLERANCE
-        if num_players == TRAINED_CONFIG:
-            lowest, highest = START_LOSS_RANGE
-            config_passed = config_passed and lowest <= start_net_loss <= highest
-        passed = passed and config_passed
-        record[config_name(num_players)] = {
+        config_record = {
             "hands": hand_index,
             "new_net_loss": new_net_loss,
             "always_zero_loss": always_zero_loss,
-            "start_net_loss": start_net_loss,
             # The loss of always answering the mean score, to read the 300M net's loss against.
             "score_variance": float(np.var(scores)),
-            "passed": config_passed,
         }
+        if start_net is not None:
+            start_net_loss = loss_on(start_net, samples)
+            config_record["start_net_loss"] = start_net_loss
+            if num_players == TRAINED_CONFIG:
+                lowest, highest = START_LOSS_RANGE
+                config_passed = config_passed and lowest <= start_net_loss <= highest
+        config_record["passed"] = config_passed
+        passed = passed and config_passed
+        record[config_name(num_players)] = config_record
     record["passed"] = passed
     return record
 
@@ -160,7 +183,7 @@ def row_to_decode(net, num_players, history_window):
     """
     Plays dev hands until a move that is worth reading: a lap of moves behind it, a play on the table
     to beat, and a score above 0, so that a wrong seat or a lost score would show.
-    net: the QNet in every seat. num_players: 3 to 8. history_window: int, its history length.
+    net: the net in every seat. num_players: 3 to 8. history_window: int, its history length.
     Returns (hand_index, turn_index, row, trace, finish_order): which hand and which move of it, its
       training row, the hand's (seat, action) list and its finishing order.
     """
@@ -208,7 +231,7 @@ def cards_left_from_game(observation):
 def decoded_row_gate(net, num_players, history_window):
     """
     Gate 2 for one config: a training row as cards, beside the same moment of the real game.
-    net: the QNet in every seat. num_players: 3 to 8. history_window: int, its history length.
+    net: the net in every seat. num_players: 3 to 8. history_window: int, its history length.
     Returns the gate's record, a dict with "passed": True when the row and the game agree.
     """
     hand_index, turn_index, row, trace, finish_order = row_to_decode(
@@ -247,10 +270,40 @@ def decoded_row_gate(net, num_players, history_window):
     }
 
 
-def shuffle_gate(fast_actor):
+def transformer_train_settings():
+    """
+    The arguments of stacker.dmc.train for a transformer at its agreed start settings, without the
+    warmup: over a gate's few updates it would hold the learning rate near a tenth of the real one.
+    Returns a dict. The learner is on the GPU where there is one, as in the arms.
+    """
+    # Imported here and not at the top: gate 4 imports this file on the old code, which has no
+    # transformer.
+    from train_dmc import TRANSFORMER_START_SETTINGS
+
+    from stacker.dmc import TRANSFORMER_SHAPE_KEYS
+
+    shape = {}
+    for key in TRANSFORMER_SHAPE_KEYS:
+        shape[key] = TRANSFORMER_START_SETTINGS[key]
+    learner_device = "cpu"
+    if torch.cuda.is_available():
+        learner_device = "cuda"
+    return {
+        "transformer_shape": shape,
+        "learning_rate": TRANSFORMER_START_SETTINGS["lr"],
+        "optimizer": TRANSFORMER_START_SETTINGS["optimizer"],
+        "weight_decay": TRANSFORMER_START_SETTINGS["weight_decay"],
+        "max_grad_norm": TRANSFORMER_START_SETTINGS["max_grad_norm"],
+        "samples_per_backward": TRANSFORMER_START_SETTINGS["samples_per_backward"],
+        "device": learner_device,
+    }
+
+
+def shuffle_gate(fast_actor, train_settings):
     """
     Gate 3: a new net trained on all six configs, scores shuffled inside every batch.
     fast_actor: True plays the hands with fast actors, False with actor_loop on the CPU.
+    train_settings: dict, more arguments of stacker.dmc.train; {} trains the control MLP.
     Returns the gate's record, a dict with "passed".
     """
     SCRATCH_DIR.mkdir(exist_ok=True)
@@ -271,6 +324,7 @@ def shuffle_gate(fast_actor):
         fast_actor=fast_actor,
         actor_hands=LONG_RUN_ACTOR_HANDS,
         actor_devices=(actor_device,),
+        **train_settings,
     )
     log_lines = []
     with open(run_dir / "log.jsonl") as log_file:
@@ -294,10 +348,12 @@ def shuffle_gate(fast_actor):
         "actor_device": actor_device,
         "loss_over_variance": ratio,
         "minimum": SHUFFLE_MIN_RATIO,
+        "maximum": SHUFFLE_MAX_RATIO,
         "updates": SHUFFLE_UPDATES,
         "judged_updates": SHUFFLE_JUDGED_UPDATES,
         "samples_by_config": samples_by_config,
-        "passed": ratio >= SHUFFLE_MIN_RATIO and min(samples_by_config.values()) > 0,
+        "passed": SHUFFLE_MIN_RATIO <= ratio <= SHUFFLE_MAX_RATIO
+        and min(samples_by_config.values()) > 0,
     }
 
 
@@ -390,33 +446,65 @@ def old_run_gate():
 
 
 def main():
+    # Here and not at the top for the same reason as in transformer_train_settings.
+    from stacker.dmc import NET_MLP, NET_TRANSFORMER, build_net
+
+    parser = argparse.ArgumentParser(description="The generalist's slow gates.")
+    parser.add_argument(
+        "--net",
+        choices=(NET_MLP, NET_TRANSFORMER),
+        default=NET_MLP,
+        help="the kind of net gates 1 to 3 run on",
+    )
+    net_kind = parser.parse_args().net
+
     # Read before the gates run, so the record names the code they ran on.
     commit, uncommitted_changes = git_state()
-    with open(START_CHECKPOINT.parent / "config.json") as file:
-        start_config = json.load(file)
-    start_net, history_window = load_checkpoint_net(START_CHECKPOINT, start_config)
-    torch.manual_seed(GATE_SEED)
-    new_net = QNet(
-        width=start_config["width"],
-        hidden_layers=start_config["hidden_layers"],
-        history_hidden=start_config["history_hidden"],
-    )
+    if net_kind == NET_TRANSFORMER:
+        train_settings = transformer_train_settings()
+        start_net = None
+        torch.manual_seed(GATE_SEED)
+        new_net, history_window = build_net(
+            {
+                "net": NET_TRANSFORMER,
+                "history_window": HISTORY_WINDOW,
+                **train_settings["transformer_shape"],
+            }
+        )
+        playing_net = new_net
+        start_checkpoint = None
+        results_path = TRANSFORMER_RESULTS_PATH
+    else:
+        train_settings = {}
+        with open(START_CHECKPOINT.parent / "config.json") as file:
+            start_config = json.load(file)
+        start_net, history_window = load_checkpoint_net(START_CHECKPOINT, start_config)
+        torch.manual_seed(GATE_SEED)
+        new_net = QNet(
+            width=start_config["width"],
+            hidden_layers=start_config["hidden_layers"],
+            history_hidden=start_config["history_hidden"],
+        )
+        playing_net = start_net
+        start_checkpoint = str(START_CHECKPOINT.relative_to(REPO_ROOT))
+        results_path = MLP_RESULTS_PATH
 
     start_loss = start_loss_gate(start_net, new_net, history_window)
     for num_players in CONFIGS:
         losses = start_loss[config_name(num_players)]
         print(
             f"{config_name(num_players)} start loss: new net {losses['new_net_loss']:.3f} "
-            f"(always answering 0: {losses['always_zero_loss']:.3f}), "
-            f"300M net {losses['start_net_loss']:.3f} "
-            f"(score variance: {losses['score_variance']:.3f})"
+            f"(always answering 0: {losses['always_zero_loss']:.3f}; "
+            f"score variance: {losses['score_variance']:.3f})"
         )
+        if start_net is not None:
+            print(f"{config_name(num_players)} start loss: 300M net {losses['start_net_loss']:.3f}")
     print(f"start loss passed: {start_loss['passed']}")
 
     decoded_rows = {}
     decoded_passed = True
     for num_players in CONFIGS:
-        decoded_row = decoded_row_gate(start_net, num_players, history_window)
+        decoded_row = decoded_row_gate(playing_net, num_players, history_window)
         decoded_rows[config_name(num_players)] = decoded_row
         decoded_passed = decoded_passed and decoded_row["passed"]
         for field in decoded_row["from_row"]:
@@ -425,10 +513,10 @@ def main():
             print(f"  from the game: {decoded_row['from_game'][field]}")
     print(f"rows as cards passed: {decoded_passed}")
 
-    shuffle = shuffle_gate(fast_actor=False)
+    shuffle = shuffle_gate(fast_actor=False, train_settings=train_settings)
     print(f"shuffled loss / variance: {shuffle['loss_over_variance']:.3f}")
     print(f"shuffled scores passed: {shuffle['passed']}")
-    fast_shuffle = shuffle_gate(fast_actor=True)
+    fast_shuffle = shuffle_gate(fast_actor=True, train_settings=train_settings)
     print(
         f"shuffled loss / variance, fast actors on {fast_shuffle['actor_device']}: "
         f"{fast_shuffle['loss_over_variance']:.3f}"
@@ -442,7 +530,9 @@ def main():
     passed = start_loss["passed"] and decoded_passed and shuffles_passed and old_run["passed"]
     record = {
         "gate": "Generalist gates on all six configs (stage plan generalist_explore, piece 7b)",
-        "start_checkpoint": str(START_CHECKPOINT.relative_to(REPO_ROOT)),
+        "net": net_kind,
+        "train_settings": train_settings,
+        "start_checkpoint": start_checkpoint,
         "seed": GATE_SEED,
         "start_loss": start_loss,
         "decoded_rows": decoded_rows,
@@ -453,10 +543,10 @@ def main():
         "git_commit": commit,
         "uncommitted_changes": uncommitted_changes,
     }
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(RESULTS_PATH, "w") as file:
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(results_path, "w") as file:
         json.dump(record, file, indent=2, ensure_ascii=False)
-    print(f"wrote {RESULTS_PATH}")
+    print(f"wrote {results_path}")
     if not passed:
         sys.exit(1)
 
