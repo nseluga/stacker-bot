@@ -38,6 +38,7 @@ html:root .home #fold-setup .seg span { min-height: 42px; font-size: 1.1rem; }
 
 /* ---- The other ways to play ---- */
 .seatnote { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 0; padding: 8px 8px 8px 16px; border-radius: 18px; color: var(--mute); font-size: .92rem; text-wrap: balance; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); }
+.seatnote .btn { flex: none; } /* the longer notes squeezed it until its word sat off-centre */
 .bigplay ~ .ptiles { margin-top: 14px; }
 .ptiles > :only-child { grid-column: 1 / -1; }
 a.bigplay { text-decoration: none; }
