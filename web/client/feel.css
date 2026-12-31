@@ -50,3 +50,36 @@
   100% { transform: translate(-50%, -50%) translate(var(--wx), var(--wy)) rotate(0deg) scale(.3); opacity: .01; }
 }
 @keyframes gotit { 30% { transform: translateY(1px) scale(1.12, .92); } 60% { transform: translateY(-5px) scale(.96, 1.07); } 100% { transform: none; } }
+
+/* ---- look: the default Patio theme ---- */
+@media (max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
+  /* cards: the paper is the svg's own background, so it can have a highlight; decks with art keep theirs */
+  html:not([data-skin]) .card:not(.themed, .back) { border-radius: 11% / 8%; background: linear-gradient(155deg, #fffaf0 0 16%, #f3ead8 16.5% 88%, #eadfc9 88.5%); }
+  html:not([data-skin]) .card:not(.themed, .back) .cf { fill: none; }
+  html:not([data-skin]) .card :is(.cf, .rim) { rx: 7px; }
+  html:not([data-skin]) .card:not(.selected) .cf { stroke: #56434a; stroke-width: 2.2; }
+  html:not([data-skin]) .card:not(.small, .back) { box-shadow: 0 2.5px 0 #56434a; }
+  html:not([data-skin]) .play .card { filter: none; box-shadow: 0 2.5px 0 #56434a, 0 6px 5px rgba(20, 8, 12, .38); }
+
+  /* buttons: a solid edge under them that the press takes away */
+  html:root:not([data-skin]) .tablecol .actions .btn { --edge: #7a4a22; border: 2.5px solid var(--edge); border-radius: 16px; box-shadow: inset 0 2.5px 0 rgba(255, 255, 255, .42), 0 4px 0 var(--edge); }
+  html:root:not([data-skin]) .tablecol .actions .btn.ghost { --edge: #2a1a20; background: #5b444b; box-shadow: inset 0 2.5px 0 rgba(255, 255, 255, .16), 0 4px 0 var(--edge); }
+  html:root:not([data-skin]) .tablecol .actions .btn:active:not(:disabled) { translate: 0 4px; scale: 1; box-shadow: inset 0 2.5px 0 rgba(255, 255, 255, .3), 0 0 0 var(--edge); }
+
+  /* the round and small buttons, the last-move chip and the count chips: the same, smaller */
+  html:root:not([data-skin]) .tablecol .mchat, html:root:not([data-skin]) .mbar :is(.mexit, .mgear, .mlast) { background: #4b3840; border: 2.5px solid #2a1a20; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .16), 0 3px 0 #2a1a20; }
+  html:root:not([data-skin]) .tablecol .mchat:active, html:root:not([data-skin]) .mbar :is(.mexit, .mgear, .mlast):active { translate: 0 3px; scale: 1; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .1), 0 0 0 #2a1a20; }
+  /* queued moves: a pass is a small chip, the way out is a small round button, both like the ones above */
+  html:not([data-skin]) .handtop .premoves { padding: 3px 3px 6px; }
+  html:not([data-skin]) .premoves .pm small { color: #f3ead8; opacity: 1; }
+  html:not([data-skin]) .premoves .pm.pass em { padding: .3rem .6rem; border-radius: 10px; color: #f3ead8; }
+  html:not([data-skin]) .premoves :is(.pmx, .pm.pass em) { background: #5b444b; border: 2px solid #2a1a20; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .16), 0 2.5px 0 #2a1a20; }
+  html:not([data-skin]) .premoves .pmx { color: #f3ead8; }
+  /* your clock: a thick tube with a shine along the top */
+  html:not([data-skin]) .handtop > .turnbar { box-shadow: none; background: #2f2228 content-box; }
+  html:root:not([data-skin]) .turnbar i { box-shadow: 0 0 0 2.5px #2a1a20, 0 3px 0 2.5px #2a1a20; }
+  html:not([data-skin]) .turnbar u { box-shadow: inset 0 3px 0 rgba(255, 255, 255, .35), inset 0 -3px 0 rgba(90, 40, 20, .25); }
+  /* table: one flat shape, one highlight, one shadow */
+  html:not([data-skin]) .tablecol .disc { background: radial-gradient(60% 34% at 40% 17%, rgba(255, 226, 184, .13) 0 98%, transparent), #3a2f33; border: 8px solid #7d5236;
+    box-shadow: inset 0 0 0 3px #3f2719, inset 0 -14px 0 rgba(20, 8, 12, .22), 0 0 0 3px #3f2719, 0 9px 0 3px #2c1a13, 0 22px 26px rgba(20, 8, 12, .4); }
+}
