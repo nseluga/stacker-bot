@@ -94,9 +94,10 @@ from stacker.net import (
     placement_loss,
     q_loss,
 )
+from stacker.transformer_net import TransformerNet
 
 # Cap on the length of the whole gradient in one update. DouZero's default (--max_grad_norm 40.,
-# douzero/dmc/arguments.py); decision log 2026-11-12, loop control.
+# douzero/dmc/arguments.py); decision log 2026-11-12, loop control. A run can name another cap.
 MAX_GRAD_NORM = 40.0
 
 # The control loop settings are DouZero's code defaults (douzero/dmc/arguments.py); decision log
@@ -129,9 +130,14 @@ RMSPROP_MOMENTUM = 0.0
 CONTROL_OPTIMIZER = "rmsprop"
 # Adam, the optimizer arm (decision log 2026-11-22, Arms: Adam): PyTorch's defaults. How much of
 # the running averages of the gradient and of its square is kept each step, and the small number
-# added to the square root so a step never divides by zero. No weight decay.
+# added to the square root so a step never divides by zero. AdamW, the transformer's optimizer, uses
+# the same two and adds weight decay, which each run sets (NO_WEIGHT_DECAY for the others).
 ADAM_BETAS = (0.9, 0.999)
 ADAM_EPS = 1e-8
+NO_WEIGHT_DECAY = 0.0
+# AdamW decays the weights with at least this many dimensions: the matrices and embedding tables.
+# Biases, LayerNorm gains and the two single learned vectors have one, and are left alone.
+MIN_DIMS_TO_DECAY = 2
 # The learning-rate ramp's first step, as a share of the full rate (decision log 2026-12-24, ExIt
 # arm; Strehl 2026 restarts from roughly 10%).
 RAMP_START_SHARE = 0.1
@@ -202,6 +208,19 @@ CONTROL_NET_CONFIG = {
     "history_hidden": DEFAULT_HISTORY_HIDDEN,
     "history_window": HISTORY_WINDOW,
 }
+# The two kinds of net a run can train, named by the config key "net". Only a transformer's config
+# has the key: every config without it, older ones included, is an MLP.
+NET_MLP = "mlp"
+NET_TRANSFORMER = "transformer"
+# The config keys that set a transformer's sizes, named like TransformerNet's arguments. Its window
+# is under history_window, as for the MLP.
+TRANSFORMER_SHAPE_KEYS = (
+    "width",
+    "num_layers",
+    "num_heads",
+    "feed_forward_width",
+    "q_head_width",
+)
 
 
 def choose_action_with_scores(q_net, decision, epsilon, rng):
@@ -296,40 +315,69 @@ def net_config_of(config):
         return config
 
 
+def build_net(config):
+    """
+    Builds the net a run's config describes, with fresh starting weights. Training and loading both
+    build here, so a saved net is always loaded into the net it was trained as.
+    config: the run's config.json, loaded, or a dict with the same net keys. "net" names the kind.
+      A config without it is an MLP, whose sizes and window net_config_of reads.
+    Returns (net, history_window): a QNet or a TransformerNet on the CPU, and the number of history
+      moves its decisions must be encoded with.
+    Raises ValueError for an unknown kind.
+    """
+    net_kind = config.get("net", NET_MLP)
+    if net_kind == NET_TRANSFORMER:
+        # The window also sets the size of the net's table of move ages.
+        history_window = config["history_window"]
+        net = TransformerNet(
+            width=config["width"],
+            num_layers=config["num_layers"],
+            num_heads=config["num_heads"],
+            feed_forward_width=config["feed_forward_width"],
+            q_head_width=config["q_head_width"],
+            window=history_window,
+        )
+    elif net_kind == NET_MLP:
+        # The head is read from the run's own config: only a classifier or match run has the key,
+        # so any other run, older ones included, is an mse net. The oracle width is read the same
+        # way: only an oracle arm's config has oracle_ranks. The blend is only in a match net's
+        # config. It is not in the saved weights, so it must come from here; QNet refuses a match
+        # head without one.
+        net_config = net_config_of(config)
+        history_window = net_config["history_window"]
+        net = QNet(
+            width=net_config["width"],
+            hidden_layers=net_config["hidden_layers"],
+            history_hidden=net_config["history_hidden"],
+            head=config.get("head", HEAD_MSE),
+            oracle_dim=oracle_dim_of(oracle_ranks_of(config)),
+            match_blend=config.get("match_blend"),
+        )
+    else:
+        raise ValueError(f'net must be "{NET_MLP}" or "{NET_TRANSFORMER}", got {net_kind!r}')
+    return net, history_window
+
+
 def load_checkpoint_net(path, config):
     """
     Builds the net a checkpoint file holds, at the sizes its run used, ready to play.
-    path: a checkpoint_<updates done>.pt written by stacker.dmc.train (a QNet state_dict).
-    config: the run's config.json, loaded; net_config_of reads its sizes and window.
-    Returns (net, history_window): a QNet on the CPU, in eval mode, and the number of history
+    path: a checkpoint_<updates done>.pt written by stacker.dmc.train (a net's state_dict).
+    config: the run's config.json, loaded; build_net reads the net's kind, sizes and window.
+    Returns (net, history_window): the net on the CPU, in eval mode, and the number of history
       moves its decisions must be encoded with.
     """
-    net_config = net_config_of(config)
-
-    # A size that does not match the saved weights makes load_state_dict raise, so a wrong size
-    # fails loudly. A wrong window would not (the LSTM reads any number of rows), which is why
-    # the window is returned from the same config instead of left to a default.
-    # The head is read from the run's own config: only a classifier run has the key, so any
-    # other run, older ones included, is an mse net. A wrong head also fails loudly, since the
-    # last layer's size (1 or 3 outputs) would not match the saved weights. The oracle width is
-    # read the same way: only an oracle arm's config has oracle_ranks, and a wrong width fails
-    # on the first layer's size. The blend is only in a match net's config. It is not in the saved
-    # weights, so it must come from here; QNet refuses a match head without one.
-    net = QNet(
-        width=net_config["width"],
-        hidden_layers=net_config["hidden_layers"],
-        history_hidden=net_config["history_hidden"],
-        head=config.get("head", HEAD_MSE),
-        oracle_dim=oracle_dim_of(oracle_ranks_of(config)),
-        match_blend=config.get("match_blend"),
-    )
+    # A kind, size, head or oracle width that does not match the saved weights makes load_state_dict
+    # raise, so it fails loudly. A wrong window would not in the MLP (the LSTM reads any number of
+    # rows), nor a wrong number of heads in the transformer (they split the same matrices). Both
+    # come from the run's own config instead of a default.
+    net, history_window = build_net(config)
     # map_location: a checkpoint is saved from the CPU copy, but loading must not depend on it.
     # weights_only: the file holds tensors only, so torch refuses to run any code stored in it.
     net.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
     # Eval mode turns off anything that behaves differently in training (dropout, batch
-    # statistics). QNet has none today; this keeps evaluation right if one is added.
+    # statistics). Neither net has any today; this keeps evaluation right if one is added.
     net.eval()
-    return net, net_config["history_window"]
+    return net, history_window
 
 
 def checkpoint_agent(net, history_window, observation, actions, rng):
@@ -833,7 +881,12 @@ class ReusePool:
 
 
 def learner_step(
-    q_net, optimizer, samples, win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT, samples_per_backward=None
+    q_net,
+    optimizer,
+    samples,
+    win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT,
+    samples_per_backward=None,
+    max_grad_norm=MAX_GRAD_NORM,
 ):
     """
     Updates q_net once from one batch of samples (spec part 9, equations 10-11).
@@ -845,6 +898,7 @@ def learner_step(
     samples_per_backward: int >= 1, how many samples go through the net at once (gradient
       accumulation). It lowers the memory an update needs and leaves the update the same up to
       float rounding. None sends the whole batch through at once.
+    max_grad_norm: float, the cap on the length of the whole gradient (equation 11).
     Returns (loss, gradient_norm), both floats: the loss on this batch before the update (the
       mean squared error for an mse head, the cross-entropy for a classifier head, the three
       squared errors added for a match head), and the length of the gradient before clipping.
@@ -905,24 +959,34 @@ def learner_step(
         batch_loss += float(loss.detach()) * share_of_batch
 
     # Equation 11: treat all the weights' gradients as one long vector. If it is longer than
-    # MAX_GRAD_NORM, every gradient is scaled by the same factor so the length is exactly
-    # MAX_GRAD_NORM: the direction is kept and one odd batch cannot cause a huge step. The call
+    # max_grad_norm, every gradient is scaled by the same factor so the length is exactly
+    # max_grad_norm: the direction is kept and one odd batch cannot cause a huge step. The call
     # returns the length it measured before scaling. It runs once, on the whole batch's gradient.
-    gradient_norm = torch.nn.utils.clip_grad_norm_(q_net.parameters(), MAX_GRAD_NORM)
+    gradient_norm = torch.nn.utils.clip_grad_norm_(q_net.parameters(), max_grad_norm)
     optimizer.step()
     return batch_loss, float(gradient_norm)
 
 
-def build_optimizer(q_net, optimizer=CONTROL_OPTIMIZER, learning_rate=LEARNING_RATE):
+def build_optimizer(
+    q_net,
+    optimizer=CONTROL_OPTIMIZER,
+    learning_rate=LEARNING_RATE,
+    weight_decay=NO_WEIGHT_DECAY,
+):
     """
     Builds the optimizer a run names, over q_net's weights (spec part 17).
-    q_net: a QNet, already on the device it trains on: the optimizer keeps running averages per
-      weight and creates them where the weights are.
-    optimizer: "rmsprop" (the control) or "adam" (the optimizer arm).
-    learning_rate: the step size, for either optimizer.
-    Returns a torch optimizer. Every setting but the rate is a constant of this file.
-    Raises ValueError for any other name, so a typo cannot quietly train the control.
+    q_net: a QNet or a TransformerNet, already on the device it trains on: the optimizer keeps
+      running averages per weight and creates them where the weights are.
+    optimizer: "rmsprop" (the control), "adam" (the optimizer arm) or "adamw" (the transformer).
+    learning_rate: the step size, for any of them.
+    weight_decay: "adamw" only. Each update first shrinks the matrices and embedding tables by
+      learning_rate * weight_decay of their size (decision log 2026-12-30, weight decay).
+    Returns a torch optimizer. Every other setting is a constant of this file.
+    Raises ValueError for any other name, so a typo cannot quietly train the control, and for a
+    weight decay with an optimizer that has none.
     """
+    if optimizer != "adamw" and weight_decay != NO_WEIGHT_DECAY:
+        raise ValueError(f"weight_decay needs the adamw optimizer, got {optimizer!r}")
     if optimizer == "rmsprop":
         return torch.optim.RMSprop(
             q_net.parameters(),
@@ -935,7 +999,26 @@ def build_optimizer(q_net, optimizer=CONTROL_OPTIMIZER, learning_rate=LEARNING_R
         return torch.optim.Adam(
             q_net.parameters(), lr=learning_rate, betas=ADAM_BETAS, eps=ADAM_EPS
         )
-    raise ValueError(f'optimizer must be "rmsprop" or "adam", got {optimizer!r}')
+    if optimizer == "adamw":
+        # Decay pulls a weight toward 0. In a matrix or an embedding table that keeps the net from
+        # leaning on a few large weights. Biases, LayerNorm gains and single learned vectors only
+        # shift or scale what passes through, so they are left alone. They all have one axis.
+        decayed_weights = []
+        other_weights = []
+        for weights in q_net.parameters():
+            if weights.dim() >= MIN_DIMS_TO_DECAY:
+                decayed_weights.append(weights)
+            else:
+                other_weights.append(weights)
+        # The decayed group is first: train reads the decay back from it.
+        weight_groups = [
+            {"params": decayed_weights, "weight_decay": weight_decay},
+            {"params": other_weights, "weight_decay": NO_WEIGHT_DECAY},
+        ]
+        return torch.optim.AdamW(
+            weight_groups, lr=learning_rate, betas=ADAM_BETAS, eps=ADAM_EPS
+        )
+    raise ValueError(f'optimizer must be "rmsprop", "adam" or "adamw", got {optimizer!r}')
 
 
 def optimizer_file_of(checkpoint_path):
@@ -1461,6 +1544,10 @@ def train(
     match_blend=None,
     win_loss_weight=DEFAULT_WIN_LOSS_WEIGHT,
     mixed_configs=False,
+    transformer_shape=None,
+    weight_decay=NO_WEIGHT_DECAY,
+    max_grad_norm=MAX_GRAD_NORM,
+    samples_per_backward=None,
 ):
     """
     Runs the training loop with actors in their own processes (spec parts 7-9 and 12).
@@ -1468,7 +1555,7 @@ def train(
       repeatable bit for bit: which actor's hand reaches the queue first depends on timing.
     num_actors: how many actor processes to start.
     run_dir: path of the run's directory, created if missing. It gets log.jsonl, one line per
-      update, and checkpoint_<updates done>.pt files, each a QNet state_dict held on the CPU,
+      update, and checkpoint_<updates done>.pt files, each a net's state_dict held on the CPU,
       so it loads on a machine with no GPU. checkpoint_000000.pt is the net before any
       update: random weights, or θ₀ for a best response.
       Beside each later checkpoint it gets optimizer_<updates done>.pt: the running averages the
@@ -1483,9 +1570,11 @@ def train(
     shuffle_control: True runs the label-shuffle control: every batch goes through
       shuffle_returns before its update. False (a normal run) leaves the batches alone.
     The rest are what the exploration arms vary (spec parts 16-17); the defaults are the control.
-    learning_rate, optimizer: the step size and "rmsprop" or "adam", passed to build_optimizer.
+    learning_rate, optimizer, weight_decay: the step size, "rmsprop", "adam" or "adamw", and the
+      decay for "adamw", passed to build_optimizer.
     epsilon: probability that an actor plays a random action on a turn with a choice.
-    width, hidden_layers, history_hidden: the net's sizes, passed to QNet for both nets.
+    width, hidden_layers, history_hidden: the MLP's sizes, for both nets. Not read for a
+      transformer.
     history_window: moves of history the actors encode each decision with (0 = none).
     head: the net's output head, HEAD_MSE, HEAD_CLASSIFIER (spec part 18) or HEAD_MATCH, for both
       nets. The actors' nets are copies of these, so they carry it too; learner_step picks the loss
@@ -1552,6 +1641,12 @@ def train(
       refused with heuristic_chair, fixed_policy, oracle_ranks, exit_arm and a match net. False is
       4p1d only.
       Each log line has samples_by_config: how many samples of each config were trained on so far.
+    transformer_shape: None trains the MLP. Otherwise a dict with TRANSFORMER_SHAPE_KEYS: both nets
+      are transformers of those sizes that read history_window moves. Only self-play has been built
+      for it, with either kind of actor and from either start, so it is refused with the classifier
+      and match heads, heuristic_chair, fixed_policy, oracle_ranks and exit_arm.
+    max_grad_norm, samples_per_backward: the gradient's cap and how many samples go through the net
+      at once, passed to learner_step for every update, the extra reuse updates included.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1595,7 +1690,13 @@ def train(
             raise ValueError("mixed_configs runs on plain self-play only")
         if exit_arm or head == HEAD_MATCH:
             raise ValueError("mixed_configs runs without exit_arm and the match head")
-    oracle_dim = oracle_dim_of(oracle_ranks)
+    # The transformer has one output and no oracle input, and these arms were built on the MLP. Run
+    # with it, they would train a plain MLP or a plain transformer under the arm's name.
+    if transformer_shape is not None:
+        if head != HEAD_MSE or len(oracle_ranks) > 0:
+            raise ValueError("a transformer has the mse head and no oracle input")
+        if heuristic_chair or fixed_policy is not None or exit_arm:
+            raise ValueError("a transformer trains on plain self-play only")
 
     # Built once here, before any actor starts: a frozen checkpoint that cannot be read fails
     # now, and every actor plays the same shared-memory net (fixed_policy_agent).
@@ -1603,18 +1704,28 @@ def train(
     if fixed_policy is not None:
         frozen_agent = fixed_policy_agent(fixed_policy)
 
-    # QNet() draws its starting weights from torch's global random stream, so seeding that
+    # What build_net reads, under the names a run's config.json uses.
+    if transformer_shape is None:
+        net_config = {
+            "net": NET_MLP,
+            "width": width,
+            "hidden_layers": hidden_layers,
+            "history_hidden": history_hidden,
+            "history_window": history_window,
+            "head": head,
+            "oracle_ranks": oracle_ranks,
+            "match_blend": match_blend,
+        }
+    else:
+        net_config = {"net": NET_TRANSFORMER, "history_window": history_window}
+        for key in TRANSFORMER_SHAPE_KEYS:
+            net_config[key] = transformer_shape[key]
+
+    # Both nets draw their starting weights from torch's global random stream, so seeding that
     # stream first fixes them. The net is built on the CPU whatever the device: a GPU has its
     # own random stream, and weights drawn there would differ from the CPU's for the same seed.
     torch.manual_seed(seed)
-    q_net = QNet(
-        width=width,
-        hidden_layers=hidden_layers,
-        history_hidden=history_hidden,
-        head=head,
-        oracle_dim=oracle_dim,
-        match_blend=match_blend,
-    )
+    q_net, _ = build_net(net_config)
 
     # A best response (stage plan specialist, stage 2) and the ExIt arm with its control start
     # from θ₀ instead. Loaded into the learner's net before the actors' net copies it, so both
@@ -1629,6 +1740,15 @@ def train(
             raise ValueError(
                 f"start checkpoint reads {start_window} history moves; this run {history_window}"
             )
+        # The number of heads is not in the weights' sizes either: 4 heads of 32 and 8 heads of 16
+        # split the same matrices, and the loaded net would attend in a way it never trained with.
+        if transformer_shape is not None:
+            for key in TRANSFORMER_SHAPE_KEYS:
+                if start_config.get(key) != transformer_shape[key]:
+                    raise ValueError(
+                        f"start checkpoint has {key} {start_config.get(key)}; "
+                        f"this run {transformer_shape[key]}"
+                    )
         if head == HEAD_MATCH:
             # The match net has more inputs and outputs than the plain net it starts from, so the
             # weights are placed column by column. It then starts with the plain net's points values.
@@ -1639,14 +1759,7 @@ def train(
     # The actors' net: the same sizes and weights as the learner's, moved to memory that every
     # process can read. Actors get a handle to that memory, not a copy of the weights. The blend is
     # a setting and not a saved weight, so load_state_dict does not copy it: it is given again here.
-    actor_net = QNet(
-        width=width,
-        hidden_layers=hidden_layers,
-        history_hidden=history_hidden,
-        head=head,
-        oracle_dim=oracle_dim,
-        match_blend=match_blend,
-    )
+    actor_net, _ = build_net(net_config)
     actor_net.load_state_dict(q_net.state_dict())
     actor_net.share_memory()
 
@@ -1668,7 +1781,7 @@ def train(
     # created on the device too.
     q_net.to(device)
     # A local name of its own: the argument `optimizer` is the name, this is the object.
-    run_optimizer = build_optimizer(q_net, optimizer, learning_rate)
+    run_optimizer = build_optimizer(q_net, optimizer, learning_rate, weight_decay)
     # Adam sizes each weight's step from running averages of that weight's past gradients. Starting
     # with none, its first steps can be too large and undo part of what the net learned.
     # load_state_dict moves the averages to the device the weights are on.
@@ -1676,6 +1789,13 @@ def train(
         run_optimizer.load_state_dict(
             torch.load(optimizer_file_of(start_checkpoint), map_location="cpu", weights_only=True)
         )
+        # The saved file also holds the earlier run's weight decay, which has just replaced this
+        # run's. (It holds the learning rate too, but every update sets that again.)
+        loaded_decay = run_optimizer.param_groups[0]["weight_decay"]
+        if loaded_decay != weight_decay:
+            raise ValueError(
+                f"the optimizer to continue decays by {loaded_decay}; this run {weight_decay}"
+            )
 
     # The directory may exist already: the training script makes it first, to write the run's
     # config. A log in it means an earlier run, which is kept, so stop before any actor starts.
@@ -1790,7 +1910,12 @@ def train(
                 for parameter_group in run_optimizer.param_groups:
                     parameter_group["lr"] = update_learning_rate
                 loss, gradient_norm = learner_step(
-                    q_net, run_optimizer, batch, win_loss_weight=win_loss_weight
+                    q_net,
+                    run_optimizer,
+                    batch,
+                    win_loss_weight=win_loss_weight,
+                    samples_per_backward=samples_per_backward,
+                    max_grad_norm=max_grad_norm,
                 )
 
                 # Sample reuse: the fresh batch joins the pool first, so from the first update on
@@ -1803,7 +1928,12 @@ def train(
                     for _ in range(reuse_updates):
                         reuse_batch = reuse_pool.draw(samples_per_update, reuse_rng)
                         reuse_loss, reuse_gradient_norm = learner_step(
-                            q_net, run_optimizer, reuse_batch, win_loss_weight=win_loss_weight
+                            q_net,
+                            run_optimizer,
+                            reuse_batch,
+                            win_loss_weight=win_loss_weight,
+                            samples_per_backward=samples_per_backward,
+                            max_grad_norm=max_grad_norm,
                         )
                         reuse_losses.append(reuse_loss)
                         reuse_gradient_norms.append(reuse_gradient_norm)

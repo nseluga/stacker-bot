@@ -1996,3 +1996,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Huang 2019 (GPipe), arXiv 1811.06965, §2.2: "gradients from all M micro-batches are accumulated and applied to update the model parameters". Weighting a smaller last part by its share of the batch is our own arithmetic. Own measurement: one real six-config batch, laptop CPU, script not committed. Library: `ml-research/huang-2019-gpipe.md`.
 - **Limits:** GPU memory with the transformer's players is not measured yet. The speed test records it.
 - **Revisit if:** the speed test shows that 400 is slow or still does not fit, or a layer that mixes samples (batch norm) is added.
+
+## 2026-12-30 — M6 transformer weight decay skips biases, norm gains and single vectors
+- **Decision (Nate):** AdamW's weight decay applies only to weights with two axes: the matrices and the embedding tables. It skips biases, LayerNorm gains, the CLS vector and the on-table vector. This changes the stage plan's "applies to every weight". The value in the entry "2026-12-30 — M6 transformer starting sizes and weight decay" stays 0.01.
+- **Alternatives:** Decay on every weight, which is what PyTorch does if nothing is named.
+- **Rationale:** The search tries decay 0.1 at learning rate 1e-3. Over 31,250 updates, that decay alone multiplies a weight by about 0.04. A LayerNorm gain that small nearly shuts off its layer. The arm would then test shrunken norms, not weight decay.
+- **Reference:** Radford 2018 (GPT-1, technical report), §4.1: "We also employed a modified version of L2 regularization proposed in [37], with w = 0.01 on all non bias or gain weights." Library: `radford-2018-gpt1-generative-pre-training.md`. Skipping the two single vectors is our own extension: each has one axis, like a bias.
+- **Limits:** No run compares the two rules.
+- **Revisit if:** the norms of the CLS or on-table vector grow without limit in a long run.

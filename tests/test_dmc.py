@@ -30,7 +30,13 @@ The update: the loss falls on a fixed batch; one step moves every parameter; a g
 than MAX_GRAD_NORM is cut to exactly that length; gradients left from an earlier update are
 cleared first.
 The optimizer: build_optimizer gives the optimizer and the rate it was asked for, with the
-spec's other settings (part 17), and refuses a name it does not know.
+spec's other settings (part 17), and refuses a name it does not know. AdamW shrinks the weight
+matrices and leaves biases, norm gains and single learned vectors alone.
+The transformer run: a saved transformer plays the same after loading; train gives the learner and
+both kinds of actor the same transformer, and every update its clip, decay and part size; a run
+can continue from it, but not with another shape or decay.
+The transformer command line: --net transformer brings its agreed start settings, every flag reaches
+the config and train, a flag or arm of the MLP is refused, and an arm trains on as it was.
 The arm arguments: train hands its sizes to both nets, its optimizer name and rate to the
 learner, and its epsilon to every actor.
 The learning-rate ramp: the optimizer holds 10% of the rate at the first update, climbs evenly to
@@ -70,6 +76,7 @@ import pytest
 import torch
 from helpers import parse_cards
 from test_net import DEV_SEED, real_decisions, seeded_net
+from test_transformer_net import mixed_batch
 
 # scripts/ is not a package, so the folder goes on the import path for its scripts.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -88,14 +95,18 @@ from stacker.dmc import (
     LEARNING_RATE,
     MAX_GRAD_NORM,
     MOVES_PER_HAND,
+    NET_MLP,
+    NET_TRANSFORMER,
     NUM_PLAYERS,
     RMSPROP_ALPHA,
     RMSPROP_EPS,
     RMSPROP_MOMENTUM,
+    TRANSFORMER_SHAPE_KEYS,
     HandSlot,
     ReusePool,
     actor_loop,
     advance_slots,
+    build_net,
     build_optimizer,
     checkpoint_agent,
     choose_action,
@@ -143,6 +154,7 @@ from stacker.heuristic import heuristic_agent
 from stacker.match_model import match_elo_table, match_targets, match_win_table
 from stacker.net import HEAD_CLASSIFIER, HEAD_MATCH, HEAD_MSE, QNet, load_plain_weights
 from stacker.oracle import ORACLE_GROUPS
+from stacker.transformer_net import TransformerNet
 
 # Batched-pick gate: copies of one dev hand's decisions, each copy with its own rngs, so the
 # pool is large enough that both explore and greedy picks happen at epsilon 0.3. Pairs of
@@ -171,6 +183,19 @@ TEST_WIN_LOSS_WEIGHT = 0.7
 # All weight on the points output: Q is then the points estimate alone.
 POINTS_ONLY_BLEND = (1.0, 0.0, 0.0)
 # Another blend, points and win at a quarter and three quarters; exact as 32-bit floats.
+# A small transformer, every size off its default, so a size lost on the way shows.
+SMALL_TRANSFORMER = {
+    "width": 32,
+    "num_layers": 2,
+    "num_heads": 2,
+    "feed_forward_width": 48,
+    "q_head_width": 40,
+}
+TRANSFORMER_WINDOW = 20
+# The transformer run's training settings in these tests, off their defaults too.
+TEST_WEIGHT_DECAY = 0.05
+TEST_GRAD_CAP = 2.5
+TEST_PART_SIZE = 7
 MATCH_ARM_BLEND = (0.25, 0.0, 0.75)
 # The wider input sums in another order, so Q moves by float32 rounding, about 1e-7.
 MATCH_Q_TOLERANCE = 1e-5
@@ -442,7 +467,7 @@ def recorded_train(monkeypatch, run_dir, shuffle_control):
         shuffle_calls.append((samples, shuffled))
         return shuffled
 
-    def recording_learner_step(q_net, optimizer, samples, win_loss_weight):
+    def recording_learner_step(q_net, optimizer, samples, **settings):
         learner_batches.append(samples)
         return 0.0, 0.0
 
@@ -1104,6 +1129,15 @@ def test_large_gradient_is_clipped_to_the_cap():
     assert gradient_norm(net) == pytest.approx(MAX_GRAD_NORM, abs=CLIP_TOLERANCE)
 
 
+def test_the_cap_a_run_names_is_the_one_used():
+    # catches: the clip length accepted and dropped, so a transformer clips at the MLP's 40.
+    net = seeded_net()
+    learner_step(
+        net, control_optimizer(net), dealt_large_return_samples(), max_grad_norm=TEST_GRAD_CAP
+    )
+    assert gradient_norm(net) == pytest.approx(TEST_GRAD_CAP, abs=CLIP_TOLERANCE)
+
+
 def test_old_gradients_are_cleared_before_an_update():
     samples, _ = dealt_hand_samples()
 
@@ -1190,9 +1224,39 @@ def test_optimizer_is_built_as_named():
     assert settings["eps"] == 1e-8
     assert settings["weight_decay"] == 0.0
 
-    # A name that is not one of the two must stop the run, not train the control.
+    # A name that is not one of the three must stop the run, not train the control.
     with pytest.raises(ValueError):
-        build_optimizer(net, "adamw", ARM_LEARNING_RATE)
+        build_optimizer(net, "sgd", ARM_LEARNING_RATE)
+    # Plain Adam would mix the decay into the gradient, which is another method than AdamW.
+    with pytest.raises(ValueError):
+        build_optimizer(net, "adam", ARM_LEARNING_RATE, TEST_WEIGHT_DECAY)
+
+
+def test_adamw_shrinks_the_weight_matrices_and_nothing_else():
+    # catches: no weight decay at all; decay on the biases, the norm gains, the CLS vector or the
+    # on-table vector; an embedding table left out; Adam's other settings changed.
+    net, _ = build_net(transformer_config())
+    adamw = build_optimizer(net, "adamw", ARM_LEARNING_RATE, TEST_WEIGHT_DECAY)
+    assert type(adamw) is torch.optim.AdamW
+    for settings in adamw.param_groups:
+        assert settings["lr"] == ARM_LEARNING_RATE
+        assert settings["betas"] == (0.9, 0.999)
+        assert settings["eps"] == 1e-8
+
+    weights_before = {}
+    for name, parameter in net.named_parameters():
+        weights_before[name] = parameter.detach().clone()
+        # With a gradient of zero, Adam's own step is zero, so only the decay can move a weight.
+        parameter.grad = torch.zeros_like(parameter)
+    adamw.step()
+
+    not_decayed_vectors = ("token_builder.summary_vector", "token_builder.on_table_vector")
+    for name, parameter in net.named_parameters():
+        if name.endswith("bias") or "norm" in name or name in not_decayed_vectors:
+            expected = weights_before[name]
+        else:
+            expected = weights_before[name] * (1 - ARM_LEARNING_RATE * TEST_WEIGHT_DECAY)
+        assert torch.allclose(parameter, expected, rtol=1e-6, atol=0.0), name
 
 
 def test_shuffle_moves_only_the_returns():
@@ -1866,7 +1930,7 @@ def test_learning_rate_climbs_to_full_and_stays_there(tmp_path, monkeypatch):
     # catches: the ramp leaking into a run that did not ask for one.
     rates_at_step = []
 
-    def recording_learner_step(q_net, optimizer, samples, win_loss_weight):
+    def recording_learner_step(q_net, optimizer, samples, **settings):
         rates_at_step.append(optimizer.param_groups[0]["lr"])
         return learner_step(q_net, optimizer, samples)
 
@@ -1948,7 +2012,7 @@ def test_train_passes_the_arm_settings_on(tmp_path, monkeypatch):
     def recording_get_context(method):
         return RecordingContext()
 
-    def recording_learner_step(q_net, optimizer, samples, win_loss_weight):
+    def recording_learner_step(q_net, optimizer, samples, **settings):
         learner_optimizers.append(optimizer)
         learner_batches.append(samples)
         learner_heads.append(q_net.head)
@@ -2105,6 +2169,123 @@ def test_train_turns_mixed_configs_on_in_every_actor(tmp_path, monkeypatch, fast
         assert settings["mixed_configs"] is True
 
 
+def transformer_config():
+    """The config.json keys of a run that trains the small transformer."""
+    config = {"net": NET_TRANSFORMER, "history_window": TRANSFORMER_WINDOW}
+    config.update(SMALL_TRANSFORMER)
+    return config
+
+
+def test_a_saved_transformer_plays_the_same_after_loading(tmp_path):
+    # catches: a size or the window not read from the config. The number of heads is the one that
+    # torch cannot notice: the weights have the same shapes for any number.
+    # Built without build_net, which the loader uses: a size it drops must not be missing here too.
+    torch.manual_seed(DEV_SEED)
+    net = TransformerNet(window=TRANSFORMER_WINDOW, **SMALL_TRANSFORMER)
+    checkpoint_path = tmp_path / "checkpoint_000001.pt"
+    torch.save(net.state_dict(), checkpoint_path)
+
+    loaded_net, history_window = load_checkpoint_net(checkpoint_path, transformer_config())
+    assert history_window == TRANSFORMER_WINDOW
+    _, batch, _, _ = mixed_batch()
+    with torch.no_grad():
+        assert torch.equal(loaded_net(*batch), net(*batch))
+
+
+@pytest.mark.parametrize("fast_actor", [False, True])
+def test_train_gives_learner_and_actors_the_same_transformer(tmp_path, monkeypatch, fast_actor):
+    # catches: actors, of either kind, playing on another net or window than the learner's; the
+    # decay, the clip or the part size lost on the way to the fresh update or the reuse update; a
+    # warmup that skips AdamW's second group, the weights with no decay.
+    samples, _ = dealt_hand_samples()
+    held_updates = None
+    if fast_actor:
+        held_updates = 0
+    actor_settings = []
+    update_settings = []
+    decays_in_updates = []
+    rates_in_updates = []
+
+    def fake_get_context(method):
+        return context_with_ready_hands([(0, 0, held_updates, samples, 0)], actor_settings)
+
+    # Changes no weights, so the actors' net must still equal the learner's.
+    def recording_learner_step(q_net, optimizer, samples, **settings):
+        update_settings.append(settings)
+        decays_in_updates.append(optimizer.param_groups[0]["weight_decay"])
+        for parameter_group in optimizer.param_groups:
+            rates_in_updates.append(parameter_group["lr"])
+        return 0.0, 0.0
+
+    monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
+    monkeypatch.setattr("stacker.dmc.learner_step", recording_learner_step)
+    q_net, _ = train(
+        DEV_SEED,
+        SMOKE_ACTORS,
+        tmp_path,
+        1,
+        samples_per_update=len(samples),
+        history_window=TRANSFORMER_WINDOW,
+        reuse_updates=1,
+        learning_rate=ARM_LEARNING_RATE,
+        ramp_updates=SCRIPT_RAMP_UPDATES,
+        optimizer="adamw",
+        mixed_configs=True,
+        fast_actor=fast_actor,
+        transformer_shape=SMALL_TRANSFORMER,
+        weight_decay=TEST_WEIGHT_DECAY,
+        max_grad_norm=TEST_GRAD_CAP,
+        samples_per_backward=TEST_PART_SIZE,
+    )
+
+    # The fresh update, then the reuse update.
+    assert decays_in_updates == [TEST_WEIGHT_DECAY, TEST_WEIGHT_DECAY]
+    # A warmup starts at 10% of the rate, in both groups of both updates.
+    assert rates_in_updates == pytest.approx([ARM_LEARNING_RATE * 0.1] * 4)
+    assert len(update_settings) == 2
+    for settings in update_settings:
+        assert settings["max_grad_norm"] == TEST_GRAD_CAP
+        assert settings["samples_per_backward"] == TEST_PART_SIZE
+
+    # Equal outputs also mean an equal number of heads, which equal weights do not.
+    torch.manual_seed(DEV_SEED)
+    expected_net, _ = build_net(transformer_config())
+    _, batch, _, _ = mixed_batch()
+    assert len(actor_settings) == SMOKE_ACTORS
+    net_name = "actor_net"
+    if fast_actor:
+        net_name = "shared_net"
+    with torch.no_grad():
+        expected_values = expected_net(*batch)
+        assert torch.equal(q_net(*batch), expected_values)
+        for settings in actor_settings:
+            assert settings["history_window"] == TRANSFORMER_WINDOW
+            assert torch.equal(settings[net_name](*batch), expected_values)
+
+
+def test_train_refuses_a_transformer_on_the_mlp_arms(tmp_path):
+    # catches: a transformer let through where the head, the input or the seats are the MLP's.
+    refused_arms = [
+        {"heuristic_chair": True},
+        # The file is never read: the refusal comes first.
+        {"fixed_policy": FIXED_POLICY_GREEDY, "start_checkpoint": "never-read.pt"},
+        {"oracle_ranks": ORACLE_GROUPS["2s"]},
+        {"exit_arm": True},
+        {"head": HEAD_CLASSIFIER},
+        {"head": HEAD_MATCH, "match_blend": (1.0, 0.0, 0.0)},
+    ]
+    for arm_settings in refused_arms:
+        with pytest.raises(ValueError, match="a transformer"):
+            train(
+                DEV_SEED,
+                SMOKE_ACTORS,
+                tmp_path,
+                SMOKE_UPDATES,
+                transformer_shape=SMALL_TRANSFORMER,
+                **arm_settings,
+            )
+
+
 def test_train_logs_the_samples_of_each_config_trained_on(tmp_path, monkeypatch):
     # catches: the totals restarting at each update; samples still waiting for a batch counted as
     # trained on.
@@ -2171,8 +2352,8 @@ def test_train_runs_a_match_net_with_its_blend_and_win_weight(tmp_path, monkeypa
         return context_with_ready_hands([(0, 0, None, samples, 0)], actor_settings)
 
     # Changes no weights, so the nets must still equal the start net after the run.
-    def recording_learner_step(q_net, optimizer, samples, win_loss_weight=None):
-        weights_in_updates.append(win_loss_weight)
+    def recording_learner_step(q_net, optimizer, samples, **settings):
+        weights_in_updates.append(settings["win_loss_weight"])
         return 0.0, 0.0
 
     monkeypatch.setattr(torch.multiprocessing, "get_context", fake_get_context)
@@ -2213,13 +2394,26 @@ def test_train_runs_a_match_net_with_its_blend_and_win_weight(tmp_path, monkeypa
     assert log_line["return_variance"] == pytest.approx(expected_loss, rel=1e-5)
 
 
-def test_saved_optimizer_continues_the_run_exactly(tmp_path, monkeypatch):
+@pytest.mark.parametrize("net_kind", [NET_MLP, NET_TRANSFORMER])
+def test_saved_optimizer_continues_the_run_exactly(tmp_path, monkeypatch, net_kind):
     # catches: no optimizer file at a checkpoint, or one that holds another update's memory.
     # catches: a continued run that starts the optimizer with no memory.
+    # catches: a transformer that continues with other heads or another decay than it had. Neither
+    # shows by itself: both the weights and the optimizer's memory still fit.
     # The first run makes two updates and saves after each. A second run starts from the files of
     # update 1 and makes one update on the same hand, so it must reach the first run's weights.
     rng = random.Random(DEV_SEED)
     samples, _ = self_play_hand(new_hand(NUM_PLAYERS, rng), seeded_net(), EPSILON, rng)
+    net_config = CONTROL_NET_CONFIG
+    net_settings = {"optimizer": "adam"}
+    if net_kind == NET_TRANSFORMER:
+        # The hand above was encoded at the default window, so the net is built for that one.
+        net_config = {**transformer_config(), "history_window": HISTORY_WINDOW}
+        net_settings = {
+            "optimizer": "adamw",
+            "weight_decay": TEST_WEIGHT_DECAY,
+            "transformer_shape": SMALL_TRANSFORMER,
+        }
     # The same hand fills every batch.
     ready_hands = [(0, 0, None, samples, 0), (0, 1, None, samples, 0)]
 
@@ -2230,7 +2424,7 @@ def test_saved_optimizer_continues_the_run_exactly(tmp_path, monkeypatch):
     first_dir = tmp_path / "first"
     first_dir.mkdir()
     with open(first_dir / "config.json", "w") as config_file:
-        json.dump(CONTROL_NET_CONFIG, config_file)
+        json.dump(net_config, config_file)
     train(
         DEV_SEED,
         SMOKE_ACTORS,
@@ -2238,25 +2432,35 @@ def test_saved_optimizer_continues_the_run_exactly(tmp_path, monkeypatch):
         2,
         samples_per_update=len(samples),
         checkpoint_every=1,
-        optimizer="adam",
+        **net_settings,
     )
 
     ready_hands = [(0, 0, None, samples, 0)]
-    continued_net, _ = train(
-        DEV_SEED,
-        SMOKE_ACTORS,
-        tmp_path / "continued",
-        1,
-        samples_per_update=len(samples),
-        checkpoint_every=1,
-        optimizer="adam",
-        start_checkpoint=str(first_dir / "checkpoint_000001.pt"),
-        continue_optimizer=True,
-    )
 
-    first_net = QNet()
-    first_net.load_state_dict(torch.load(first_dir / "checkpoint_000002.pt"))
+    def continue_run(run_name, settings):
+        continued_net, _ = train(
+            DEV_SEED,
+            SMOKE_ACTORS,
+            tmp_path / run_name,
+            1,
+            samples_per_update=len(samples),
+            checkpoint_every=1,
+            start_checkpoint=str(first_dir / "checkpoint_000001.pt"),
+            continue_optimizer=True,
+            **settings,
+        )
+        return continued_net
+
+    continued_net = continue_run("continued", net_settings)
+    first_net, _ = load_checkpoint_net(first_dir / "checkpoint_000002.pt", net_config)
     assert same_weights(continued_net, first_net)
+
+    if net_kind == NET_TRANSFORMER:
+        other_heads = {**SMALL_TRANSFORMER, "num_heads": 4}
+        with pytest.raises(ValueError, match="num_heads"):
+            continue_run("other-heads", {**net_settings, "transformer_shape": other_heads})
+        with pytest.raises(ValueError, match="decays"):
+            continue_run("other-decay", {**net_settings, "weight_decay": 0.0})
 
 
 def test_two_actors_feed_the_learner(tmp_path):
@@ -2764,11 +2968,19 @@ def test_train_script_continues_only_with_a_saved_optimizer(monkeypatch, tmp_pat
     assert received["continue_optimizer"] is True
 
 
-def script_run(monkeypatch, tmp_path, run_name, flags, slug=train_dmc.DEFAULT_SLUG):
+def script_run(
+    monkeypatch,
+    tmp_path,
+    run_name,
+    flags,
+    slug=train_dmc.DEFAULT_SLUG,
+    optimizer_words=("--optimizer", "adam"),
+):
     """
     Runs the training script's main() up to the point where it would start training.
     run_name: the run's directory name under tmp_path. flags: list of words, the command line
       after the settings every run here shares. slug: the run goes under runs/<slug>/.
+    optimizer_words: the optimizer flag; () leaves the script's own choice.
     Returns (config, settings): the config.json the script wrote, and the keyword settings it
       handed to train. A refusal by the script (SystemExit) is passed on.
     """
@@ -2781,8 +2993,8 @@ def script_run(monkeypatch, tmp_path, run_name, flags, slug=train_dmc.DEFAULT_SL
     monkeypatch.setattr(train_dmc, "RUNS_ROOT", tmp_path)
     monkeypatch.setattr(train_dmc, "train", recording_train)
     shared_words = [
-        "train_dmc.py", "--actors", "1", "--updates", "1", "--optimizer", "adam",
-        "--run-name", run_name, "--slug", slug,
+        "train_dmc.py", "--actors", "1", "--updates", "1",
+        "--run-name", run_name, "--slug", slug, *optimizer_words,
     ]
     monkeypatch.setattr(sys, "argv", shared_words + flags)
     with pytest.raises(TrainReached):
@@ -2885,6 +3097,158 @@ def test_script_takes_a_long_run_and_still_refuses_a_fast_best_response(monkeypa
         script_run(
             monkeypatch, tmp_path, "refused", fast_words + ["--best-response-of", "greedy"]
         )
+
+
+def transformer_script_run(monkeypatch, tmp_path, run_name, flags):
+    """script_run on a dev seed, with no optimizer named, so --net picks it."""
+    seed_words = ["--seed", str(DEV_SEED)]
+    return script_run(
+        monkeypatch, tmp_path, run_name, seed_words + flags, optimizer_words=()
+    )
+
+
+def shape_in(config):
+    """The transformer sizes a config.json names, as train takes them."""
+    shape = {}
+    for key in TRANSFORMER_SHAPE_KEYS:
+        shape[key] = config[key]
+    return shape
+
+
+def test_net_transformer_brings_its_agreed_start_settings(monkeypatch, tmp_path):
+    # catches: a transformer that trains on one of the MLP's settings; a setting in the config that
+    # train was not given; an MLP config with new keys, which no longer matches its base run.
+    config, settings = transformer_script_run(
+        monkeypatch, tmp_path, "transformer", ["--net", "transformer"]
+    )
+    # Written out here, not imported, so a changed constant fails the test.
+    agreed_settings = {
+        "net": "transformer",
+        "width": 128,
+        "num_layers": 4,
+        "num_heads": 4,
+        "feed_forward_width": 512,
+        "q_head_width": 512,
+        "history_window": 15,
+        "learning_rate": 1e-4,
+        "optimizer": "adamw",
+        "weight_decay": 0.01,
+        "max_grad_norm": 1.0,
+        "ramp_updates": 1000,
+        "samples_per_backward": 400,
+    }
+    for key, value in agreed_settings.items():
+        assert config[key] == value, key
+    # The MLP's hidden layers and LSTM are not in this net, so its config does not name them.
+    assert "hidden_layers" not in config
+    assert "history_hidden" not in config
+
+    assert settings["transformer_shape"] == shape_in(config)
+    for key in agreed_settings:
+        if key != "net" and key not in TRANSFORMER_SHAPE_KEYS:
+            assert settings[key] == config[key], key
+
+    mlp_config, mlp_settings = transformer_script_run(monkeypatch, tmp_path, "mlp", [])
+    assert mlp_config["max_grad_norm"] == MAX_GRAD_NORM
+    new_keys = {"net", "weight_decay", "samples_per_backward", "ramp_updates"}
+    new_keys |= set(TRANSFORMER_SHAPE_KEYS) - {"width"}
+    assert new_keys.isdisjoint(mlp_config)
+    assert mlp_settings["transformer_shape"] is None
+
+
+def test_every_transformer_flag_reaches_the_config_and_train(monkeypatch, tmp_path):
+    # catches: a flag that is read and then dropped, so an arm trains the base run's setting under
+    # its own name. Every value is off the transformer's own default.
+    typed_settings = {
+        "--width": ("width", 256),
+        "--num-layers": ("num_layers", 8),
+        "--num-heads": ("num_heads", 2),
+        "--feed-forward-width": ("feed_forward_width", 256),
+        "--q-head-width": ("q_head_width", 1024),
+        "--history-window": ("history_window", 30),
+        "--lr": ("learning_rate", 3e-4),
+        "--weight-decay": ("weight_decay", 0.1),
+        "--max-grad-norm": ("max_grad_norm", 10.0),
+        "--ramp-updates": ("ramp_updates", 300),
+        "--samples-per-backward": ("samples_per_backward", 200),
+    }
+    flags = ["--net", "transformer"]
+    for flag, (_, value) in typed_settings.items():
+        flags += [flag, str(value)]
+    config, settings = transformer_script_run(monkeypatch, tmp_path, "typed", flags)
+    for flag, (key, value) in typed_settings.items():
+        assert config[key] == value, flag
+        if key not in TRANSFORMER_SHAPE_KEYS:
+            assert settings[key] == value, flag
+    assert settings["transformer_shape"] == shape_in(config)
+
+
+def test_script_refuses_a_flag_or_arm_the_net_cannot_take(monkeypatch, tmp_path):
+    # catches: a flag of the other net ignored in silence; an arm built on the MLP started with a
+    # transformer; a decay the optimizer would not apply.
+    # A saved net for the arms that start from one.
+    transformer_script_run(monkeypatch, tmp_path, "start-net", [])
+    start_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / "start-net"
+    start_words = ["--start-from", str(start_dir / "checkpoint_000001.pt")]
+    tag_words = ["--arm", "refused", "--base-run", "start-net"]
+    transformer_words = ["--net", "transformer"]
+    # Each line, and a word its refusal must hold, so it is not refused for another reason.
+    refused_lines = [
+        (transformer_words + ["--layers", "4"], "--layers"),
+        (transformer_words + ["--history-hidden", "64"], "--history-hidden"),
+        (transformer_words + ["--head", "classifier"], "a transformer"),
+        (transformer_words + ["--match-blend", "1", "0", "0"] + tag_words, "a transformer"),
+        (transformer_words + ["--oracle-group", "2s"], "a transformer"),
+        (transformer_words + ["--exit-arm"] + tag_words, "a transformer"),
+        (transformer_words + ["--heuristic-chair"], "a transformer"),
+        (transformer_words + ["--best-response-of", "greedy"] + start_words, "--net"),
+        (transformer_words + ["--num-heads", "3"], "3 heads"),
+        (transformer_words + ["--optimizer", "adam"], "--weight-decay"),
+        (transformer_words + ["--max-grad-norm", "0"], "--max-grad-norm"),
+        (["--num-layers", "2"], "--num-layers"),
+        (["--weight-decay", "0.01"], "--weight-decay"),
+        (["--optimizer", "adamw"], "--weight-decay"),
+    ]
+    for flags, expected_words in refused_lines:
+        with pytest.raises(SystemExit) as refusal:
+            transformer_script_run(monkeypatch, tmp_path, "refused", flags)
+        assert expected_words in str(refusal.value), flags
+        assert not (start_dir.parent / "refused").exists()
+
+
+def test_a_transformer_arm_trains_on_as_it_was(monkeypatch, tmp_path):
+    # catches: an arm that goes on at the start settings instead of its own; a second warmup; the
+    # base check refusing the continued arm; a new decay or shape let through.
+    arm_words = ["--net", "transformer", "--num-layers", "2", "--lr", "3e-4",
+                 "--weight-decay", "0.1", "--history-window", "30"]
+    first_config, _ = transformer_script_run(monkeypatch, tmp_path, "first", arm_words)
+    first_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / "first"
+    (first_dir / "optimizer_000001.pt").write_bytes(b"")
+    no_ramp_words = ["--ramp-updates", "0"]
+    continue_words = [
+        "--start-from", str(first_dir / "checkpoint_000001.pt"), "--continue-optimizer",
+        "--arm", "on", "--base-run", "first",
+    ]
+    # The base run had a warmup and this one has none, so the base check wants that said.
+    with pytest.raises(SystemExit, match="ramp_updates"):
+        transformer_script_run(monkeypatch, tmp_path, "refused", continue_words)
+    continue_words += no_ramp_words
+
+    config, settings = transformer_script_run(monkeypatch, tmp_path, "on", continue_words)
+    assert settings["transformer_shape"] == shape_in(first_config)
+    assert settings["continue_optimizer"] is True
+    assert settings["ramp_updates"] == 0
+    kept_keys = ("history_window", "learning_rate", "optimizer", "weight_decay", "max_grad_norm",
+                 "samples_per_backward")
+    for key in kept_keys:
+        assert config[key] == first_config[key], key
+        assert settings[key] == first_config[key], key
+
+    for changed_words in (["--weight-decay", "0.01"], ["--num-heads", "2"]):
+        with pytest.raises(SystemExit, match=changed_words[0]):
+            transformer_script_run(
+                monkeypatch, tmp_path, "refused", continue_words + changed_words
+            )
 
 
 def exit_pair_flags():
@@ -3090,7 +3454,7 @@ def test_train_reuse_adds_pool_updates_and_counts_fresh_samples(tmp_path, monkey
     #   draws missing batch 1 has odds of 2^-256.
     learner_batches = []
 
-    def recording_learner_step(q_net, optimizer, samples, win_loss_weight):
+    def recording_learner_step(q_net, optimizer, samples, **settings):
         learner_batches.append(samples)
         return 1.0, 2.0
 

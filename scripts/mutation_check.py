@@ -127,7 +127,7 @@ MUTATIONS = (
     (
         "no gradient clip",
         DMC,
-        "clip_grad_norm_(q_net.parameters(), MAX_GRAD_NORM)",
+        "clip_grad_norm_(q_net.parameters(), max_grad_norm)",
         'clip_grad_norm_(q_net.parameters(), float("inf"))',
     ),
     (
@@ -224,8 +224,8 @@ MUTATIONS = (
     (
         "train starts from another seed",
         DMC,
-        "    torch.manual_seed(seed)\n    q_net = QNet(\n        width=width,",
-        "    torch.manual_seed(seed + 1)\n    q_net = QNet(\n        width=width,",
+        "    torch.manual_seed(seed)\n    q_net, _ = build_net(net_config)",
+        "    torch.manual_seed(seed + 1)\n    q_net, _ = build_net(net_config)",
     ),
     (
         "checkpoint 0 is not the starting net",
@@ -242,8 +242,8 @@ MUTATIONS = (
     (
         "checkpoint net left in training mode",
         DMC,
-        "    net.eval()\n    return net, net_config",
-        "    net.train()\n    return net, net_config",
+        "    net.eval()\n    return net, history_window",
+        "    net.train()\n    return net, history_window",
     ),
     (
         "bootstrap rng not named by the seed",
@@ -456,12 +456,30 @@ MUTATIONS = (
     ),
     (
         "checkpoint net built with the control sizes, not its run's",
-        # load_checkpoint_net moved into stacker.dmc (stage plan specialist, stage 2 piece 1).
+        # load_checkpoint_net and train both build in build_net.
         DMC,
-        '    net = QNet(\n        width=net_config["width"],\n'
-        '        hidden_layers=net_config["hidden_layers"],\n'
-        '        history_hidden=net_config["history_hidden"],\n',
-        "    net = QNet(\n",
+        '        net = QNet(\n            width=net_config["width"],\n'
+        '            hidden_layers=net_config["hidden_layers"],\n'
+        '            history_hidden=net_config["history_hidden"],\n',
+        "        net = QNet(\n",
+    ),
+    (
+        "transformer built with the default number of heads",
+        DMC,
+        '            num_heads=config["num_heads"],\n',
+        "",
+    ),
+    (
+        "weight decay on biases and norm gains too",
+        DMC,
+        "{\"params\": other_weights, \"weight_decay\": NO_WEIGHT_DECAY}",
+        "{\"params\": other_weights, \"weight_decay\": weight_decay}",
+    ),
+    (
+        "actors play on another net than the learner's",
+        DMC,
+        "    actor_net, _ = build_net(net_config)",
+        '    actor_net, _ = build_net({**net_config, "num_heads": 1})',
     ),
     (
         "field net built from the tested run's config",

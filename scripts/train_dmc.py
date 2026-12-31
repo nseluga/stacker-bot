@@ -18,6 +18,15 @@ An exploration arm (stage 5, spec parts 16-17): any of --width, --layers, --hist
     ... --width 256 --lr 3e-4 --arm width256-lr3e-4 --base-run <the base run's name>
 A generalist run (stage plan generalist_explore): each hand's config is drawn from all six:
     ... --players mixed --slug generalist_explore
+The transformer (stage plan generalist_explore, section 3): --net transformer trains it in place of
+the MLP and turns on the settings its arms start from (TRANSFORMER_START_SETTINGS), each replaced by
+its own flag. --layers and --history-hidden are the MLP's, so they are refused:
+    ... --net transformer --players mixed --slug generalist_explore
+    ... --net transformer --num-layers 8 --lr 3e-4 --arm l8-lr3e-4 --base-run <the base run's name>
+A transformer arm that trains on: the net and the training settings are the earlier run's, and only
+the warmup is not repeated, so --ramp-updates 0 says so to the base check:
+    ... --start-from <the arm's ckpt> --continue-optimizer --ramp-updates 0 --arm <tag>
+        --base-run <the arm's run>
 The classifier head (set 9, spec part 18): the net predicts the chance of each placement and
 learns from smoothed placement labels instead of the score itself:
     ... --head classifier --arm head-classifier --base-run <the base run's name>
@@ -69,12 +78,12 @@ Output, under runs/<slug>/<run-name>/ (gitignored):
     config.json   arguments, loop settings, machine, git commit; written before training starts
     log.jsonl     one line per update: samples so far, loss, the variance of the batch's
                   returns, gradient norm, wait and learner seconds, samples/s
-    checkpoint_<updates done>.pt   the learner's weights (a QNet state_dict, held on the CPU);
+    checkpoint_<updates done>.pt   the learner's weights (the net's state_dict, held on the CPU);
                   checkpoint_000000.pt is the net before any update: random weights,
                   or the --start-from weights
 The default run name is <config>_dmc_<machine>_a<actors>_u<updates>_seed<seed>, with _shuffled
-at the end for the label-shuffle control, _fast for a fast-actor run, _br for a best response
-and _<arm> at the end of an arm. A name given with
+at the end for the label-shuffle control, _transformer for a transformer, _fast for a fast-actor
+run, _br for a best response and _<arm> at the end of an arm. A name given with
 --run-name is used as it is.
 """
 
@@ -108,6 +117,9 @@ from stacker.dmc import (
     FIXED_POLICY_RANDOM,
     LEARNING_RATE,
     MAX_GRAD_NORM,
+    NET_MLP,
+    NET_TRANSFORMER,
+    NO_WEIGHT_DECAY,
     NUM_PLAYERS,
     QUEUE_MAX_HANDS,
     RAMP_START_SHARE,
@@ -116,6 +128,7 @@ from stacker.dmc import (
     RMSPROP_MOMENTUM,
     REUSE_POOL_SAMPLES,
     SAMPLES_PER_UPDATE,
+    TRANSFORMER_SHAPE_KEYS,
     net_config_of,
     optimizer_file_of,
     train,
@@ -133,6 +146,13 @@ from stacker.net import (
 )
 from stacker.oracle import ORACLE_GROUPS, oracle_ranks_of
 from stacker.sealed import config_name
+from stacker.transformer_net import (
+    DEFAULT_FEED_FORWARD_WIDTH,
+    DEFAULT_NUM_HEADS,
+    DEFAULT_NUM_LAYERS,
+    DEFAULT_Q_HEAD_WIDTH,
+    DEFAULT_WIDTH,
+)
 
 # Every training run lives under its milestone's slug (manifest: runs/<slug>/<run-name>/).
 RUNS_ROOT = REPO_ROOT / "runs"
@@ -148,7 +168,37 @@ RUNS_DIR = RUNS_ROOT / DEFAULT_SLUG
 # An arm tag goes into a directory name: lowercase letters, digits and dashes only.
 ARM_TAG_PATTERN = r"[a-z0-9-]+"
 # The optimizers build_optimizer knows; argparse refuses any other name before anything starts.
-OPTIMIZER_CHOICES = ("rmsprop", "adam")
+OPTIMIZER_CHOICES = ("rmsprop", "adam", "adamw")
+# What --net transformer turns on, by flag name: the settings the transformer's arms start from
+# (decision log 2026-12-07, M6 transformer, and 2026-12-30, starting sizes and weight decay and
+# gradient accumulation).
+TRANSFORMER_START_SETTINGS = {
+    "width": DEFAULT_WIDTH,
+    "num_layers": DEFAULT_NUM_LAYERS,
+    "num_heads": DEFAULT_NUM_HEADS,
+    "feed_forward_width": DEFAULT_FEED_FORWARD_WIDTH,
+    "q_head_width": DEFAULT_Q_HEAD_WIDTH,
+    "lr": 1e-4,
+    "optimizer": "adamw",
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "ramp_updates": 1000,
+    "samples_per_backward": 400,
+}
+# The config.json keys in which every transformer run differs from an MLP run. When the base run is
+# an MLP, --net names them all; when it is a transformer too, only typed flags may differ.
+TRANSFORMER_KEYS = (
+    "net",
+    "hidden_layers",
+    "history_hidden",
+    "learning_rate",
+    "optimizer",
+    "weight_decay",
+    "max_grad_norm",
+    "ramp_updates",
+    "ramp_start_share",
+    "samples_per_backward",
+) + TRANSFORMER_SHAPE_KEYS
 # config.json keys that describe the machine and the code version, not the experiment. They may
 # differ from the base run's without being named (decision: Nate, 2026-11-22, piece 3b).
 BOOKKEEPING_KEYS = (
@@ -178,7 +228,20 @@ FAST_ACTOR_KEYS = ("fast_actor", "actor_hands", "actor_devices")
 PAIR_FREE_KEYS = ("arm", "base_run", "base_slug", "updates", "device")
 # The flags that set the net's shape. A run with --start-from takes its shape from that net's
 # run, so naming one of these with it is refused: the run would mix two shapes.
-NET_SHAPE_FLAGS = ("--width", "--layers", "--history-hidden", "--history-window", "--head")
+NET_SHAPE_FLAGS = (
+    "--net",
+    "--width",
+    "--layers",
+    "--history-hidden",
+    "--history-window",
+    "--head",
+    "--num-layers",
+    "--num-heads",
+    "--feed-forward-width",
+    "--q-head-width",
+)
+# The shape flags that only the MLP has: its hidden layers and its LSTM.
+MLP_ONLY_FLAGS = ("--layers", "--history-hidden")
 # The frozen policies --best-response-of takes by name; any other value is a checkpoint path.
 NAMED_FIXED_POLICIES = (FIXED_POLICY_HEURISTIC, FIXED_POLICY_RANDOM, FIXED_POLICY_GREEDY)
 
@@ -218,6 +281,91 @@ def check_against_base(config, base_config, named_keys):
         raise SystemExit(
             "differs from the base run without a flag naming it: " + "; ".join(unnamed)
         )
+
+
+def refuse_flags(flags, reason):
+    """
+    Stops the run if one of the flags is on the command line, even at its default value.
+    flags: flag names, e.g. ("--width",). reason: str, the end of the message.
+    """
+    for word in sys.argv[1:]:
+        for flag in flags:
+            if word == flag or word.startswith(flag + "="):
+                raise SystemExit(f"{flag}: {reason}")
+
+
+def read_start_config(start_from):
+    """The config.json, loaded, of the run that saved the --start-from checkpoint."""
+    start_config_path = Path(start_from).parent / "config.json"
+    if not start_config_path.exists():
+        raise SystemExit(f"--start-from {start_from}: no {start_config_path}")
+    with open(start_config_path) as file:
+        return json.load(file)
+
+
+def transformer_flag_defaults(net_kind, start_config):
+    """
+    The flag defaults that a transformer run has in place of the MLP's.
+    net_kind: the value of --net. start_config: the --start-from run's config, or None.
+    Returns a dict from flag name to value, {} for an MLP run. A new transformer gets
+      TRANSFORMER_START_SETTINGS. One that trains on gets the earlier run's own settings, so an arm
+      found at another learning rate goes on at that rate. Its warmup is left out: the steps
+      were already grown to full size.
+    """
+    if start_config is None:
+        if net_kind == NET_TRANSFORMER:
+            return TRANSFORMER_START_SETTINGS
+        else:
+            return {}
+    if start_config.get("net", NET_MLP) != NET_TRANSFORMER:
+        return {}
+    defaults = {"net": NET_TRANSFORMER, "history_window": start_config["history_window"]}
+    for flag_name in TRANSFORMER_START_SETTINGS:
+        if flag_name != "ramp_updates":
+            config_key = CONFIG_KEY_OF_FLAG.get(flag_name, flag_name)
+            # An arm without weight decay or without parts has no such key.
+            defaults[flag_name] = start_config.get(config_key)
+    return defaults
+
+
+def net_settings(args):
+    """
+    The part of a run's config that says which net it trains, checked before anything starts.
+    args: the parsed command line, with a transformer's own defaults if it trains one.
+    Returns the config entries. An MLP's have no "net" key, so its config is the same as before
+      transformers existed.
+    Raises SystemExit for a flag of the other net, and for a transformer on an arm that was built
+      on the MLP.
+    """
+    if args.net == NET_MLP:
+        refuse_flags(
+            ("--num-layers", "--num-heads", "--feed-forward-width", "--q-head-width"),
+            f"needs --net {NET_TRANSFORMER}",
+        )
+        return {
+            "width": args.width,
+            "hidden_layers": args.layers,
+            "history_hidden": args.history_hidden,
+            "history_window": args.history_window,
+        }
+
+    refuse_flags(MLP_ONLY_FLAGS, "only the MLP has it; a transformer has --num-layers")
+    if args.head != HEAD_MSE or args.match_blend is not None or args.oracle_group is not None:
+        raise SystemExit("a transformer has the mse head and no oracle input")
+    if args.heuristic_chair or args.best_response_of is not None or args.exit_arm:
+        raise SystemExit("a transformer trains on plain self-play only")
+    # Each head reads an equal share of a token's numbers.
+    if args.width % args.num_heads != 0:
+        raise SystemExit(f"--width {args.width} does not split into {args.num_heads} heads")
+    return {
+        "net": NET_TRANSFORMER,
+        "width": args.width,
+        "num_layers": args.num_layers,
+        "num_heads": args.num_heads,
+        "feed_forward_width": args.feed_forward_width,
+        "q_head_width": args.q_head_width,
+        "history_window": args.history_window,
+    }
 
 
 def fast_actor_settings(args):
@@ -344,10 +492,26 @@ def main():
         help="label-shuffle control: shuffle the returns inside every batch",
     )
     # The arm settings (stage 5). Each default is the control's value.
-    parser.add_argument("--width", type=int, default=DEFAULT_MLP_WIDTH, help="MLP width")
+    parser.add_argument(
+        "--net",
+        choices=(NET_MLP, NET_TRANSFORMER),
+        default=NET_MLP,
+        help=f"{NET_TRANSFORMER} also turns on its own training settings",
+    )
+    parser.add_argument(
+        "--width",
+        type=int,
+        default=DEFAULT_MLP_WIDTH,
+        help=f"MLP width, or numbers per transformer token (default {DEFAULT_WIDTH})",
+    )
     parser.add_argument(
         "--layers", type=int, default=DEFAULT_HIDDEN_LAYERS, help="hidden MLP layers"
     )
+    # The transformer's own sizes: set by TRANSFORMER_START_SETTINGS when it is the net.
+    parser.add_argument("--num-layers", type=int, help="transformer blocks")
+    parser.add_argument("--num-heads", type=int, help="attention heads per block")
+    parser.add_argument("--feed-forward-width", type=int, help="width of a block's feed-forward")
+    parser.add_argument("--q-head-width", type=int, help="width of the transformer's Q head")
     parser.add_argument(
         "--history-hidden", type=int, default=DEFAULT_HISTORY_HIDDEN, help="LSTM summary size"
     )
@@ -362,6 +526,15 @@ def main():
         "--epsilon", type=float, default=EPSILON, help="actors' random-action probability"
     )
     parser.add_argument("--optimizer", choices=OPTIMIZER_CHOICES, default=CONTROL_OPTIMIZER)
+    parser.add_argument("--weight-decay", type=float, help="adamw only, and required with it")
+    parser.add_argument(
+        "--max-grad-norm", type=float, default=MAX_GRAD_NORM, help="cap on the gradient's length"
+    )
+    parser.add_argument(
+        "--samples-per-backward",
+        type=int,
+        help="samples through the net at once, to save memory (default: the whole batch)",
+    )
     parser.add_argument(
         "--head", choices=(HEAD_MSE, HEAD_CLASSIFIER), default=HEAD_MSE, help="net output head"
     )
@@ -457,6 +630,16 @@ def main():
     )
     args = parser.parse_args()
 
+    # Which net a run trains is known only once its flags, or its start net's config, are read. A
+    # transformer has other defaults, so its command line is then read again on top of them.
+    start_config = None
+    if args.start_from is not None:
+        start_config = read_start_config(args.start_from)
+    transformer_defaults = transformer_flag_defaults(args.net, start_config)
+    if len(transformer_defaults) > 0:
+        parser.set_defaults(**transformer_defaults)
+        args = parser.parse_args()
+
     # Rule 2: seeds 0-2 are test seeds, used only in the pre-registered confirm. A confirm run
     # must name one, sit under the M4 slug, and start from committed code, so the commit recorded
     # in config.json is exactly the code that trained it. Every other run is exploration.
@@ -514,22 +697,31 @@ def main():
     if args.start_from is not None:
         if args.heuristic_chair:
             raise SystemExit("--start-from and --heuristic-chair are separate arms")
-        for word in sys.argv[1:]:
-            for flag in NET_SHAPE_FLAGS:
-                if word == flag or word.startswith(flag + "="):
-                    raise SystemExit(f"{flag}: the net's shape comes from --start-from")
-        start_config_path = Path(args.start_from).parent / "config.json"
-        if not start_config_path.exists():
-            raise SystemExit(f"--start-from {args.start_from}: no {start_config_path}")
-        with open(start_config_path) as file:
-            start_config = json.load(file)
-        start_net_config = net_config_of(start_config)
-        args.width = start_net_config["width"]
-        args.layers = start_net_config["hidden_layers"]
-        args.history_hidden = start_net_config["history_hidden"]
-        args.history_window = start_net_config["history_window"]
+        refuse_flags(NET_SHAPE_FLAGS, "the net's shape comes from --start-from")
+        # A transformer's shape is already in args (transformer_flag_defaults).
+        if args.net == NET_MLP:
+            start_net_config = net_config_of(start_config)
+            args.width = start_net_config["width"]
+            args.layers = start_net_config["hidden_layers"]
+            args.history_hidden = start_net_config["history_hidden"]
+            args.history_window = start_net_config["history_window"]
+        # The optimizer's saved memory brings its weight decay with it, so a run that carries on
+        # cannot change the decay (dmc.train refuses it too).
+        if args.continue_optimizer and args.weight_decay != start_config.get("weight_decay"):
+            raise SystemExit("--continue-optimizer keeps the earlier run's --weight-decay")
         # A config without the key is an mse run.
         args.head = start_config.get("head", HEAD_MSE)
+    # Called after the --start-from block, which sets args.head and an MLP's sizes.
+    net_entries = net_settings(args)
+    if args.optimizer == "adamw" and args.weight_decay is None:
+        raise SystemExit("--optimizer adamw needs --weight-decay")
+    if args.optimizer != "adamw" and args.weight_decay is not None:
+        raise SystemExit("--weight-decay needs --optimizer adamw")
+    # A cap of 0 would shrink every gradient to nothing, and the net would never learn.
+    if args.max_grad_norm <= 0:
+        raise SystemExit(f"--max-grad-norm must be above 0, got {args.max_grad_norm}")
+    if args.samples_per_backward is not None and args.samples_per_backward < 1:
+        raise SystemExit(f"--samples-per-backward: at least 1, got {args.samples_per_backward}")
     # The oracle block is built on plain self-play only (dmc.train refuses the rest too, but only
     # after the run's directory and config exist).
     if args.oracle_group is not None:
@@ -581,6 +773,8 @@ def main():
         # without a mark of its own the two would ask for one directory.
         if args.shuffle_returns:
             run_name += "_shuffled"
+        if args.net == NET_TRANSFORMER:
+            run_name += "_transformer"
         if args.fast_actor:
             run_name += "_fast"
         if args.best_response_of is not None:
@@ -628,19 +822,15 @@ def main():
         "epsilon": args.epsilon,
         "learning_rate": args.lr,
         "optimizer": args.optimizer,
-        "width": args.width,
-        "hidden_layers": args.layers,
-        "history_hidden": args.history_hidden,
-        "history_window": args.history_window,
         # Both optimizers' fixed settings are recorded in every run, so the two kinds of
-        # config have the same keys and differ only in "optimizer".
+        # config have the same keys and differ only in "optimizer". AdamW uses Adam's.
         "rmsprop_alpha": RMSPROP_ALPHA,
         "rmsprop_eps": RMSPROP_EPS,
         "rmsprop_momentum": RMSPROP_MOMENTUM,
         # A list: JSON has no tuples.
         "adam_betas": list(ADAM_BETAS),
         "adam_eps": ADAM_EPS,
-        "max_grad_norm": MAX_GRAD_NORM,
+        "max_grad_norm": args.max_grad_norm,
         "queue_max_hands": QUEUE_MAX_HANDS,
         "machine": machine,
         "cpu_count": os.cpu_count(),
@@ -650,6 +840,14 @@ def main():
         "git_commit": commit,
         "uncommitted_changes": uncommitted_changes,
     }
+    # The net's kind and sizes (net_settings).
+    config.update(net_entries)
+    # Only an adamw run has a weight decay, and only a run that splits its batches has this size,
+    # so other configs still match the base runs made before the two existed.
+    if args.weight_decay is not None:
+        config["weight_decay"] = args.weight_decay
+    if args.samples_per_backward is not None:
+        config["samples_per_backward"] = args.samples_per_backward
     # Only a fast run has these keys (fast_actor_settings).
     config.update(fast_entries)
     # Only a chair run has this key, so every other arm's config keeps the base run's keys.
@@ -689,13 +887,10 @@ def main():
         if args.reuse_pool_samples is not None:
             config["reuse_pool_samples"] = args.reuse_pool_samples
         reuse_named_keys = {"reuse_updates", "reuse_pool_samples"}
-    # Only a run with a ramp has these keys. Where the ramp starts is part of what
-    # --ramp-updates names.
-    ramp_named_keys = set()
+    # Only a run with a ramp has these keys.
     if args.ramp_updates > 0:
         config["ramp_updates"] = args.ramp_updates
         config["ramp_start_share"] = RAMP_START_SHARE
-        ramp_named_keys = {"ramp_updates", "ramp_start_share"}
     # Only an ExIt run has these keys: the switch, and the rule it trains with, so the record
     # still says which choices were played out if dmc.py's constants change later.
     exit_entries = {}
@@ -732,7 +927,11 @@ def main():
                         named_keys.add(CONFIG_KEY_OF_FLAG.get(action.dest, action.dest))
         named_keys |= fast_named_keys
         named_keys |= reuse_named_keys
-        named_keys |= ramp_named_keys
+        # Where the ramp starts is part of what --ramp-updates names, also when it turns it off.
+        if "ramp_updates" in named_keys:
+            named_keys.add("ramp_start_share")
+        if args.net == NET_TRANSFORMER and base_config.get("net", NET_MLP) == NET_MLP:
+            named_keys |= set(TRANSFORMER_KEYS)
         # An ExIt or match arm must type most of its settings (seed, start net, rate), and a typed
         # flag is allowed to differ. That would let a mistyped one through, so for these arms only
         # the arm's own keys and the few free ones may differ from the control.
@@ -751,7 +950,12 @@ def main():
         json.dump(config, file, indent=2)
 
     # Every setting is read back from the config just written, so the record and the run cannot
-    # disagree.
+    # disagree. An MLP run has no transformer sizes, and train then builds the MLP.
+    transformer_shape = None
+    if config.get("net", NET_MLP) == NET_TRANSFORMER:
+        transformer_shape = {}
+        for key in TRANSFORMER_SHAPE_KEYS:
+            transformer_shape[key] = config[key]
     train(
         config["seed"],
         config["actors"],
@@ -765,8 +969,9 @@ def main():
         epsilon=config["epsilon"],
         optimizer=config["optimizer"],
         width=config["width"],
-        hidden_layers=config["hidden_layers"],
-        history_hidden=config["history_hidden"],
+        # Only an MLP's config has these two keys, and train reads them only for an MLP.
+        hidden_layers=config.get("hidden_layers", DEFAULT_HIDDEN_LAYERS),
+        history_hidden=config.get("history_hidden", DEFAULT_HISTORY_HIDDEN),
         history_window=config["history_window"],
         # A plain run's config has none of the fast keys, so train's defaults apply.
         fast_actor=config.get("fast_actor", False),
@@ -792,6 +997,11 @@ def main():
         mixed_configs=config["players"] == PLAYERS_MIXED,
         # Only an oracle arm's config has the key; without it no block is built.
         oracle_ranks=oracle_ranks_of(config),
+        transformer_shape=transformer_shape,
+        max_grad_norm=config["max_grad_norm"],
+        # Only an adamw run's config has the first key, and only a run in parts the second.
+        weight_decay=config.get("weight_decay", NO_WEIGHT_DECAY),
+        samples_per_backward=config.get("samples_per_backward"),
     )
 
     # Summary from the log train wrote. The first update's time includes starting the actor
