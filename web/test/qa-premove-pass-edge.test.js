@@ -12,7 +12,7 @@ const { card } = await import("../engine/cards.js");
 
 const src = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
 const block = src.slice(src.indexOf("// Legal plays for the selection"), src.indexOf("let shown = null;"));
-const load = (S, sent) => new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `${block}; return autoPass;`)(
+const load = (S, sent) => new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `const buzz = () => {}; ${block}; return autoPass;`)(
   S, (m) => sent.push(m), () => {}, legalPlays, classify, () => {});
 
 const c = (rank, suit = 0) => card(rank, suit);

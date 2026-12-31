@@ -30,7 +30,7 @@ const mk = (over = {}, st = {}) => {
     st: { seat: 0, turn: 0, hand, numDecks: 1, openingCard: null, finishOrder: [], history: [{}], sweep: false, table: tableOf(pair4), ...st },
     ...over,
   };
-  const run = new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `${block}; return autoPass;`)(
+  const run = new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `const buzz = () => {}; ${block}; return autoPass;`)(
     S, (m) => sent.push(m), () => {}, legalPlays, classify, () => {});
   return { S, sent, run };
 };
@@ -74,7 +74,7 @@ test("after the give-back the table view shows every card and no premove row", (
 test("moveError cancels the earlier timer so a repeat gets its full time", () => {
   const cleared = [], S = {};
   let id = 0;
-  const moveError = new Function("S", "setTimeout", "clearTimeout", "bar", `${block}; return moveError;`)(
+  const moveError = new Function("S", "setTimeout", "clearTimeout", "bar", `const buzz = () => {}; ${block}; return moveError;`)(
     S, () => ++id, (t) => cleared.push(t), () => {});
   moveError("no");
   moveError("no");

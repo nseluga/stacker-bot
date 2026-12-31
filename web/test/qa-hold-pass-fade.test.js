@@ -83,10 +83,10 @@ test("style.css: the fade ends when app.js hides the notice, and outranks the pl
 const mkHold = (turn = 1) => {
   const said = [], on = {}, S = { st: { seat: 0, turn }, premoves: [] };
   let fire = null;
-  const holdPass = new Function("S", "notice", "render", "setTimeout", "clearTimeout", "addEventListener", "removeEventListener", "HOLD_PASS_MS", "navigator", "performance",
+  const holdPass = new Function("S", "notice", "render", "setTimeout", "clearTimeout", "addEventListener", "removeEventListener", "HOLD_PASS_MS", "buzz", "performance",
     `${cut("let holdT = null;", 'screen.addEventListener("contextmenu"')}; return holdPass;`)(
     S, (...a) => said.push(a), () => {}, (fn) => ((fire = fn), 1), () => (fire = null),
-    (k, fn) => (on[k] = fn), (k) => delete on[k], 650, {}, { now: () => 0 });
+    (k, fn) => (on[k] = fn), (k) => delete on[k], 650, () => {}, { now: () => 0 });
   holdPass({ preventDefault() {}, target: { closest: () => ({ style: { setProperty() {} }, classList: { add() {} } }) } });
   return { S, said, up: (type = "pointerup") => on[type]?.({ type }), timeout: () => fire?.() };
 };

@@ -16,7 +16,7 @@ function end({ kind = "bomb", own = "milk", table = {}, reduced = false } = {}) 
   const S = { st: { history: [{}], table }, lobby: { seats: [{}, {}, { bomb: own }] }, joined: { seat: 0 }, pile: [{ seat: 1, cards: [5] }], trick: [5], milk: [{ id: 1 }] };
   const env = { S, m: { record: { history: [{}, last] } }, BOMB: "bomb", BOMB_FX: ["nuke", "crack", "milk"], FORCE_BOMB: null, HOLD_MS: 1600, MILK_MS: 3000,
     finalState: () => ({ table: { cards: last.action, pattern: { kind } }, tableSeat: 2 }),
-    slap: say("slap"), boom: say("boom"), milkSplat: say("milkSplat"), spill: say("spill"), bombFx: (k) => log.push(`fx ${k}`), out() {}, takeThrow: () => null, scoreMyHand() {}, render() {}, earned() {}, fanfare() {}, aww() {},
+    slap: say("slap"), boom: say("boom"), milkSplat: say("milkSplat"), spill: say("spill"), bombFx: (k) => log.push(`fx ${k}`), out() {}, buzz() {}, landBuzz() {}, takeThrow: () => null, scoreMyHand() {}, render() {}, earned() {}, fanfare() {}, aww() {},
     AppReview: false, podOf() {}, document: { querySelector() {} }, requestAnimationFrame: (f) => f(), matchMedia: () => ({ matches: reduced }), setTimeout: (f, ms) => log.push(ms) };
   new Function(...Object.keys(env), code)(...Object.values(env));
   return { S, log };

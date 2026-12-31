@@ -430,7 +430,7 @@ function panes(form) {
     ranks: board === undefined ? `<p class="aside">Loading…</p>`
       : `${rankCard(profile, !form.seat)}${top.length ? `<div class="kickbar"><h3 class="kick">Top players</h3><a class="morelink" href="#leaderboard">See all</a></div><ol class="prows">${top.map(row).join("")}${mine && !top.includes(mine) ? row(mine, board.indexOf(mine)) : ""}</ol>`
         : blank(TAB_ICON.ranks, "The table is empty", "Nobody has a rank yet this season. Finish 5 ranked matches to be the first.")}`,
-    profile: profile === undefined ? `<p class="aside">Loading…</p>` : profileHtml(profile, pid, codeErr, saved, look, locker, site, null, { sound: form.sound }),
+    profile: profile === undefined ? `<p class="aside">Loading…</p>` : profileHtml(profile, pid, codeErr, saved, look, locker, site, null, { sound: form.sound, buzz: form.buzz }),
   };
 }
 // Whether a match will count, as a chip. Shown before it is too late to change: the target on the home form,
@@ -473,7 +473,7 @@ const DOOR_ICON = { locker: LOCKER_ICON,
   games: '<path d="M4.6 12a7.6 7.6 0 1 0 2.2-5.4"/><path d="M4.5 3.8v3.6h3.6M12 8v4.4l3 1.9"/>' };
 const door = (href, icon, title, sub, count = 0) => `<a class="pdoor" href="${href}"><svg viewBox="0 0 24 24" aria-hidden="true">${DOOR_ICON[icon]}</svg><span><b>${title}</b><small>${sub}</small></span>${count ? `<i class="badge" aria-label="${count} to open">${count}</i>` : ""}</a>`;
 // site: where invite links point (app.js serverOrigin()).
-export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null, site = "https://stackerbot.org", friends = null, { sound = true, back = ["#leaderboard", "Leaderboard"] } = {}) {
+export function profileHtml(p, pid, codeErr = "", saved = null, look = null, locker = null, site = "https://stackerbot.org", friends = null, { sound = true, buzz = null, back = ["#leaderboard", "Leaderboard"] } = {}) {
   if (pid === null) {
     const body = !p || p.wait ? `<p class="aside loading">Loading…</p>`
       : p.missing ? `<p class="aside">No ranked player goes by that name.</p>`
@@ -499,7 +499,7 @@ ${codeErr ? `<p class="ferr">${esc(codeErr)}</p>` : ""}`;
   const stacked = p.stacked ? `<div class="actions start"><a class="btn" href="#stacked">Your Season ${sn(p.stacked.season)}, Stacked</a></div>` : ""; // last season's recap (stacked.js)
   const invite = `<h3 class="kick">Invite a friend</h3><p class="aside">Someone new who opens your link, or types your name when Stacker asks who invited them, gets a Legendary crate, and so do you.</p>
 ${p.name ? `<div class="linkrow"><input id="reflink" readonly value="${esc(`${site}/#ref=${encodeURIComponent(p.name)}`)}" class="link" aria-label="Your invite link" onfocus="this.select()"><button type="button" data-act="copy" data-src="reflink" class="btn ghost">Copy</button></div>` : `<div class="actions start">${btn("pickName", "Pick a name to get your link")}</div>`}`;
-  return `<div class="pyou">${head}${doors}${p.played || p.value?.moves ? box(`<h3 class="kick">Stats</h3>${statsHtml(p)}${stacked}`) + box(recentHtml(p)) : box(blank(TAB_ICON.ranks, "No matches yet", "Finish a match and your wins, rank and best streak show up here."))}${box(invite)}${box(edit)}${box(`<h3 class="kick">Sound</h3>${tog("soundpref", "Game sounds", sound)}`)}${box(code)}
+  return `<div class="pyou">${head}${doors}${p.played || p.value?.moves ? box(`<h3 class="kick">Stats</h3>${statsHtml(p)}${stacked}`) + box(recentHtml(p)) : box(blank(TAB_ICON.ranks, "No matches yet", "Finish a match and your wins, rank and best streak show up here."))}${box(invite)}${box(edit)}${box(`<h3 class="kick">Sound</h3>${tog("soundpref", "Game sounds", sound)}${buzz == null ? "" : tog("buzzpref", "Vibration", buzz)}`)}${box(code)}
 <p class="aside plinks"><a href="/how-to-play.html">Rules</a> · <a href="/support.html">Support and reporting a player</a> · <a href="/privacy.html">Privacy</a></p></div>`;
 }
 
@@ -818,7 +818,7 @@ function quickSettingsHtml({ prefs, autoPass, watch }) {
   const seg = (act, list, cur) => `<div class="segrow">${list.map(([k, label]) => `<button type="button" data-act="${act}" data-k="${k}" aria-pressed="${k === cur}">${esc(label)}</button>`).join("")}</div>`;
   return `<h3>Settings</h3>
 ${watch ? "" : `<h4>Passing</h4>${tog("autopass", "Auto-pass when I can't beat it", autoPass)}`}
-<h4>Sound</h4>${tog("soundpref", "Game sounds", prefs.sound)}
+<h4>Sound</h4>${tog("soundpref", "Game sounds", prefs.sound)}${prefs.buzz == null ? "" : tog("buzzpref", "Vibration", prefs.buzz)}
 <h4>Theme</h4>${seg("setSkin", prefs.skins ?? [], prefs.skin ?? "")}
 ${prefs.hostView == null ? "" : tog("hostview", "View as host: their background", prefs.hostView)}
 ${prefs.myDeck == null ? "" : tog("mydeck", "My deck: every card in my own deck", prefs.myDeck)}

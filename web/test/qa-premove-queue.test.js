@@ -13,7 +13,7 @@ const { tableHtml, HOWTO } = await import("../client/render.js");
 
 const src = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
 const block = src.slice(src.indexOf("// Legal plays for the selection"), src.indexOf("let shown = null;"));
-const load = (S, sent) => new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `${block}; return {autoPass, premoveable, legality};`)(
+const load = (S, sent) => new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `const buzz = () => {}; ${block}; return {autoPass, premoveable, legality};`)(
   S, (m) => sent.push(m), () => {}, legalPlays, classify, () => {});
 const c = (rank, suit = 0) => card(rank, suit);
 const pair4 = [c(1, 0), c(1, 1)];

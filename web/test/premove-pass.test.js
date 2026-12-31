@@ -15,7 +15,7 @@ const { card } = await import("../engine/cards.js");
 const src = readFileSync(new URL("../client/app.js", import.meta.url), "utf8");
 const block = src.slice(src.indexOf("// Legal plays for the selection"), src.indexOf("let shown = null;"));
 assert.ok(block.includes("function autoPass()") && block.includes("function legality("), "block cut failed");
-const load = (S, sent) => new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `${block}; return autoPass;`)(
+const load = (S, sent) => new Function("S", "send", "render", "legalPlays", "classify", "setTimeout", `const buzz = () => {}; ${block}; return autoPass;`)(
   S, (m) => sent.push(m), () => {}, legalPlays, classify, () => {});
 
 const c = (rank, suit = 0) => card(rank, suit);
@@ -163,7 +163,7 @@ test("queue: a queued pass on your lead gives every premove back and plays nothi
 test("moveError clears itself after the 2 s + fade, but not a newer error", () => {
   const S = {}, timers = [];
   let bars = 0;
-  const moveError = new Function("S", "setTimeout", "clearTimeout", "bar", `${block}; return moveError;`)(
+  const moveError = new Function("S", "setTimeout", "clearTimeout", "bar", `const buzz = () => {}; ${block}; return moveError;`)(
     S, (fn, ms) => timers.push({ fn, ms }), () => {}, () => bars++);
   moveError("no");
   assert.equal(timers[0].ms, 2300);

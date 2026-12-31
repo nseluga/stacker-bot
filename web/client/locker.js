@@ -20,6 +20,7 @@ import { glide, replay } from "./motion.js";
 import { serverOrigin } from "./net.js";
 import { paint } from "./patch.js";
 import { pop, tick, win } from "./sfx.js";
+import { buzz } from "./haptics.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
@@ -681,7 +682,7 @@ function showHaul(got) {
 <div class="actions">${n ? `<button type="button" class="btn" data-act="hvOpen">Open ${crateCount(n)}</button>` : wear ? `<button type="button" class="btn" data-act="hvWear">${wear}</button>` : ""}<button type="button" class="btn${n || wear ? " ghost" : ""}" data-act="hvClose">${n ? "Later" : "Done"}</button></div>`;
   bring(haulView);
   document.body.append(haulView); // over the pass: popups share a z-index, so the later one in the page is on top
-  win(top);
+  win(top); buzz("good");
 }
 
 // ---------- crate opening ----------
@@ -786,7 +787,7 @@ function reveal({ tier, items, frags = 0, seed = Math.floor(Math.random() * 2 **
   }
   v.dataset.state = "open";
   openCrate(v.querySelector(".cvcrate"), tier);
-  pop();
+  pop(); buzz("medium");
   v.querySelector(".cvwait")?.remove(); // the Close shown while waiting (an error or a dropped socket never reveals)
   const item = Array.isArray(items) ? items.find((id) => ITEMS.has(id)) : null;
   if (!item) {
@@ -823,11 +824,11 @@ export function spinReel(v, tier, item, seed, done) {
   const follow = (now) => {
     if (!ticking || v.hidden || !strip.isConnected) return;
     const i = Math.floor((mid - new DOMMatrix(getComputedStyle(strip).transform).m41) / TILE);
-    if (i !== at && now - last > 40) at = i, last = now, tick();
+    if (i !== at && now - last > 40) at = i, last = now, tick(), buzz("tick");
     requestAnimationFrame(follow);
   };
   requestAnimationFrame(follow);
-  const stop = () => { ticking = false; strip.children[WIN_AT].classList.add("won"); win(ITEMS.get(item).rarity); done(); };
+  const stop = () => { ticking = false; strip.children[WIN_AT].classList.add("won"); win(ITEMS.get(item).rarity); buzz("good"); done(); };
   if (reduce()) return stop();
   strip.addEventListener("transitionend", stop, { once: true });
   reel.onclick = () => strip.getAnimations().forEach((a) => a.finish()); // a tap on the reel lands it now

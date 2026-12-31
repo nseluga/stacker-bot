@@ -16,7 +16,7 @@ function end({ own = "milk", after = [], st = { history: [{}], table: {} }, redu
   const S = { st, lobby: { seats: [{}, {}, { bomb: own }] }, joined: { seat: 0 }, pile: [{ seat: 1, cards: [5] }], trick: [5], milk: [] };
   run(handOver, { S, m: { record: { history: [{}, last, ...after] } }, BOMB: "bomb", BOMB_FX: ["nuke", "crack", "milk"], FORCE_BOMB: null, HOLD_MS: 1600, MILK_MS: 3000,
     finalState: () => ({ table: { cards: last.action, pattern: { kind: "bomb" } }, tableSeat: 2 }),
-    slap: say("slap"), boom: say("boom"), milkSplat: say("milkSplat"), spill: say("spill"), bombFx: say("fx"), out() {}, takeThrow: () => null, scoreMyHand() {}, render() {}, earned() {}, fanfare() {}, aww() {},
+    slap: say("slap"), boom: say("boom"), milkSplat: say("milkSplat"), spill: say("spill"), bombFx: say("fx"), out() {}, buzz() {}, landBuzz() {}, takeThrow: () => null, scoreMyHand() {}, render() {}, earned() {}, fanfare() {}, aww() {},
     AppReview: false, podOf() {}, document: { querySelector() {} }, requestAnimationFrame: (f) => f(), matchMedia: () => ({ matches: reduced }), setTimeout: (f, ms) => log.push(ms) });
   return { S, log };
 }

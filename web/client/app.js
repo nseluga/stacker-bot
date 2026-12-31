@@ -13,6 +13,7 @@ import { earned, earnedHtml, lockerHtml, peekHtml, showGift, lockerLook, lockerO
 import { BACKGROUNDS, rankedSecs } from "./cosmetics.js";
 import { onCrateSpin, onCrateWatch, watchInit } from "./cratewatch.js";
 import { aww, boom, bubble, chime, fanfare, flick, milkSplat, out, passed, press, slap } from "./sfx.js";
+import { buzz, canBuzz } from "./haptics.js";
 import { onTradeInv, onTradeSent, onTraded, onTrades, openTrades, tradeBadge } from "./trades.js";
 import { CUSTOM, DEFAULT_EMOJI, emoteMs, isCustom, isEmote, isPhrase, isSaid, isText, parseFavs, PHRASES, serializeFavs, toggleFav } from "./emote.js";
 import { PLATFORM, clearSession, createNet, inApp, isLive, loadSession, newerVersion, saveSession, serverOrigin, unlive } from "./net.js";
@@ -51,6 +52,7 @@ const S = {
   sheetAt: 0, // when it opened: re-renders resume its open animation instead of replaying it
   pmLen: 0, pmAt: -1e9, // premove count at the last draw, and when the newest one was queued (its chip pops in once)
   sound: pref.get("sound") !== "0", // the your-turn chime
+  buzz: canBuzz() ? pref.get("buzz") !== "0" : null, // taps you feel (haptics.js); null: nothing here can make them, so no toggle
   hostView: pref.get("hostview") === "1", // show the host's background at their table (settings sheet)
   myDeck: pref.get("mydeck") === "1", // draw every card at a table you don't host in your own deck, not the host's (settings sheet)
   holdAt: null, // when a hold on Pass (off your turn) started
@@ -572,16 +574,17 @@ const net = createNet({
       // A watcher opens on whoever is to act.
       if (S.watch && S.view === null) S.view = m.turn ?? 0;
       // A chime when the turn comes to you (not on every re-send of the same turn, nor a turn the server passes for you).
-      if (m.seat !== null && m.turn === m.seat && (S.st?.turn !== m.seat || S.st.history.length !== m.history.length) && !mustPass(m.hand.length, m.table, m.numDecks)) chime();
+      if (m.seat !== null && m.turn === m.seat && (S.st?.turn !== m.seat || S.st.history.length !== m.history.length) && !mustPass(m.hand.length, m.table, m.numDecks)) chime(), buzz("light"), buzz("light", 130);
       const prev = S.st;
       // Each seat's newest move this message (a play, a pass, going out) gets a one-off avatar animation.
       const was = prev, t = performance.now();
       if (was && m.history.length > was.history.length) {
         for (const h of m.history.slice(was.history.length)) S.seatFx.set(h.seat, { kind: h.action === "pass" ? "pass" : "play", at: t });
-        for (const seat of m.finishOrder.slice(was.finishOrder.length)) S.seatFx.set(seat, { kind: "out", at: t }), out(seat === m.seat);
+        for (const seat of m.finishOrder.slice(was.finishOrder.length)) S.seatFx.set(seat, { kind: "out", at: t }), out(seat === m.seat), seat === m.seat && buzz("good", 450);
         const acts = m.history.slice(was.history.length).map((h) => h.action);
         if (acts.some((a) => a !== "pass")) m.table?.pattern.kind !== BOMB ? slap() : bombKind(m.tableSeat) === "milk" ? milkSplat() : boom();
         else passed();
+        if (acts.some((a) => a !== "pass")) landBuzz(m.table?.pattern.kind === BOMB, m.history.at(-1).seat === m.seat && m.history.at(-1).action);
       }
       S.st = m; if (route().lobbyCode) S.error = ""; // away from the table, a bot's move must not wipe what that page just said
       S.turnEnds = m.clockMs == null ? null : performance.now() + m.clockMs;
@@ -623,7 +626,8 @@ const net = createNet({
       const fin = m.record.history.slice(S.st?.history.length ?? Infinity).filter((h) => h.action !== "pass").at(-1);
       S.final = S.st ? finalState(S.st, m.record) : null;
       const bomb = fin && S.final?.table.pattern.kind === BOMB, show = bomb ? bombKind(fin.seat) : null;
-      if (fin) (show === "milk" ? milkSplat : bomb ? boom : slap)(), out(fin.seat === S.joined?.seat);
+      if (fin) (show === "milk" ? milkSplat : bomb ? boom : slap)(), out(fin.seat === S.joined?.seat), landBuzz(bomb, fin.seat === S.joined?.seat && fin.action);
+      if (S.joined && (fin?.seat === S.joined.seat || m.matchWinner === S.joined.seat)) buzz("good", bomb ? 900 : 450);
       // Match over: the results show the XP it gave you and the crate you won (every other hand's XP lands quietly).
       const mine = (list) => list?.find((x) => x.seat === S.joined?.seat), crate = mine(m.crates), xp = mine(m.xp);
       if (m.matchWinner != null) earned(xp, crate);
@@ -862,9 +866,16 @@ function premoveable() {
   return { canPremove: !!live && S.selected.size > 0 && !!classify([...S.selected], st.numDecks, true), premoves: S.watch ? [] : S.premoves };
 }
 
+// The play that just came down, as you feel it: a bomb hits everyone, on its boom; otherwise only your own play (yours:
+// its cards, or false), on its slap, harder for five cards. Everyone else's plays stay quiet or the phone never stops.
+function landBuzz(bomb, yours) {
+  if (bomb) buzz("heavy", 450);
+  else if (Array.isArray(yours)) buzz(yours.length >= 5 ? "heavy" : "medium", 110);
+}
 // A move that isn't allowed: its toast fades after 2 s (.fades in style.css draws the fade), unless another error took its place.
 function moveError(text) {
   S.error = S.moveErr = text; S.errAt = null;
+  buzz("bad");
   clearTimeout(S.moveErrTimer);
   S.moveErrTimer = setTimeout(() => { if (S.error === text) S.error = "", bar(); }, 2300);
 }
@@ -1195,7 +1206,7 @@ const feels = () => FEEL.matches && !STILL.matches;
 // held; if another has landed since, there is nothing left to sweep.
 function trickWon(pile) {
   const seat = pile.at(-1)?.seat;
-  if (feels() && S.pile === pile && seat != null && !S.st?.table && !Object.hasOwn(liveFx(), seat)) S.seatFx.set(seat, { kind: "win", at: performance.now() });
+  if (feels() && S.pile === pile && seat != null && !S.st?.table && !Object.hasOwn(liveFx(), seat)) S.seatFx.set(seat, { kind: "win", at: performance.now() }), seat === S.joined?.seat && buzz("light", 200);
   render();
 }
 function liveFx() {
@@ -1308,7 +1319,7 @@ function drawScreen() {
     const phase = lobby.phase;
     const sinceReveal = performance.now() - S.revealAt;
     if (phase === "lobby") {
-      show(lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/t/${lobby.code}`, texts: matchMedia("(pointer: coarse)").matches, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} }));
+      show(lobbyHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), typing: liveTyping(), lobby, seat: joined.seat, agents: S.agents, models: S.models, link: `${serverOrigin()}/t/${lobby.code}`, texts: matchMedia("(pointer: coarse)").matches, pending: S.pending, fillAgent: S.fillAgent, friends: S.friends, invited: S.invited, sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, buzz: S.buzz, hostView: joined.seat === lobby.host ? null : S.hostView }, autoPass: S.autoPass, fsheet: !!S.fsheet, openRow: S.openRow, err: S.errAt === "friend" ? { at: "friend", msg: S.error } : {} }));
     } else if (resultsUp()) {
       const open = $("review"), openStr = $("hostr"), bodyTop = screen.querySelector(".overbody")?.scrollTop ?? 0;
       show(handOverHtml({ lobby, over, seat: joined.seat, handScores: [...S.handScores.values()].filter((x) => x !== null), reviewing: S.reviewing, swing: S.swingAt == null ? null : { el: performance.now() - S.swingAt, back: !S.reviewing }, pending: S.pending, gains: phase === "matchOver" && joined.seat !== null ? earnedHtml() : "", friends: S.friends, el: Math.max(0, sinceReveal - (S.final ? holdMs() : 0)) }));
@@ -1337,7 +1348,7 @@ function drawScreen() {
       slideMarker(() => show(tableHtml({ emotes: liveEmotes(), menu: seatMenu(joined.seat), fx: liveFx(), typing: liveTyping(),
         lobby: S.myDeck && joined.seat !== lobby.host ? { ...lobby, deck: myCards() } : lobby, st: ending ? S.final : st, selected: S.selected, ...(ending ? { canPlay: false, canPass: false } : legality()), pending: S.pending,
         pile: ending ? S.pile : st.table || performance.now() < S.holdUntil ? S.pile : [], autoPass: S.autoPass, combos: S.combos, order: S.order, passAll: S.passAll,
-        sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, pmEl: performance.now() - S.pmAt < 400 ? performance.now() - S.pmAt : null, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, hostView: joined.seat === lobby.host ? null : S.hostView, myDeck: joined.seat === lobby.host ? null : S.myDeck }, holding: S.holdAt === null ? null : performance.now() - S.holdAt, status: S.status, clockLeft: S.turnEnds == null ? null : Math.max(0, S.turnEnds - performance.now()),
+        sheet: S.sheet, sheetEl: performance.now() - S.sheetAt, pmEl: performance.now() - S.pmAt < 400 ? performance.now() - S.pmAt : null, prefs: { skins: ownedSkins(), skin: ownSkin(), sound: S.sound, buzz: S.buzz, hostView: joined.seat === lobby.host ? null : S.hostView, myDeck: joined.seat === lobby.host ? null : S.myDeck }, holding: S.holdAt === null ? null : performance.now() - S.holdAt, status: S.status, clockLeft: S.turnEnds == null ? null : Math.max(0, S.turnEnds - performance.now()),
         land: performance.now() - S.landAt < PILE_FX_MS ? performance.now() - S.landAt : null,
         // a finished trick held on the table: ms since it ended (render.js marks it .burn, a hook for a scene)
         burn: !ending && !st.table && performance.now() < S.holdUntil ? performance.now() - (S.holdUntil - HOLD_MS) : null,
@@ -1365,7 +1376,7 @@ function drawScreen() {
   const actOf = { pname: "rename", pcode: "setCode", pbio: "setBio" };
   show(r.lobbyCode
     ? joinHtml({ getApp: IOS && !inApp(), code: r.lobbyCode, name: form.name, first: !!S.profile && !S.profile.named, fresh: !S.profile?.played, pending: S.pending || !!S.gate?.quiet, peek: S.peek, mine: code === r.lobbyCode || S.peek?.yours >= 0, banner: code === r.lobbyCode ? "" : banner, err })
-    : homeHtml({ ...form, sound: S.sound, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: S.tab, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, openRow: S.openRow, myTable: tableCode(),
+    : homeHtml({ ...form, sound: S.sound, buzz: S.buzz, rewards: rewardsRow(), pending: S.pending || !!S.quick, dealing: !!S.quick, bots: !S.build || !!quickBot(form.numPlayers), fold: S.fold, waiting: waiting(), banner, seat: code && !S.quick && !freeToGo() ? { code, here: !!S.joined, lobby: S.joined ? S.lobby : S.seated } : null, err, tab: S.tab, board: S.board, profile: S.profile, look: lockerLook(), friends: S.friends, openRow: S.openRow, myTable: tableCode(),
       pid, codeErr: S.codeErr, saved: S.saved, locker: lockerSummary(), site: serverOrigin() }));
   if (!r.lobbyCode && S.tabOn !== S.tab) { S.tabOn = S.tab; for (const el of screen.querySelectorAll(".panes, .pane")) el.scrollTop = 0; } // each tab opens at its top; on a phone they share one scroll box
   for (const [id, v] of Object.entries(typed)) if (v !== undefined && $(id) && !$(id).disabled && actOf[id] !== S.justSaved) $(id).value = v;
@@ -1426,13 +1437,16 @@ function dragTo(el) {
   if (drag.seen.has(id)) return;
   drag.seen.add(id);
   if (S.selected.has(id) !== drag.on) flick(drag.on, drag.seen.size - 1); // each card a sweep changes, a step higher each
+  const was = playable();
   drag.on ? S.selected.add(id) : S.selected.delete(id);
+  buzz(!was && playable() ? "medium" : "tick"); // a firmer tap when the cards picked become a play
   render();
 }
+const playable = () => !!S.st && S.st.seat !== null && !!throwAct();
 // Every button bloops; a card in your hand flicks as it changes state (dragTo, and the keyboard toggle below).
 addEventListener("pointerdown", (e) => {
   const b = e.button === 0 && e.target.closest?.("button:not(:disabled), .btn:not(:disabled), [role=button], label:has(input)");
-  if (b && !b.matches("[data-card]")) press();
+  if (b && !b.matches("[data-card]")) press(), buzz("light");
 }, true);
 screen.addEventListener("pointerdown", (e) => {
   if (e.button === 0 && e.target.closest("[data-hold=pass]")) return holdPass(e);
@@ -1496,7 +1510,7 @@ function startThrow(e) {
   document.body.append(ghost);
   screen.classList.add("throwing");
   thrown = { ghost, cards, x: e.clientX, y: e.clientY, act: null, ready: false };
-  navigator.vibrate?.(8);
+  buzz("light");
   moveThrow(e);
   if (feels()) swing(thrown);
 }
@@ -1517,6 +1531,7 @@ const THROW_WAIT_MS = 1500;
 let sent = null; // { ghost, cards, x, y (where it was picked up), tilt, timer }
 function sendThrow(t, pile) {
   sent = t;
+  buzz("light");
   t.ghost.classList.add("sent");
   const to = pile ? [t.px + (pile.left - t.px) * 0.5, t.py + (pile.top - t.py) * 0.5] : [t.px, t.py - 40];
   t.ghost.animate([{ translate: `${t.px}px ${t.py}px` }, { translate: `${to[0]}px ${to[1]}px` }], { duration: 420, easing: "cubic-bezier(.15, .7, .4, 1)", fill: "forwards" });
@@ -1574,6 +1589,7 @@ function endThrow() {
     send({ type: "move", action: t.cards });
   } else {
     S.premoves.push(t.cards);
+    buzz("medium");
     S.selected.clear();
     render();
     const row = screen.querySelector(".premoves .pm:last-of-type")?.getBoundingClientRect();
@@ -1593,7 +1609,7 @@ function holdPass(e) {
   holdT = setTimeout(() => {
     holdT = null;
     S.holdAt = null;
-    if (S.st && S.st.turn !== S.st.seat) S.premoves.push("pass"), navigator.vibrate?.(15);
+    if (S.st && S.st.turn !== S.st.seat) S.premoves.push("pass"), buzz("medium");
     render();
   }, HOLD_PASS_MS);
   const stop = (u) => {
@@ -1620,7 +1636,7 @@ function liftCard(id, d) {
   drag = null;
   lift = { id, sx: d.x, sy: d.y, ox: el.offsetLeft, oy: el.offsetTop, px: d.x, py: d.y };
   S.order = handCards().map((c) => Number(c.dataset.card));
-  navigator.vibrate?.(10);
+  buzz("medium");
   render();
 }
 function moveLift(e) {
@@ -1830,7 +1846,7 @@ screen.addEventListener("click", (e) => {
   else if (act === "sortHand") { S.order = null; S.combos = { false: "runs", runs: "sets", sets: false }[S.combos]; pref.set("combos", S.combos || "0"); render(); } // rank → runs → sets
   else if (act === "play") send({ type: "move", action: [...S.selected].sort((a, b) => a - b) });
   else if (act === "pass") send({ type: "move", action: "pass" });
-  else if (act === "premove") { if (premoveable().canPremove) S.premoves.push([...S.selected].sort((a, b) => a - b)), S.selected.clear(); render(); }
+  else if (act === "premove") { if (premoveable().canPremove) S.premoves.push([...S.selected].sort((a, b) => a - b)), S.selected.clear(), buzz("medium"); render(); }
   else if (act === "unpremove") { S.premoves = []; render(); }
   else if (act === "sheet") { const k = e.target.closest("[data-sheet]").dataset.sheet || null; if (k !== S.sheet) S.sheetAt = performance.now(); S.sheet = k; render(); }
   else if (act === "setSkin") { setBg(e.target.closest("[data-k]").dataset.k || "patio"); render(); } // your own background, saved to your Locker
@@ -1977,6 +1993,7 @@ screen.addEventListener("change", (e) => {
   if (e.target.id === "mydeck") { S.myDeck = e.target.checked; pref.set("mydeck", S.myDeck ? "1" : "0"); return render(); }
   if (e.target.id === "hostview") { S.hostView = e.target.checked; pref.set("hostview", S.hostView ? "1" : "0"); return render(); }
   if (e.target.id === "soundpref") { S.sound = e.target.checked; pref.set("sound", S.sound ? "1" : "0"); if (S.sound) chime(); return render(); }
+  if (e.target.id === "buzzpref") { S.buzz = e.target.checked; pref.set("buzz", S.buzz ? "1" : "0"); buzz("medium"); return render(); }
   if (e.target.id === "autopass") { S.autoPass = e.target.checked; pref.set("autopass", S.autoPass ? "1" : "0"); S.autoKey = null; autoPass(); return render(); }
   // Only the lobby's seat pickers; the practice editor's inputs carry data-seat too.
   if (e.target.matches(".lobbygrid select[data-seat]")) send({ type: "setSeat", seat: Number(e.target.dataset.seat), agent: e.target.value || null });
