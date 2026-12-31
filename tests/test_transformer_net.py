@@ -6,6 +6,8 @@ count and hand length change which parts of the state are used.
 
 Card facts: sort_cards' answer, turned back into cards, equals what the game itself says.
 Seat and table facts: sort_seats_and_table's numbers equal the game's own records, seat by seat.
+Tokens: every token TokenBuilder makes equals its parts added by hand, and the mask keeps exactly
+the tokens each decision should have.
 """
 
 import random
@@ -14,7 +16,7 @@ import pytest
 import torch
 
 from stacker.cards import CONFIGS, GOOD_DECK, build_deck
-from stacker.encode import encode_state
+from stacker.encode import encode_history, encode_state
 from stacker.game import PASS, new_hand, play_out
 from stacker.patterns import BOMB, RUN, SET
 from stacker.transformer_net import (
@@ -22,6 +24,7 @@ from stacker.transformer_net import (
     CARD_PLAYED,
     CARD_UNSEEN,
     NO_OWNER,
+    TokenBuilder,
     sort_cards,
     sort_seats_and_table,
 )
@@ -51,6 +54,13 @@ TABLE_GROUP_START = 19
 TABLE_SPAN_START = 27
 FEWEST_PLAYERS = 3
 MOST_BOMBS_COUNTED = 6
+# Where each fact starts in a history row (113 numbers).
+MOVE_CARDS_START = 8
+MOVE_PASS_COLUMN = 112
+MOVE_ROW_SIZE = 113
+MOVES_KEPT = 15
+# A small token width keeps the token tests fast; the sums are the same at any width.
+TEST_WIDTH = 16
 
 
 def real_observations(num_players, num_hands=1):
@@ -208,3 +218,125 @@ def test_sort_seats_and_table_matches_the_real_game(num_players):
         if observation.table is None:
             seen.add("lead")
     assert seen == {"pass", "finished player", "bomb", "lead"}
+
+
+def encoded_batch(observations):
+    """
+    Encodes the observations as one batch.
+    Returns (state [B, S], history [B, 15, 113], history_mask bool [B, 15]).
+    """
+    states = []
+    histories = []
+    masks = []
+    for observation in observations:
+        history, history_mask = encode_history(observation)
+        states.append(torch.from_numpy(encode_state(observation)))
+        histories.append(torch.from_numpy(history))
+        masks.append(torch.from_numpy(history_mask))
+    return torch.stack(states), torch.stack(histories), torch.stack(masks)
+
+
+def seeded_token_builder():
+    """Returns a TokenBuilder whose random starting vectors are the same on every run."""
+    torch.manual_seed(DEV_SEED)
+    return TokenBuilder(TEST_WIDTH)
+
+
+def move_facts_from_game(observation, seat, action):
+    """Writes one history row by hand. Returns (mover's slot, row float [113])."""
+    slot = (seat - observation.seat) % len(observation.cards_left)
+    row = torch.zeros(MOVE_ROW_SIZE)
+    row[slot] = 1.0
+    if action == PASS:
+        row[MOVE_PASS_COLUMN] = 1.0
+    else:
+        for card in action.cards:
+            row[MOVE_CARDS_START + card_position(card)] = 1.0
+    return slot, row
+
+
+def tokens_from_game(builder, observation):
+    """
+    Adds up every token by hand: the builder's own vectors, chosen from the game's records.
+    Returns [tokens, width]: cards by grid position, seats, table, moves oldest first, summary.
+    """
+    tokens = []
+    facts = card_facts_from_game(observation)
+    for card in sorted(facts, key=card_position):
+        kind, slot, on_table = facts[card]
+        token = builder.rank_vectors.weight[card.rank] + builder.suit_vectors.weight[card.suit]
+        # The good deck is copy 0 and the bad deck is copy 1.
+        token = token + builder.copy_vectors.weight[int(card.deck != GOOD_DECK)]
+        token = token + builder.kind_vectors.weight[kind]
+        if kind != CARD_UNSEEN:
+            token = token + builder.slot_vectors.weight[slot]
+        if on_table:
+            token = token + builder.on_table_vector
+        tokens.append(token)
+
+    seat_rows, _ = seat_facts_from_game(observation)
+    for slot in range(len(observation.cards_left)):
+        tokens.append(builder.slot_vectors.weight[slot] + builder.seat_layer(seat_rows[slot]))
+
+    tokens.append(builder.table_layer(table_facts_from_game(observation)))
+
+    recent_moves = observation.history[-MOVES_KEPT:]
+    for index, (seat, action) in enumerate(recent_moves):
+        slot, row = move_facts_from_game(observation, seat, action)
+        moves_ago = len(recent_moves) - 1 - index
+        token = builder.move_layer(row) + builder.slot_vectors.weight[slot]
+        tokens.append(token + builder.age_vectors.weight[moves_ago])
+
+    tokens.append(builder.summary_vector)
+    return torch.stack(tokens)
+
+
+@pytest.mark.parametrize("num_players", sorted(CONFIGS))
+def test_every_token_is_the_sum_of_its_parts(num_players):
+    """
+    catches: a missing or extra part, an unseen card given an owner, reversed move ages, the
+    wrong mover, vectors matched to the wrong card.
+    """
+    observations = real_observations(num_players)
+    builder = seeded_token_builder()
+    with torch.no_grad():
+        tokens, is_real = builder(*encoded_batch(observations))
+        for row, observation in enumerate(observations):
+            found = tokens[row][is_real[row]]
+            expected = tokens_from_game(builder, observation)
+            assert found.shape == expected.shape, f"decision {row}"
+            # The two sides add in a different order, so they agree only up to float rounding.
+            assert torch.allclose(found, expected, atol=1e-5), f"decision {row}"
+
+
+def test_mask_and_cut_keep_exactly_the_tokens_in_use():
+    """catches: a wrong mask, a cut that removes a real token, empty positions left in."""
+    # The last decision of a hand in each config: every one has at least 15 moves behind it.
+    observations = []
+    for num_players in sorted(CONFIGS):
+        observations.append(real_observations(num_players)[-1])
+    builder = seeded_token_builder()
+
+    # cards + seats + table + moves + summary, for 3p1d up to 8p2d.
+    expected_counts = [
+        52 + 3 + 1 + 15 + 1,
+        52 + 4 + 1 + 15 + 1,
+        52 + 5 + 1 + 15 + 1,
+        104 + 6 + 1 + 15 + 1,
+        104 + 7 + 1 + 15 + 1,
+        104 + 8 + 1 + 15 + 1,
+    ]
+    tokens, is_real = builder(*encoded_batch(observations))
+    assert is_real.sum(dim=1).tolist() == expected_counts
+    # 8p2d uses every position, so the mixed batch is as long as its longest decision.
+    assert tokens.shape == (len(CONFIGS), max(expected_counts), TEST_WIDTH)
+
+    # Alone, each decision is cut down to its own tokens and nothing is left to skip.
+    for observation, expected_count in zip(observations, expected_counts):
+        tokens, is_real = builder(*encoded_batch([observation]))
+        assert tokens.shape == (1, expected_count, TEST_WIDTH)
+        assert is_real.all()
+
+    # The first decision of a hand has no moves behind it.
+    tokens, _ = builder(*encoded_batch(real_observations(4)[:1]))
+    assert tokens.shape == (1, 52 + 4 + 1 + 0 + 1, TEST_WIDTH)
