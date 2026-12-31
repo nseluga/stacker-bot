@@ -2011,3 +2011,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Rationale:** Each net would train with its fastest layout, so this ratio is the real cost of choosing the transformer. It is also the strict choice: with 12 × 32 the MLP is slower, and the ratio would look better. Both layouts keep 384 hands in play.
 - **Reference:** None — judgment call (budget). Numbers: lab notebook 2026-12-31, "Transformer speed".
 - **Revisit if:** the speed test gives less than 0.31.
+
+## 2026-12-31 — M6 transformer blocks train in 16-bit numbers
+- **Decision (Nate):** The learner computes the matrix products of the transformer's blocks in 16-bit numbers (bf16), in all arms. Weights, optimizer, the running sum of tokens, LayerNorms and the Q head stay in 32 bits. The players, the saved weights and scoring are 32-bit too.
+- **Alternatives:** 32 bits everywhere, as before. bf16 in the whole net, which was no faster and would round the scores. TF32 products, which gave 6%.
+- **Rationale:** Training is about 30% faster. The gradient of a batch moves by 0.4% on a new net and 1.1% on a net after 400 updates; taking half the batch moves it by 4% and 12%. After 1,000 updates the training loss was 0.58 of the score variance, against 0.60 in 32 bits. All arms use it, so they still compare with each other.
+- **Reference:** Kalamkar 2019, arXiv 1905.12322 (preprint), abstract: the same results as 32-bit "in the same number of iterations and with no changes to hyper-parameters". Library: `ml-research/kalamkar-2019-bfloat16-training.md`. Numbers: lab notebook 2026-12-31, "Transformer speed, second round".
+- **Limits:** That study has no transformer. Our check is one seed, 3.2M samples and training loss only, so a small effect on final play would not show.
+- **Revisit if:** an arm diverges, or the best arm plays worse than expected. Then it is trained again in 32 bits.

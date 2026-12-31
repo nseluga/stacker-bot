@@ -89,6 +89,9 @@ MIXED_RETURNS = (2.0, 0.0, 1.0)
 # Largest allowed gap between a decision's Q alone and in a batch. Another batch shape adds floats
 # in another order, so the two differ by rounding.
 BATCH_TOLERANCE = 1e-6
+# Largest allowed relative gap between the gradient with 16-bit blocks and the full-precision one. On
+# a real batch it is about 0.01; training on half the batch instead moves the gradient by 0.04 to 0.12.
+HALF_PRECISION_TOLERANCE = 0.03
 # An untrained net's Q is near 0, so its loss is near mean(return^2); this is how near.
 STARTING_LOSS_TOLERANCE = 0.1
 # A small net for the tests that train, to keep them fast.
@@ -632,6 +635,45 @@ def test_every_weight_gets_a_gradient():
     for name, weight in net.named_parameters():
         assert weight.grad is not None, name
         assert weight.grad.abs().sum() > 0, name
+
+
+def test_half_precision_blocks_round_only_the_blocks():
+    # catches: a switch that does nothing; 16-bit numbers reaching the Q head, where they would
+    # round scores to steps of about 0.01; a wrong format that changes the update, not just rounds it.
+    _, batch, taken_index, returns = mixed_batch()
+    torch.manual_seed(DEV_SEED)
+    net = TransformerNet()
+    q_loss(net(*batch), taken_index, returns).backward()
+    full_gradients = []
+    for weights in net.parameters():
+        full_gradients.append(weights.grad.flatten())
+    full_gradient = torch.cat(full_gradients)
+    net.zero_grad()
+
+    formats = {}
+
+    def note_block_format(module, inputs, output):
+        formats["block product"] = output.dtype
+
+    def note_q_head_format(module, inputs, output):
+        formats["Q head input"] = inputs[0].dtype
+        formats["Q head output"] = output.dtype
+
+    net.blocks[0].query_key_value.register_forward_hook(note_block_format)
+    net.q_head.register_forward_hook(note_q_head_format)
+    net.half_precision_blocks = True
+    q_loss(net(*batch), taken_index, returns).backward()
+
+    assert formats == {
+        "block product": torch.bfloat16,
+        "Q head input": torch.float32,
+        "Q head output": torch.float32,
+    }
+    rounded_gradients = []
+    for weights in net.parameters():
+        rounded_gradients.append(weights.grad.flatten())
+    gap = (torch.cat(rounded_gradients) - full_gradient).norm() / full_gradient.norm()
+    assert gap < HALF_PRECISION_TOLERANCE
 
 
 def test_same_seed_and_same_input_give_the_same_numbers():

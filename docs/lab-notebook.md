@@ -1490,3 +1490,26 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Checks:** a new test fails if the batch is not sorted, or is sorted by table size only. With the new layout the samples are no older (mean 2.5 updates, before 2.8), and at 200 updates the loss is 0.86 of the score variance both ways. The MLP's training code path is unchanged.
 - **Limits:** short scouting probes on a shared box, not the speed test. The comparison lets each net use its own best player layout; the logged floor says "the same players". Under equal layouts the ratio is 0.34 (24 × 16) or 0.48 (12 × 32).
 - **Next:** Nate reviews both changes. The 10-minute speed test runs after the codenames runs.
+
+## 2026-12-31 — Transformer speed, second round: 16-bit blocks give 0.51 of the MLP (`generalist_explore`, section 3)
+- **Did:** Nate gave up to another hour for 10% more. It took about 35 minutes, with 1 to 6 minute probes on teapot's GPU 0. All runs: six configs, 12 players × 32 hands, sorted batches.
+- **Results:** samples/s after the first third. Start: 8,944/s, 0.39 of the W1024 MLP (22,738/s).
+
+  | Change | Samples/s | Gain |
+  |---|---|---|
+  | Learner's blocks in 16-bit numbers (bf16) | 11,648 (other two probes: 11,514 and 11,494, +28%) | +30% |
+  | bf16 in the whole net, Q head too | 11,317 | +27% |
+  | bf16 blocks, TF32 matrix products elsewhere | 11,693 | +31% |
+  | TF32 only | 9,462 | +6% |
+  | Fused AdamW | 8,923 | none |
+
+  - With bf16 blocks, other sizes: 8 layers 8,782/s, width 256 9,461/s, whole-hand history 5,596/s (was 4,493).
+  - File: `results/generalist_explore/checks/speed_probes.json`.
+- **How it works:** the learner's time is nearly all GPU math: building the batch takes 0.017 s of 0.234 s. `half_precision_blocks` runs the matrix products of the blocks with 16-bit inputs, which the GPU does faster. Weights, optimizer, the running sum of tokens, LayerNorms and the Q head stay in 32 bits. The players, the saved weights and scoring are 32-bit too.
+- **Checks:**
+  - Gradient of one 3,200-sample batch, 16-bit blocks against 32-bit: 0.4% apart on a new net, 1.1% on a net after 400 updates. Half the batch instead of all of it: 4% and 12%.
+  - 1,000 updates each way, same seed: loss over the last 200 is 0.60 of the score variance with 32 bits and 0.58 with 16-bit blocks.
+  - A test caught a bug: the fast players copied the learner's switch and also played in 16 bits. Fixed, and the probes were run again.
+- **Learned:** bf16 keeps the range of a 32-bit number and drops digits. Kalamkar 2019 (preprint, abstract) reports the same results as 32-bit "in the same number of iterations and with no changes to hyper-parameters". Its networks are convolutional, recurrent and recommendation nets, not transformers.
+- **Limits:** one seed, 3.2M samples, training loss only. A small difference in final play would not show here.
+- **Next:** Nate approved it the same night (decision log 2026-12-31, "M6 transformer blocks train in 16-bit numbers"). It is on by default for the transformer.

@@ -285,9 +285,13 @@ def transformer_train_settings():
     shape = {}
     for key in TRANSFORMER_SHAPE_KEYS:
         shape[key] = TRANSFORMER_START_SETTINGS[key]
+    # The arms train with 16-bit blocks on a GPU, so the gate does too. A laptop's CPU takes over a
+    # minute per update that way, so there the gate checks the same net in 32 bits.
     learner_device = "cpu"
+    half_precision_blocks = False
     if torch.cuda.is_available():
         learner_device = "cuda"
+        half_precision_blocks = TRANSFORMER_START_SETTINGS["half_precision_blocks"]
     return {
         "transformer_shape": shape,
         "learning_rate": TRANSFORMER_START_SETTINGS["lr"],
@@ -295,6 +299,7 @@ def transformer_train_settings():
         "weight_decay": TRANSFORMER_START_SETTINGS["weight_decay"],
         "max_grad_norm": TRANSFORMER_START_SETTINGS["max_grad_norm"],
         "samples_per_backward": TRANSFORMER_START_SETTINGS["samples_per_backward"],
+        "half_precision_blocks": half_precision_blocks,
         "device": learner_device,
     }
 

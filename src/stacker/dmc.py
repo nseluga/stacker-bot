@@ -1566,6 +1566,7 @@ def train(
     weight_decay=NO_WEIGHT_DECAY,
     max_grad_norm=MAX_GRAD_NORM,
     samples_per_backward=None,
+    half_precision_blocks=False,
 ):
     """
     Runs the training loop with actors in their own processes (spec parts 7-9 and 12).
@@ -1665,6 +1666,8 @@ def train(
       and match heads, heuristic_chair, fixed_policy, oracle_ranks and exit_arm.
     max_grad_norm, samples_per_backward: the gradient's cap and how many samples go through the net
       at once, passed to learner_step for every update, the extra reuse updates included.
+    half_precision_blocks: True runs the transformer blocks of the learner's net in 16-bit numbers,
+      which is faster. The actors' net, the saved weights and any later scoring stay in 32 bits.
     Returns (q_net, actor_net): the trained learner net, on device, and the shared net the
       actors played with, on the CPU, which holds the same weights.
     Must be called under `if __name__ == "__main__":` in a script: each actor process starts by
@@ -1715,6 +1718,8 @@ def train(
             raise ValueError("a transformer has the mse head and no oracle input")
         if heuristic_chair or fixed_policy is not None or exit_arm:
             raise ValueError("a transformer trains on plain self-play only")
+    elif half_precision_blocks:
+        raise ValueError("half_precision_blocks is a setting of the transformer")
 
     # Built once here, before any actor starts: a frozen checkpoint that cannot be read fails
     # now, and every actor plays the same shared-memory net (fixed_policy_agent).
@@ -1798,6 +1803,10 @@ def train(
     # The optimizer is built after the move, so the running averages it keeps per weight are
     # created on the device too.
     q_net.to(device)
+    # Only now, when both kinds of actor net are made: make_shared_nets copies q_net with its
+    # switches, and the actors must play in 32 bits, as the net will be scored.
+    if half_precision_blocks:
+        q_net.half_precision_blocks = True
     # A local name of its own: the argument `optimizer` is the name, this is the object.
     run_optimizer = build_optimizer(q_net, optimizer, learning_rate, weight_decay)
     # Adam sizes each weight's step from running averages of that weight's past gradients. Starting

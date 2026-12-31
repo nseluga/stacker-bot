@@ -423,6 +423,9 @@ class TransformerNet(nn.Module):
         The defaults give 2,005,249 weights.
         """
         super().__init__()
+        # True runs the blocks' matrix products in 16-bit numbers (bfloat16), which a GPU does much
+        # faster. It is a way of computing, not a size: the weights are the same either way.
+        self.half_precision_blocks = False
         # The training loop reads this to pick the loss: one Q per move, squared error.
         self.head = HEAD_MSE
 
@@ -465,8 +468,14 @@ class TransformerNet(nn.Module):
         the best move must apply action_mask itself.
         """
         tokens, is_real = self.token_builder(state, history, history_mask)
-        for block in self.blocks:
-            tokens = block(tokens, is_real)
+        # autocast picks the number format of each operation: with it on, the matrix products of
+        # the blocks round to 16 bits. The weights, the running sum of tokens, the LayerNorms and the
+        # Q head below stay in 32 bits (Kalamkar 2019, section 3, keeps weights and updates so too).
+        with torch.autocast(
+            tokens.device.type, dtype=torch.bfloat16, enabled=self.half_precision_blocks
+        ):
+            for block in self.blocks:
+                tokens = block(tokens, is_real)
 
         # The summary token is always last. By now it has read the other tokens, so it stands for
         # the whole decision, and the rest are not needed any more.

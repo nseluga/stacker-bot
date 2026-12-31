@@ -171,7 +171,7 @@ ARM_TAG_PATTERN = r"[a-z0-9-]+"
 OPTIMIZER_CHOICES = ("rmsprop", "adam", "adamw")
 # What --net transformer turns on, by flag name: the settings the transformer's arms start from
 # (decision log 2026-12-07, M6 transformer, and 2026-12-30, starting sizes and weight decay and
-# gradient accumulation).
+# gradient accumulation, and 2026-12-31, 16-bit blocks).
 TRANSFORMER_START_SETTINGS = {
     "width": DEFAULT_WIDTH,
     "num_layers": DEFAULT_NUM_LAYERS,
@@ -184,6 +184,7 @@ TRANSFORMER_START_SETTINGS = {
     "max_grad_norm": 1.0,
     "ramp_updates": 1000,
     "samples_per_backward": 400,
+    "half_precision_blocks": True,
 }
 # The config.json keys in which every transformer run differs from an MLP run. When the base run is
 # an MLP, --net names them all; when it is a transformer too, only typed flags may differ.
@@ -198,6 +199,7 @@ TRANSFORMER_KEYS = (
     "ramp_updates",
     "ramp_start_share",
     "samples_per_backward",
+    "half_precision_blocks",
 ) + TRANSFORMER_SHAPE_KEYS
 # config.json keys that describe the machine and the code version, not the experiment. They may
 # differ from the base run's without being named (decision: Nate, 2026-11-22, piece 3b).
@@ -339,7 +341,14 @@ def net_settings(args):
     """
     if args.net == NET_MLP:
         refuse_flags(
-            ("--num-layers", "--num-heads", "--feed-forward-width", "--q-head-width"),
+            (
+                "--num-layers",
+                "--num-heads",
+                "--feed-forward-width",
+                "--q-head-width",
+                "--half-precision-blocks",
+                "--no-half-precision-blocks",
+            ),
             f"needs --net {NET_TRANSFORMER}",
         )
         return {
@@ -534,6 +543,11 @@ def main():
         "--samples-per-backward",
         type=int,
         help="samples through the net at once, to save memory (default: the whole batch)",
+    )
+    parser.add_argument(
+        "--half-precision-blocks",
+        action=argparse.BooleanOptionalAction,
+        help="the learner runs a transformer's blocks in 16-bit numbers, which is faster",
     )
     parser.add_argument(
         "--head", choices=(HEAD_MSE, HEAD_CLASSIFIER), default=HEAD_MSE, help="net output head"
@@ -848,6 +862,9 @@ def main():
         config["weight_decay"] = args.weight_decay
     if args.samples_per_backward is not None:
         config["samples_per_backward"] = args.samples_per_backward
+    # Only a transformer run has this key: its flag default is a bool, an MLP's is None.
+    if args.half_precision_blocks is not None:
+        config["half_precision_blocks"] = args.half_precision_blocks
     # Only a fast run has these keys (fast_actor_settings).
     config.update(fast_entries)
     # Only a chair run has this key, so every other arm's config keeps the base run's keys.
@@ -1002,6 +1019,7 @@ def main():
         # Only an adamw run's config has the first key, and only a run in parts the second.
         weight_decay=config.get("weight_decay", NO_WEIGHT_DECAY),
         samples_per_backward=config.get("samples_per_backward"),
+        half_precision_blocks=config.get("half_precision_blocks", False),
     )
 
     # Summary from the log train wrote. The first update's time includes starting the actor

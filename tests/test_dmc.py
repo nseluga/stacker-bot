@@ -2229,7 +2229,8 @@ def test_a_saved_transformer_plays_the_same_after_loading(tmp_path):
 def test_train_gives_learner_and_actors_the_same_transformer(tmp_path, monkeypatch, fast_actor):
     # catches: actors, of either kind, playing on another net or window than the learner's; the
     # decay, the clip or the part size lost on the way to the fresh update or the reuse update; a
-    # warmup that skips AdamW's second group, the weights with no decay.
+    # warmup that skips AdamW's second group, the weights with no decay; 16-bit blocks that never
+    # reach the learner, or that reach the actors, whose play must match later scoring.
     samples, _ = dealt_hand_samples()
     held_updates = None
     if fast_actor:
@@ -2269,6 +2270,7 @@ def test_train_gives_learner_and_actors_the_same_transformer(tmp_path, monkeypat
         weight_decay=TEST_WEIGHT_DECAY,
         max_grad_norm=TEST_GRAD_CAP,
         samples_per_backward=TEST_PART_SIZE,
+        half_precision_blocks=True,
     )
 
     # The fresh update, then the reuse update.
@@ -2288,11 +2290,15 @@ def test_train_gives_learner_and_actors_the_same_transformer(tmp_path, monkeypat
     net_name = "actor_net"
     if fast_actor:
         net_name = "shared_net"
+    assert q_net.half_precision_blocks
+    # Off again, to compare the learner's weights and heads in the actors' number format.
+    q_net.half_precision_blocks = False
     with torch.no_grad():
         expected_values = expected_net(*batch)
         assert torch.equal(q_net(*batch), expected_values)
         for settings in actor_settings:
             assert settings["history_window"] == TRANSFORMER_WINDOW
+            assert not settings[net_name].half_precision_blocks
             assert torch.equal(settings[net_name](*batch), expected_values)
 
 
@@ -3169,6 +3175,7 @@ def test_net_transformer_brings_its_agreed_start_settings(monkeypatch, tmp_path)
         "max_grad_norm": 1.0,
         "ramp_updates": 1000,
         "samples_per_backward": 400,
+        "half_precision_blocks": True,
     }
     for key, value in agreed_settings.items():
         assert config[key] == value, key
@@ -3184,6 +3191,7 @@ def test_net_transformer_brings_its_agreed_start_settings(monkeypatch, tmp_path)
     mlp_config, mlp_settings = transformer_script_run(monkeypatch, tmp_path, "mlp", [])
     assert mlp_config["max_grad_norm"] == MAX_GRAD_NORM
     new_keys = {"net", "weight_decay", "samples_per_backward", "ramp_updates"}
+    new_keys.add("half_precision_blocks")
     new_keys |= set(TRANSFORMER_SHAPE_KEYS) - {"width"}
     assert new_keys.isdisjoint(mlp_config)
     assert mlp_settings["transformer_shape"] is None
@@ -3208,6 +3216,9 @@ def test_every_transformer_flag_reaches_the_config_and_train(monkeypatch, tmp_pa
     flags = ["--net", "transformer"]
     for flag, (_, value) in typed_settings.items():
         flags += [flag, str(value)]
+    # An on/off flag takes no value.
+    flags.append("--no-half-precision-blocks")
+    typed_settings["--no-half-precision-blocks"] = ("half_precision_blocks", False)
     config, settings = transformer_script_run(monkeypatch, tmp_path, "typed", flags)
     for flag, (key, value) in typed_settings.items():
         assert config[key] == value, flag
@@ -3239,6 +3250,8 @@ def test_script_refuses_a_flag_or_arm_the_net_cannot_take(monkeypatch, tmp_path)
         (transformer_words + ["--optimizer", "adam"], "--weight-decay"),
         (transformer_words + ["--max-grad-norm", "0"], "--max-grad-norm"),
         (["--num-layers", "2"], "--num-layers"),
+        (["--half-precision-blocks"], "--half-precision-blocks"),
+        (["--no-half-precision-blocks"], "--no-half-precision-blocks"),
         (["--weight-decay", "0.01"], "--weight-decay"),
         (["--optimizer", "adamw"], "--weight-decay"),
     ]
