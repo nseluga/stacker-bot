@@ -2004,3 +2004,10 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Radford 2018 (GPT-1, technical report), §4.1: "We also employed a modified version of L2 regularization proposed in [37], with w = 0.01 on all non bias or gain weights." Library: `radford-2018-gpt1-generative-pre-training.md`. Skipping the two single vectors is our own extension: each has one axis, like a bias.
 - **Limits:** No run compares the two rules.
 - **Revisit if:** the norms of the CLS or on-table vector grow without limit in a long run.
+
+## 2026-12-31 — M6 speed floor compares each net at its own fastest player layout (changes "the same players" in "M6 speed floor", 2026-12-30)
+- **Decision (Nate):** In the speed test, each net runs with the player layout that is fastest for it. The MLP keeps 24 players of 16 hands. The transformer uses 12 players of 32 hands, in the arms too. The floor stays at 1/3. A result of 0.31 or more is enough to start round 1.
+- **Alternatives:** The same layout for both nets, as logged before. A stop below 1/3.
+- **Rationale:** Each net would train with its fastest layout, so this ratio is the real cost of choosing the transformer. It is also the strict choice: with 12 × 32 the MLP is slower, and the ratio would look better. Both layouts keep 384 hands in play.
+- **Reference:** None — judgment call (budget). Numbers: lab notebook 2026-12-31, "Transformer speed".
+- **Revisit if:** the speed test gives less than 0.31.

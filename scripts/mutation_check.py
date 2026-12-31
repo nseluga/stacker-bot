@@ -149,6 +149,12 @@ MUTATIONS = (
         "for start in range(0, len(samples) - samples_per_backward + 1, samples_per_backward):",
     ),
     (
+        "batch parts not sorted by length",
+        DMC,
+        "samples = sorted(samples, key=padding_order)",
+        "samples = list(samples)",
+    ),
+    (
         "one-process loop reuses its samples",
         DMC,
         "\n        waiting_samples = waiting_samples[samples_per_update:]\n",

@@ -135,6 +135,7 @@ from stacker.encode import (
     MATCH_SCORES_DIM,
     MOVE_DIM,
     STATE_DIM,
+    STATE_PLAYERS,
     encode_action,
     encode_decision,
     unseen_cards,
@@ -1202,6 +1203,38 @@ def test_a_batch_in_parts_makes_the_same_update_as_the_whole_batch():
     ):
         gap = (parts_weight.grad - whole_weight.grad).norm()
         assert gap <= PARTS_TOLERANCE * MAX_GRAD_NORM, name
+
+
+def test_parts_hold_decisions_of_one_length():
+    # catches: parts that mix table sizes or history lengths, which pads short decisions to the
+    # longest and costs the transformer about a fifth of its training time.
+    samples = []
+    for num_players in CONFIGS:
+        hand_rng = random.Random(DEV_SEED)
+        hand_samples, _ = self_play_hand(
+            new_hand(num_players, hand_rng), seeded_net(), EPSILON, hand_rng
+        )
+        samples.extend(hand_samples[:TEST_PART_SIZE])
+    random.Random(DEV_SEED).shuffle(samples)
+
+    lengths_by_part = []
+
+    def note_lengths(net, inputs):
+        state, _, history_mask, _, _ = inputs
+        players = state[:, STATE_PLAYERS].argmax(dim=1).tolist()
+        lengths_by_part.append(list(zip(players, history_mask.sum(dim=1).tolist())))
+
+    net = seeded_net()
+    net.register_forward_pre_hook(note_lengths)
+    learner_step(net, control_optimizer(net), samples, samples_per_backward=TEST_PART_SIZE)
+
+    # As many samples of each config as fit one part, so each part is one config, shortest first.
+    assert len(lengths_by_part) == len(CONFIGS)
+    for config_place, lengths in enumerate(lengths_by_part):
+        expected = []
+        for moves_before in range(TEST_PART_SIZE):
+            expected.append((config_place, moves_before))
+        assert lengths == expected
 
 
 def test_optimizer_is_built_as_named():

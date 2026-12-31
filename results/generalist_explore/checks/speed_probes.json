@@ -1,0 +1,245 @@
+{
+  "what": "2 to 3 minute scouting probes on teapot GPU 0 beside a long run on GPU 1, 2026-12-31. Speeds by run_speed in scripts/read_speed_test.py. Not the speed test.",
+  "runs": {
+    "probe-mlp": {
+      "net": "mlp",
+      "actors": 24,
+      "actor_hands": 16,
+      "history_window": 15,
+      "samples_per_backward": null,
+      "updates": 900,
+      "grouped_by_length": false,
+      "samples_per_second": 22737.721634840535,
+      "waiting_share": 0.7546064603628466,
+      "config_shares": {
+        "3p1d": 0.17019322916666665,
+        "4p1d": 0.1649296875,
+        "5p1d": 0.15896666666666667,
+        "6p2d": 0.17278854166666666,
+        "7p2d": 0.17314947916666668,
+        "8p2d": 0.15997239583333334
+      },
+      "run_seconds": 129.98286031372845
+    },
+    "probe-transformer": {
+      "net": "transformer",
+      "actors": 24,
+      "actor_hands": 16,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 300,
+      "grouped_by_length": false,
+      "samples_per_second": 7063.724476288775,
+      "waiting_share": 0.20327858932878204,
+      "config_shares": {
+        "3p1d": 0.175071875,
+        "4p1d": 0.160009375,
+        "5p1d": 0.149675,
+        "6p2d": 0.1872859375,
+        "7p2d": 0.167753125,
+        "8p2d": 0.1602046875
+      },
+      "run_seconds": 141.37271398305893
+    },
+    "probe-whole-hand": {
+      "net": "transformer",
+      "actors": 24,
+      "actor_hands": 16,
+      "history_window": 200,
+      "samples_per_backward": 200,
+      "updates": 120,
+      "grouped_by_length": false,
+      "samples_per_second": 3647.6100819083463,
+      "waiting_share": 0.32675932616506986,
+      "config_shares": {
+        "3p1d": 0.15173828125,
+        "4p1d": 0.15093359375,
+        "5p1d": 0.1610703125,
+        "6p2d": 0.17374609375,
+        "7p2d": 0.17690234375,
+        "8p2d": 0.185609375
+      },
+      "run_seconds": 110.35841027460992
+    },
+    "probe2-grouped-400": {
+      "net": "transformer",
+      "actors": 24,
+      "actor_hands": 16,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 300,
+      "grouped_by_length": true,
+      "samples_per_second": 7670.834061181348,
+      "waiting_share": 0.22837756582090754,
+      "config_shares": {
+        "3p1d": 0.176921875,
+        "4p1d": 0.1608125,
+        "5p1d": 0.154009375,
+        "6p2d": 0.182634375,
+        "7p2d": 0.164584375,
+        "8p2d": 0.1610375
+      },
+      "run_seconds": 129.6864321194589
+    },
+    "probe2-grouped-800": {
+      "net": "transformer",
+      "actors": 24,
+      "actor_hands": 16,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 300,
+      "grouped_by_length": true,
+      "samples_per_second": 7725.467275829094,
+      "waiting_share": 0.23110719453139209,
+      "config_shares": {
+        "3p1d": 0.1758765625,
+        "4p1d": 0.1622265625,
+        "5p1d": 0.154659375,
+        "6p2d": 0.1836921875,
+        "7p2d": 0.16463125,
+        "8p2d": 0.1589140625
+      },
+      "run_seconds": 129.16908207163215
+    },
+    "probe3-a12-h32": {
+      "net": "transformer",
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 200,
+      "grouped_by_length": true,
+      "samples_per_second": 8913.956763010756,
+      "waiting_share": 0.3410728226508415,
+      "config_shares": {
+        "3p1d": 0.1806553171641791,
+        "4p1d": 0.16351912313432837,
+        "5p1d": 0.14712220149253732,
+        "6p2d": 0.19215951492537314,
+        "7p2d": 0.14572527985074626,
+        "8p2d": 0.17081856343283583
+      },
+      "run_seconds": 74.8661535475403
+    },
+    "probe3-a16-h16": {
+      "net": "transformer",
+      "actors": 16,
+      "actor_hands": 16,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 200,
+      "grouped_by_length": true,
+      "samples_per_second": 7723.670018171236,
+      "waiting_share": 0.23137211440399932,
+      "config_shares": {
+        "3p1d": 0.17435867537313432,
+        "4p1d": 0.15862639925373134,
+        "5p1d": 0.15579057835820895,
+        "6p2d": 0.18491138059701492,
+        "7p2d": 0.16559934701492537,
+        "8p2d": 0.16071361940298506
+      },
+      "run_seconds": 86.73461039364338
+    },
+    "probe3-a24-h16": {
+      "net": "transformer",
+      "actors": 24,
+      "actor_hands": 16,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 200,
+      "grouped_by_length": true,
+      "samples_per_second": 7673.825670351201,
+      "waiting_share": 0.22378189605783064,
+      "config_shares": {
+        "3p1d": 0.17134794776119402,
+        "4p1d": 0.1613339552238806,
+        "5p1d": 0.1508115671641791,
+        "6p2d": 0.1845242537313433,
+        "7p2d": 0.16800839552238805,
+        "8p2d": 0.16397388059701493
+      },
+      "run_seconds": 88.07791256345809
+    },
+    "probe3-a8-h32": {
+      "net": "transformer",
+      "actors": 8,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 200,
+      "grouped_by_length": true,
+      "samples_per_second": 8539.915601143757,
+      "waiting_share": 0.3652502879330208,
+      "config_shares": {
+        "3p1d": 0.18275652985074628,
+        "4p1d": 0.16402518656716417,
+        "5p1d": 0.14762360074626865,
+        "6p2d": 0.18745335820895523,
+        "7p2d": 0.1518213619402985,
+        "8p2d": 0.16631996268656715
+      },
+      "run_seconds": 77.29850977659225
+    },
+    "probe4-mlp-a12-h32": {
+      "net": "mlp",
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": null,
+      "updates": 900,
+      "grouped_by_length": false,
+      "samples_per_second": 18751.179750289804,
+      "waiting_share": 0.8247279626570981,
+      "config_shares": {
+        "3p1d": 0.17228072916666667,
+        "4p1d": 0.16384739583333333,
+        "5p1d": 0.15560572916666668,
+        "6p2d": 0.17273385416666667,
+        "7p2d": 0.1714734375,
+        "8p2d": 0.16405885416666666
+      },
+      "run_seconds": 153.21580387838185
+    },
+    "probe4-transformer-a12-h32": {
+      "net": "transformer",
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "grouped_by_length": true,
+      "samples_per_second": 8943.706868667214,
+      "waiting_share": 0.34459985954436123,
+      "config_shares": {
+        "3p1d": 0.1758813202247191,
+        "4p1d": 0.16231039325842697,
+        "5p1d": 0.14200491573033708,
+        "6p2d": 0.19338483146067414,
+        "7p2d": 0.16794826779026217,
+        "8p2d": 0.15847027153558052
+      },
+      "run_seconds": 146.2392299156636
+    },
+    "probe4-whole-hand-a12-h32": {
+      "net": "transformer",
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 200,
+      "samples_per_backward": 200,
+      "updates": 150,
+      "grouped_by_length": true,
+      "samples_per_second": 4493.218321303652,
+      "waiting_share": 0.4166199351337571,
+      "config_shares": {
+        "3p1d": 0.16533125,
+        "4p1d": 0.149921875,
+        "5p1d": 0.146375,
+        "6p2d": 0.19384375,
+        "7p2d": 0.16158125,
+        "8p2d": 0.182946875
+      },
+      "run_seconds": 111.67510721832514
+    }
+  }
+}

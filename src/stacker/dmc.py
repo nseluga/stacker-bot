@@ -880,6 +880,18 @@ class ReusePool:
         return rng.choices(self.samples, k=batch_size)
 
 
+def padding_order(sample):
+    """
+    Sort key that puts samples of about the same number of transformer tokens side by side.
+    sample: one sample from self_play_hand.
+    Returns (place of the number of players, moves of history): the table's size decides how many
+      card and seat tokens a decision has, and the history how many move tokens.
+    """
+    state_vector, _, history_mask, _, _ = sample
+    player_bit = int(state_vector[STATE_PLAYERS].argmax())
+    return player_bit, int(history_mask.sum())
+
+
 def learner_step(
     q_net,
     optimizer,
@@ -897,7 +909,8 @@ def learner_step(
     win_loss_weight: float, how much a match net's win error counts; other heads ignore it.
     samples_per_backward: int >= 1, how many samples go through the net at once (gradient
       accumulation). It lowers the memory an update needs and leaves the update the same up to
-      float rounding. None sends the whole batch through at once.
+      float rounding. The samples are sorted first (padding_order), which saves time. None sends
+      the whole batch through at once, in the order given.
     max_grad_norm: float, the cap on the length of the whole gradient (equation 11).
     Returns (loss, gradient_norm), both floats: the loss on this batch before the update (the
       mean squared error for an mse head, the cross-entropy for a classifier head, the three
@@ -906,6 +919,11 @@ def learner_step(
     """
     if samples_per_backward is None:
         samples_per_backward = len(samples)
+    else:
+        # The transformer pads every decision of a part to the longest one in it: 73 tokens become
+        # 129 when a 4-player decision shares a part with an 8-player one. Sorted, a part holds
+        # decisions of about one length. The order does not change the batch's mean gradient.
+        samples = sorted(samples, key=padding_order)
     device = next(q_net.parameters()).device
 
     # backward() adds to the gradients already stored on the weights, so the ones from the last

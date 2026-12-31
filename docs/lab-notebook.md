@@ -1468,3 +1468,25 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Whether more samples would still help. The average is flat over the last three checkpoints, which span only 8M samples.
   - Why two decks broke the 300M net (carried over from part A).
 - **Next:** Nate reviews this. By the rule, the transformer stage comes next; it is not started.
+
+## 2026-12-31 — Transformer speed: 0.31 of the MLP, then 0.39 after two changes (`generalist_explore`, section 3)
+- **Did:** ran 2 to 3 minute probes of the whole training loop on teapot's GPU 0 (d128, 4 layers, six configs), beside the long MLP run on GPU 1. The first missed the speed floor of 1/3. Nate gave up to 2 hours to gain 5 to 10%. It took about 20 minutes.
+- **Results:** samples/s after the first third of each run. MLP = the W1024 net with 24 players of 16 hands, 22,738/s, its faster layout of the two tried.
+
+  | Transformer setup | Samples/s | Share of the MLP | Learner time per update | Peak GPU memory |
+  |---|---|---|---|---|
+  | Before: 24 players × 16 hands | 7,064 | 0.31 | 0.36 s | 16.3 GB |
+  | + batch sorted by length | 7,671 | 0.34 | 0.32 s | 16.3 GB |
+  | + 12 players × 32 hands | 8,914 | 0.39 | 0.24 s | 10.5 GB |
+  | The same, repeated | 8,944 | 0.39 | 0.23 s | 10.7 GB |
+
+  - Whole-hand history (window 200): 3,648/s before, 4,493/s after both changes (0.20 of the MLP).
+  - No help: parts of 800 (7,725/s, 4 GB more memory), 16 players × 16 hands (7,724/s). 8 players × 32 hands gave 8,540/s.
+  - The MLP with 12 players × 32 hands is slower, 18,751/s.
+  - File: `results/generalist_explore/checks/speed_probes.json`.
+- **How it works:**
+  - Sorting: the learner splits a batch of 3,200 into parts of 400 and pads each decision to the longest in its part, 73 tokens to 129 for a 4p1d decision beside an 8p2d one. `learner_step` now sorts the batch by table size, then by moves of history, before splitting (`padding_order` in `src/stacker/dmc.py`). The mean gradient is the same up to rounding: relative gap 3.5e-5 on a 1,600-sample batch.
+  - Players: every player process scores its moves on the learner's GPU. Half as many processes with twice the hands keep the same 384 hands in play, in fewer and larger calls. Learner time fell by a quarter, which fits less competition for the GPU. That cause was not tested by itself.
+- **Checks:** a new test fails if the batch is not sorted, or is sorted by table size only. With the new layout the samples are no older (mean 2.5 updates, before 2.8), and at 200 updates the loss is 0.86 of the score variance both ways. The MLP's training code path is unchanged.
+- **Limits:** short scouting probes on a shared box, not the speed test. The comparison lets each net use its own best player layout; the logged floor says "the same players". Under equal layouts the ratio is 0.34 (24 × 16) or 0.48 (12 × 32).
+- **Next:** Nate reviews both changes. The 10-minute speed test runs after the codenames runs.
