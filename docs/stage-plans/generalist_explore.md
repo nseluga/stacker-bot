@@ -338,6 +338,7 @@ owner aux head and the kickstart from the specialist (decision log 2026-12-07, "
 - **Then stop.** Nate reviews before round 2.
 - **Scripts:** `scripts/run_transformer_arms.py`, then `scripts/read_transformer_arms.py`.
 - **Limits:** one training seed per arm. The best of 11 is partly luck.
+- **Outcome (2026-12-31):** run and scored in 2 h 41 min. The rule keeps 8 layers at 3e-4 and 1e-4, width 256 at 1e-4, base at 3e-4, and width 256 at 1e-3 as the climber. Whole-hand history is dropped. Neither follow-up applies. Result: `results/generalist_explore/transformer_round1.json`, lab notebook 2026-12-31 "Transformer round 1".
 
 **The GTrXL gate** is built and raced only on the triggers in section 3, decision 1.
 

@@ -1556,3 +1556,38 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Limits:** the steps in the first table are probes of 1 to 3 minutes on a shared box. Change 5 has no long run yet. The C loop has to be compiled once per machine; without it the Python loop runs.
 - **Choice for round 1:** one arm per GPU and 12 × 32, as decided. Packing three arms per GPU would save more time but changes that layout.
 - **Next:** round 1 is running. Nate reviews its results, and the changes here, before round 2.
+
+## 2026-12-31 — Transformer round 1: 3e-4 is the best rate on average, reading the whole hand does not help, and the top five arms are too close to rank (`generalist_explore`, section 4)
+- **Did:** Trained and scored the 11 arms of stage plan section 4, round 1, by the rule set before the run. Exploration on dev deals, one training seed (40). Score: points per hand above an equal share, one seat against heuristics, six configs equally, 300 deals each (deal seed 60).
+- **Results:**
+
+  | Arm | Early (8M, 12M) | Late (16M, 20M) | Rule |
+  |---|---|---|---|
+  | 8 layers, 3e-4 | -0.022 | +0.023 [+0.010, +0.037] | kept, late score |
+  | 8 layers, 1e-4 | -0.048 | +0.020 [+0.006, +0.034] | kept, late score |
+  | Width 256, 1e-4 | -0.017 | +0.018 [+0.004, +0.032] | kept, late score |
+  | Base, 3e-4 | -0.006 | +0.016 [+0.003, +0.029] | kept, late score |
+  | Width 256, 3e-4 | -0.012 | +0.015 [+0.001, +0.028] | dropped |
+  | Whole hand, 3e-4 | -0.034 | -0.002 [-0.015, +0.012] | dropped |
+  | Width 256, 1e-3 | -0.042 | -0.004 [-0.018, +0.009] | kept, climbed most of the rest |
+  | Base, 1e-4 | -0.033 | -0.006 [-0.019, +0.007] | dropped |
+  | 8 layers, 1e-3 | -0.012 | -0.016 [-0.029, -0.004] | dropped |
+  | Base, 1e-3 | -0.008 | -0.020 [-0.034, -0.007] | dropped |
+  | Whole hand, 1e-4 | -0.035 | -0.024 [-0.037, -0.010] | dropped |
+  | MLP generalist, same samples | -0.020 | -0.015 [-0.028, -0.002] | comparison |
+
+  - **Whole hand minus 15 moves, same deals:** -0.017 [-0.028, -0.006] at 1e-4 and -0.017 [-0.029, -0.006] at 3e-4. Clearly worse at both rates, so the rule drops it. By deck the two rates disagree: at 3e-4 the loss is all on two decks (-0.039), at 1e-4 it is mostly on one deck (-0.022).
+  - **Learning rate:** average late score of the three sizes is +0.011 at 1e-4, +0.018 at 3e-4 and -0.014 at 1e-3. 1e-4 did not win, so the rule does not add 3e-5. No arm blew up (no NaN, largest gradient norm after the first fifth of training 8.8), so it does not ask for warmup or clip arms.
+  - Files: `results/generalist_explore/transformer_round1.json`, and the score files in `results/generalist_explore/runs/`.
+- **Looked at after the rule, not part of it** (one-off script, not committed yet):
+  - On the same deals the best arm leads the other four of the top five by 0.004 to 0.009, and every one of those intervals covers 0. Width 256 at 3e-4 missed the cut by 0.001.
+  - Those five beat the MLP at the same samples by 0.029 to 0.038, all intervals clear of 0.
+- **By config:** every net, the MLP too, still loses to heuristics at 3 players (-0.07 to -0.14). The top five gain on 5 to 8 players (+0.02 to +0.09).
+- **Learned:** the sizes cannot be told apart at 20M samples. The rate can: 1e-3 ends lowest at every size. The low rate starts slower and catches up, most of all with 8 layers.
+- **Limits:**
+  - The intervals cover luck in the deals, not in training. Another training seed could reorder close arms.
+  - The transformer had 11 tries and the MLP one, at settings tuned on 4p1d. The MLP also trains faster per hour. So this is not a claim that the transformer is better.
+  - Heuristics only. No mixed tables yet.
+- **Run:** 7:31 to 10:12 PM PST, 2 h 41 min with scoring, 9,000 to 20,500 samples/s per arm. No arm or scoring failed. Another program's scoring slowed the two 8-layer arms that started at 8:09 PM from 13,500 to 5,000 samples/s for about 3 minutes, and less for 2 more. That changes speed, not samples.
+- **Open questions:** whether the climber pick is real (it started lowest at 8M, and the other two 1e-3 arms fell); how the kept arms do at mixed tables.
+- **Next:** Nate reviews before round 2.

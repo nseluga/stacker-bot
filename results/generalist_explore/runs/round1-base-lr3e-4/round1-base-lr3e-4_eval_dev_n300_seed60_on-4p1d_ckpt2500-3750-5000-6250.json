@@ -1,0 +1,27 @@
+{
+  "run": "round1-base-lr3e-4",
+  "fields": [
+    "heuristic"
+  ],
+  "players": 4,
+  "deals": 300,
+  "seed": 60,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    2500,
+    3750,
+    5000,
+    6250
+  ],
+  "workers": 4,
+  "device": "cuda",
+  "total_seconds": 39.85,
+  "git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "uncommitted_changes": true,
+  "run_git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "run_uncommitted_changes": true
+}
