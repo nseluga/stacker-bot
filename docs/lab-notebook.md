@@ -1513,3 +1513,46 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Learned:** bf16 keeps the range of a 32-bit number and drops digits. Kalamkar 2019 (preprint, abstract) reports the same results as 32-bit "in the same number of iterations and with no changes to hyper-parameters". Its networks are convolutional, recurrent and recommendation nets, not transformers.
 - **Limits:** one seed, 3.2M samples, training loss only. A small difference in final play would not show here.
 - **Next:** Nate approved it the same night (decision log 2026-12-31, "M6 transformer blocks train in 16-bit numbers"). It is on by default for the transformer.
+
+## 2026-12-31 — Transformer speed, third round: one GPU goes from 11,650 to 19,000 samples/s; scoring from 125 to 19 core-minutes per net (`generalist_explore`, section 3)
+- **Did:** Nate asked for more speed until teapot is free, with round 1 under 3 hours in total. Same probes as before: GPU 0, six configs, 12 players × 32 hands, 16-bit blocks.
+- **Results, training:** each row adds to the one above it.
+
+  | Change | Samples/s | Same result as before? |
+  |---|---|---|
+  | Start: 16-bit blocks | 11,648 | |
+  | 1. Hands packed into bits on their way to the learner | 13,738 | exactly |
+  | 2. The last block updates only the summary token | 14,214 | up to rounding |
+  | 3. Learner's blocks compiled | 15,467 | up to rounding |
+  | 4. Parts of 800 samples, not 400 | 16,382 | up to rounding |
+  | 5. NVIDIA's GPU sharing service (MPS) | 19,045 | yes: it only changes how programs share the GPU |
+
+  - No gain: 6 to 16 players (13,169 to 13,980/s), no attention mask on full parts (13,698).
+  - The MLP gains from change 1 too: 22,738 to 29,461/s with 24 players of 16 hands.
+  - Several arms on one GPU, with change 5, 8 or 6 players each: two give 29,600/s together, three 33,800/s. Three of the largest arms (8 layers, width 256, whole hand) at once run out of memory with parts of 800, and use 23.1 of 24 GB with parts of 400.
+- **Results, scoring:** one net on 300 deals of all six configs.
+
+  | | Core-minutes |
+  |---|---|
+  | Before (estimated from 6 deals per config) | about 125 |
+  | 6. Heuristic's sampling loop in C | not timed alone |
+  | 7. Many games side by side, one GPU call for all waiting decisions | 19 with both |
+
+  - 98% of the heuristic's time was one loop, `beat_chance`: 200 shuffles of the unseen cards per estimate, in Python.
+- **How it works:**
+  - 1: every number the net is fed is 0 or 1 but took 32 bits. `pack_hand` uses one bit each, so 3,200 samples shrink from 49 MB to 1.6 MB, and it refuses any other number.
+  - 2: only the summary token is read after the last block, so the other tokens' last update was thrown away.
+  - 3: PyTorch joins the blocks' small steps into fewer GPU programs. A profile showed the GPU busy for only 62 ms of a 115 ms update; the rest was Python launching steps.
+  - 5: without it the learner and its players take turns on the GPU. With it their work runs at the same time.
+  - 6: `beat_chance.c` draws the same random numbers in the same order.
+- **Checks:**
+  - Full suite passes. The generalist gates pass on a GPU with 16-bit blocks and changes 1 to 3: shuffled returns give a loss of 1.005 of the score variance, and the old 4p1d run is identical.
+  - Change 2 matches PyTorch's own layer.
+  - Change 6: 40 hands per config between heuristics are identical, the state of the random generator included, on the laptop and on teapot.
+  - Change 7: scores equal one-at-a-time scoring for both nets in the tests, and on teapot for one saved net on 6 deals of 4p1d and 8p2d.
+- **Audit (fresh agent, Mode 4):** no error in the net's maths or in a new training run. It failed three checks, now fixed: a continued transformer could start with a cold optimizer and no warmup (refused now); two planted bugs passed the tests (returns not sorted with their samples, weights not copied to the players; both caught now); and the gates did not use 16-bit blocks (they do on a GPU now).
+- **Speed test** (two runs of 11 minutes on GPU 0, without change 5): transformer 16,742/s with 12 players × 32 hands, MLP 29,856/s with 24 × 16. Ratio 0.56, above the floor of 1/3. At the same time the gates passed again on GPU 1 with the final code. Files: `results/generalist_explore/checks/speed_test.json` and `generalist_gates_transformer.json`.
+- **Launch of round 1:** the speed test ended at 5:02 AM PST, but round 1 started at 7:31 PM. The launch waited on a laptop connection that had dropped. Two starts were cut short: one because three scorings at once left GPU 0 at 22.7 of 24 GB (now two at once), one because the GPU sharing service was still shutting down. Round 1 now runs on teapot alone. Its diff is saved in its log folder.
+- **Limits:** the steps in the first table are probes of 1 to 3 minutes on a shared box. Change 5 has no long run yet. The C loop has to be compiled once per machine; without it the Python loop runs.
+- **Choice for round 1:** one arm per GPU and 12 × 32, as decided. Packing three arms per GPU would save more time but changes that layout.
+- **Next:** round 1 is running. Nate reviews its results, and the changes here, before round 2.

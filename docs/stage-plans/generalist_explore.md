@@ -313,12 +313,31 @@ The teapot launch script goes in `scratch/`. It also records GPU memory.
 **Budget:** laptop only. The speed test is two back-to-back runs of at least 10 minutes in a gap
 between step 2's runs, with Nate's yes.
 
-**Outcome:** —
+**Outcome (speed test and gates, 2026-12-31):** pass. 16,742 samples/s against the MLP's 29,856, a ratio
+of 0.56 (floor 1/3), each with its own faster player layout. All six configs pass the gates
+(`results/generalist_explore/checks/speed_test.json`, `generalist_gates_transformer.json`). Still
+open: the research review with Nate, and a re-check of the three audit checks that failed.
 
 ## 4. Transformer arms
-Not planned yet. Sizes and run counts are fixed with Nate once section 3's speed test gives a real
-speed. Then the history arm, the owner aux head and the kickstart from the specialist (decision log
-2026-12-07, "M6" entries).
+Round 1 was fixed with Nate on 2026-12-31 and is below. Rounds 2 and 3 are planned after it. Then the
+owner aux head and the kickstart from the specialist (decision log 2026-12-07, "M6" entries).
+
+### Round 1: 11 arms of 20M samples
+| Net | LR 1e-4 | LR 3e-4 | LR 1e-3 |
+|---|---|---|---|
+| Base: 4 layers, width 128 | yes | yes | yes |
+| 8 layers, width 128 | yes | yes | yes |
+| 4 layers, width 256 (8 heads × 32, feed-forward 1024) | yes | yes | yes |
+| Base with the whole hand as history (window 200) | yes | yes | |
+
+- **Same for all:** new weights, training seed 40, six-config mix, start settings of section 3, 16-bit blocks, 12 players × 32 hands. One arm per GPU, two at a time.
+- **Scoring:** nets saved at 8M, 12M, 16M and 20M samples. 300 new dev deals per config (deal seed 60), one seat against heuristics. The six configs count equally.
+- **Rule, set before the run:** late score = the average of 16M and 20M. Early score = the average of 8M and 12M. Keep the 4 arms with the best late score, and of the rest the one that climbed most from early to late.
+- **History:** each whole-hand arm is compared with its 15-move twin on the same deals, also for one-deck and two-deck configs apart. Whole-hand history is dropped only if it is clearly worse at both learning rates.
+- **Follow-ups:** if 1e-4 wins, round 2 adds 3e-5. If an arm at 1e-3 blows up, warmup and clip are tested.
+- **Then stop.** Nate reviews before round 2.
+- **Scripts:** `scripts/run_transformer_arms.py`, then `scripts/read_transformer_arms.py`.
+- **Limits:** one training seed per arm. The best of 11 is partly luck.
 
 **The GTrXL gate** is built and raced only on the triggers in section 3, decision 1.
 
@@ -343,13 +362,13 @@ The priorities are my judgment. Learning rate comes first because our library's 
 
 | Round | Runs | Samples each | Job |
 |---|---|---|---|
-| 1. Wide | about 16 random mixes of the high and medium settings | 20M | drop clear losers |
+| 1. Wide | 11 arms (grid above) | 20M | drop clear losers |
 | 2. Narrow | about 5 survivors, continued | 100M | find the 2 best |
 | 3. Repeat | 2 best, 3 new training seeds each | set later | check that the win was not luck |
 
 Rounds 1 and 2 are about 720M new samples: about 28 GPU-hours at the speed floor.
 
-- **Random mixes, not one setting at a time.** Settings interact, and random draws try more values of each one. The cost: we learn which mix wins, not exactly why.
+- **A small grid, not random mixes** (Nate, 2026-12-31). Every size is tried at the same learning rates, so a size is never judged at a rate that does not suit it.
 - **Guard against fast starters.** High learning rates and small nets often lead early. Our W1024 net led W512 by 0.025 points per hand at 120M samples and that lead was gone at 300M. So round 1 only drops clear losers, and round 2 always keeps at least one slow starter (low rate or 8 layers) that is still improving.
 - **Luck.** The best of 16 runs is partly lucky, which is why round 3 uses new seeds. All of this uses dev deals and dev seeds. Test seeds 0 to 2 stay untouched.
 - **Fairness.** This is more tuning than the MLP had on six configs. Any claim that the transformer wins states both tuning budgets, or the MLP gets a matching search.
