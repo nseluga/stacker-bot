@@ -141,20 +141,24 @@ def paired_differences(deck_orders, num_players, test_agent, field_agent, test_s
     return differences
 
 
-def mixed_table_agents(test_agent, field_agents, test_seat, shift):
+def mixed_table_agents(test_agent, field_agents, test_seat, shift, num_players=None):
     """
     The agent in each seat of one mixed-table game (stage plan specialist_explore, stage 5,
     "Mixed table"): the test agent in test_seat, one field agent of each style in the others.
     test_agent: agent(observation, actions, rng) -> one of actions.
-    field_agents: list of num_players - 1 agents, one per style (e.g. heuristic, greedy, a net).
+    field_agents: list of agents, one per style (e.g. heuristic, greedy, a net).
     test_seat: 0..num_players - 1. shift: 0..len(field_agents) - 1.
+    num_players: the table size; default one field seat per style.
     Returns a list of num_players agents, one per seat.
 
     Going round the table from the seat after test_seat, the field seats take field_agents in
     order, starting at field_agents[shift]. Over the shifts each style sits once in each field
-    seat, so no style keeps the seat right after (or right before) the test agent.
+    seat, so no style keeps the seat right after (or right before) the test agent. That holds at
+    any table size: with more field seats than styles the order starts over (8 players, 3 styles:
+    one style sits 3 times and two sit twice), and at 3 players each shift leaves one style out.
     """
-    num_players = len(field_agents) + 1
+    if num_players is None:
+        num_players = len(field_agents) + 1
     agents = []
     for _ in range(num_players):
         agents.append(None)
@@ -170,11 +174,13 @@ def mixed_table_differences(deck_orders, num_players, test_agent, field_agents, 
     Per deal: the test agent's mean points per hand at a mixed table, minus its fair share
     (POINTS_PER_HAND / num_players). Returns a list of floats in deal order.
     deck_orders: list of deals, each a list of Cards; its position is its deal_index.
-    field_agents: one agent per field seat (num_players - 1), each a different style.
+    field_agents: one agent per style. They repeat around the table to fill its field seats
+    (mixed_table_agents), so 3 styles fit any table size.
     seed: names the agent rng, as in rotation_scores.
 
     Each deal is played num_players * len(field_agents) times: the test agent in every seat,
-    and for each of those every shift of mixed_table_agents. 12 games per deal at 4 players.
+    and for each of those every shift of mixed_table_agents. With 3 styles that is 12 games per
+    deal at 4 players and 24 at 8.
 
     Unlike paired_differences, this is not a difference against the field: no single field
     agent exists whose share is known. It is only read as a difference of two test agents on the
@@ -182,10 +188,6 @@ def mixed_table_differences(deck_orders, num_players, test_agent, field_agents, 
     is named by seed, deal, seat and shift, never by the test agent, so two test agents meet
     the same random draws from the field.
     """
-    if len(field_agents) != num_players - 1:
-        raise ValueError(
-            f"a mixed table needs {num_players - 1} field agents, got {len(field_agents)}"
-        )
     num_decks = CONFIGS[num_players].num_decks
     fair_share = POINTS_PER_HAND / num_players
 
@@ -195,7 +197,9 @@ def mixed_table_differences(deck_orders, num_players, test_agent, field_agents, 
         games = 0
         for test_seat in range(num_players):
             for shift in range(len(field_agents)):
-                agents = mixed_table_agents(test_agent, field_agents, test_seat, shift)
+                agents = mixed_table_agents(
+                    test_agent, field_agents, test_seat, shift, num_players
+                )
                 # A fresh state per game, because play_out changes the state in place.
                 dealt = deal_from_order(deck_order, num_players)
                 state = HandState(

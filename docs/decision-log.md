@@ -1937,3 +1937,19 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** "Actor throughput: build with a net in each actor" (2026-11-25), which cites DouZero for this placement. Own measurement: a short teapot probe on a throwaway patched copy, 2026-12-29. The probe of the finished code replaces it before launch.
 - **Limits:** Only speed and a normal loss were measured. The playing strength of a net trained this way was not. Its hands are finished by weights about 2 updates old. GPU memory reached 21.8 of 24 GB, so another job on the same GPU could stop a run.
 - **Revisit if:** the finished code is under ×1.5, a config gets under 10% of the samples, or the loss leaves the CPU players' range.
+
+## 2026-12-31 — Generalist long runs: 24 GPU players, and a run goes on with up to 3 lost (amends "Generalist long runs use GPU players")
+- **Decision (Nate):** Each long run uses 24 player processes instead of 32, with 16 hands each. A run goes on with up to 3 of its 24 players lost. It stops at a fourth, or if the learner fails. Nate set the player count and the lost-player rule on 2026-12-30.
+- **Alternatives:** Stop a run at its first lost player. Add a cap on each player's GPU memory first, then start the runs again.
+- **Rationale:** With 32 players, GPU memory reached the 24 GB limit and players died in both runs. The learner takes hands from the players that are left, so the samples stay valid. One lost player costs at most about 4% of the speed.
+- **Reference:** None — judgment call. Own measurements: stage plan `generalist_explore`, section 2.
+- **Limits:** 24 players did not remove the cause. Memory still grew, and the run from the 300M net lost one player.
+- **Revisit if:** another long run uses GPU players. Cap the memory first.
+
+## 2026-12-31 — Generalist long runs are read against five kinds of opponent, none gating (replaces the 2026-12-29 reading rule)
+- **Decision (Nate):** Both 600M nets are scored against random, greedy, heuristic, a styles table and a learned-nets table, as the specialist was. Each is played at 150M, 300M, 450M and 600M. None of them is gating. Nate weighs the results together. The 60M pilot generalist replaces the 60M specialist in the styles table, and both tables run on all six configs.
+- **Alternatives:** The heuristic alone before 600M, or all five at 450M and 600M only. Heuristic only, with the better start named by one average gap. The two 600M nets head-to-head. The specialist's own tables, on 4p1d only.
+- **Rationale:** Nets that tie against the heuristic can differ against mixed tables, as the oracle arm did (Finding of 2026-12-11). The specialist's nets never trained on the other five configs, so they are weak opponents there. The specialist's 300M run was also scored against several kinds of opponent along its whole curve.
+- **Reference:** None — judgment call. Own measurements: `results/generalist_explore/pilot_reading.json`.
+- **Limits:** The rule changed after training and before any scoring. One training seed each, on dev deals.
+- **Revisit if:** a claim is needed. That is the pre-registered `generalist` confirm.
