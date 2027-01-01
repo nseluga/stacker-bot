@@ -29,6 +29,7 @@ from stacker.dmc import CONTROL_NET_CONFIG
 from stacker.encode import encode_decision
 from stacker.evaluate import bootstrap_ci, paired_differences
 from stacker.net import QNet, collate_decisions
+from stacker.transformer_net import TransformerNet
 
 # scripts/ is not a package, and evaluate_checkpoints.py imports its neighbours by name
 # (evaluate_agents, train_dmc), so the folder goes on the import path.
@@ -525,6 +526,32 @@ def test_slug_places_a_run_and_its_results_under_that_slug(monkeypatch, tmp_path
 
 # A config the net did not train on: 8p2d, two decks.
 OTHER_PLAYERS = 8
+
+
+@pytest.mark.parametrize("num_players", [NUM_PLAYERS, OTHER_PLAYERS])
+@pytest.mark.parametrize("make_net", [seeded_net, TransformerNet])
+def test_games_side_by_side_score_as_one_at_a_time(monkeypatch, num_players, make_net):
+    # catches: points added to the wrong deal, a rotation skipped, a game given another's action or
+    # rng, a wrong equal share, games lost when a new one takes a finished one's place.
+    # Fewer games at once than there are, so finished games are replaced.
+    monkeypatch.setattr(evaluate_checkpoints, "GAMES_AT_ONCE", 7)
+    torch.manual_seed(DEV_SEED)
+    net = make_net()
+    net.eval()
+    window = CONTROL_NET_CONFIG["history_window"]
+    deck_orders = select_deals(num_players, GATE_DEALS, DEV_SEED, False)
+    # The random bot draws from the game's rng, so a mixed-up rng changes the game.
+    field_agent = AGENTS[FIELD_NAME]
+    found = evaluate_checkpoints.batched_paired_differences(
+        deck_orders, num_players, net, window, field_agent, DEV_SEED, torch.device("cpu")
+    )
+    test_agent = functools.partial(evaluate_checkpoints.checkpoint_agent, net, window)
+    expected = paired_differences(
+        deck_orders, num_players, test_agent, field_agent, evaluate_checkpoints.TEST_SEATS, DEV_SEED
+    )
+    assert found == pytest.approx(expected)
+    # The deals score differently, so a mix-up between them would show.
+    assert len(set(expected)) > 1
 
 
 def test_players_flag_scores_the_other_config(monkeypatch, tmp_path):

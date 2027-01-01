@@ -27,6 +27,11 @@ checkpoints never replaces the full curve.
 8p2d (stage plan generalist_explore, piece 1). It works because the encoding has the same shape
 on every config. The name then gains _on-<config>: a run's name starts with the config it
 trained on, so without it an 8p2d score would look like, and could replace, the 4p1d one.
+
+--device cuda plays the same games many at a time, so that one GPU call scores the waiting
+decisions of all of them. It is much faster for a transformer. A GPU rounds a little differently
+from a CPU, so a near-tie between two moves can go the other way: score nets that are compared
+with each other on the same device.
 """
 
 import argparse
@@ -45,15 +50,33 @@ from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, TEST_SEEDS, git
                              run_results_dir, select_deals)
 from train_dmc import CONFIRM_SLUG, DEFAULT_SLUG, RUN_SLUGS, RUNS_DIR, slug_runs_dir
 
-from stacker.cards import CONFIGS
-from stacker.dmc import OracleCheckpointAgent, checkpoint_agent, load_checkpoint_net
-from stacker.evaluate import bootstrap_ci, mixed_table_differences, paired_differences
+from stacker.cards import CONFIGS, deal_from_order
+from stacker.dmc import (
+    EVAL_EPSILON,
+    OracleCheckpointAgent,
+    checkpoint_agent,
+    choose_actions_batched,
+    load_checkpoint_net,
+)
+from stacker.encode import encode_decision
+from stacker.evaluate import (
+    POINTS_PER_HAND,
+    bootstrap_ci,
+    mixed_table_differences,
+    paired_differences,
+    rotated_seats,
+)
+from stacker.game import HandState, apply_action, legal_actions, observe, points
+from stacker.net import HEAD_MATCH
 from stacker.oracle import oracle_ranks_of
 from stacker.sealed import config_name
 
 # The format: the checkpoint holds seat 0 at rotation 0 and the field agent the other seats
 # (1v3 at four players). paired_differences plays every rotation of it.
 TEST_SEATS = (0,)
+
+# Games --device keeps in play at once: enough to fill a GPU call, few enough to fit in memory.
+GAMES_AT_ONCE = 128
 
 # The mixed tables (stage 5, "Mixed table"; decision log 2026-11-26, generalization tables):
 # the three field seats hold one agent each, never the test net's own copy. A seat is one of:
@@ -168,7 +191,97 @@ def field_net_agent(path, config):
     return functools.partial(checkpoint_agent, net, history_window)
 
 
-def evaluate_checkpoint(task):
+class ScoredGame:
+    """One game in play in batched_paired_differences: one deal at one rotation."""
+
+    def __init__(self, deck_order, num_players, deal_index, rotation, seed):
+        """Deals the game exactly as evaluate.rotation_scores does, and names its rng the same."""
+        self.deal_index = deal_index
+        self.net_seats = rotated_seats(TEST_SEATS, rotation, num_players)
+        dealt = deal_from_order(deck_order, num_players)
+        num_decks = CONFIGS[num_players].num_decks
+        self.state = HandState(
+            dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside
+        )
+        self.trace = []
+        self.rng = random.Random(f"{seed}:{deal_index}:{rotation}")
+
+    def play_action(self, action):
+        """Plays one action for the seat to act, in play_out's order: the trace, then the state."""
+        self.trace.append((self.state.turn, action))
+        apply_action(self.state, action)
+
+    def play_to_the_nets_turn(self, field_agent):
+        """
+        Plays the field agent's turns until the net has to act or the hand is over.
+        Returns (observation, actions) for the net's turn, or None when the hand is over.
+        """
+        while self.state.turn is not None:
+            actions = legal_actions(self.state)
+            observation = observe(self.state, self.trace)
+            if self.state.turn in self.net_seats:
+                return observation, actions
+            self.play_action(field_agent(observation, actions, self.rng))
+        return None
+
+
+def batched_paired_differences(
+    deck_orders, num_players, net, history_window, field_agent, seed, device
+):
+    """
+    evaluate.paired_differences for a net in TEST_SEATS, with many games played side by side: each
+    pass plays every game on to the net's next turn, then one net call answers all those turns.
+    The games share nothing but that call, so each is played as it would be alone.
+    deck_orders, num_players, field_agent, seed: as in paired_differences.
+    net, history_window: as load_checkpoint_net returns them; the net is moved to device.
+    device: a torch.device.
+    Returns a list of floats, one per deal in deal order: the net's points per hand over the
+      rotations of the deal, minus an equal share.
+    """
+    net = net.to(device)
+    waiting_games = []
+    for deal_index, deck_order in enumerate(deck_orders):
+        for rotation in range(num_players):
+            waiting_games.append((deck_order, num_players, deal_index, rotation, seed))
+    points_by_deal = [0] * len(deck_orders)
+
+    games = []
+    while len(waiting_games) > 0 or len(games) > 0:
+        while len(waiting_games) > 0 and len(games) < GAMES_AT_ONCE:
+            games.append(ScoredGame(*waiting_games.pop()))
+
+        # Games that reach a turn of the net wait for the call below; finished ones are counted.
+        games_at_net = []
+        actions_at_net = []
+        decisions = []
+        rngs = []
+        for game in games:
+            net_turn = game.play_to_the_nets_turn(field_agent)
+            if net_turn is None:
+                seat_points = points(game.state)
+                for seat in game.net_seats:
+                    points_by_deal[game.deal_index] += seat_points[seat]
+                continue
+            observation, actions = net_turn
+            games_at_net.append(game)
+            actions_at_net.append(actions)
+            decisions.append(encode_decision(observation, actions, history_window))
+            rngs.append(game.rng)
+
+        choices = choose_actions_batched(net, decisions, EVAL_EPSILON, rngs, device)
+        for game, actions, choice in zip(games_at_net, actions_at_net, choices):
+            game.play_action(actions[choice])
+        games = games_at_net
+
+    # As in paired_differences: over all rotations the test seats cover every seat equally often.
+    field_share = len(TEST_SEATS) * POINTS_PER_HAND / num_players
+    differences = []
+    for deal_points in points_by_deal:
+        differences.append(deal_points / num_players - field_share)
+    return differences
+
+
+def evaluate_checkpoint(task, device=None):
     """
     Scores one checkpoint against one field agent on dev deals. Runs in a worker process.
     task: (checkpoint_path, field_name, num_players, num_deals, seed, run_config,
@@ -181,6 +294,8 @@ def evaluate_checkpoint(task):
     field_name MIXED_PREFIX + a MIXED_TABLES key: that mixed table instead
     (mixed_table_field, mixed_table_differences); field_checkpoint is its net seat or None, and
     the nets the table lists itself are loaded here (listed_net_checkpoints).
+    device: None plays one game at a time on the CPU; a torch device name plays many side by side
+    there (batched_paired_differences), against a scripted field only.
     Each net is built from its own run's config, so the nets may differ in size and window.
     Returns a dict: checkpoint (file name), field, mean, ci_low, ci_high (95% bootstrap CI of
     the mean), standard_deviation, seconds (play time), differences (list of num_deals floats,
@@ -227,7 +342,11 @@ def evaluate_checkpoint(task):
     deck_orders = select_deals(num_players, num_deals, seed, confirm)
 
     start = time.perf_counter()
-    if field_agents is None:
+    if device is not None:
+        differences = batched_paired_differences(
+            deck_orders, num_players, net, history_window, field_agent, seed, torch.device(device)
+        )
+    elif field_agents is None:
         differences = paired_differences(
             deck_orders, num_players, test_agent, field_agent, TEST_SEATS, seed
         )
@@ -342,6 +461,7 @@ def main():
     parser.add_argument("--deals", type=int, default=1000, help="deals per (checkpoint, field)")
     parser.add_argument("--seed", type=int, default=22, help=f"dev seed, ≥ {DEV_SEED_MIN}")
     parser.add_argument("--checkpoints", help="updates-done numbers, e.g. 0,3125; default all")
+    parser.add_argument("--device", help="torch device, e.g. cuda: play many games side by side")
     parser.add_argument("--workers", type=int, help="processes; default the usable cores")
     parser.add_argument(
         "--confirm", action="store_true",
@@ -422,6 +542,13 @@ def main():
     with open(config_path) as file:
         run_config = json.load(file)
 
+    # Side by side, only the test net is batched, and it is given only what it can see at the table.
+    if args.device is not None:
+        if args.confirm or args.field_run is not None or args.mixed_table is not None:
+            raise SystemExit("--device scores against scripted fields on dev deals only")
+        if len(oracle_ranks_of(run_config)) > 0 or run_config.get("head") == HEAD_MATCH:
+            raise SystemExit("--device does not score oracle-input or match nets")
+
     # The table size to score on: the run's own config unless --players names another.
     if args.players is None:
         num_players = run_config["players"]
@@ -482,7 +609,7 @@ def main():
     start = time.perf_counter()
     context = torch.multiprocessing.get_context("spawn")
     with context.Pool(workers) as pool:
-        results = pool.map(evaluate_checkpoint, tasks)
+        results = pool.map(functools.partial(evaluate_checkpoint, device=args.device), tasks)
     total_seconds = time.perf_counter() - start
 
     # The deal source is in every file name, so a sealed result never replaces a dev one.
@@ -543,6 +670,7 @@ def main():
         "test_seats": list(TEST_SEATS),
         "checkpoints": list(updates_by_path.values()),
         "workers": workers,
+        "device": args.device,
         "total_seconds": round(total_seconds, 2),
         "git_commit": commit,
         "uncommitted_changes": uncommitted_changes,

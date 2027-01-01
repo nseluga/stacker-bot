@@ -7,6 +7,8 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+# Compiled helpers (stacker.fast_beat_chance)
+build/
 
 # Training runs: checkpoints, actor logs, buffers. Results tables go in results/ and are tracked.
 runs/*

@@ -21,6 +21,7 @@ public history. Nothing here looks at another seat's hidden cards.
 from functools import lru_cache
 from typing import NamedTuple
 
+from stacker import fast_beat_chance
 from stacker.agents import greedy_agent, greedy_key
 from stacker.cards import RANK_NAMES, build_deck
 from stacker.game import PASS
@@ -286,6 +287,12 @@ def beat_chance(pattern, unseen, opponent_sizes, rng):
     # Each sample: shuffle the unseen cards and deal consecutive slices, one per opponent, sized
     # to their real hands. One opponent able to beat it is enough to count the deal. The share of
     # such deals estimates the chance (CONTROL_SAMPLES sets its accuracy).
+    # The C version of this loop gives the same count from the same random numbers.
+    if fast_beat_chance.LIBRARY is not None:
+        deals_with_beater = fast_beat_chance.count_deals_with_beater(
+            pattern, unseen, opponent_sizes, rng, CONTROL_SAMPLES
+        )
+        return deals_with_beater / CONTROL_SAMPLES
     pool = list(unseen)
     deals_with_beater = 0
     for _ in range(CONTROL_SAMPLES):
