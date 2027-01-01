@@ -50,6 +50,9 @@ SAME_SETTINGS = (
     "samples_per_update",
     "learner_threads",
     "fast_actor",
+    "actor_devices",
+    "epsilon",
+    "git_commit",
 )
 
 

@@ -66,6 +66,7 @@ from stacker.dmc import (
     net_config_of,
     self_play_hand,
     train,
+    unpack_hand,
 )
 from stacker.encode import ACTION_CARDS, ACTION_PASS, MATCH_PLAYERS, MATCH_SCORE_BITS, STATE_DIM
 from stacker.game import apply_action, new_hand, observe
@@ -214,7 +215,7 @@ class KeepingQueue:
         self.num_rows = 0
 
     def put(self, item):
-        samples = item[3]
+        samples = unpack_hand(item[3])
         self.hands.append(samples)
         self.num_rows += len(samples)
         if self.num_rows >= START_LOSS_SAMPLES:

@@ -27,6 +27,7 @@ from stacker.dmc import (
     hand_stream_name,
     learner_step,
     self_play_hand,
+    unpack_hand,
 )
 from stacker.encode import ACTION_DIM, HISTORY_WINDOW, MATCH_SCORES_DIM, MOVE_DIM, STATE_DIM
 from stacker.game import new_hand
@@ -172,7 +173,8 @@ class TrainingQueue:
         self.first_states = []
 
     def put(self, item):
-        _, _, _, samples, _ = item
+        _, _, _, packed_hand, _ = item
+        samples = unpack_hand(packed_hand)
         loss, _ = learner_step(self.net, self.optimizer, samples)
         self.losses.append(loss)
         self.first_states.append(samples[0][0])

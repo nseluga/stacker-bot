@@ -49,10 +49,12 @@ pieces, in build order:
 import copy
 import functools
 import json
+import math
 import random
 import time
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from stacker.agents import greedy_agent, random_agent
@@ -160,6 +162,8 @@ SAMPLES_PER_UPDATE = 3200
 # about 1.4 updates' worth, close to DouZero's 50 buffers of 100 steps (1.5), so queued samples
 # are at most a couple of updates older than the weights. About 64 MB when full.
 QUEUE_MAX_HANDS = 64
+# A sample is four arrays (state, history, its mask, the action) and then the return.
+ARRAYS_PER_SAMPLE = 4
 # Sample reuse (set 12, decision log 2026-11-26): the pool keeps the most recent samples, and
 # each fresh batch is followed by this many extra updates on batches drawn from it. The control
 # makes none. With one extra update every sample is drawn about once more while it is in the
@@ -436,7 +440,8 @@ def batched_choices(net, decisions, device):
     Picks the best legal action for B decisions with one net call: the step a batched actor
     takes in place of B calls to choose_action (epsilon 0). The greedy half of
     choose_actions_batched; the throughput probes call it directly.
-    net: a QNet already on `device`. decisions: list of B encode_decision tuples, any mix of K.
+    net: a QNet or a TransformerNet already on `device`.
+    decisions: list of B encode_decision tuples, any mix of K.
     device: a torch.device.
     Returns a list of B ints; entry b is the chosen row of decision b's action_matrix.
     """
@@ -460,7 +465,7 @@ def choose_actions_batched(q_net, decisions, epsilon, rngs, device):
     """
     Picks the action for many decisions at once, each exactly as choose_action would (spec
     part 7, equations 6-7), with one net call for all the greedy picks: the fast actor's pick.
-    q_net: a QNet already on `device`.
+    q_net: a QNet or a TransformerNet already on `device`.
     decisions: list of N (state, history, mask, action_matrix) tuples from encode_decision, any
       mix of action counts K, forced turns (K = 1) included.
     epsilon: probability of a random pick on a turn that has a choice.
@@ -721,7 +726,7 @@ def advance_slots(slots, q_net, epsilon, history_window, device):
     Each hand is played exactly as self_play_hand plays it, a turn at a time: play_out's loop
     run across many hands in step instead of one hand to the end.
     slots: list of HandSlot; changed in place.
-    q_net: a QNet on `device`. epsilon, history_window: as in self_play_hand.
+    q_net: a QNet or a TransformerNet on `device`. epsilon, history_window: as in self_play_hand.
     device: a torch.device, where q_net is.
     Returns a list of (slot, samples), one per hand that ended in this pass, in slot order;
       samples as self_play_hand gives them. A finished slot stays in `slots`, finished; the
@@ -798,6 +803,52 @@ def collate_samples(samples):
     # into a [B, B] difference and average every sample against every return.
     returns = torch.tensor(hand_returns, dtype=torch.float32)
     return net_inputs, taken_index, returns
+
+
+def pack_hand(samples):
+    """
+    Packs one hand's samples for the queue to the learner. Every number the net is fed is 0 or 1 but
+    is stored in 32 bits, so a hand is about 1.5 MB. Here each takes one bit, and nothing is lost.
+    samples: list of samples from self_play_hand, all of one hand.
+    Returns (packed_arrays, hand_returns): for each of a sample's four arrays, a tuple (bits, shape,
+      dtype) of that array stacked over the samples; and the list of the samples' returns.
+    Raises ValueError for any other number, which a bit cannot hold.
+    """
+    packed_arrays = []
+    for part in range(ARRAYS_PER_SAMPLE):
+        rows = []
+        for sample in samples:
+            rows.append(sample[part])
+        stacked = np.stack(rows)
+        bits = stacked.astype(bool)
+        if not np.array_equal(bits, stacked):
+            raise ValueError("a sample holds a number that is not 0 or 1")
+        packed_arrays.append((np.packbits(bits), stacked.shape, stacked.dtype))
+    hand_returns = []
+    for sample in samples:
+        hand_returns.append(sample[ARRAYS_PER_SAMPLE])
+    return packed_arrays, hand_returns
+
+
+def unpack_hand(packed_hand):
+    """
+    Undoes pack_hand.
+    packed_hand: what pack_hand returned.
+    Returns the hand's samples, equal to the ones packed, in the same order.
+    """
+    packed_arrays, hand_returns = packed_hand
+    stacked_arrays = []
+    for bits, shape, dtype in packed_arrays:
+        # The last byte is filled up with zeros, so the true number of values is given.
+        values = np.unpackbits(bits, count=math.prod(shape))
+        stacked_arrays.append(values.reshape(shape).astype(dtype))
+    samples = []
+    for sample_index, hand_return in enumerate(hand_returns):
+        arrays = []
+        for stacked in stacked_arrays:
+            arrays.append(stacked[sample_index])
+        samples.append((*arrays, hand_return))
+    return samples
 
 
 def count_samples_by_config(samples):
@@ -1167,11 +1218,12 @@ def make_shared_nets(context, device_names, start_net):
     context: the spawn multiprocessing context the run's processes come from.
     device_names: list of str, one per net, e.g. ["cuda:0", "cuda:1"], or ["cpu", "cpu"] in
         the laptop tests.
-    start_net: a QNet; each shared net is a copy of it, so it has the same sizes and weights.
+    start_net: the learner's net, of either kind; each shared net is a copy of it, so it has the same
+        sizes and weights.
         A copy, not the net itself: start_net (the learner's net, say) can move or change
         without touching the shared nets.
     Returns (shared_nets, version):
-      shared_nets: list of QNet in eval mode, one per device name, holding start_net's weights.
+      shared_nets: list of nets in eval mode, one per device name, holding start_net's weights.
       version: a shared integer, 0 now; the learner raises it by one before and one after each
         write (see write_weights), so a reader can tell new weights from old.
     """
@@ -1198,8 +1250,8 @@ def write_weights(learner_net, shared_nets, version):
     one whole set of weights). A reader that sees the same even value before and after its own
     read knows no write overlapped it. So updates written = version // 2.
 
-    learner_net: the learner's QNet, on its own device.
-    shared_nets: list of QNet from make_shared_nets.
+    learner_net: the learner's net, on its own device.
+    shared_nets: list of nets from make_shared_nets.
     version: the shared integer from make_shared_nets; even on entry.
     Returns a list of float, the seconds each shared net's copy took, in shared_nets order.
     """
@@ -1233,8 +1285,8 @@ def refresh_private_net(private_net, shared_net, version, held_updates, refresh_
     write_weights): odd means a write was under way, and a changed value means one started
     during the copy, so either way the copy may mix old and new weights and is made again.
 
-    private_net: the actor's own QNet, on the same device as shared_net.
-    shared_net: the QNet from make_shared_nets for that device.
+    private_net: the actor's own net, on the same device as shared_net.
+    shared_net: the net from make_shared_nets for that device.
     version: the shared integer from make_shared_nets.
     held_updates: int, how many learner updates private_net's weights include.
     refresh_every: int >= 1, how many updates the learner may get ahead before a copy.
@@ -1328,11 +1380,11 @@ def actor_loop(
     Plays hands forever and queues their samples: the target function of one actor process
     (spec parts 7-8). Never returns; the process that started it ends it.
     actor_id: int, this actor's number, from 0. seed: int, the run's seed.
-    actor_net: a QNet whose weights are in shared memory. The learner writes new weights into
+    actor_net: a net whose weights are in shared memory. The learner writes new weights into
       that memory, so this actor's next forward pass uses them without being told.
     sample_queue: a bounded multiprocessing queue. Each item put on it is
-      (actor_id, hand_index, None, samples, num_extra_rows): the samples of one finished hand,
-      as self_play_hand gives them, its hand number, and how many of those samples are ExIt's
+      (actor_id, hand_index, None, packed_hand, num_extra_rows): the samples of one finished
+      hand, packed by pack_hand, its hand number, and how many of those samples are ExIt's
       extra rows. The None stands where a fast actor puts the weight version it held
       (fast_actor_loop): this actor plays on the shared net itself, so it holds no copy that
       could be behind.
@@ -1435,10 +1487,8 @@ def actor_loop(
 
         # put waits while the queue is full. That wait is the brake: actors cannot make
         # samples faster than the learner uses them and fill memory.
-        # ponytail: the queue copies each hand's samples (about 1 MB) to the learner process.
-        # DouZero avoids the copy with shared-memory buffers; switch if the throughput probe
-        # shows the queue is the bottleneck.
-        sample_queue.put((actor_id, hands_played, None, samples, num_extra_rows))
+        # The queue copies each hand to the learner process, so the hand is packed small first.
+        sample_queue.put((actor_id, hands_played, None, pack_hand(samples), num_extra_rows))
         hands_played += 1
 
 
@@ -1470,8 +1520,8 @@ def fast_actor_loop(
     shared_net, version: from make_shared_nets, the net on this actor's device that the
       learner writes into, and the shared version counter.
     sample_queue: a bounded multiprocessing queue. Each item put on it is
-      (actor_id, hand_index, held_updates, samples, 0): one finished hand's samples as
-      self_play_hand gives them, its hand number, and how many learner updates the weights
+      (actor_id, hand_index, held_updates, packed_hand, 0): one finished hand's samples, packed
+      by pack_hand, its hand number, and how many learner updates the weights
       that played its last decision include. The 0 stands where actor_loop puts its count of
       ExIt's extra rows: the fast actor makes none.
     epsilon, history_window: as in actor_loop.
@@ -1507,7 +1557,7 @@ def fast_actor_loop(
         for slot, samples in finished:
             # put waits while the queue is full: the brake that keeps actors from running
             # ahead of the learner, as in actor_loop.
-            sample_queue.put((actor_id, slot.hand_index, held_updates, samples, 0))
+            sample_queue.put((actor_id, slot.hand_index, held_updates, pack_hand(samples), 0))
 
         # Every finished slot gets the next hand of the stream, so the actor stays at `hands`.
         for position in range(len(slots)):
@@ -1807,6 +1857,12 @@ def train(
     # switches, and the actors must play in 32 bits, as the net will be scored.
     if half_precision_blocks:
         q_net.half_precision_blocks = True
+    # On a GPU the learner's blocks are compiled: PyTorch joins their small steps into fewer, larger
+    # GPU programs, so Python has less to launch. Same computation up to rounding. dynamic=True
+    # makes one program do for every number of tokens.
+    if transformer_shape is not None and torch.device(device).type == "cuda":
+        for block in q_net.blocks:
+            block.compile(dynamic=True)
     # A local name of its own: the argument `optimizer` is the name, this is the object.
     run_optimizer = build_optimizer(q_net, optimizer, learning_rate, weight_decay)
     # Adam sizes each weight's step from running averages of that weight's past gradients. Starting
@@ -1915,9 +1971,10 @@ def train(
                 hand_lags = []
                 while len(waiting_samples) < samples_per_update:
                     # Raises queue.Empty after the timeout: see QUEUE_TIMEOUT_SECONDS.
-                    actor_id, _, held_updates, samples, num_extra_rows = sample_queue.get(
+                    actor_id, _, held_updates, packed_hand, num_extra_rows = sample_queue.get(
                         timeout=QUEUE_TIMEOUT_SECONDS
                     )
+                    samples = unpack_hand(packed_hand)
                     waiting_samples.extend(samples)
                     samples_by_actor[actor_id] += len(samples)
                     extra_rows_total += num_extra_rows

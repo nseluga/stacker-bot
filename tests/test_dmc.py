@@ -64,6 +64,7 @@ import json
 import math
 import multiprocessing
 import os
+import pickle
 import random
 import shutil
 import statistics
@@ -122,6 +123,9 @@ from stacker.dmc import (
     learner_step,
     load_checkpoint_net,
     make_shared_nets,
+    pack_hand,
+    unpack_hand,
+    write_weights,
     moves_to_play_out,
     self_play_hand,
     shuffle_returns,
@@ -409,8 +413,8 @@ class QueueFull(Exception):
 class StoppingQueue:
     """
     Stands in for the actors' sample queue in a test that runs actor_loop in this process.
-    Keeps every item put on it in self.items, and raises QueueFull on the put that brings the
-    count to max_items, after storing that item.
+    Keeps every item put on it in self.items, its hand unpacked, and raises QueueFull on the
+    put that brings the count to max_items, after storing that item.
     """
 
     def __init__(self, max_items):
@@ -418,7 +422,9 @@ class StoppingQueue:
         self.items = []
 
     def put(self, item):
-        self.items.append(item)
+        actor_id, hand_index, held_updates, packed_hand, extra_rows = item
+        samples = unpack_hand(packed_hand)
+        self.items.append((actor_id, hand_index, held_updates, samples, extra_rows))
         if len(self.items) == self.max_items:
             raise QueueFull
 
@@ -723,7 +729,10 @@ def test_fast_actor_plays_its_own_streams(mixed_configs):
     items = []
     try:
         for _ in range(FAST_GATE_ITEMS):
-            items.append(sample_queue.get(timeout=FAST_GATE_TIMEOUT_SECONDS))
+            queued_item = sample_queue.get(timeout=FAST_GATE_TIMEOUT_SECONDS)
+            sent_actor_id, hand_index, held_updates, packed_hand, extra_rows = queued_item
+            samples = unpack_hand(packed_hand)
+            items.append((sent_actor_id, hand_index, held_updates, samples, extra_rows))
     finally:
         for actor in actors:
             actor.terminate()
@@ -1161,9 +1170,19 @@ def test_old_gradients_are_cleared_before_an_update():
 def test_a_batch_in_parts_makes_the_same_update_as_the_whole_batch():
     # catches: the parts averaged as if they were equal in size, gradients cleared or clipped
     # part by part, a part left out, the wrong loss reported, and backward() called only after the
-    # last part, which gives the right gradient but saves no memory.
-    # Large returns, so clipping changes the gradient and clipping at the wrong moment shows.
-    samples = dealt_large_return_samples()
+    # last part, which gives the right gradient but saves no memory; and returns left behind when
+    # the samples are sorted by length.
+    # Hands of every config in a random order, so sorting moves the samples. Large returns, so
+    # clipping changes the gradient and clipping at the wrong moment shows.
+    samples = []
+    for num_players in CONFIGS:
+        hand_rng = random.Random(DEV_SEED)
+        hand_samples, _ = self_play_hand(
+            new_hand(num_players, hand_rng), seeded_net(), EPSILON, hand_rng
+        )
+        for *arrays, hand_return in hand_samples:
+            samples.append((*arrays, hand_return * LARGE_RETURN_SCALE))
+    random.Random(DEV_SEED).shuffle(samples)
     # The last part gets one sample: the most uneven split there is.
     samples_per_backward = (len(samples) - 1) // FULL_PARTS
     samples = samples[:samples_per_backward * FULL_PARTS + 1]
@@ -1203,6 +1222,39 @@ def test_a_batch_in_parts_makes_the_same_update_as_the_whole_batch():
     ):
         gap = (parts_weight.grad - whole_weight.grad).norm()
         assert gap <= PARTS_TOLERANCE * MAX_GRAD_NORM, name
+
+
+def test_a_packed_hand_comes_back_the_same():
+    # catches: samples or arrays in another order, bits lost at the end of the last byte, another
+    # number type, a return of the wrong sample; and a number that a bit cannot hold rounded away.
+    samples, _ = dealt_hand_samples()
+    returned_samples = unpack_hand(pickle.loads(pickle.dumps(pack_hand(samples))))
+    assert len(returned_samples) == len(samples)
+    for returned_sample, sample in zip(returned_samples, samples):
+        *returned_arrays, returned_score = returned_sample
+        *arrays, score = sample
+        assert returned_score == score
+        for returned_array, array in zip(returned_arrays, arrays):
+            assert returned_array.dtype == array.dtype
+            assert np.array_equal(returned_array, array)
+
+    state_vector, history, history_mask, taken_action, score = samples[0]
+    half_sample = (state_vector * 0.5, history, history_mask, taken_action, score)
+    with pytest.raises(ValueError, match="not 0 or 1"):
+        pack_hand([half_sample])
+
+
+def test_write_weights_copies_the_weights():
+    # catches: the version raised with no weights copied, so fast actors play on the first net.
+    context = torch.multiprocessing.get_context("spawn")
+    shared_nets, version = make_shared_nets(context, ["cpu"], seeded_net())
+    torch.manual_seed(DEV_SEED + 1)
+    learner_net = QNet()
+    write_weights(learner_net, shared_nets, version)
+    for shared_weights, learner_weights in zip(
+        shared_nets[0].parameters(), learner_net.parameters()
+    ):
+        assert torch.equal(shared_weights, learner_weights)
 
 
 def test_parts_hold_decisions_of_one_length():
@@ -2108,7 +2160,12 @@ def context_with_ready_hands(ready_hands, actor_settings):
         """Holds the ready hands."""
 
         def __init__(self, maxsize):
-            self.items = list(ready_hands)
+            # Packed as a real actor sends them.
+            self.items = []
+            for actor_id, hand_index, held_updates, samples, extra_rows in ready_hands:
+                self.items.append(
+                    (actor_id, hand_index, held_updates, pack_hand(samples), extra_rows)
+                )
 
         def get(self, timeout):
             return self.items.pop(0)

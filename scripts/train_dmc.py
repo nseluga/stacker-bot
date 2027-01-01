@@ -723,6 +723,13 @@ def main():
         # cannot change the decay (dmc.train refuses it too).
         if args.continue_optimizer and args.weight_decay != start_config.get("weight_decay"):
             raise SystemExit("--continue-optimizer keeps the earlier run's --weight-decay")
+        # Without the saved memory AdamW starts cold, and its first steps at the full learning rate
+        # can undo what the net has learned. The warmup is off by default here, so say which it is.
+        if args.net == NET_TRANSFORMER and not args.continue_optimizer:
+            if args.ramp_updates is None:
+                raise SystemExit(
+                    "a transformer's --start-from needs --continue-optimizer or --ramp-updates"
+                )
         # A config without the key is an mse run.
         args.head = start_config.get("head", HEAD_MSE)
     # Called after the --start-from block, which sets args.head and an MLP's sizes.

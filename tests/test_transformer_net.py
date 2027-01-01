@@ -438,6 +438,12 @@ def test_block_matches_pytorchs_own_layer():
     assert found.shape == tokens.shape
     assert torch.allclose(found[is_real], expected[is_real], atol=1e-5)
 
+    # catches: the short form updating another token than the summary, or not letting it read the
+    # others. The summary is the last token of every decision.
+    summary = block(tokens, is_real, summary_only=True)
+    assert summary.shape == (len(observations), 1, BLOCK_WIDTH)
+    assert torch.allclose(summary, expected[:, -1:], atol=1e-5)
+
 
 @pytest.mark.parametrize(
     "settings, expected_weights",

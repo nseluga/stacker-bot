@@ -1,0 +1,39 @@
+{
+  "mlp": {
+    "samples_per_second": 29856.426510716905,
+    "waiting_share": 0.4887440702779693,
+    "config_shares": {
+      "3p1d": 0.1790506958250497,
+      "4p1d": 0.1669803833250497,
+      "5p1d": 0.1553294296719682,
+      "6p2d": 0.17026295352882703,
+      "7p2d": 0.1672071477385686,
+      "8p2d": 0.16116938991053678
+    },
+    "run_seconds": 654.8944532889873,
+    "actors": 24,
+    "actor_hands": 16
+  },
+  "transformer": {
+    "samples_per_second": 16741.93043729927,
+    "waiting_share": 0.22502456959434142,
+    "config_shares": {
+      "3p1d": 0.17745953819594304,
+      "4p1d": 0.16764889943892966,
+      "5p1d": 0.1583251510574018,
+      "6p2d": 0.17121574233923176,
+      "7p2d": 0.16569742662926198,
+      "8p2d": 0.15965324233923175
+    },
+    "run_seconds": 668.3981788847595,
+    "actors": 12,
+    "actor_hands": 32
+  },
+  "ratio": 0.5607479659794445,
+  "floor": 0.3333333333333333,
+  "verdict": "passes",
+  "mlp_run": "speed-mlp",
+  "transformer_run": "speed-transformer",
+  "git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "uncommitted_changes": true
+}

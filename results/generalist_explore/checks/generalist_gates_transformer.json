@@ -14,7 +14,8 @@
     "weight_decay": 0.01,
     "max_grad_norm": 1.0,
     "samples_per_backward": 400,
-    "device": "cpu"
+    "half_precision_blocks": true,
+    "device": "cuda"
   },
   "start_checkpoint": null,
   "seed": 10,
@@ -206,35 +207,35 @@
   },
   "shuffled_scores": {
     "actor_device": "cpu",
-    "loss_over_variance": 1.0039998493477966,
+    "loss_over_variance": 1.0036807527327065,
     "minimum": 0.95,
     "maximum": 1.1,
     "updates": 150,
     "judged_updates": 50,
     "samples_by_config": {
-      "3p1d": 78208,
-      "4p1d": 79040,
-      "5p1d": 72907,
-      "6p2d": 85990,
-      "7p2d": 86201,
-      "8p2d": 77654
+      "3p1d": 77628,
+      "4p1d": 76926,
+      "5p1d": 70537,
+      "6p2d": 88281,
+      "7p2d": 88157,
+      "8p2d": 78471
     },
     "passed": true
   },
   "shuffled_scores_fast_actors": {
-    "actor_device": "cpu",
-    "loss_over_variance": 1.003814571598161,
+    "actor_device": "cuda:0",
+    "loss_over_variance": 1.0029717250413528,
     "minimum": 0.95,
     "maximum": 1.1,
     "updates": 150,
     "judged_updates": 50,
     "samples_by_config": {
-      "3p1d": 80154,
-      "4p1d": 80555,
-      "5p1d": 74189,
-      "6p2d": 84622,
-      "7p2d": 83382,
-      "8p2d": 77098
+      "3p1d": 80399,
+      "4p1d": 81401,
+      "5p1d": 72438,
+      "6p2d": 85231,
+      "7p2d": 84018,
+      "8p2d": 76513
     },
     "passed": true
   },
@@ -253,15 +254,15 @@
       ],
       [
         1.0239485502243042,
-        1.5897116661071777
+        1.5897119045257568
       ],
       [
-        0.8859672546386719,
-        1.5489106178283691
+        0.8859659433364868,
+        1.5489082336425781
       ],
       [
-        0.6840460300445557,
-        0.7688515782356262
+        0.6840444803237915,
+        0.7688297629356384
       ]
     ],
     "new_updates_loss_and_gradient_norm": [
@@ -275,20 +276,20 @@
       ],
       [
         1.0239485502243042,
-        1.5897116661071777
+        1.5897119045257568
       ],
       [
-        0.8859672546386719,
-        1.5489106178283691
+        0.8859659433364868,
+        1.5489082336425781
       ],
       [
-        0.6840460300445557,
-        0.7688515782356262
+        0.6840444803237915,
+        0.7688297629356384
       ]
     ],
     "passed": true
   },
   "passed": true,
-  "git_commit": "d71b7388e4bb3dc3dea5bb4b3c239147569e8597",
+  "git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
   "uncommitted_changes": true
 }

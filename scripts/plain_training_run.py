@@ -20,7 +20,13 @@ import sys
 from pathlib import Path
 
 import stacker.dmc
-from stacker.dmc import actor_loop, build_optimizer, learner_step, load_checkpoint_net
+from stacker.dmc import (
+    actor_loop,
+    build_optimizer,
+    learner_step,
+    load_checkpoint_net,
+    unpack_hand,
+)
 
 ACTOR = 0
 # Small updates, so that many fit in a short run: about 300 hands in all.
@@ -46,7 +52,7 @@ class FingerprintQueue:
         self.losses = []
 
     def put(self, item):
-        samples = item[3]
+        samples = unpack_hand(item[3])
         hand_hash = hashlib.sha256()
         for state_vector, history, history_mask, action, hand_return in samples:
             for array in (state_vector, history, history_mask, action):

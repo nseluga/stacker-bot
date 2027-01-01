@@ -26,6 +26,9 @@ SHARED_CONFIG = {
     "fast_actor": True,
     "actor_hands": 16,
     "actors": 24,
+    "actor_devices": ["cuda:0"],
+    "epsilon": 0.01,
+    "git_commit": "abc",
 }
 MLP_CONFIG = {**SHARED_CONFIG, "width": 1024}
 TRANSFORMER_CONFIG = {**SHARED_CONFIG, "net": "transformer", "width": 128}
@@ -95,6 +98,8 @@ def test_a_short_run_gets_no_verdict():
     [
         ({"gpu_name": "other"}, {}, "gpu_name"),
         ({"players": 4}, {}, "players"),
+        ({}, {"actor_devices": ["cuda:1"]}, "actor_devices"),
+        ({}, {"git_commit": "def"}, "git_commit"),
         ({"width": 512}, {}, "width 1024"),
         ({"net": "transformer"}, {"net": "mlp"}, "must be an MLP"),
         ({}, {"net": "mlp"}, "must be a transformer"),

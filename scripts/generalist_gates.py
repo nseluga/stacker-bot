@@ -373,8 +373,12 @@ class HandCollector:
         self.hands = []
 
     def put(self, queued_item):
-        # The samples are the fourth part of what an actor queues.
-        self.hands.append(queued_item[3])
+        # The samples are the fourth part of what an actor queues. Today's actors pack them; the old
+        # code, which this file runs too, queues them as a plain list and has no unpack_hand.
+        hand = queued_item[3]
+        if not isinstance(hand, list):
+            hand = stacker.dmc.unpack_hand(hand)
+        self.hands.append(hand)
         if len(self.hands) == OLD_RUN_HANDS:
             raise ActorStopped
 

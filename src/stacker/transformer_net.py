@@ -331,23 +331,28 @@ class TransformerBlock(nn.Module):
             nn.Linear(feed_forward_width, width),
         )
 
-    def forward(self, tokens, is_real):
+    def forward(self, tokens, is_real, summary_only=False):
         """
         Runs one layer.
         tokens [B, T, width]: B decisions, T tokens each.
         is_real bool [B, T]: True for a real token, False for an empty one. No token reads an
           empty one. Empty tokens still get output, but it is meaningless.
-        Returns the updated tokens [B, T, width].
+        summary_only: True updates just the last token, the summary. It still reads all the others.
+        Returns the updated tokens [B, T, width], or [B, 1, width] with summary_only.
         """
-        tokens = tokens + self.attend(self.attention_norm(tokens), is_real)
+        attended = self.attend(self.attention_norm(tokens), is_real, summary_only)
+        if summary_only:
+            tokens = tokens[:, -1:]
+        tokens = tokens + attended
         tokens = tokens + self.feed_forward(self.feed_forward_norm(tokens))
         return tokens
 
-    def attend(self, tokens, is_real):
+    def attend(self, tokens, is_real, summary_only):
         """
         Multi-head self-attention: softmax(Q·Kᵀ / √head_size) · V in each head.
-        tokens [B, T, width], is_real bool [B, T]: as in forward, tokens already normalized.
-        Returns [B, T, width].
+        tokens [B, T, width], is_real bool [B, T], summary_only: as in forward, tokens already
+          normalized.
+        Returns [B, T, width], or [B, 1, width] with summary_only.
         """
         batch_size, num_tokens, width = tokens.shape
         head_size = width // self.num_heads
@@ -357,6 +362,9 @@ class TransformerBlock(nn.Module):
         projected = self.query_key_value(tokens)
         projected = projected.reshape(batch_size, num_tokens, 3, self.num_heads, head_size)
         queries, keys, values = projected.permute(2, 0, 3, 1, 4)
+        # A query is a token that reads; keys and values are what it reads.
+        if summary_only:
+            queries = queries[:, :, -1:]
 
         # The mask says which keys may be read. It is the same for every head and every query, so
         # those two axes have size 1: [B, 1, 1, T].
@@ -369,7 +377,7 @@ class TransformerBlock(nn.Module):
         )
 
         # Put each token's heads back side by side, then mix them.
-        joined = head_answers.transpose(1, 2).reshape(batch_size, num_tokens, width)
+        joined = head_answers.transpose(1, 2).reshape(batch_size, -1, width)
         return self.attention_output(joined)
 
 
@@ -474,8 +482,11 @@ class TransformerNet(nn.Module):
         with torch.autocast(
             tokens.device.type, dtype=torch.bfloat16, enabled=self.half_precision_blocks
         ):
-            for block in self.blocks:
-                tokens = block(tokens, is_real)
+            # Only the summary token is read after the last block, so that block updates no other
+            # token. The scores are the same, for less work.
+            last_layer = len(self.blocks) - 1
+            for layer, block in enumerate(self.blocks):
+                tokens = block(tokens, is_real, summary_only=(layer == last_layer))
 
         # The summary token is always last. By now it has read the other tokens, so it stands for
         # the whole decision, and the rest are not needed any more.

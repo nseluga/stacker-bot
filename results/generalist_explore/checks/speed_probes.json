@@ -1,5 +1,5 @@
 {
-  "what": "2 to 3 minute scouting probes on teapot GPU 0 beside a long run on GPU 1, 2026-12-31. Speeds by run_speed in scripts/read_speed_test.py. Not the speed test.",
+  "what": "1 to 3 minute scouting probes on teapot GPU 0 beside a long run on GPU 1, 2026-12-31, all with training seed 39. Speeds by run_speed in scripts/read_speed_test.py. Not the speed test. Every probe after the first three ran on uncommitted code.",
   "runs": {
     "probe-mlp": {
       "net": "mlp",
@@ -516,7 +516,648 @@
         "8p2d": 0.18025186567164178
       },
       "run_seconds": 79.79529946111143
+    },
+    "probe10-a12-h32-p800": {
+      "net": "transformer",
+      "learner": "packed hands",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 300,
+      "samples_per_second": 14038.76386551829,
+      "waiting_share": 0.25356300999610726,
+      "config_shares": {
+        "3p1d": 0.1797640625,
+        "4p1d": 0.1653484375,
+        "5p1d": 0.1496296875,
+        "6p2d": 0.1876796875,
+        "7p2d": 0.1551203125,
+        "8p2d": 0.1624578125
+      },
+      "run_seconds": 71.55184626206756
+    },
+    "probe10-a16-h32": {
+      "net": "transformer",
+      "learner": "packed hands",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 16,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 300,
+      "samples_per_second": 13980.308113369536,
+      "waiting_share": 0.22517525918192405,
+      "config_shares": {
+        "3p1d": 0.1786171875,
+        "4p1d": 0.165825,
+        "5p1d": 0.149815625,
+        "6p2d": 0.186265625,
+        "7p2d": 0.15493125,
+        "8p2d": 0.1645453125
+      },
+      "run_seconds": 72.9613286536187
+    },
+    "probe10-a6-h64": {
+      "net": "transformer",
+      "learner": "packed hands",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 6,
+      "actor_hands": 64,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 300,
+      "samples_per_second": 13169.242783742615,
+      "waiting_share": 0.3823317180142536,
+      "config_shares": {
+        "3p1d": 0.1735484375,
+        "4p1d": 0.1631203125,
+        "5p1d": 0.1445953125,
+        "6p2d": 0.1839140625,
+        "7p2d": 0.1701140625,
+        "8p2d": 0.1647078125
+      },
+      "run_seconds": 76.63653440773487
+    },
+    "probe10-a8-h48": {
+      "net": "transformer",
+      "learner": "packed hands",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 8,
+      "actor_hands": 48,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 300,
+      "samples_per_second": 13899.019449529525,
+      "waiting_share": 0.33716253235743016,
+      "config_shares": {
+        "3p1d": 0.17621875,
+        "4p1d": 0.16565625,
+        "5p1d": 0.142084375,
+        "6p2d": 0.189425,
+        "7p2d": 0.1675640625,
+        "8p2d": 0.1590515625
+      },
+      "run_seconds": 73.64693885855377
+    },
+    "probe11-compile": {
+      "net": "transformer",
+      "learner": "packed hands, compiled",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 14874.735474840494,
+      "waiting_share": 0.27556670080968365,
+      "config_shares": {
+        "3p1d": 0.17147705992509363,
+        "4p1d": 0.16244030898876405,
+        "5p1d": 0.14357677902621724,
+        "6p2d": 0.19434222846441948,
+        "7p2d": 0.16825140449438203,
+        "8p2d": 0.1599122191011236
+      },
+      "run_seconds": 107.72799075953662
+    },
+    "probe11-nomask": {
+      "net": "transformer",
+      "learner": "packed hands, no attention mask on full parts",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 13697.690463946183,
+      "waiting_share": 0.2486076672889438,
+      "config_shares": {
+        "3p1d": 0.1720809925093633,
+        "4p1d": 0.16327247191011235,
+        "5p1d": 0.14345973782771534,
+        "6p2d": 0.19263225655430713,
+        "7p2d": 0.16810861423220974,
+        "8p2d": 0.16044592696629215
+      },
+      "run_seconds": 97.52855736017227
+    },
+    "probe11-nomask-compile": {
+      "net": "transformer",
+      "learner": "packed hands, compiled, no attention mask on full parts",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 14830.327854732408,
+      "waiting_share": 0.2705295632475342,
+      "config_shares": {
+        "3p1d": 0.17300795880149814,
+        "4p1d": 0.16349016853932585,
+        "5p1d": 0.14453885767790262,
+        "6p2d": 0.19456109550561798,
+        "7p2d": 0.165812265917603,
+        "8p2d": 0.15858965355805243
+      },
+      "run_seconds": 103.7157890573144
+    },
+    "probe11-none": {
+      "net": "transformer",
+      "learner": "packed hands",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 13788.461863750088,
+      "waiting_share": 0.2461855895066575,
+      "config_shares": {
+        "3p1d": 0.17214653558052434,
+        "4p1d": 0.1626626872659176,
+        "5p1d": 0.1425936329588015,
+        "6p2d": 0.19414911048689137,
+        "7p2d": 0.16676498127340825,
+        "8p2d": 0.16168305243445694
+      },
+      "run_seconds": 96.9166552759707
+    },
+    "probe12-last": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 14213.662788410398,
+      "waiting_share": 0.25515849546758,
+      "config_shares": {
+        "3p1d": 0.17259831460674158,
+        "4p1d": 0.16275866104868913,
+        "5p1d": 0.14429424157303372,
+        "6p2d": 0.195,
+        "7p2d": 0.1676814138576779,
+        "8p2d": 0.1576673689138577
+      },
+      "run_seconds": 92.8565473947674
+    },
+    "probe12-last-compile": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 500,
+      "samples_per_second": 15467.49111014974,
+      "waiting_share": 0.27517215727860117,
+      "config_shares": {
+        "3p1d": 0.17619479790419162,
+        "4p1d": 0.16173933383233532,
+        "5p1d": 0.14328499251497007,
+        "6p2d": 0.18755426646706586,
+        "7p2d": 0.17011414670658684,
+        "8p2d": 0.1611124625748503
+      },
+      "run_seconds": 121.51142164133489
+    },
+    "probe12-pair-a": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 8,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 8825.56132950686,
+      "waiting_share": 0.14974590904229262,
+      "config_shares": {
+        "3p1d": 0.17474602059925093,
+        "4p1d": 0.16036516853932584,
+        "5p1d": 0.14458918539325843,
+        "6p2d": 0.18311914794007492,
+        "7p2d": 0.1742930711610487,
+        "8p2d": 0.1628874063670412
+      },
+      "run_seconds": 148.83539742976427
+    },
+    "probe12-pair-b": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 8,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 8815.252594408561,
+      "waiting_share": 0.14734200179812623,
+      "config_shares": {
+        "3p1d": 0.1780184925093633,
+        "4p1d": 0.16027153558052434,
+        "5p1d": 0.14377223782771537,
+        "6p2d": 0.1830746722846442,
+        "7p2d": 0.17236072097378277,
+        "8p2d": 0.16250234082397003
+      },
+      "run_seconds": 150.4344644229859
+    },
+    "probe13-mps": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 600,
+      "samples_per_second": 19044.567388423544,
+      "waiting_share": 0.4036960587058111,
+      "config_shares": {
+        "3p1d": 0.1786859375,
+        "4p1d": 0.16178046875,
+        "5p1d": 0.14694921875,
+        "6p2d": 0.18379140625,
+        "7p2d": 0.17382265625,
+        "8p2d": 0.1549703125
+      },
+      "run_seconds": 107.0495788641274
+    },
+    "probe13-mps-pair-a": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 8,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 600,
+      "samples_per_second": 14784.371626149026,
+      "waiting_share": 0.34179477554108784,
+      "config_shares": {
+        "3p1d": 0.17361328125,
+        "4p1d": 0.162703125,
+        "5p1d": 0.14420703125,
+        "6p2d": 0.180215625,
+        "7p2d": 0.175575,
+        "8p2d": 0.1636859375
+      },
+      "run_seconds": 135.98117074929178
+    },
+    "probe13-mps-pair-b": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 8,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 600,
+      "samples_per_second": 14847.060346752509,
+      "waiting_share": 0.34162712773053877,
+      "config_shares": {
+        "3p1d": 0.17472265625,
+        "4p1d": 0.1619015625,
+        "5p1d": 0.143890625,
+        "6p2d": 0.17987109375,
+        "7p2d": 0.1755890625,
+        "8p2d": 0.164025
+      },
+      "run_seconds": 134.31778380088508
+    },
+    "probe13-mps-three-a": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 500,
+      "samples_per_second": 11278.880873226788,
+      "waiting_share": 0.31847425354694775,
+      "config_shares": {
+        "3p1d": 0.17716036676646707,
+        "4p1d": 0.1631193862275449,
+        "5p1d": 0.14109749251497006,
+        "6p2d": 0.18318394461077844,
+        "7p2d": 0.17154752994011976,
+        "8p2d": 0.16389127994011976
+      },
+      "run_seconds": 149.08146356791258
+    },
+    "probe13-mps-three-b": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 500,
+      "samples_per_second": 11243.24804139899,
+      "waiting_share": 0.31076878196048535,
+      "config_shares": {
+        "3p1d": 0.1749064371257485,
+        "4p1d": 0.16499812874251496,
+        "5p1d": 0.14354229041916167,
+        "6p2d": 0.18082241766467066,
+        "7p2d": 0.17048933383233533,
+        "8p2d": 0.16524139221556886
+      },
+      "run_seconds": 149.9514245595783
+    },
+    "probe13-mps-three-c": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 500,
+      "samples_per_second": 11256.715798516116,
+      "waiting_share": 0.30221205750371,
+      "config_shares": {
+        "3p1d": 0.17667103293413175,
+        "4p1d": 0.1664315119760479,
+        "5p1d": 0.14237836826347305,
+        "6p2d": 0.1806315494011976,
+        "7p2d": 0.17076066616766467,
+        "8p2d": 0.16312687125748504
+      },
+      "run_seconds": 147.89915818348527
+    },
+    "probe13-p800": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 500,
+      "samples_per_second": 16382.131441142024,
+      "waiting_share": 0.31867797723722013,
+      "config_shares": {
+        "3p1d": 0.17715101047904191,
+        "4p1d": 0.16159056886227544,
+        "5p1d": 0.14294723053892217,
+        "6p2d": 0.18913922155688623,
+        "7p2d": 0.16959206586826348,
+        "8p2d": 0.15957990269461078
+      },
+      "run_seconds": 106.16953392140567
+    },
+    "probe14-d256": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 256,
+      "num_layers": 4,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 4,
+      "samples_per_second": 7026.958920758873,
+      "waiting_share": 0.18562422959695557,
+      "config_shares": {
+        "3p1d": 0.21635416666666665,
+        "4p1d": 0.46697916666666667,
+        "5p1d": 0.30375,
+        "6p2d": 0.012916666666666667,
+        "7p2d": 0.0,
+        "8p2d": 0.0
+      },
+      "run_seconds": 13.740747639909385
+    },
+    "probe14-l8": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 8,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 15,
+      "samples_per_backward": 800,
+      "updates": 300,
+      "samples_per_second": 10883.828357872178,
+      "waiting_share": 0.2501709500475917,
+      "config_shares": {
+        "3p1d": 0.1663421875,
+        "4p1d": 0.1597390625,
+        "5p1d": 0.1481921875,
+        "6p2d": 0.18490625,
+        "7p2d": 0.174290625,
+        "8p2d": 0.1665296875
+      },
+      "run_seconds": 99.40020411089063
+    },
+    "probe14-whole": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 200,
+      "samples_per_backward": 200,
+      "updates": 300,
+      "samples_per_second": 7358.18299643458,
+      "waiting_share": 0.34102109313319373,
+      "config_shares": {
+        "3p1d": 0.167175,
+        "4p1d": 0.164828125,
+        "5p1d": 0.1498578125,
+        "6p2d": 0.1813921875,
+        "7p2d": 0.172184375,
+        "8p2d": 0.1645625
+      },
+      "run_seconds": 154.61063141189516
+    },
+    "probe15-d256": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 256,
+      "num_layers": 4,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 350,
+      "samples_per_second": 7888.484024378013,
+      "waiting_share": 0.18722825378608954,
+      "config_shares": {
+        "3p1d": 0.16623931623931623,
+        "4p1d": 0.1670486111111111,
+        "5p1d": 0.14928685897435898,
+        "6p2d": 0.18200320512820511,
+        "7p2d": 0.17181623931623932,
+        "8p2d": 0.16360576923076922
+      },
+      "run_seconds": 153.47217435576022
+    },
+    "probe15-l8": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 8,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 350,
+      "samples_per_second": 7398.380715703451,
+      "waiting_share": 0.12528846532276203,
+      "config_shares": {
+        "3p1d": 0.16366720085470085,
+        "4p1d": 0.16323450854700855,
+        "5p1d": 0.14954193376068375,
+        "6p2d": 0.18302216880341882,
+        "7p2d": 0.1741880341880342,
+        "8p2d": 0.16634615384615384
+      },
+      "run_seconds": 172.32520896941423
+    },
+    "probe15-whole": {
+      "net": "transformer",
+      "learner": "packed hands, summary-only last block, compiled, GPU sharing service (MPS)",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 6,
+      "actor_hands": 48,
+      "history_window": 200,
+      "samples_per_backward": 200,
+      "updates": 250,
+      "samples_per_second": 4998.516029019187,
+      "waiting_share": 0.24338725187154395,
+      "config_shares": {
+        "3p1d": 0.1679622005988024,
+        "4p1d": 0.16277320359281436,
+        "5p1d": 0.14842814371257484,
+        "6p2d": 0.18409805389221556,
+        "7p2d": 0.17060815868263474,
+        "8p2d": 0.1661302395209581
+      },
+      "run_seconds": 181.8952983468771
+    },
+    "probe9-bits": {
+      "net": "transformer",
+      "learner": "packed hands",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 12,
+      "actor_hands": 32,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 13738.018845528071,
+      "waiting_share": 0.23987460887618894,
+      "config_shares": {
+        "3p1d": 0.17481975655430712,
+        "4p1d": 0.16286048689138577,
+        "5p1d": 0.14399110486891387,
+        "6p2d": 0.19243094569288388,
+        "7p2d": 0.16748010299625468,
+        "8p2d": 0.15841760299625468
+      },
+      "run_seconds": 96.77029734291136
+    },
+    "probe9-bits-a24-h16": {
+      "net": "transformer",
+      "learner": "packed hands",
+      "width": 128,
+      "num_layers": 4,
+      "actors": 24,
+      "actor_hands": 16,
+      "history_window": 15,
+      "samples_per_backward": 400,
+      "updates": 400,
+      "samples_per_second": 10612.00917708582,
+      "waiting_share": 0.09523466984959746,
+      "config_shares": {
+        "3p1d": 0.1751931179775281,
+        "4p1d": 0.16124648876404493,
+        "5p1d": 0.1472366573033708,
+        "6p2d": 0.18853230337078652,
+        "7p2d": 0.16724602059925095,
+        "8p2d": 0.16054541198501873
+      },
+      "run_seconds": 126.20388509333134
+    },
+    "probe9-bits-mlp": {
+      "net": "mlp",
+      "learner": "packed hands",
+      "width": 1024,
+      "num_layers": null,
+      "actors": 24,
+      "actor_hands": 16,
+      "history_window": 15,
+      "samples_per_backward": null,
+      "updates": 1200,
+      "samples_per_second": 29460.508530707553,
+      "waiting_share": 0.5107477424010839,
+      "config_shares": {
+        "3p1d": 0.171078125,
+        "4p1d": 0.166466015625,
+        "5p1d": 0.15877578125,
+        "6p2d": 0.170387890625,
+        "7p2d": 0.170244921875,
+        "8p2d": 0.163047265625
+      },
+      "run_seconds": 136.07095542736351
     }
   },
-  "left_out": "probe7: the fast players also ran in bf16 through a bug, fixed before probe8."
+  "left_out": "probe7: the fast players also ran in bf16 through a bug, fixed before probe8.",
+  "shared_a_gpu": {
+    "probe12-pair": [
+      "probe12-pair-a",
+      "probe12-pair-b"
+    ],
+    "probe13-mps-pair": [
+      "probe13-mps-pair-a",
+      "probe13-mps-pair-b"
+    ],
+    "probe13-mps-three": [
+      "probe13-mps-three-a",
+      "probe13-mps-three-b",
+      "probe13-mps-three-c"
+    ],
+    "probe14 (out of memory)": [
+      "probe14-l8",
+      "probe14-d256",
+      "probe14-whole"
+    ],
+    "probe15": [
+      "probe15-l8",
+      "probe15-d256",
+      "probe15-whole"
+    ]
+  }
 }
