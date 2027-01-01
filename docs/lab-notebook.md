@@ -1468,3 +1468,34 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - Whether more samples would still help. The average is flat over the last three checkpoints, which span only 8M samples.
   - Why two decks broke the 300M net (carried over from part A).
 - **Next:** Nate reviews this. By the rule, the transformer stage comes next; it is not started.
+
+## 2026-12-31 — Both 600M generalist runs are trained; the scoring is built and waits for teapot (`generalist_explore`, step 2)
+- **Did:** trained the MLP on all six configs twice, 600M new samples each, training seed 38: from scratch and from the 300M net. Built the scoring: mixed tables for 3 to 8 players, a table of learned generalists, and the reading script. Training ran on commit `4f93a57`; the scoring code is `c0927dd`.
+- **Why:** these runs give the MLP the transformer must beat, and show how long training keeps paying off.
+- **Results, training:** the loss is not a measure of play, because each run is measured on its own hands.
+
+  | | From scratch | From the 300M net |
+  |---|---|---|
+  | Finished, PST | 2026-12-30 07:41 | 2026-12-31 04:15 |
+  | Loss at 150M / 300M / 450M / 600M | 0.298 / 0.287 / 0.280 / 0.275 | 0.282 / 0.279 / 0.276 / 0.272 |
+  | Smallest share of samples of any config | 15.4% | 15.4% |
+  | Players lost, of 24 | 0 | 1 |
+
+  - **No playing-strength result yet.** The scoring has not run.
+- **What went wrong, and what it taught:**
+  - **GPU memory of the player processes grows for an hour or more.** With 32 players both GPUs filled in about 10 minutes and three players died, so both runs were started again with 24. That slowed the growth but did not end it: both GPUs passed 23 GB after 35 minutes. The likely cause is that PyTorch keeps freed memory and every batch has another size. That was not tested. The next long run needs a cap on each player's memory.
+  - **A short probe cannot show slow growth.** The probes before the launch ran 1,000 updates, under 3 minutes.
+  - **A lost player does not spoil a run.** The learner takes hands from the players left. Player 8 of the run from the 300M net sent its last hand at update 36,026 of 187,500. The run was paused for 20 hours at update 37,187 and resumed in place: same update number, loss 0.284 before and after.
+  - **Scoring beside training is not free.** 27 scoring processes cut two transformer arms from 13,500 to 5,000 samples/s for about 3 minutes. 8 cost them 20%. Teapot shows 48 processors but has 24 real cores. The scoring now waits for the arms.
+- **Checks on the scoring code:**
+  - Full suite: 1,079 passed, 4 skipped. 12 of 12 planted bugs were caught.
+  - A 4-player mixed table gives the same numbers as the old code on 60 deals.
+  - The C loop of the heuristic, taken from the `transformer` branch, plays the same moves as the Python loop.
+  - Probe on teapot: all 39 scoring commands work. Full cost is 416 core-hours, most of it the two mixed tables (161 and 160).
+- **Limits:** one training seed each, on dev deals. At the nets table both long runs meet their own net from 148M samples, and no other net does.
+- **Open:**
+  - Which start plays better, whether 450M to 600M still helped, and how both compare with the 300M specialist on 4p1d. The queued scoring answers these.
+  - GPU players gave a slightly higher loss than CPU players in the probes (updates 351 to 400). Their effect on play is not measured.
+  - The source of the memory growth.
+  - Mixed tables run one game at a time. Playing them side by side on a GPU, as the `transformer` branch does for one scripted opponent, would save most of their time.
+- **Next:** the scoring runs when the transformer arms leave teapot free (stage plan, section 2). Then Nate reviews the reading.

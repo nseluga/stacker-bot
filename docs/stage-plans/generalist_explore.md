@@ -12,7 +12,7 @@ nothing here is a claim.
 | Step | Status |
 |---|---|
 | 1. `mixed-config pilot`: can one network learn all six configs? | done 2026-12-29: learns |
-| 2. `long runs`: from scratch vs from the 300M net | both runs finished 2026-12-31; scoring not started |
+| 2. `long runs`: from scratch vs from the 300M net | both runs finished 2026-12-31; scoring is queued on teapot behind the transformer arms |
 | 3. `transformer`: spec, build, gates, speed test | planning opens now, in its own window and branch, alongside step 2 |
 | 4. `transformer arms` | planned later |
 
@@ -214,7 +214,20 @@ one after the other.
 | Run | Time | Basis |
 |---|---|---|
 | Training, both at once | about 8 h | 600M samples at the 24-player probe's 21,400/s is 7.8 h |
-| Scoring, both | about 11 h | the pilot's scoring: 7 checkpoints in 3.1 h, here 12 for each run |
+| Scoring, all five opponents along the curve | about 15 to 16 h on 27 cores | 416 core-hours, from a probe of every kind of game, 8 deals each of seed 98, C heuristic (2026-12-31) |
+
+**Scoring, launched 2026-12-31 20:14 PST, commit `c0927dd`, then paused.** Beside the transformer arms it cut
+their speed from 13,500 to 5,000 samples/s, and 8 workers still cost them 20%: teapot has 24 real cores and
+the arms use about 20. So `gate.sh` pauses the scoring while any program of the transformer window runs on
+teapot, and lets it go on after 5 quiet minutes. All of this is in `scratch/teapot_long/` of teapot's
+`stacker-bot-generalist` copy, which must stay on `c0927dd` until the scoring ends.
+- Progress: `score/done.txt` (39 commands), `score/log.txt`, `gate.log`.
+- The reading runs by itself after the last command: `score/reading.txt` and
+  `results/generalist_explore/long_runs_reading.json`.
+- If teapot restarts: run `score_and_read.sh` again, which skips finished commands, and start `gate.sh`
+  with its new process group.
+- Then: copy the reading and the seed-59 score files to the laptop, commit them, write the notebook entry,
+  and add the results to the "Exploration Arms Review" page (claude.ai/artifact/DugbiNLmcVv8oGs5EaU6sy).
 
 **Outcome.** —
 
