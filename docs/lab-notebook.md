@@ -1708,3 +1708,50 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Scoring moved to the GPU:** the long MLP runs' scoring was stopped on the CPU with 13 of 39 commands done, and the rest runs on the GPU with Nate's yes. The 6-player bots command from scratch is played again, so both starts use the same hardware on every config and table.
 - **Open questions:** does base catch the MLP with more samples; does the gate help; why is the gap largest at small tables.
 - **Next:** read the long MLP runs, then talk through round 3 with Nate.
+
+## 2027-01-02 — The long MLP runs: both still climb at 600M, and the 300M start's lead is mostly extra training (`generalist_explore`, section 2)
+- **Did:** Scored both 600M runs at 150M, 300M, 450M and 600M against five kinds of opponent: 1,000 new dev deals per config (deal seed 59), every seat, three saves per point. The reading was fixed by Nate on 2026-12-31, before any score.
+- **Results,** points per hand above an equal share, average of the six configs:
+
+  | Opponent, start | 150M | 300M | 450M | 600M | Gain from 450M to 600M |
+  |---|---|---|---|---|---|
+  | Random, scratch | +1.139 | +1.179 | +1.181 | +1.176 | -0.005 [-0.009, -0.001] |
+  | Random, from 300M | +1.178 | +1.176 | +1.182 | +1.187 | +0.004 [+0.001, +0.008] |
+  | Greedy, scratch | +0.870 | +0.880 | +0.870 | +0.850 | -0.020 [-0.025, -0.015] |
+  | Greedy, from 300M | +0.879 | +0.880 | +0.871 | +0.890 | +0.019 [+0.014, +0.023] |
+  | Heuristic, scratch | +0.140 | +0.240 | +0.281 | +0.307 | +0.026 [+0.021, +0.032] |
+  | Heuristic, from 300M | +0.289 | +0.299 | +0.313 | +0.330 | +0.018 [+0.012, +0.023] |
+  | Styles, scratch | +0.163 | +0.247 | +0.277 | +0.291 | +0.014 [+0.011, +0.017] |
+  | Styles, from 300M | +0.284 | +0.299 | +0.306 | +0.313 | +0.006 [+0.004, +0.009] |
+  | Mixed nets, scratch |  | +0.018 | +0.056 | +0.071 | +0.015 [+0.012, +0.018] |
+  | Mixed nets, from 300M |  | +0.073 | +0.086 | +0.094 | +0.008 [+0.005, +0.011] |
+
+  | Opponent | 300M start minus scratch, both at 600M | The same at equal training in all |
+  |---|---|---|
+  | Random | +0.010 [+0.006, +0.014] | +0.000 [-0.004, +0.004] |
+  | Greedy | +0.040 [+0.034, +0.045] | +0.031 [+0.025, +0.036] |
+  | Heuristic | +0.024 [+0.017, +0.030] | -0.007 [-0.014, -0.001] |
+  | Styles | +0.022 [+0.019, +0.025] | +0.008 [+0.005, +0.011] |
+  | Mixed nets | +0.023 [+0.020, +0.027] | +0.002 [-0.001, +0.006] |
+
+  "Equal training in all" is the 300M start at 300M minus scratch at 600M. The 300M start had 300M samples of 4p1d behind it before its run began, so each then has 600M. This comparison was added after the scores were read.
+
+  | Opponent, on 4p1d | 300M start minus the 300M specialist | Scratch minus the 300M specialist |
+  |---|---|---|
+  | Random | -0.005 [-0.017, +0.007] | -0.005 [-0.017, +0.007] |
+  | Greedy | -0.016 [-0.031, -0.000] | -0.051 [-0.068, -0.034] |
+  | Heuristic | +0.067 [+0.046, +0.088] | +0.036 [+0.016, +0.056] |
+  | Styles | +0.026 [+0.015, +0.037] | +0.002 [-0.009, +0.012] |
+  | Mixed nets | +0.030 [+0.018, +0.040] | +0.010 [-0.001, +0.021] |
+
+  - File: `results/generalist_explore/long_runs_reading.json`, by `scripts/read_generalist_long_runs.py`.
+- **Learned:**
+  - **The 300M start is the best MLP so far.** At 600M it leads scratch against all five kinds of opponent.
+  - **Its lead is mostly extra training.** At equal training in all, the two are within 0.008 against the heuristic, styles and mixed nets, and the sign differs. Greedy is the exception: 0.031 for the 300M start.
+  - **Neither run is flat at 600M** against the heuristic, styles or mixed nets. Scratch gains about twice as much as the 300M start over the last 150M at styles and mixed nets, as expected of a net with less training behind it.
+  - **Learning all six configs did not hurt 4p1d.** The 300M start is ahead of the specialist it came from against the heuristic, styles and mixed nets, and slightly behind against greedy. It also has 600M more samples behind it, so this does not show what a specialist would reach with the same training.
+  - **Scratch gets worse against greedy** while it improves against better opponents.
+- **Hardware:** 7 and 8 players were scored on the CPU, the rest on the GPU. The one job played on both (6 players, scratch, scripted bots) gave the same score on 35,990 of 36,000 rows, and the means differ by 0.00004. So the two can be read together.
+- **Limits:** one training seed each, on dev deals. At the nets table both runs meet their own earlier self. The pilot net came from the 300M net, so it may play more like the 300M start.
+- **Open questions:** where the MLP flattens; why scratch falls against greedy.
+- **Next:** base against the MLP at 300M, from the run now on teapot.

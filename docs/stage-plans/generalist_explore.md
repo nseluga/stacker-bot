@@ -220,16 +220,13 @@ one after the other.
 their speed from 13,500 to 5,000 samples/s, and 8 workers still cost them 20%: teapot has 24 real cores and
 the arms use about 20. So `gate.sh` pauses the scoring while any program of the transformer window runs on
 teapot, and lets it go on after 5 quiet minutes. All of this is in `scratch/teapot_long/` of teapot's
-`stacker-bot-generalist` copy, which must stay on `c0927dd` until the scoring ends.
-- Progress: `score/done.txt` (39 commands), `score/log.txt`, `gate.log`.
-- The reading runs by itself after the last command: `score/reading.txt` and
-  `results/generalist_explore/long_runs_reading.json`.
-- If teapot restarts: run `score_and_read.sh` again, which skips finished commands, and start `gate.sh`
-  with its new process group.
-- Then: copy the reading and the seed-59 score files to the laptop, commit them, write the notebook entry,
-  and add the results to the "Exploration Arms Review" page (claude.ai/artifact/DugbiNLmcVv8oGs5EaU6sy).
+`stacker-bot-generalist` copy.
+- 2027-01-02: stopped after 13 of the 39 commands, and the rest were played on the GPU with Nate's yes.
 
-**Outcome.** —
+**Outcome (2027-01-02).** Both runs still climb at 600M. The 300M start is the best MLP so far, ahead of scratch
+against all five kinds of opponent. Most of that lead is its 300M extra samples: at equal training in all, the
+two are about level, except against greedy. Result: `results/generalist_explore/long_runs_reading.json`; lab
+notebook 2027-01-02.
 
 ## 3. Transformer
 **Goal:** a transformer that plugs into the same training loop as the MLP, correct on all six configs

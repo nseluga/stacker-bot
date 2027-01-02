@@ -132,6 +132,17 @@ def test_start_and_specialist_gaps_have_the_right_sign_and_source(score_files):
     assert specialist_gaps[reading.SCRATCH]["greedy"]["better"] == reading.SCRATCH
 
 
+def test_equal_training_takes_the_earlier_nets_of_the_300m_start(score_files):
+    """
+    Catches: both nets read at 600M, which ignores the 300M samples one had before its run; the
+    points of the two nets swapped; the sign flipped.
+    """
+    equal = reading.read_equal_training(CONFIGS)
+    for field in reading.ALL_FIELDS:
+        # Every row at 300M holds WRONG_SCORE, and scratch holds its own score at 600M.
+        assert equal[field]["mean"] == pytest.approx(WRONG_SCORE - SCRATCH_SCORE)
+
+
 def test_progress_is_the_gain_after_450m(score_files):
     """
     Catches: the gain measured from 150M or 300M, its sign flipped, one opponent's gain reported for

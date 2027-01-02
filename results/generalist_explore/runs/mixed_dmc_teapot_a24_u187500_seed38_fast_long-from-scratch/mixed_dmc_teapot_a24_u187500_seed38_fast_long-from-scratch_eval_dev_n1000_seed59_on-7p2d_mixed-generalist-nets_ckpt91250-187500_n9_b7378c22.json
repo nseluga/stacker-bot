@@ -1,0 +1,31 @@
+{
+  "run": "mixed_dmc_teapot_a24_u187500_seed38_fast_long-from-scratch",
+  "fields": [
+    "mixed-generalist-nets"
+  ],
+  "players": 7,
+  "deals": 1000,
+  "seed": 59,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    91250,
+    92500,
+    93750,
+    137500,
+    138750,
+    140000,
+    185000,
+    186250,
+    187500
+  ],
+  "workers": 3,
+  "total_seconds": 44609.43,
+  "git_commit": "c0927dd4bfab0e77179b6e0871e564883010f102",
+  "uncommitted_changes": false,
+  "run_git_commit": "4f93a5734e8107d2dcc7e444e5de9bc4f6e9fecf",
+  "run_uncommitted_changes": false
+}

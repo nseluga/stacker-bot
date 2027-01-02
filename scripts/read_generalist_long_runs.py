@@ -13,6 +13,8 @@ luck of one. Two scores are always subtracted deal by deal, so the luck of the c
 What it reports:
   starts      the 300M start minus scratch at 600M, per opponent, per config and averaged over the
               six configs, each config counting once
+  equal       the 300M start at 300M minus scratch at 600M: both then have 600M samples behind them,
+              because the 300M start was trained on 4p1d before its run began
   progress    each run's gain from 450M to 600M, per opponent, per config and averaged: climbing,
               no clear gain, or worse
   specialist  on 4p1d, the 300M specialist's own scores, and each long run at 600M minus them
@@ -78,6 +80,8 @@ CURVE_POINTS = {
     "600M": (185000, 186250, 187500),
 }
 NETS_TABLE_POINT = "150M"
+# Where the 300M start has as many samples behind it as scratch has at the end.
+EQUAL_TOTAL_POINT = "300M"
 BEFORE_END = "450M"
 END = "600M"
 SPECIALIST_CHECKPOINTS = (NET_CHECKPOINT,)
@@ -184,6 +188,26 @@ def read_starts(configs):
     return starts
 
 
+def read_equal_training(configs):
+    """
+    The 300M start at 300M minus scratch at 600M, so that each net has 600M samples behind it in all.
+    Added after the scores were read, so it explains the gap in read_starts and decides nothing.
+    Returns {field: gap}, averaged over the six configs, each a dict: mean, low, high, better.
+    """
+    equal = {}
+    for field in ALL_FIELDS:
+        gaps_by_config = {}
+        for config in configs:
+            gaps_by_config[config] = paired_gaps(
+                net_scores(FROM_300M, config, field, EQUAL_TOTAL_POINT),
+                net_scores(SCRATCH, config, field, END),
+            )
+        gap = average_over_configs(gaps_by_config, reading_rng("equal", field))
+        gap["better"] = direction(gap, FROM_300M, "no clear difference", SCRATCH)
+        equal[field] = gap
+    return equal
+
+
 def read_progress(configs):
     """
     Each long run's gain from 450M to 600M, against every kind of opponent.
@@ -276,6 +300,11 @@ def main():
         for config, gap in gaps["configs"].items():
             print(f"    {config}: {interval_text(gap)} {gap['better']}")
 
+    equal = read_equal_training(configs)
+    print("300M start minus scratch, each with 600M samples behind it in all")
+    for field, gap in equal.items():
+        print(f"  {field}, average: {interval_text(gap)} {gap['better']}")
+
     progress = read_progress(configs)
     print("gain from 450M to 600M")
     for net_name, gains_by_field in progress.items():
@@ -305,6 +334,7 @@ def main():
         "deals_per_config": NUM_DEALS,
         "deal_seed": DEAL_SEED,
         "starts": starts,
+        "equal_training": equal,
         "progress": progress,
         "specialist_4p1d": specialist,
         "curve": curve,
