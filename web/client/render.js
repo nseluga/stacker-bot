@@ -855,7 +855,7 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   // Your rating change, as a big tilted stamp beside the title; a placement match counts up to 5 and the last reveals
   // your rank; a casual match says so instead of showing nothing.
   const mine = won && seat !== null ? over.ratings?.[seat] : null;
-  const stamp = mine?.placed ? `<div class="elostamp casual${mine.rating === null ? "" : " up"}" role="status"><b>${mine.rating === null ? "Placement" : rankText(mine.rating, RANK_MIN_MATCHES)}</b><span>${mine.rating === null ? `match ${mine.placed} of ${RANK_MIN_MATCHES}` : `your rank · rating ${mine.rating}`}</span></div>`
+  const stamp = mine?.placed ? `<div class="elostamp casual${mine.rating === null ? "" : " up"}" role="status"><b>${mine.rating === null ? "Placement" : rankText(mine.rating, RANK_MIN_MATCHES)}</b><span>${mine.rating === null ? `match ${mine.placed} of ${RANK_MIN_MATCHES}` : `rating ${mine.rating}`}</span></div>`
     : mine ? `<div class="elostamp ${mine.change > 0 ? "up" : mine.change < 0 ? "down" : ""}" role="status"><b>${signed(mine.change)}</b><span>rating ${mine.rating}</span></div>`
     : won && seat !== null && lobby.rated === false ? `<div class="elostamp casual" role="status"><b>Casual</b><span>not rated</span></div>` : "";
   const seal = perfect.length ? perfectSeal(perfect.map((p) => name(p.seat)), perfect[0].moves) : "";
