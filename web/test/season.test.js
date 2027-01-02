@@ -116,7 +116,7 @@ test("season roll: at the month end after the season line the next season starts
   lb.record(match([0, 2, 4, 6]));
   const third = t;
   assert.deepEqual([lb.season, lb.seasonEnds], [3, seasonEndAfter(t)]);
-  assert.deepEqual(lb.top(null).map((r) => r.rating), [1080, 1010, 960, 950]); // from 1000, not from season 2's ratings, and by season 3's rule (Elo, k 160 at first)
+  assert.deepEqual(lb.top(null).map((r) => r.rating), [null, null, null, null]); // season 2's ratings are gone, and these are placement matches
   assert.deepEqual(lb.top(null).map((r) => r.matches), [1, 1, 1, 1]);
   assert.equal(lb.nameOf("a"), null);
   assert.equal(lb.claim("Ann", "b"), true); // first come, first served
@@ -198,20 +198,37 @@ test("elo: a bot climbs by the same rule as a person", () => {
   const r = new Map([["a", 1000], [V0.id, 1500]]);
   rateElo(r, [players[0], players[1], V0, V0], [0, 2, 6, 4], [], new Map([[V0.id, 100]]));
   const e = (x) => 1 / (1 + 10 ** ((x - 1500) / 1450));
-  assert.ok(Math.abs(r.get(V0.id) - 1500 - 40 * (1.5625 - 2 * ((e(1000) * 2 + 0.5) / 3))) < 1e-9);
+  assert.ok(Math.abs(r.get(V0.id) - 1500 - 24 * (1.5625 - 2 * ((e(1000) * 2 + 0.5) / 3))) < 1e-9);
 });
 
-// catches: the fast start never ending, ending at once, or carrying over a season.
-test("elo: early matches move a person 4 times as much, settled by the 25th, and again each season", () => {
-  const first = (n) => { const r = new Map(); rateElo(r, players, [6, 4, 2, 0], [], new Map(players.map((p) => [p.id, n]))); return r.get("a") - 1000; };
-  assert.ok(Math.abs(first(0) / first(24) - 4) < 1e-9 && first(23) > first(24) && first(24) === first(500));
+// catches: a placement rating leaking (board, profile, recent matches, the match-end message), a reveal that is late, early
+// or missing, the big placement steps going on after it or not coming back next season, a peak from before the reveal.
+test("placement: 5 hidden matches at k 80, the 5th reveals the rating, then k 24, and again each season", () => {
   let t = Date.UTC(2027, 0, 5);
   const lb = openLeaderboard(null, [], {}, 3, () => t);
-  const opener = lb.record(match([6, 4, 2, 0]))[0].change;
-  assert.ok(lb.record(match([6, 4, 2, 0]))[0].change < opener);
+  const win = () => lb.record(match([6, 4, 2, 0]))[0];
+  for (let n = 1; n <= 4; n++) {
+    assert.deepEqual(win(), { change: null, rating: null, placed: n });
+    const p = lb.profile("a");
+    assert.deepEqual([p.rating, p.best, p.rank, p.ranked, p.rated.matches, p.recent[0].change], [null, null, null, 0, n, null]);
+    assert.ok(lb.top("a").every((r) => r.rating === null));
+    assert.ok(!/"?(10|11|12)\d\d"?/.test(JSON.stringify([lb.top("a"), { ...p, recent: p.recent.map((m) => ({ ...m, t: 0 })) }])), "a rating is in there somewhere");
+  }
+  const reveal = win();
+  assert.deepEqual([reveal.change, reveal.placed], [null, 5]);
+  const r = new Map(), played = new Map(); // the same five by the bare rule
+  for (let i = 0; i < 5; i++) rateElo(r, players, [6, 4, 2, 0], [], played);
+  assert.equal(reveal.rating, Math.round(r.get("a")));
+  assert.deepEqual([lb.profile("a").rating, lb.profile("a").rank, lb.profile("a").ranked, lb.profile("d").best], [reveal.rating, 1, 4, lb.profile("d").rating]);
+  const sixth = win();
+  assert.ok(sixth.change > 0 && sixth.change <= 12 && !("placed" in sixth), JSON.stringify(sixth));
+  assert.equal(lb.profile("a").recent[0].change, sixth.change);
+  const e = { id: "e", name: "E", bot: false }; // a newcomer sits under everyone placed, whatever they have won
+  lb.record({ ...match([6, 4, 2, 0]), players: [e, ...players.slice(1)] });
+  assert.deepEqual([lb.top(null).at(-1).name, lb.top(null).at(-1).rating, lb.top(null, 100, 5).length], ["E", null, 4]);
   t = seasonEndAfter(t);
-  assert.equal(lb.record(match([6, 4, 2, 0]))[0].change, opener);
-  assert.equal(lb.season, 4);
+  assert.deepEqual([win(), lb.season], [{ change: null, rating: null, placed: 1 }, 4]);
+  assert.equal(lb.finals.standing.get("e").rating, null);
 });
 
 // catches: the new rule re-rating Season 1 when the file is replayed, or a restart changing season 3's ratings.
@@ -221,7 +238,7 @@ test("elo starts with server season 3: season 2 keeps fixed points and its final
   const lb = openLeaderboard(file, [], {}, 2, () => t);
   for (let i = 0; i < 5; i++) assert.equal(lb.record(match([6, 4, 2, 0]))[0].change, 6);
   t = seasonEndAfter(t);
-  assert.ok(lb.record(match([0, 2, 4, 6]))[3].change > 40);
+  assert.ok(lb.record(match([0, 2, 4, 6]))[3].placed === 1);
   const again = openLeaderboard(file, [], {}, 2, () => t);
   assert.deepEqual([again.season, again.top(null)], [3, lb.top(null)]);
   assert.deepEqual([...again.finals.standing], [...lb.finals.standing]);

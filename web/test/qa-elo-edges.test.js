@@ -23,7 +23,7 @@ test("elo rollover: the last millisecond of 2026 Pacific is fixed points, midnig
   t = end - 1;
   assert.deepEqual([lb.record(m)[0].change, lb.season], [6, 2]);
   t = end;
-  assert.deepEqual([lb.record(m)[0], lb.season], [{ change: 80, rating: 1080 }, 3]);
+  assert.deepEqual([lb.record(m)[0], lb.season], [{ change: null, rating: null, placed: 1 }, 3]);
 });
 
 // catches: a lost seat winning rating on its score, a replay that forgets n for a deleted: account (or counts a bot's
@@ -34,6 +34,7 @@ test("elo: lost seats, ties, deleted: ids and a bot in two seats replay to the s
   const open = () => openLeaderboard(file, [], {}, 3, () => t);
   const lb = open();
   const table = [human("a"), human("deleted:1"), bot, bot];
+  for (let i = 0; i < 5; i++) lb.record(match(table, [2, 2, 2, 2])); // placement
   const lostWinner = lb.record(match(table, [6, 4, 2, 2], [0]));
   assert.ok(lostWinner[0].change < 0, "a lost seat ranks last whatever its score");
   assert.equal(lostWinner[2].change, lostWinner[3].change); // both seats report the one bot's summed change

@@ -34,3 +34,11 @@ test("match over: casual stamp on an unrated table, no filler lines, average han
   assert.doesNotMatch(hand, /went out first/);
   assert.doesNotMatch(hand, /elostamp/);
 });
+
+// catches: a placement match end showing "±0", "null" or the rating, or the 5th one not revealing the rank.
+test("match over: a placement match counts up, and the 5th reveals the rank", () => {
+  const lobby = { code: "ABCD", target: 6, seats: [0, 1, 2].map((i) => ({ kind: "human", name: `p${i}` })), rated: true };
+  const html = (mine) => handOverHtml({ lobby, over: { record: {}, points: [2, 1, 0], scores: [6, 3, 1], matchWinner: 0, ratings: [mine, {}, {}] }, seat: 0 });
+  assert.match(html({ change: null, rating: null, placed: 2 }), /class="elostamp casual" role="status"><b>Placement<\/b><span>match 2 of 5<\/span>/);
+  assert.match(html({ change: null, rating: 1082, placed: 5 }), /class="elostamp casual up" role="status"><b>Gold III<\/b><span>your rank · rating 1082<\/span>/);
+});

@@ -21,6 +21,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { seasonEndAfter } from "../client/cosmetics.js";
+import { RANK_MIN_MATCHES } from "../client/ranks.js";
 
 const START = 1000;
 const K = 16;
@@ -72,15 +73,16 @@ export function rateMatch(ratings, players, scores, lost = []) {
 // Bots climb from START by the same rule as people, and since their opponents' levels are fixed they stop where their
 // results put them: near their own level, if it is right. So a bot still climbing never makes a match worth less.
 // ELO_SCALE puts the average person near 1000 while v0.1 sits near 1500. It was fitted to Season 1's matches.
-// k: 160 for the first match of the season, settling at 40 from the 25th, so ratings find their level fast.
+// k: 80 for the first RANK_MIN_MATCHES (5) matches of the season, the placement matches, whose ratings nobody is shown
+// (placing, below); 24 after, so two or three straight wins move a Silver or Gold player up a division.
 // Check all of these between seasons, never during one: a change re-rates every season from ELO_FROM on at the next start.
 export const ELO_FROM = 3;
 // v0.1 is the bottom of Master. v1.0's gap over it was measured in 2,906 offline matches, two seats each (January 2027).
 // A new net needs its level here before its first ranked match; one that isn't listed counts as 1500.
 export const BOT_LEVELS = { "bot:specialist-v0.1": 1500, "bot:specialist-v1.0": 1650 };
 const ELO_SCALE = 1450;
-const kOf = (played) => Math.max(40, 160 / (1 + played / 8));
-// played: id → rated matches this season before this one. Updated here.
+const kOf = (played) => (played < RANK_MIN_MATCHES ? 80 : 24);
+// played: id → rated matches this season before this one, counted per seat as the board does. Updated here.
 export function rateElo(ratings, players, scores, lost = [], played = new Map()) {
   const own = players.map((p) => ratings.get(p.id) ?? START);
   const level = players.map((p, i) => (p.id.startsWith("bot:") ? BOT_LEVELS[p.id] ?? 1500 : own[i]));
@@ -90,7 +92,7 @@ export function rateElo(ratings, players, scores, lost = [], played = new Map())
     return kOf(played.get(players[i].id) ?? 0) * (got - expected);
   });
   move(ratings, players, delta);
-  for (const id of new Set(players.map((p) => p.id))) played.set(id, (played.get(id) ?? 0) + 1);
+  for (const { id } of players) played.set(id, (played.get(id) ?? 0) + 1);
 }
 
 // file: where lines go (null keeps everything in memory, as in tests). reserved: names nobody can claim.
@@ -140,6 +142,10 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
 
   // A table name stands in for an unclaimed id, unless someone else holds it on the leaderboard.
   const shown = (id, tableName) => nameOf.get(id) ?? (!id.startsWith("bot:") && (owner.get(key(tableName)) ?? id) !== id ? "Player" : tableName);
+  // Still in this season's placement matches (from ELO_FROM on): the rating moves, but it never leaves the server.
+  const placing = (id) => seasonNow >= ELO_FROM && (ratedPlayed.get(id) ?? 0) < RANK_MIN_MATCHES;
+  const shownRating = (id) => (placing(id) ? null : Math.round(ratings.get(id)));
+  const shownBest = (id) => (best.has(id) ? Math.round(best.get(id)) : null);
   function apply(line) {
     if (line.type === "name") {
       const o = owner.get(key(line.name));
@@ -187,7 +193,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       board.slice(0, 3).forEach(([id], i) => medals.set(id, [...(medals.get(id) ?? []), { place: i + 1, season: seasonNow }]));
       const places = new Map(board.map(([id], i) => [id, i + 1]));
       finals = { season: seasonNow, names: new Map(was),
-        standing: new Map([...rows.keys()].map((id) => [id, { place: places.get(id) ?? null, of: board.length, rating: Math.round(ratings.get(id)), best: Math.round(best.get(id)) }])) };
+        standing: new Map([...rows.keys()].map((id) => [id, { place: places.get(id) ?? null, of: board.length, rating: shownRating(id), best: shownBest(id) }])) };
       seasonNow = line.n;
       seasonT = line.t;
       for (const [k, id] of owner) if (!id.startsWith("bot:")) owner.delete(k);
@@ -227,7 +233,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
     }
     if (line.type !== "match") return;
     const rated = line.rated !== false;
-    const before = line.players.map((p) => ratings.get(p.id) ?? START);
+    const before = line.players.map((p) => ratings.get(p.id) ?? START), hidden = line.players.map((p) => placing(p.id));
     line = { ...line, players: line.players.map((p) => (botNames[p.id] ? { ...p, name: botNames[p.id] } : p)) };
     const lost = line.lost ?? [];
     if (rated && seasonNow >= ELO_FROM) rateElo(ratings, line.players, line.scores, lost, ratedPlayed);
@@ -244,7 +250,8 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         const row = rows.get(p.id) ?? { name: p.name, bot: p.bot, matches: 0, wins: 0 };
         Object.assign(row, { name: p.name, matches: row.matches + 1, wins: row.wins + (won ? 1 : 0) });
         rows.set(p.id, row);
-        best.set(p.id, Math.max(best.get(p.id) ?? START, ratings.get(p.id)));
+        if (seasonNow < ELO_FROM) best.set(p.id, Math.max(best.get(p.id) ?? START, ratings.get(p.id)));
+        else if (!placing(p.id)) best.set(p.id, Math.max(best.get(p.id) ?? -Infinity, ratings.get(p.id)));
       }
       const me = people.get(p.id) ?? { played: 0, won: 0, chance: 0, matches: 0, recent: [], streak: 0, bestStreak: 0 };
       me.played++;
@@ -264,7 +271,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         place: 1 + line.scores.filter((_, j) => ahead(line.scores, lost, j, i)).length,
         score: line.scores[i],
         opponents: line.players.filter((_, j) => j !== i).map((q) => q.name),
-        change: rated ? Math.round(ratings.get(p.id) - before[i]) : null,
+        change: rated && !hidden[i] ? Math.round(ratings.get(p.id) - before[i]) : null, // null on a rated match: a placement match
       });
       me.recent.length = Math.min(me.recent.length, RECENT);
     });
@@ -287,14 +294,15 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
   const roll = () => seasonT !== null && now() >= seasonEndAfter(seasonT) && write({ type: "season", n: seasonNow + 1, t: now() });
   roll();
 
-  // Sorted by rating. `mine` marks the asking browser's row; ids never leave the server (an id is the login).
+  // Sorted by rating, then those still in their placement matches (rating null), most played first.
+  // `mine` marks the asking browser's row; ids never leave the server (an id is the login).
   // minMatches: the board's default hides players with fewer rated matches (filtered before the limit, so a
   // qualifying player past the first `limit` rows by rating is never crowded out by newcomers).
   // lookOf: id → the avatar to show on its row (server/locker.js); the id itself never leaves the server.
   const top = (mine, limit = 100, minMatches = 0, lookOf = null) =>
     [...rows].filter(([, r]) => r.matches >= minMatches)
-      .map(([id, r]) => [id, { ...r, name: shown(id, r.name), rating: Math.round(ratings.get(id)), me: !!mine && id === mine }])
-      .sort(([, a], [, b]) => b.rating - a.rating)
+      .map(([id, r]) => [id, { ...r, name: shown(id, r.name), rating: shownRating(id), me: !!mine && id === mine }])
+      .sort(([, a], [, b]) => (a.rating === null && b.rating === null ? b.matches - a.matches : (b.rating ?? -Infinity) - (a.rating ?? -Infinity)))
       .slice(0, limit)
       .map(([id, r]) => (lookOf ? { ...r, look: lookOf(id) } : r));
 
@@ -332,13 +340,16 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       write({ type: "code", code, id });
       return true;
     },
-    // Returns each seat's { change, rating } after a rated match (rounded, as the profile shows them), else null.
+    // Returns each seat's { change, rating } after a rated match (rounded, as the profile shows them), else null. After a
+    // placement match change is null and placed says how many are done; rating is null until the last, which reveals it.
     record(match) {
       roll();
-      const before = match.players.map((p) => ratings.get(p.id) ?? START);
+      const before = match.players.map((p) => ratings.get(p.id) ?? START), hidden = match.players.map((p) => placing(p.id));
       write({ type: "match", t: now(), ...match });
       if (!match.rated) return null;
-      return match.players.map((p, i) => ({ change: Math.round(ratings.get(p.id) - before[i]), rating: Math.round(ratings.get(p.id)) }));
+      return match.players.map((p, i) => (hidden[i]
+        ? { change: null, rating: shownRating(p.id), placed: Math.min(RANK_MIN_MATCHES, ratedPlayed.get(p.id)) }
+        : { change: Math.round(ratings.get(p.id) - before[i]), rating: Math.round(ratings.get(p.id)) }));
     },
     // ponytail: one line per scored move (~100 B) grows results.jsonl ~20x faster than matches alone; write
     // per-hand totals instead if replay time or deploy.sh's backup copy gets slow.
@@ -402,7 +413,7 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
       const o = owner.get(key(name));
       return o && nameOf.get(o) === name ? o : null;
     },
-    // One browser's stats. rating/best/rank are null until it finishes a rated match.
+    // One browser's stats. rating/best/rank are null until it finishes its placement matches.
     profile(id) {
       const me = people.get(id) ?? { played: 0, won: 0, chance: 0, matches: 0, recent: [] };
       const row = rows.get(id);
@@ -411,10 +422,10 @@ export function openLeaderboard(file, reserved = [], botNames = {}, season = 1, 
         named: nameOf.has(id), // picked a name this season: it is locked until the next
         bot: !!rows.get(id)?.bot,
         code: codeOf.get(id) ?? null,
-        rating: row ? Math.round(ratings.get(id)) : null,
-        best: row ? Math.round(best.get(id)) : null,
-        rank: row ? top(id, Infinity).findIndex((r) => r.me) + 1 : null,
-        ranked: rows.size,
+        rating: row ? shownRating(id) : null,
+        best: row ? shownBest(id) : null,
+        rank: row && !placing(id) ? top(id, Infinity).findIndex((r) => r.me) + 1 : null,
+        ranked: [...rows.keys()].filter((id) => !placing(id)).length,
         rated: row ? { matches: row.matches, wins: row.wins } : { matches: 0, wins: 0 },
         played: me.played, // seats played: a bot in three seats of one match counts three
         won: me.won,

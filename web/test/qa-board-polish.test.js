@@ -135,8 +135,8 @@ test("board: Ranked/Everyone switch has exactly one radio checked, matching `all
 });
 
 test("board: Unranked row gets the unranked class (hollow gem), not a tier", () => {
-  const h = boardHtml([row("New", { matches: 2 })], true, fr(), null);
-  assert.match(h, /class="rank unranked"><i aria-hidden="true"><\/i>Unranked/);
+  const h = boardHtml([row("New", { matches: 2, rating: null })], true, fr(), null);
+  assert.match(h, /class="rank unranked"><i aria-hidden="true"><\/i>Placement 2\/5<\/span><\/td><td class="num">—</);
 });
 
 test("board: name button only for a nameless viewer; no season chip when season unknown; Season 0 never shown as '-1'", () => {

@@ -75,8 +75,8 @@ function seatMenu(i, m, avatar) {
   const p = m.player, found = p && !p.missing;
   const elo = !m.ask ? `<span class="aside">${m.kind === "bot" ? "Bot" : "Guest · not ranked"}</span>`
     : !p ? `<span class="aside">Loading…</span>`
-    : found && p.rating !== null ? `${tierChip(p.rating, p.rated.matches)}<b class="elo">${p.rating}</b>`
-    : `${tierChip(null, 0)}`;
+    : found && p.rating != null ? `${tierChip(p.rating, p.rated.matches)}<b class="elo">${p.rating}</b>`
+    : tierChip(null, found ? p.rated?.matches : 0);
   const shown = m.lb ?? m.name, also = m.lb && m.lb !== m.name ? `<small>at the table: ${esc(m.name)}</small>` : "";
   const link = found ? `<a class="btn ghost" href="#player=${encodeURIComponent(p.name ?? m.ask)}"${m.newTab ? ' target="_blank" rel="noopener"' : ""}>Profile</a>` : "";
   const acts = friendBtn(m.lb, m.friends) + link;
@@ -138,8 +138,10 @@ function pod({ i, d, n, name, sub, status, cls, control = "", emote = null, tap 
   return `<div class="pod ${cls}${more}" data-seat="${i}" data-pod="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--s:${sc.toFixed(3)}${vars}"><div class="av${peek ? " peek" : ""}"${peek ? ` data-act="view" data-seat="${i}" role="button" tabindex="0" aria-pressed="${peek === "on"}" aria-label="See ${esc(name === "You" ? "your" : `${name}'s`)} cards"` : tap ? ` data-act="seatMenu" data-seat="${i}"` : ""}><span class="num" aria-hidden="true">${plaque(i)}</span>${avatarHtml({ i, avatar, fan, typing, count, frame, back: deckBack })}${glyph && avatar !== undefined ? `<span class="emofx" aria-hidden="true">${glyph}</span>` : ""}</div>` +
     `${nm}${sub ? `<span class="ct">${esc(sub)}</span>` : ""}<span class="st">${esc(status)}</span>${control}${menu ? seatMenu(i, menu, avatar) : ""}${emote ? emoteHtml(emote, x) : ""}</div>`;
 }
-// A rating's rank as a chip: tier colour, "Gold II". Unranked under 5 rated matches.
-const tierChip = (rating, matches) => { const r = rankOf(rating, matches); return `<span class="rank ${(r.tier ?? r).toLowerCase()}"><i aria-hidden="true"></i>${r.name ?? r}</span>`; };
+// A rating's rank in words: "Gold II", "Placement 2/5" in the placement matches, "Unranked" before them.
+const rankText = (rating, matches) => { const r = rankOf(rating, matches); return r.name ?? (matches > 0 && matches < RANK_MIN_MATCHES ? `Placement ${matches}/${RANK_MIN_MATCHES}` : r); };
+// The same as a chip in the tier's colour.
+const tierChip = (rating, matches) => { const r = rankOf(rating, matches); return `<span class="rank ${(r.tier ?? r).toLowerCase()}"><i aria-hidden="true"></i>${rankText(rating, matches)}</span>`; };
 const day = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 // Shown season number: the server's season 2 (fixed points) is Season 1; the first one, before it, is Season 0.
 const sn = (n) => n - 1;
@@ -341,7 +343,7 @@ export const invitesHtml = (invites) => invites.map((v) => `<div class="invite" 
 const nameField = (id, name, err) =>
   `<label class="field"><span>Your name</span><input id="${id}" value="${esc(name)}" maxlength="24" autocomplete="nickname"${err.at === "name" ? ' aria-invalid="true"' : ""}>${ferr(err, "name")}</label>`;
 const signed = (n) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "±0");
-const recentLi = (m) => `<li${m.place === 1 ? ' class="won"' : ""}><b>${ordinal(m.place - 1)}</b><span class="of">of ${m.opponents.length + 1} · to ${m.target}</span><span class="vs">vs ${esc(m.opponents.join(", "))}</span><em class="${m.change > 0 ? "up" : m.change < 0 ? "down" : ""}">${m.rated ? signed(m.change) : "casual"}</em></li>`;
+const recentLi = (m) => `<li${m.place === 1 ? ' class="won"' : ""}><b>${ordinal(m.place - 1)}</b><span class="of">of ${m.opponents.length + 1} · to ${m.target}</span><span class="vs">vs ${esc(m.opponents.join(", "))}</span><em class="${m.change > 0 ? "up" : m.change < 0 ? "down" : ""}">${!m.rated ? "casual" : m.change === null ? "placement" : signed(m.change)}</em></li>`;
 // Trophy case: one medal per season finished top 3. The cell shows the medals (best first, up to 3, then a count);
 // tapping it opens the full list with each season.
 const MEDAL = ["🥇", "🥈", "🥉"];
@@ -363,7 +365,7 @@ function statsHtml(p, you = true) {
   const even = chance ? ` Even players at the same tables would win about ${chance}.` : "";
   // How wins are counted: behind a "?" on the Wins label; its popover sits outside .pstats, whose span rules would restyle it.
   const [winsBtn, winsPop] = !p.played ? ["", ""] : helpTip("help-wins", "Wins", (seats ? [`Counted per seat: ${p.played} seats over ${p.matches} match${p.matches === 1 ? "" : "es"}. A match where it held 3 seats counts as 3 tries and at most 1 win.`] : []).concat(`Wins are matches finished in first place.${even}`), "How wins are counted");
-  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank", rankFit(((r) => r.name ?? r)(rankOf(p.rating, p.rated?.matches))))}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, `Wins ${winsBtn}`)}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best season")}${stat(p.streak ?? 0, "Best streak")}</div>${winsPop}${p.bot ? "" : valueHtml(p.value)}`;
+  return `<div class="pstats">${stat(p.rating ?? "—", "Rating")}${stat(tierChip(p.rating, p.rated?.matches), "Rank", rankFit(rankText(p.rating, p.rated?.matches)))}${stat(p.rank ? "#" + p.rank : "—", p.rank ? `Place, of ${p.ranked}` : "Place")}${stat(trophiesHtml(p.medals), "Trophy case")}${stat(seats ? p.played : (p.matches ?? p.played), seats ? "Seats played" : "Matches")}${stat(p.won, `Wins ${winsBtn}`)}${stat(rate, "Win rate")}${stat(p.finish ? `#${p.finish.place}<small> S${sn(p.finish.season)}</small>` : "—", "Best season")}${stat(p.streak ?? 0, "Best streak")}</div>${winsPop}${p.bot ? "" : valueHtml(p.value)}`;
 }
 // Value score: how well this person's own choices kept Q, 0 (greedy) to 100 (stackerbot v0.1) (server: leaderboard.js
 // valueOf). Shown as a stat row; the "?" opens a native popover in the panel style.
@@ -416,14 +418,14 @@ ${slide("join", `<div class="joinrow"><input id="code" value="${esc(code)}" maxl
 function rankCard(p, play) {
   if (!p) return "";
   const n = p.rated?.matches ?? 0, r = rankOf(p.rating, n), step = r.tier ? rankStep(p.rating) : null, left = RANK_MIN_MATCHES - n;
-  const [part, line] = !r.tier ? [n / RANK_MIN_MATCHES, `${left} ranked match${left === 1 ? "" : "es"} to go until you get a rank`] : step ? [step.part, `${step.left} point${step.left === 1 ? "" : "s"} to ${step.to}`] : [1, "The top rank"];
-  return `<section class="rankcard ${(r.tier ?? r).toLowerCase()}"><span class="gem" aria-hidden="true"><i></i><em>${r.div ?? ""}</em></span><div><b>${r.name ?? r}</b><span class="rksub">${r.tier ? `${p.rating} rating${p.rank ? ` · #${p.rank} of ${p.ranked}` : ""}` : `${n} of ${RANK_MIN_MATCHES} matches played`}</span><span class="rkbar"><i style="width:${Math.round(100 * part)}%"></i></span><small>${line}</small></div>${play ? `<div class="actions start">${btn("ranked", "Play ranked")}<a class="btn ghost" href="#ratings">How it works</a></div>` : ""}</section>`;
+  const [part, line] = !r.tier ? [n / RANK_MIN_MATCHES, `${left} ranked match${left === 1 ? "" : "es"} to go until your rank is revealed`] : step ? [step.part, `${step.left} point${step.left === 1 ? "" : "s"} to ${step.to}`] : [1, "The top rank"];
+  return `<section class="rankcard ${(r.tier ?? r).toLowerCase()}"><span class="gem" aria-hidden="true"><i></i><em>${r.div ?? ""}</em></span><div><b>${r.name ?? (n ? "Placement" : r)}</b><span class="rksub">${r.tier ? `${p.rating} rating${p.rank ? ` · #${p.rank} of ${p.ranked}` : ""}` : `${n} of ${RANK_MIN_MATCHES} placement matches played`}</span><span class="rkbar"><i style="width:${Math.round(100 * part)}%"></i></span><small>${line}</small></div>${play ? `<div class="actions start">${btn("ranked", "Play ranked")}<a class="btn ghost" href="#ratings">How it works</a></div>` : ""}</section>`;
 }
 function panes(form) {
   const { err, board, profile, look, friends, openRow, myTable, pid, codeErr, saved, locker, site } = form;
   const top = (board ?? []).slice(0, 5);
   const mine = board?.find((r) => r.me);
-  const row = (r, i) => `<li><a class="prow p${i + 1}${r.me ? " me" : ""}" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}"><span class="pl">${i + 1}</span>${face(r.bot ? "robot" : r.look)}<b>${esc(r.name)}${r.bot ? ' <span class="tag">bot</span>' : ""}</b><span class="rt">${r.rating}</span></a></li>`;
+  const row = (r, i) => `<li><a class="prow p${i + 1}${r.me ? " me" : ""}" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}"><span class="pl">${i + 1}</span>${face(r.bot ? "robot" : r.look)}<b>${esc(r.name)}${r.bot ? ' <span class="tag">bot</span>' : ""}</b><span class="rt">${r.rating ?? "—"}</span></a></li>`;
   return {
     play: playPane(form),
     friends: friendsPane(friends, err, openRow, myTable),
@@ -534,15 +536,15 @@ export const HOWTO = [
 ];
 const place = (rows) => `<table class="standings"><tbody>${rows.map(([p, ...ds]) => `<tr><td>${p}</td>${ds.map((d) => `<td class="num"><b>${d}</b></td>`).join("")}</tr>`).join("")}</tbody></table>`;
 export const RATINGS = [
-  ["Which matches count", (season) => `<p>A ranked match is 4 players, first to 6 points, with ${rankedSecs(season)} seconds a move. Every seat has to be a real person or the strongest bot.</p><p>Everyone starts each season at <b>1000</b>.</p>`],
+  ["Which matches count", (season) => `<p>A ranked match is 4 players, first to 6 points, with ${rankedSecs(season)} seconds a move. Every seat has to be a real person or a stackerbot.</p><p>Everyone starts each season at <b>1000</b>.</p>`],
   ["Your result", (season) => season >= 3
     ? `<p>Only your final place counts: 1st, 2nd, 3rd or 4th. The score doesn't matter, so a 6–5 win is worth the same as a 6–0 win.</p><p>If two players tie, they share what their places are worth.</p>`
     : `<p>Every match gives you a result. Half of it is your final place. The other half is your points: against each opponent, your share of the points you two scored.</p><p>A close loss costs less than a blowout, and a big win pays more than a narrow one.</p>`],
   // The server's rule changes with its season 3 (leaderboard.js, ELO_FROM), so the text does too.
   ["What a match is worth", (season) => season < 3
     ? `<p>A match is worth the same whoever you play. A 6–4–2–0 finish moves:</p>${place([["1st · 6", "about +6"], ["2nd · 4", "+2"], ["3rd · 2", "−2"], ["4th · 0", "−6"]])}<p>The four changes always add up to zero.</p>`
-    : `<p>Your rating and your opponents' ratings predict a result. Do better than that and you go up. Do worse and you go down. So the higher your opponents are rated, the more you gain for a win and the less you lose for a loss.</p><p>As an opponent, stackerbot v0.1 always counts as <b>1500</b>, the bottom of Master, and v1.0 as <b>1650</b>. Play as well as v0.1 for long enough and you end up around Master. A finish against three v0.1s moves you about:</p>${place([["", "at 1000", "at 1300"], ["1st", "+28", "+23"], ["2nd", "+10", "+6"], ["3rd", "−2", "−7"], ["4th", "−5", "−9"]])}<p>Your first matches of a season count for more, up to 4 times as much, so you reach your level sooner. That wears off by your 25th.</p><p>The bots start at 1000 too and climb by the same rules.</p>`],
-  ["Ranks", `<p>Your rating puts you in a rank. Each rank but Master has three divisions, III up to I. You are <b>Unranked</b> until you finish 5 ranked matches.</p>${place([["Master", "1500 and up"], ["Diamond", "1300 to 1499"], ["Platinum", "1150 to 1299"], ["Gold", "1050 to 1149"], ["Silver", "950 to 1049"], ["Bronze", "under 950"]])}<p>Everyone starts in Silver II.</p>`],
+    : `<p>Your rating and your opponents' ratings predict a result. Do better than that and you go up. Do worse and you go down. So the higher your opponents are rated, the more you gain for a win and the less you lose for a loss.</p><p>As an opponent, stackerbot v0.1 always counts as <b>1500</b>, the bottom of Master, and v1.0 as <b>1650</b>. Play as well as v0.1 for long enough and you end up around Master. A finish against three v0.1s moves you about:</p>${place([["", "at 1000", "at 1300"], ["1st", "+17", "+14"], ["2nd", "+6", "+3"], ["3rd", "−1", "−4"], ["4th", "−3", "−6"]])}<p>Your first 5 ranked matches of a season are <b>placement matches</b>. They count for more, and your rating stays hidden until the 5th, when your rank is revealed.</p><p>The bots start at 1000 too and climb by the same rules.</p>`],
+  ["Ranks", `<p>Your rating puts you in a rank. Each rank but Master has three divisions, III up to I. You have no rank until you finish 5 ranked matches.</p>${place([["Master", "1500 and up"], ["Diamond", "1300 to 1499"], ["Platinum", "1150 to 1299"], ["Gold", "1050 to 1149"], ["Silver", "950 to 1049"], ["Bronze", "under 950"]])}<p>Everyone starts in Silver II.</p>`],
   ["Seasons", `<p>A season lasts one calendar month. When a new one starts, every rating goes back to 1000 and the leaderboard empties. Your profile keeps your matches and wins from every season.</p><p>You pick your leaderboard name before your first table of a season. It is locked until the season ends. Then every name is free again, first come, first served.</p>`],
   ["If you leave", `<p>If you leave or disconnect, your turns pass until you rejoin (after 10 seconds, if you just lost connection). Gone a minute or more in one go, and you're disqualified: the match counts as a loss for you, and stackerbot plays for you until you're back. </p><p>At a table with only bots, none of that applies: the match waits 5 minutes for you, and you're never disqualified. If you're not back by then, a ranked match counts as last place. If the first game hadn't ended yet, it doesn't count at all.</p><p>With other people at the table, if everyone leaves, the match pauses and ends without counting after 2 minutes.</p>`],
 ];
@@ -850,9 +852,11 @@ export function handOverHtml({ lobby, over, seat, handScores = [], reviewing, pe
   const titleHtml = `<p class="winner">${esc(title.replace(/\S{13,}/gu, (w) => w.replace(/.{6}(?=.)/gu, "$&\u200b")))}</p>`;
   const avgScore = handScores.length ? Math.round(handScores.reduce((a, b) => a + b, 0) / handScores.length) : 0;
   const avg = won && handScores.length ? `<div class="avgstat"><span class="kick">Average hand score</span><b>${avgScore}</b><small>/100 over ${handScores.length} hand${handScores.length === 1 ? "" : "s"}</small></div>` : "";
-  // Your rating change, as a big tilted stamp beside the title; a casual match says so instead of showing nothing.
+  // Your rating change, as a big tilted stamp beside the title; a placement match counts up to 5 and the last reveals
+  // your rank; a casual match says so instead of showing nothing.
   const mine = won && seat !== null ? over.ratings?.[seat] : null;
-  const stamp = mine ? `<div class="elostamp ${mine.change > 0 ? "up" : mine.change < 0 ? "down" : ""}" role="status"><b>${signed(mine.change)}</b><span>rating ${mine.rating}</span></div>`
+  const stamp = mine?.placed ? `<div class="elostamp casual${mine.rating === null ? "" : " up"}" role="status"><b>${mine.rating === null ? "Placement" : rankText(mine.rating, RANK_MIN_MATCHES)}</b><span>${mine.rating === null ? `match ${mine.placed} of ${RANK_MIN_MATCHES}` : `your rank · rating ${mine.rating}`}</span></div>`
+    : mine ? `<div class="elostamp ${mine.change > 0 ? "up" : mine.change < 0 ? "down" : ""}" role="status"><b>${signed(mine.change)}</b><span>rating ${mine.rating}</span></div>`
     : won && seat !== null && lobby.rated === false ? `<div class="elostamp casual" role="status"><b>Casual</b><span>not rated</span></div>` : "";
   const seal = perfect.length ? perfectSeal(perfect.map((p) => name(p.seat)), perfect[0].moves) : "";
   const sub = (place > 0 ? `${esc(took)}. ` : "") + (won ? "" : tied ? "Tied at the top, so there's another hand." : `Nobody has reached ${lobby.target} yet.`);
@@ -938,7 +942,7 @@ export function boardHtml(rows, all = false, friends, season = null, page = 0) {
   const body = rows === undefined ? `<p class="aside loading">Loading…</p>`
     : rows.length === 0 ? `<p>${all ? "No ranked matches yet. Finish a match where every seat is a real person and it shows up here." : "No one has played 5 ranked matches yet. Tap Everyone to see all players."}</p>`
     : `<table class="standings board"><thead><tr><th class="num">#</th><th>Player</th><th>Rank</th><th class="num">Rating</th><th class="num hm">Matches</th><th class="num">Wins</th></tr></thead><tbody>${rows.slice(from, from + BOARD_PAGE)
-        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${from + i + 1}</td><td><div class="who">${face(r.bot ? "robot" : r.look)}<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</div></td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
+        .map((r, i) => `<tr class="${r.me ? "me" : ""}"><td class="num">${from + i + 1}</td><td><div class="who">${face(r.bot ? "robot" : r.look)}<a class="plink" href="${r.me ? "#profile" : `#player=${encodeURIComponent(r.name)}`}">${esc(r.name)}</a>${r.bot ? ` <span class="tag">bot</span>` : ""}${r.me ? ` <span class="tag">you</span>` : ""} ${r.bot || r.me ? "" : friendBtn(r.name, friends)}</div></td><td>${tierChip(r.rating, r.matches)}</td><td class="num">${r.rating ?? "—"}</td><td class="num hm">${r.matches}</td><td class="num">${r.wins}</td></tr>`)
         .join("")}</tbody></table>`;
   const pick = (v, label, on) => `<label><input type="radio" name="boardall" value="${v}"${on ? " checked" : ""}><span>${label}</span></label>`;
   return `<div class="narrow wideboard"><section class="panel"><div class="boardhead"><div>${seasonLine(season) ? `<span class="seasonline">${seasonLine(season)}</span>` : ""}${(([b, pop]) => `<h2>Leaderboard ${b}</h2>${pop}`)(helpTip("help-board", "Leaderboard", [all ? "Everyone with a ranked match." : "Players with 5 or more ranked matches.", "Tap a name to see their stats."]))}</div></div>
