@@ -357,6 +357,30 @@ owner aux head and the kickstart from the specialist (decision log 2026-12-07, "
 - **Script:** `scripts/run_transformer_arms.py --round 2`.
 - **Limits:** still one training seed per arm.
 - **Outcome (2027-01-01):** run and scored in 7 h 37 min. Candidates: width 256 at 3e-4 and 8 layers at 3e-4; 8 layers at 1e-4 ties with the second place. The best arm is level with the MLP at 100M samples. Whole-hand history is dropped. No gate trigger fires. Result: `results/generalist_explore/transformer_round2.json`, by `scripts/read_transformer_round2.py`; lab notebook 2027-01-01 "Transformer round 2".
+- **Three more saves, asked for by Nate after the results (2027-01-01):** whole hand went from 0.054 to 0.090 between 96M and 100M, so two saves are too few to judge it. The nets at 84M, 88M and 92M are scored for whole hand, base, width 256 and 8 layers, all at 3e-4, and the MLP, on the same deals. No training.
+  - **Rule, written before these scores exist but after the first round 2 results:** average the five saves from 84M to 100M, whole hand minus base, deal by deal. If the 95% interval is all below 0, whole hand stays dropped. If it reaches 0 or above, whole hand trains on beside base. This replaces "dropped for good" above.
+  - The five-save averages of the other nets are reported, and do not change the two candidates by themselves: Nate decides.
+  - **Outcome (2027-01-01):** whole hand minus base -0.007 [-0.012, -0.002], so it stays dropped. Width 256, 8 layers, base and the MLP cannot be told apart over the five saves. Result: `results/generalist_explore/transformer_round2_extra_saves.json`.
+- **Width 256 with 8 layers, both at 3e-4:** saved for the final combined run (Nate, 2027-01-01). Not trained as an arm now.
+
+### Round 2 nets at the mixed tables
+
+No transformer arm has met a learned opponent yet. No training: the saved nets are scored. Plan and rule approved by Nate on 2027-01-01, before any of these scores exist.
+
+- **Nets:** the seven round 2 arms and the MLP, at the five saves from 84M to 100M samples.
+- **Tables:** `mixed-styles` (heuristic, greedy, the pilot net) and `mixed-generalist-nets` (the pilot net and both long runs at 148M samples), on all six configs.
+- **Deals:** 300 new dev deals per config, deal seed 62. Each deal is played from every seat with each of the 3 seatings. Scores move more between saves than between deals, so saves come before deals.
+- **Score:** points per hand above an equal share, the six configs equally, averaged over the five saves. Arms are compared on the same deals and seatings.
+- **Rule:** `mixed-generalist-nets` decides; `mixed-styles` is reported beside it. An arm beats base at 3e-4 only if the 95% interval of its gap is all above 0 and it is ahead at 4 or more of the 5 saves. Whole hand comes back only this way.
+- **If no arm beats base:** base at 3e-4 goes on to long training, because it is the fastest transformer.
+- **Limits:** one training seed per arm. The opponents are MLPs that trained longer than the arms, so scores can be below 0; only the gaps are read. Two of the three opponents come from the MLP's own family, and one is its later self.
+
+| # | Piece | Its test catches |
+|---|---|---|
+| 1 | Merge `generalist`: six-config mixed tables, the heuristic's loop in C | the two branches' tests, run together |
+| 2 | `batched_mixed_table_differences` in `scripts/evaluate_checkpoints.py`: many mixed-table games side by side, one net call per net and pass | scores that differ from `mixed_table_differences` on the same deals: a wrong seat, seating, random stream, fair share, or one net answering for another |
+| 3 | `--device` with `--mixed-table`; the scoring job; the reader with the rule above | the option ignored; the rule read from the wrong table or without the 4-of-5 check |
+| 4 | 2-minute timing probe on teapot, ETA, Nate's yes, launch | |
 
 **The GTrXL gate** is built and raced only on the triggers in section 3, decision 1.
 

@@ -1,0 +1,26 @@
+{
+  "run": "mixed_dmc_teapot_a24_u187500_seed38_fast_long-from-scratch",
+  "fields": [
+    "heuristic"
+  ],
+  "players": 6,
+  "deals": 1000,
+  "seed": 61,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    26250,
+    27500,
+    28750
+  ],
+  "workers": 3,
+  "device": "cuda",
+  "total_seconds": 897.26,
+  "git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "uncommitted_changes": true,
+  "run_git_commit": "4f93a5734e8107d2dcc7e444e5de9bc4f6e9fecf",
+  "run_uncommitted_changes": false
+}

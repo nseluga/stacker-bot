@@ -1624,3 +1624,26 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
   - One MLP scoring ran out of GPU memory. Workers kept about 2 GB each over 1,000 deals. Each worker now has a cap (`--worker-gpu-gib`); in a 30-deal test the scores were the same with and without one. That scoring was run again, but the launcher's log still counts it as failed.
 - **Open questions:** do the two candidates still climb after 100M; are they better than the MLP against learned opponents, where the heuristics say level.
 - **Next:** Nate reviews before round 3.
+
+## 2027-01-01 — Five late saves, not two: whole hand stays dropped, and the larger nets' lead over base is gone (`generalist_explore`, section 4)
+- **Did:** Scored the nets at 84M, 88M and 92M for four arms and the MLP, on the same 1,000 deals per config as round 2, and averaged the five saves from 84M to 100M. Nate asked for it because whole hand jumped from 0.054 to 0.090 between 96M and 100M. No training; 63 minutes on both GPUs. The rule was written after the first round 2 results and before these scores.
+- **Results,** points per hand above an equal share, against heuristics:
+
+  | Net, all arms at 3e-4 | 84M | 88M | 92M | 96M | 100M | Average of five |
+  |---|---|---|---|---|---|---|
+  | Width 256 | 0.077 | 0.077 | 0.101 | 0.096 | 0.093 | +0.089 [+0.082, +0.096] |
+  | MLP | 0.085 | 0.076 | 0.089 | 0.099 | 0.092 | +0.088 [+0.081, +0.094] |
+  | 8 layers | 0.071 | 0.092 | 0.080 | 0.090 | 0.095 | +0.086 [+0.079, +0.092] |
+  | Base | 0.090 | 0.097 | 0.076 | 0.077 | 0.086 | +0.085 [+0.079, +0.092] |
+  | Whole hand | 0.080 | 0.086 | 0.079 | 0.054 | 0.090 | +0.078 [+0.071, +0.085] |
+
+  - **Whole hand minus base:** -0.007 [-0.012, -0.002]. All below 0, so by the rule whole hand stays dropped.
+  - **Width 256 minus base:** +0.004 [-0.001, +0.009]. **8 layers minus base:** +0.000 [-0.004, +0.005].
+  - **Minus the MLP:** width 256 +0.001 [-0.005, +0.007], 8 layers -0.002 [-0.008, +0.003], base -0.003 [-0.009, +0.003].
+  - File: `results/generalist_explore/transformer_round2_extra_saves.json`, by `scripts/read_round2_extra_saves.py`.
+- **Learned:**
+  - **This corrects the entry above.** "Size pays off with more samples" rested on two saves where base was low. Over five saves, width 256, 8 layers, base and the MLP cannot be told apart.
+  - The gap between two nets moves by 0.01 to 0.02 from save to save. That is larger than the gaps we are trying to rank.
+- **Limits:** the intervals leave out that movement. Whole hand minus base at each save: -0.010, -0.011, +0.004, -0.023, +0.004. So "not ahead" is solid and "behind" is not. One training seed per arm, and heuristic opponents only.
+- **Open questions:** does whole hand help against learned opponents; does the MLP flatten before 600M (its scoring is queued); what length should round 3 have.
+- **Next:** talk through with Nate. No round 3 run is planned yet.
