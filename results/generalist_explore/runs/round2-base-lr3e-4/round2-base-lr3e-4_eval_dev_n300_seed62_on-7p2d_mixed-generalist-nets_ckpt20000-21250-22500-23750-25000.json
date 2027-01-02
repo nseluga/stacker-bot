@@ -1,0 +1,28 @@
+{
+  "run": "round2-base-lr3e-4",
+  "fields": [
+    "mixed-generalist-nets"
+  ],
+  "players": 7,
+  "deals": 300,
+  "seed": 62,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    20000,
+    21250,
+    22500,
+    23750,
+    25000
+  ],
+  "workers": 5,
+  "device": "cuda",
+  "total_seconds": 149.58,
+  "git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "uncommitted_changes": true,
+  "run_git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "run_uncommitted_changes": true
+}

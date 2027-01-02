@@ -1,0 +1,32 @@
+{
+  "run": "round2-layers8-lr1e-4",
+  "fields": [
+    "mixed-styles"
+  ],
+  "players": 3,
+  "deals": 300,
+  "seed": 62,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    20000,
+    21250,
+    22500,
+    23750,
+    25000
+  ],
+  "workers": 5,
+  "device": "cuda",
+  "total_seconds": 68.89,
+  "git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "uncommitted_changes": true,
+  "run_git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "run_uncommitted_changes": true,
+  "field_run": "mixed_dmc_teapot_a24_u18750_seed37_from-300m",
+  "field_slug": "generalist_explore",
+  "field_checkpoint": 18750,
+  "field_run_git_commit": "4ef69801c89bb045e4d957c1a16cd537b4caf587"
+}

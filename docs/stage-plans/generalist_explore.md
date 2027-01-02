@@ -14,7 +14,7 @@ nothing here is a claim.
 | 1. `mixed-config pilot`: can one network learn all six configs? | done 2026-12-29: learns |
 | 2. `long runs`: from scratch vs from the 300M net | both runs finished 2026-12-31; scoring is running on teapot |
 | 3. `transformer`: spec, build, gates, speed test | built and passed 2026-12-31, in its own window and branch |
-| 4. `transformer arms` | rounds 1 and 2 done 2027-01-01; mixed tables next |
+| 4. `transformer arms` | rounds 1 and 2 and the mixed tables done 2027-01-02; round 3 to be planned |
 
 ## 1. Mixed-config pilot
 
@@ -417,6 +417,8 @@ No transformer arm has met a learned opponent yet. No training: the saved nets a
 - **Rule:** `mixed-generalist-nets` decides; `mixed-styles` is reported beside it. An arm beats base at 3e-4 only if the 95% interval of its gap is all above 0 and it is ahead at 4 or more of the 5 saves. Whole hand comes back only this way.
 - **If no arm beats base:** base at 3e-4 goes on to long training, because it is the fastest transformer.
 - **Limits:** one training seed per arm. The opponents are MLPs that trained longer than the arms, so scores can be below 0; only the gaps are read. Two of the three opponents come from the MLP's own family, and one is its later self.
+
+- **Outcome (2027-01-02):** no arm beats base, so base at 3e-4 is the transformer that goes on. The MLP beats every arm at both tables: base is behind it by 0.026 at mixed nets and 0.025 at styles. Whole hand stays dropped. Result: `results/generalist_explore/transformer_mixed_tables.json`; lab notebook 2027-01-02.
 
 | # | Piece | Its test catches |
 |---|---|---|

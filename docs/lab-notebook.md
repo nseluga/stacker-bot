@@ -1678,3 +1678,33 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Limits:** the intervals leave out that movement. Whole hand minus base at each save: -0.010, -0.011, +0.004, -0.023, +0.004. So "not ahead" is solid and "behind" is not. One training seed per arm, and heuristic opponents only.
 - **Open questions:** does whole hand help against learned opponents; does the MLP flatten before 600M (its scoring is queued); what length should round 3 have.
 - **Next:** talk through with Nate. No round 3 run is planned yet.
+
+## 2027-01-02 — Against learned opponents the MLP beats every transformer arm, and base is the best transformer (`generalist_explore`, section 4)
+- **Did:** Scored the seven round 2 arms and the MLP at the two mixed tables: 300 new dev deals per config (deal seed 62), every seat, three seatings, five saves from 84M to 100M samples. The rule was set before any score. 64 minutes on both GPUs, 96 scorings, none failed.
+- **Results,** points per hand above an equal share. The mixed-nets table decides.
+
+  | Net | Mixed nets | Minus base, saves ahead | Styles | Minus base |
+  |---|---|---|---|---|
+  | MLP generalist | -0.131 [-0.136, -0.125] | +0.026 [+0.020, +0.032], 5 of 5 | +0.111 [+0.105, +0.117] | +0.025 [+0.019, +0.031] |
+  | Base, 3e-4 | -0.157 [-0.163, -0.151] |  | +0.086 [+0.080, +0.092] |  |
+  | Width 256, 3e-4 | -0.163 [-0.169, -0.157] | -0.006 [-0.011, -0.002], 1 of 5 | +0.071 [+0.065, +0.077] | -0.014 [-0.019, -0.009] |
+  | Width 256, 1e-4 | -0.166 [-0.173, -0.160] | -0.010 [-0.014, -0.005], 0 of 5 | +0.069 [+0.062, +0.075] | -0.017 [-0.022, -0.012] |
+  | 8 layers, 3e-4 | -0.168 [-0.174, -0.163] | -0.012 [-0.016, -0.007], 0 of 5 | +0.079 [+0.073, +0.085] | -0.007 [-0.011, -0.002] |
+  | Width 256, 1e-3 | -0.170 [-0.176, -0.163] | -0.013 [-0.017, -0.008], 0 of 5 | +0.068 [+0.062, +0.074] | -0.018 [-0.023, -0.013] |
+  | Whole hand, 3e-4 | -0.171 [-0.177, -0.165] | -0.014 [-0.019, -0.010], 0 of 5 | +0.069 [+0.062, +0.075] | -0.017 [-0.022, -0.012] |
+  | 8 layers, 1e-4 | -0.173 [-0.179, -0.166] | -0.016 [-0.021, -0.011], 0 of 5 | +0.068 [+0.061, +0.074] | -0.018 [-0.023, -0.013] |
+
+  - **The rule:** no arm beats base, so base at 3e-4 is the transformer that goes on.
+  - **Minus the MLP:** base -0.026 [-0.032, -0.020] at mixed nets and -0.025 [-0.031, -0.019] at styles. It is behind at all five saves at both tables. Every other arm is further behind.
+  - **Whole hand:** behind base at all five saves at both tables. This was its test against learned opponents.
+  - **By config, base minus the MLP at mixed nets:** -0.057 at 3 players, -0.038 at 4, -0.022 at 5, -0.027 at 6, -0.012 at 7, -0.001 at 8.
+  - File: `results/generalist_explore/transformer_mixed_tables.json`, by `scripts/read_arms_mixed_tables.py`.
+- **Learned:**
+  - Heuristics hid this. There, base and the MLP were level (-0.003 [-0.009, +0.003] over the same five saves).
+  - The gaps mostly keep their sign from save to save here, and the gap to the MLP always does. Against heuristics they did not. So this is a better test for choosing between nets.
+  - Larger nets are behind base at both tables, by 0.006 to 0.018. Why is not known. They may need more samples.
+- **Gate triggers:** round 2's reading against heuristics fired none. At these tables two of the three hold: the best arm trails the MLP at equal samples, and 8 layers are worse than 4. Whether that builds the gate is Nate's decision.
+- **Limits:** one training seed per arm. All opponents at the deciding table are MLPs from the same family as the compared MLP, and one is its own later self, so it may know their play better. The styles table has one such net and shows the same gap. Equal samples, not equal tuning: the MLP's settings come from the specialist stage.
+- **Scoring moved to the GPU:** the long MLP runs' scoring was stopped on the CPU with 13 of 39 commands done, and the rest runs on the GPU with Nate's yes. The 6-player bots command from scratch is played again, so both starts use the same hardware on every config and table.
+- **Open questions:** does base catch the MLP with more samples; does the gate help; why is the gap largest at small tables.
+- **Next:** read the long MLP runs, then talk through round 3 with Nate.
