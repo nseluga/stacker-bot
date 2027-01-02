@@ -1,6 +1,7 @@
 #!/bin/sh
 # Push main's web/ folder to the droplet and restart. Run from the root of the main checkout:
 #   sh web/deploy/deploy.sh            (first time on a new box: run setup.sh there first)
+# The last step waits up to 30 s for the server to answer: it replays the match files before it listens.
 # Restarting drops every running lobby (state is in memory); the script waits for running matches first.
 set -eu
 # The live site serves main: refuse to push a feature branch's web/ or src/ to the droplet.
@@ -33,4 +34,4 @@ ssh "$HOST" 'cd /opt/stackerbot/web/net && UV_PYTHON_INSTALL_DIR=/opt/stackerbot
 ssh "$HOST" 'cp /opt/stackerbot/web/deploy/stackerbot.service /etc/systemd/system/ &&
   cp /opt/stackerbot/web/deploy/Caddyfile /etc/caddy/Caddyfile &&
   systemctl daemon-reload && systemctl enable -q stackerbot && systemctl restart stackerbot &&
-  systemctl reload caddy && sleep 2 && curl -fsS -o /dev/null -w "app: %{http_code}\n" localhost:8080'
+  systemctl reload caddy && curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null -w "app: %{http_code}\n" localhost:8080'

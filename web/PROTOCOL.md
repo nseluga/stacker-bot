@@ -28,6 +28,8 @@ tests inject slow or ranking agents through it. `node web/server` listens on `PO
 - model manifest entry (none yet): `{ name, file, configs:[numPlayers], encoding_version, history_window, score_meaning: "expected_points"|"pick_chance" }`
 
 ## Client → server (JSON, one object per message, all have `type`)
+A `pid` starting `bot:` or `deleted:` is the server's own (a bot, a deleted account): any message carrying one gets `error` "bad pid".
+
 | type | fields | notes |
 |---|---|---|
 | `create` | `name, pid?, numPlayers (3-8), numDecks? (1 or 2; only 5-8 players may change it from the table size's default; hand size is floor(52·decks / players)), target (int ≥1, default 6), moveSecs? (default 0), rankedSecs?, botWait? (default "1"), scenario?, tutorial?` | creator takes seat 0 and is host. With `scenario`, hand 1 starts from it. `rankedSecs`: the ranked move time this client knows (missing = 30, what older builds rank at): a table of 4, first to 6, at that time is meant as ranked, so it opens at the season's ranked time (see Seasons). With `tutorial: true` (only `name` is read besides; send no `pid`): the tutorial table (`client/tutorial.js`), 4 players, first to 3, seats 1-3 the bots Ava, Ben and Cal (the ranked net when served, else `greedy`), bot waits 1 s per move, no clock, never rated, no banter; hands 1 and 2 are the fixed `DEALS`, dealt at once (`joined`, then `lobby` and `state`, no `start`). Each hand's moves follow `SCRIPTS[hand - 1]` (bots included) while the script lasts (all of hand 1, the opening of hand 2): any other legal move gets `error` "tutorial: play the highlighted cards" and changes nothing. A `pid` with no season name gets `error` "pick your season name first" (see Seasons) |

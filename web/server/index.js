@@ -1552,6 +1552,8 @@ export async function startServer({ port = 0, agents = AGENTS, models = readMode
         }
         if (!m || typeof m !== "object" || typeof m.type !== "string") return fail(ws, "bad message");
         if (m.type === "ping") return sendTo(ws, { type: "pong" });
+        // Ids the server makes: a bot's, a deleted account's. Nobody may act under one (a match as "bot:…" would move that bot's rating).
+        if (typeof m.pid === "string" && /^(bot|deleted):/.test(m.pid)) return fail(ws, "bad pid");
         if (needsName.has(m.type)) {
           if (typeof m.name !== "string" || m.name.trim().length < 1 || m.name.length > 24) return fail(ws, "name must be 1 to 24 characters");
           m.name = m.name.trim();
