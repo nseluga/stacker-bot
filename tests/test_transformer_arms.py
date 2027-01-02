@@ -132,6 +132,27 @@ def test_round_3_trains_base_on_from_100m_to_300m():
     assert 100_000_000 + updates * 3200 == 300_000_000
 
 
+@pytest.mark.parametrize(
+    ("base_round", "arm_round", "base", "arm"),
+    [
+        (1, 4, "round1-base-lr3e-4", "round1-move-attention-lr3e-4"),
+        (2, 5, "round2-base-lr3e-4", "round2-move-attention-lr3e-4"),
+    ],
+)
+def test_move_attention_trains_as_base_did(base_round, arm_round, base, arm):
+    # catches: a seed, length, rate or start net that differs from base's, which would be a second
+    # difference between the two.
+    base_command = launcher.training_command(base, launcher.search_round(base_round))
+    command = launcher.training_command(arm, launcher.search_round(arm_round))
+    expected = []
+    for word in base_command:
+        expected.append(word.replace("-base-lr", "-move-attention-lr"))
+    if arm_round == 4:
+        assert command.count("--move-attention") == 1
+        command.remove("--move-attention")
+    assert command == expected
+
+
 def test_round_2_ties_are_read_deal_by_deal():
     # catches: a gap taken between averages, not deal by deal, which would call c a tie;
     # the arms compared with the first place, which would list b.

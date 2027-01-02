@@ -34,6 +34,7 @@ from stacker.transformer_net import (
     CARD_PLAYED,
     CARD_UNSEEN,
     NO_OWNER,
+    MoveCrossAttention,
     TokenBuilder,
     TransformerBlock,
     TransformerNet,
@@ -445,12 +446,46 @@ def test_block_matches_pytorchs_own_layer():
     assert torch.allclose(summary, expected[:, -1:], atol=1e-5)
 
 
+def test_move_attention_matches_pytorchs_own_attention():
+    """
+    catches: queries taken from the tokens or keys from the moves, wrong scaling, a flipped or
+    missing mask, mixed-up heads, keys and values swapped, a skipped norm.
+    """
+    observations = []
+    for num_players in sorted(CONFIGS):
+        observations.append(real_observations(num_players)[-1])
+    _, batch, _, _ = mixed_batch()
+    actions = batch[3][::2]
+
+    torch.manual_seed(DEV_SEED)
+    tokens, is_real = TokenBuilder(BLOCK_WIDTH)(*encoded_batch(observations))
+    part = MoveCrossAttention(BLOCK_WIDTH, BLOCK_HEADS)
+    pytorch_part = nn.MultiheadAttention(BLOCK_WIDTH, BLOCK_HEADS, batch_first=True)
+    # PyTorch keeps Q, K and V stacked in one matrix, in that order.
+    stacked_weights = torch.cat([part.query.weight, part.key_value.weight])
+    stacked_biases = torch.cat([part.query.bias, part.key_value.bias])
+    with torch.no_grad():
+        pytorch_part.in_proj_weight.copy_(stacked_weights)
+        pytorch_part.in_proj_bias.copy_(stacked_biases)
+    pytorch_part.out_proj.load_state_dict(part.attention_output.state_dict())
+
+    found = part(actions, tokens, is_real)
+    moves = part.move_norm(part.move_projection(actions))
+    # PyTorch's mask is the other way round: True means skip this token.
+    expected, _ = pytorch_part(moves, tokens, tokens, key_padding_mask=~is_real)
+    assert found.shape == (len(observations), actions.shape[1], BLOCK_WIDTH)
+    assert torch.allclose(found, expected, atol=1e-5)
+
+
 @pytest.mark.parametrize(
     "settings, expected_weights",
     [
         ({"num_layers": 2}, 1_608_705),
         ({"num_layers": 4}, 2_005_249),
         ({"num_layers": 8}, 2_798_337),
+        # 148,480 more: 16,640 to project a move, 256 in its norm, 66,048 in the attention, and
+        # 65,536 for the 128 more numbers the Q head reads.
+        ({"move_attention": True}, 2_153_729),
         ({"width": 256, "num_heads": 8, "feed_forward_width": 1024}, 4_465_665),
         # Every setting away from its default, so one that is ignored gives another count.
         (
@@ -482,13 +517,14 @@ def test_net_has_the_weight_count_of_the_spec(settings, expected_weights):
         assert block.num_heads == settings.get("num_heads", SPEC_HEADS)
 
 
-def test_starting_weights_have_the_planned_size():
+@pytest.mark.parametrize("move_attention", [False, True])
+def test_starting_weights_have_the_planned_size(move_attention):
     """
     catches: a transformer weight left at PyTorch's start (the summary and on-table vectors are
     not in a layer, so they are easy to miss), a LayerNorm redrawn, the Q head redrawn.
     """
     torch.manual_seed(DEV_SEED)
-    net = TransformerNet()
+    net = TransformerNet(move_attention=move_attention)
 
     for name, weight in net.named_parameters():
         if name.startswith("q_head"):
@@ -536,13 +572,13 @@ def seeded_net(**settings):
     return TransformerNet(**settings)
 
 
-def train_small_net(steps):
+def train_small_net(steps, move_attention=False):
     """
     Trains a small seeded net on the mixed batch.
     Returns (net, losses): losses holds one float per step, measured before that step's update.
     """
     _, batch, taken_index, returns = mixed_batch()
-    net = seeded_net(**SMALL_NET)
+    net = seeded_net(**SMALL_NET, move_attention=move_attention)
     optimizer = torch.optim.Adam(net.parameters(), lr=TRAINING_RATE)
     losses = []
     for _ in range(steps):
@@ -554,7 +590,8 @@ def train_small_net(steps):
     return net, losses
 
 
-def test_q_is_the_same_alone_and_beside_a_longer_decision():
+@pytest.mark.parametrize("move_attention", [False, True])
+def test_q_is_the_same_alone_and_beside_a_longer_decision(move_attention):
     """
     catches: empty tokens read by real ones, or the summary read from the wrong place when a
     decision has empty tokens.
@@ -562,7 +599,7 @@ def test_q_is_the_same_alone_and_beside_a_longer_decision():
     # Alone, the 4p1d decision has 73 tokens. Beside the 8p2d one it is padded to 129.
     short_decision = real_decisions(4)[-1]
     long_decision = real_decisions(8)[-1]
-    net = seeded_net()
+    net = seeded_net(move_attention=move_attention)
 
     with torch.no_grad():
         q_alone = net(*collate_decisions([short_decision]))[0]
@@ -571,14 +608,15 @@ def test_q_is_the_same_alone_and_beside_a_longer_decision():
     assert torch.allclose(q_alone, q_beside[:num_actions], rtol=0, atol=BATCH_TOLERANCE)
 
 
-def test_padding_cannot_change_q():
+@pytest.mark.parametrize("move_attention", [False, True])
+def test_padding_cannot_change_q(move_attention):
     """catches: a missing action mask or history mask, or an input that is never read."""
     _, batch, _, _ = mixed_batch()
     state, history, history_mask, actions, action_mask = batch
     # There must be padding to fill with junk.
     assert not action_mask.all()
     assert not history_mask.all()
-    net = seeded_net()
+    net = seeded_net(move_attention=move_attention)
 
     with torch.no_grad():
         q_before = net(*batch)
@@ -624,6 +662,42 @@ def test_q_head_reads_the_summary_token_and_the_move():
                 assert found == pytest.approx(expected, abs=BATCH_TOLERANCE)
 
 
+def test_each_move_is_scored_by_itself_with_move_attention():
+    """catches: a move whose score depends on the other legal moves, which training never stores."""
+    state, history, history_mask, action_matrix = real_decisions(4)[0]
+    assert len(action_matrix) > 1
+    net = seeded_net(move_attention=True)
+    with torch.no_grad():
+        q_together = net(*collate_decisions([(state, history, history_mask, action_matrix)]))[0]
+        for row in range(len(action_matrix)):
+            one_move = action_matrix[row : row + 1]
+            q_alone = net(*collate_decisions([(state, history, history_mask, one_move)]))[0]
+            assert q_alone[0].item() == pytest.approx(q_together[row].item(), abs=BATCH_TOLERANCE)
+
+
+def test_q_head_reads_summary_then_what_the_move_read_then_the_move():
+    """
+    catches: the three parts joined in another order; the move reading tokens that the last block
+    left out or that were not normalized.
+    """
+    decisions, batch, _, _ = mixed_batch()
+    net = seeded_net(move_attention=True)
+    with torch.no_grad():
+        q_values = net(*batch)
+        for row, decision in enumerate(decisions):
+            one_batch = collate_decisions([decision])
+            tokens, is_real = net.token_builder(*one_batch[:3])
+            for block in net.blocks:
+                tokens = block(tokens, is_real)
+            tokens = net.final_norm(tokens)
+            actions = one_batch[3]
+            read_by_move = net.move_attention(actions, tokens, is_real)
+            for column in range(actions.shape[1]):
+                joined = torch.cat([tokens[0, -1], read_by_move[0, column], actions[0, column]])
+                expected = net.q_head(joined).item()
+                assert q_values[row, column].item() == pytest.approx(expected, abs=BATCH_TOLERANCE)
+
+
 def test_starting_loss_is_near_the_mean_squared_return():
     """catches: a wrong starting scale, which would make the first Q values far from 0."""
     _, batch, taken_index, returns = mixed_batch()
@@ -633,22 +707,24 @@ def test_starting_loss_is_near_the_mean_squared_return():
     assert loss == pytest.approx((returns**2).mean().item(), abs=STARTING_LOSS_TOLERANCE)
 
 
-def test_every_weight_gets_a_gradient():
+@pytest.mark.parametrize("move_attention", [False, True])
+def test_every_weight_gets_a_gradient(move_attention):
     """catches: a block that is built but skipped, a token part that never reaches Q."""
     _, batch, taken_index, returns = mixed_batch()
-    net = seeded_net()
+    net = seeded_net(move_attention=move_attention)
     q_loss(net(*batch), taken_index, returns).backward()
     for name, weight in net.named_parameters():
         assert weight.grad is not None, name
         assert weight.grad.abs().sum() > 0, name
 
 
-def test_half_precision_blocks_round_only_the_blocks():
+@pytest.mark.parametrize("move_attention", [False, True])
+def test_half_precision_blocks_round_only_the_blocks(move_attention):
     # catches: a switch that does nothing; 16-bit numbers reaching the Q head, where they would
     # round scores to steps of about 0.01; a wrong format that changes the update, not just rounds it.
     _, batch, taken_index, returns = mixed_batch()
     torch.manual_seed(DEV_SEED)
-    net = TransformerNet()
+    net = TransformerNet(move_attention=move_attention)
     q_loss(net(*batch), taken_index, returns).backward()
     full_gradients = []
     for weights in net.parameters():
@@ -698,12 +774,13 @@ def test_same_seed_and_same_input_give_the_same_numbers():
         assert torch.equal(net(*batch), q_training_mode)
 
 
-def test_net_can_memorize_a_batch_of_all_six_configs():
+@pytest.mark.parametrize("move_attention", [False, True])
+def test_net_can_memorize_a_batch_of_all_six_configs(move_attention):
     """
     catches: a net that cannot learn, or that cannot tell decisions apart, such as rows mixed up
     between the summary and the moves.
     """
-    net, _ = train_small_net(MEMORIZE_STEPS)
+    net, _ = train_small_net(MEMORIZE_STEPS, move_attention)
     decisions, _, taken_index, returns = mixed_batch()
 
     # Each decision is scored alone, so its answer cannot come from another row of the batch.

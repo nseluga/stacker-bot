@@ -16,8 +16,8 @@ considered again.
 
 Limits: one training seed each. The intervals cover luck in the deals, not luck in training.
 
-Run from the repo root, after scripts/score_arms_mixed_tables.py --set families and --set history.
-The 300M part is left out until --set long-base is scored too:
+Run from the repo root, after scripts/score_arms_mixed_tables.py --set families. The 300M point is
+left out until --set long-base is scored too, and the early points until --set history is:
     PYTHONPATH=src .venv/bin/python scripts/read_base_against_mlp.py
 Output: results/generalist_explore/base_against_mlp.json
 """
@@ -144,8 +144,10 @@ def read_curve(table):
     """
     curve = {}
     for point in POINTS_BY_TABLE[table]:
-        # Only the last point may be missing: it waits for the training run.
-        if point == LAST_POINT and not is_scored(point, table):
+        # The rule needs only 100M and 300M, and the early points are scored last. So a point that
+        # has no scores yet is left out, and does not hold up the rule.
+        if point != RULE_POINT and not is_scored(point, table):
+            print(f"{table}: {point} is not scored yet")
             continue
         scores = {}
         curve[point] = {}

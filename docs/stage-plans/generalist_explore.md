@@ -456,6 +456,37 @@ No opponent is a net that is compared, or comes from its training run. The trans
 
 - **Limits:** one training seed per arm. The rule compares two gaps, each with its own luck, so a result near the line is not firm.
 
+### Arm: each legal move attends to all tokens
+
+Nate's idea (2027-01-02): one 128-number summary may be too little for the Q head. Approved by him the same night, before any code or score. The Q head of today's net sees only the summary token `h`, which is made before the net knows which move it scores. This arm gives each move its own view of every token.
+
+```
+X = final_norm(tokens after layer 4)            T × d, all tokens
+h = X[summary]                                  d, as in base
+u = norm(W_move · move)                         K × d
+c = cross-attention(Q from u; K and V from X)   K × d, 4 heads × 32, empty tokens masked
+Q = MLP([h ; c ; move])                         2d + 129 = 385 → 512 ×5 → 1
+```
+
+148,480 new weights, 2,153,729 in all. Everything else is base. Of the three parts of a decoder layer, self-attention between moves is left out because training stores only the move that was played, and the feed-forward part because the Q head already has five layers. Encode-decode attention: Vaswani 2017, section 3.2.3. No paper found tests this part alone for a Q-learning card net, so the arm is a guess.
+
+| # | Piece | Its test catches |
+|---|---|---|
+| 1 | `MoveCrossAttention` | any difference from PyTorch's own attention layer with copied weights: wrong scaling, a flipped mask, queries and keys swapped, mixed heads |
+| 2 | `move_attention` setting of `TransformerNet` | off: any change to base's net. On: a score that changes with the other moves or with padding; a Q head fed in the wrong order |
+| 3 | `--move-attention`, saved in the run's config | a saved net built as the other kind; an old transformer config no longer loading |
+| 4 | Rounds `move-attention-20m` and `move-attention-100m` of the launcher, and the scoring set `move-attention` | seeds, lengths, learning rate or saves that differ from base's |
+
+Before the launch: the generalist gates with the block on, the full test suite, and a 2-minute speed and memory check on teapot.
+
+**Training:** the same two legs as base, from new weights. 20M samples with seed 40, then on to 100M with seed 41, learning rate 3e-4.
+
+**Rule:** the arm wins if, on `blend`, its gap to base over the five saves from 84M to 100M is clearly above 0 (95% interval) and it is ahead at 4 or more of the 5. `mixed-generalist-nets` and `transformer-nets` are reported beside it.
+- **It wins:** it takes base's place. It trains on to 300M and meets the same quitting rule against the MLP. Base does not go on to 600M, even if base passes its own rule.
+- **It does not win:** it is dropped, and base's own rule stands.
+
+**Queue:** the `history` scorings are paused and run last, so that the arm can train on GPU 0 beside base's run on GPU 1.
+
 
 **The GTrXL gate** is built and raced only on the triggers in section 3, decision 1.
 

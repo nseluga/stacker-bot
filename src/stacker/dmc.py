@@ -340,6 +340,8 @@ def build_net(config):
             feed_forward_width=config["feed_forward_width"],
             q_head_width=config["q_head_width"],
             window=history_window,
+            # Only a move-attention arm's config has the key.
+            move_attention=config.get("move_attention", False),
         )
     elif net_kind == NET_MLP:
         # The head is read from the run's own config: only a classifier or match run has the key,
@@ -1710,7 +1712,8 @@ def train(
       refused with heuristic_chair, fixed_policy, oracle_ranks, exit_arm and a match net. False is
       4p1d only.
       Each log line has samples_by_config: how many samples of each config were trained on so far.
-    transformer_shape: None trains the MLP. Otherwise a dict with TRANSFORMER_SHAPE_KEYS: both nets
+    transformer_shape: None trains the MLP. Otherwise a dict with TRANSFORMER_SHAPE_KEYS, and
+      "move_attention" True for a net with that part: both nets
       are transformers of those sizes that read history_window moves. Only self-play has been built
       for it, with either kind of actor and from either start, so it is refused with the classifier
       and match heads, heuristic_chair, fixed_policy, oracle_ranks and exit_arm.
@@ -1793,6 +1796,7 @@ def train(
         net_config = {"net": NET_TRANSFORMER, "history_window": history_window}
         for key in TRANSFORMER_SHAPE_KEYS:
             net_config[key] = transformer_shape[key]
+        net_config["move_attention"] = transformer_shape.get("move_attention", False)
 
     # Both nets draw their starting weights from torch's global random stream, so seeding that
     # stream first fixes them. The net is built on the CPU whatever the device: a GPU has its

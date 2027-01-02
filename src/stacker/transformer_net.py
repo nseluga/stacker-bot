@@ -16,6 +16,7 @@ The pieces, in build order:
   move and table, with a mask saying which ones are real.
 - One layer: TransformerBlock lets every token attend to the real tokens, then runs a small MLP on
   each token by itself.
+- Move attention, an arm's extra part: MoveCrossAttention lets each legal move read all tokens.
 - The whole net: TransformerNet stacks the layers and ends in a Q head, an MLP that reads the
   summary token and one move, and gives that move's score.
 """
@@ -400,6 +401,67 @@ def set_starting_weights(part):
                 nn.init.normal_(weight, std=STARTING_WEIGHT_STD)
 
 
+class MoveCrossAttention(nn.Module):
+    """
+    Lets each legal move read the decision's tokens, so each move gets its own summary of them.
+    Self-attention takes queries, keys and values from the same tokens. Here the queries come from
+    the legal moves, and the keys and values from the tokens (Vaswani 2017, section 3.2.3, calls it
+    encoder-decoder attention).
+
+        u = LayerNorm(W · move)
+        c = Attention(queries from u, keys and values from the tokens)
+
+    The moves do not read each other. Training stores only the move that was played, so a net that
+    compared moves would see lists in play that it never trained on.
+    """
+
+    def __init__(self, width, num_heads):
+        """
+        width: int, numbers per token, and per move in the answer. num_heads must divide it.
+        num_heads: int, attention heads; each works with width / num_heads numbers.
+        """
+        super().__init__()
+        self.num_heads = num_heads
+        # A move has 129 numbers, so it is first brought to the width of a token.
+        self.move_projection = nn.Linear(ACTION_DIM, width)
+        self.move_norm = nn.LayerNorm(width)
+        self.query = nn.Linear(width, width)
+        # One layer makes the keys and values of all heads at once, side by side.
+        self.key_value = nn.Linear(width, 2 * width)
+        # Mixes the heads' answers after they are joined back into one vector.
+        self.attention_output = nn.Linear(width, width)
+
+    def forward(self, actions, tokens, is_real):
+        """
+        Multi-head attention from moves to tokens: softmax(Q·Kᵀ / √head_size) · V in each head.
+        actions [B, K, ACTION_DIM]: K legal moves of each of B decisions.
+        tokens [B, T, width]: the decision's T tokens, already normalized.
+        is_real bool [B, T]: True for a real token, False for an empty one, which no move reads.
+        Returns c [B, K, width]: what each move read. At a padded move it is meaningless.
+        """
+        batch_size, num_actions, _ = actions.shape
+        num_tokens, width = tokens.shape[1:]
+        head_size = width // self.num_heads
+
+        # As in TransformerBlock, the heads move in front: [B, heads, K or T, head_size].
+        queries = self.query(self.move_norm(self.move_projection(actions)))
+        queries = queries.reshape(batch_size, num_actions, self.num_heads, head_size)
+        queries = queries.transpose(1, 2)
+        projected = self.key_value(tokens)
+        projected = projected.reshape(batch_size, num_tokens, 2, self.num_heads, head_size)
+        keys, values = projected.permute(2, 0, 3, 1, 4)
+
+        # The same tokens may be read by every head and every move: [B, 1, 1, T].
+        readable = is_real.reshape(batch_size, 1, 1, num_tokens)
+        head_answers = functional.scaled_dot_product_attention(
+            queries, keys, values, attn_mask=readable
+        )
+
+        # Put each move's heads back side by side, then mix them.
+        joined = head_answers.transpose(1, 2).reshape(batch_size, num_actions, width)
+        return self.attention_output(joined)
+
+
 class TransformerNet(nn.Module):
     """
     Scores each legal move of a decision with one Q value: the predicted final score of the hand
@@ -409,6 +471,11 @@ class TransformerNet(nn.Module):
         tokens = each TransformerBlock in turn
         h      = LayerNorm(tokens)[summary token]
         Q(move) = MLP([h ; move])
+
+    With move attention, each move also reads all the tokens by itself:
+
+        c       = MoveCrossAttention(move, LayerNorm(tokens))
+        Q(move) = MLP([h ; c ; move])
     """
 
     def __init__(
@@ -419,6 +486,7 @@ class TransformerNet(nn.Module):
         feed_forward_width=DEFAULT_FEED_FORWARD_WIDTH,
         q_head_width=DEFAULT_Q_HEAD_WIDTH,
         window=HISTORY_WINDOW,
+        move_attention=False,
     ):
         """
         Creates the parts and their starting weights; nothing is computed here.
@@ -428,7 +496,9 @@ class TransformerNet(nn.Module):
         feed_forward_width: int, hidden size of the feed-forward MLP in each block.
         q_head_width: int, units in every hidden layer of the Q head.
         window: int, the most moves a history can hold.
-        The defaults give 2,005,249 weights.
+        move_attention: bool, True adds MoveCrossAttention between the blocks and the Q head, with
+          num_heads heads.
+        The defaults give 2,005,249 weights, and 2,153,729 with move attention.
         """
         super().__init__()
         # True runs the blocks' matrix products in 16-bit numbers (bfloat16), which a GPU does much
@@ -447,9 +517,14 @@ class TransformerNet(nn.Module):
         self.final_norm = nn.LayerNorm(width)
 
         # The Q head has the MLP net's form: hidden (Linear, ReLU) layers, then one number. Its
-        # first layer reads the summary token and one move joined end to end.
+        # first layer reads the summary token and one move joined end to end. With move attention,
+        # what the move read stands between the two.
+        self.move_attention = None
         q_head_layers = []
         layer_input_size = width + ACTION_DIM
+        if move_attention:
+            self.move_attention = MoveCrossAttention(width, num_heads)
+            layer_input_size += width
         for _ in range(Q_HEAD_HIDDEN_LAYERS):
             q_head_layers.append(nn.Linear(layer_input_size, q_head_width))
             q_head_layers.append(nn.ReLU())
@@ -462,6 +537,8 @@ class TransformerNet(nn.Module):
         # keeps PyTorch's start, like the MLP net.
         set_starting_weights(self.token_builder)
         set_starting_weights(self.blocks)
+        if move_attention:
+            set_starting_weights(self.move_attention)
 
     def forward(self, state, history, history_mask, actions, action_mask):
         """
@@ -482,21 +559,31 @@ class TransformerNet(nn.Module):
         with torch.autocast(
             tokens.device.type, dtype=torch.bfloat16, enabled=self.half_precision_blocks
         ):
-            # Only the summary token is read after the last block, so that block updates no other
-            # token. The scores are the same, for less work.
+            # Without move attention only the summary token is read after the last block, so that
+            # block updates no other token. The scores are the same, for less work.
             last_layer = len(self.blocks) - 1
             for layer, block in enumerate(self.blocks):
-                tokens = block(tokens, is_real, summary_only=(layer == last_layer))
+                summary_only = layer == last_layer and self.move_attention is None
+                tokens = block(tokens, is_real, summary_only=summary_only)
 
         # The summary token is always last. By now it has read the other tokens, so it stands for
-        # the whole decision, and the rest are not needed any more.
+        # the whole decision.
         summary = self.final_norm(tokens[:, -1])  # [B, width]
 
         # Every move of a decision is scored against the same summary, so the blocks run once per
         # decision however many legal moves it has.
         num_actions = actions.shape[1]
         summary_per_action = summary.unsqueeze(1).expand(-1, num_actions, -1)  # [B, K, width]
-        q_head_input = torch.cat([summary_per_action, actions], dim=-1)
+        if self.move_attention is None:
+            q_head_input = torch.cat([summary_per_action, actions], dim=-1)
+        else:
+            with torch.autocast(
+                tokens.device.type, dtype=torch.bfloat16, enabled=self.half_precision_blocks
+            ):
+                read_by_move = self.move_attention(actions, self.final_norm(tokens), is_real)
+            # Back to 32 bits, like everything else the Q head reads.
+            read_by_move = read_by_move.to(summary.dtype)  # [B, K, width]
+            q_head_input = torch.cat([summary_per_action, read_by_move, actions], dim=-1)
 
         # The Q head works on the last axis, so it scores each move by itself.
         q_values = self.q_head(q_head_input).squeeze(-1)  # [B, K, 1] -> [B, K]

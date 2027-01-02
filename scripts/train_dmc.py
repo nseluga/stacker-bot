@@ -185,6 +185,7 @@ TRANSFORMER_START_SETTINGS = {
     "ramp_updates": 1000,
     "samples_per_backward": 400,
     "half_precision_blocks": True,
+    "move_attention": False,
 }
 # The config.json keys in which every transformer run differs from an MLP run. When the base run is
 # an MLP, --net names them all; when it is a transformer too, only typed flags may differ.
@@ -200,6 +201,7 @@ TRANSFORMER_KEYS = (
     "ramp_start_share",
     "samples_per_backward",
     "half_precision_blocks",
+    "move_attention",
 ) + TRANSFORMER_SHAPE_KEYS
 # config.json keys that describe the machine and the code version, not the experiment. They may
 # differ from the base run's without being named (decision: Nate, 2026-11-22, piece 3b).
@@ -241,6 +243,7 @@ NET_SHAPE_FLAGS = (
     "--num-heads",
     "--feed-forward-width",
     "--q-head-width",
+    "--move-attention",
 )
 # The shape flags that only the MLP has: its hidden layers and its LSTM.
 MLP_ONLY_FLAGS = ("--layers", "--history-hidden")
@@ -346,6 +349,7 @@ def net_settings(args):
                 "--num-heads",
                 "--feed-forward-width",
                 "--q-head-width",
+                "--move-attention",
                 "--half-precision-blocks",
                 "--no-half-precision-blocks",
             ),
@@ -366,7 +370,7 @@ def net_settings(args):
     # Each head reads an equal share of a token's numbers.
     if args.width % args.num_heads != 0:
         raise SystemExit(f"--width {args.width} does not split into {args.num_heads} heads")
-    return {
+    settings = {
         "net": NET_TRANSFORMER,
         "width": args.width,
         "num_layers": args.num_layers,
@@ -375,6 +379,10 @@ def net_settings(args):
         "q_head_width": args.q_head_width,
         "history_window": args.history_window,
     }
+    # Only a net with the part has the key, so other configs still match the runs made before it.
+    if args.move_attention:
+        settings["move_attention"] = True
+    return settings
 
 
 def fast_actor_settings(args):
@@ -521,6 +529,10 @@ def main():
     parser.add_argument("--num-heads", type=int, help="attention heads per block")
     parser.add_argument("--feed-forward-width", type=int, help="width of a block's feed-forward")
     parser.add_argument("--q-head-width", type=int, help="width of the transformer's Q head")
+    parser.add_argument(
+        "--move-attention", action="store_true",
+        help="each legal move also reads all the transformer's tokens by itself",
+    )
     parser.add_argument(
         "--history-hidden", type=int, default=DEFAULT_HISTORY_HIDDEN, help="LSTM summary size"
     )
@@ -980,6 +992,8 @@ def main():
         transformer_shape = {}
         for key in TRANSFORMER_SHAPE_KEYS:
             transformer_shape[key] = config[key]
+        if config.get("move_attention", False):
+            transformer_shape["move_attention"] = True
     train(
         config["seed"],
         config["actors"],

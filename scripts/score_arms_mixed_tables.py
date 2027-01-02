@@ -6,7 +6,9 @@ No training. --set names what is scored:
     families   the 3e-4 arms and the MLP at 84M to 100M, at blend and transformer-nets
     history    base and the MLP from 16M to 80M, at blend and generalist-nets
     long-base  base and the MLP at 284M to 300M, at all three
-The last three are read with scripts/read_base_against_mlp.py.
+    move-attention  the move-attention arm at 84M to 100M, at blend, transformer-nets and
+               generalist-nets; read with scripts/read_move_attention.py
+The families, history and long-base sets are read with scripts/read_base_against_mlp.py.
 
 Each scoring plays some of one run's saves on one config at one table. Several run at once on each
 GPU and take the next from a shared list. It can be stopped and started again: a scoring whose file
@@ -59,6 +61,7 @@ ARMS_TABLES = (NETS_TABLE, STYLES_TABLE)
 BASE_ARM = "round2-base-lr3e-4"
 ROUND_1_BASE_ARM = "round1-base-lr3e-4"
 LONG_BASE_ARM = "round3-base-lr3e-4"
+MOVE_ATTENTION_ARM = "round2-move-attention-lr3e-4"
 RESCORED_ARMS = (BASE_ARM, "round2-width256-lr3e-4", "round2-layers8-lr3e-4")
 # Before 84M, in pairs of saves 4M samples apart: 16M and 20M are round 1 nets; 36M, 40M, 56M, 60M,
 # 76M and 80M are round 2 nets, whose updates count from 20M.
@@ -108,6 +111,9 @@ def scoring_set(name):
     elif name == "long-base":
         nets = [(LONG_BASE_ARM, LONG_BASE_CHECKPOINTS), (MLP_RUN, MLP_LONG_CHECKPOINTS)]
         return nets, (BLEND_TABLE, TRANSFORMERS_TABLE, NETS_TABLE)
+    elif name == "move-attention":
+        nets = [(MOVE_ATTENTION_ARM, ARM_CHECKPOINTS)]
+        return nets, (BLEND_TABLE, TRANSFORMERS_TABLE, NETS_TABLE)
     else:
         raise ValueError(f"no scoring set {name!r}")
 
@@ -142,8 +148,8 @@ def main():
     """Runs every scoring that has no file yet, and exits with an error if any failed."""
     parser = argparse.ArgumentParser(description="Score the arms at the mixed tables.")
     parser.add_argument(
-        "--set", choices=("arms", "families", "history", "long-base"), required=True,
-        help="which nets, saves and tables",
+        "--set", choices=("arms", "families", "history", "long-base", "move-attention"),
+        required=True, help="which nets, saves and tables",
     )
     parser.add_argument("--gpus", default="0,1", help="GPU numbers, comma-separated")
     args = parser.parse_args()

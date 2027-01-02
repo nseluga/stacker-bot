@@ -2282,8 +2282,11 @@ def test_a_saved_transformer_plays_the_same_after_loading(tmp_path):
         assert torch.equal(loaded_net(*batch), net(*batch))
 
 
+@pytest.mark.parametrize("move_attention", [False, True])
 @pytest.mark.parametrize("fast_actor", [False, True])
-def test_train_gives_learner_and_actors_the_same_transformer(tmp_path, monkeypatch, fast_actor):
+def test_train_gives_learner_and_actors_the_same_transformer(
+    tmp_path, monkeypatch, fast_actor, move_attention
+):
     # catches: actors, of either kind, playing on another net or window than the learner's; the
     # decay, the clip or the part size lost on the way to the fresh update or the reuse update; a
     # warmup that skips AdamW's second group, the weights with no decay; 16-bit blocks that never
@@ -2323,7 +2326,7 @@ def test_train_gives_learner_and_actors_the_same_transformer(tmp_path, monkeypat
         optimizer="adamw",
         mixed_configs=True,
         fast_actor=fast_actor,
-        transformer_shape=SMALL_TRANSFORMER,
+        transformer_shape={**SMALL_TRANSFORMER, "move_attention": move_attention},
         weight_decay=TEST_WEIGHT_DECAY,
         max_grad_norm=TEST_GRAD_CAP,
         samples_per_backward=TEST_PART_SIZE,
@@ -2341,7 +2344,9 @@ def test_train_gives_learner_and_actors_the_same_transformer(tmp_path, monkeypat
 
     # Equal outputs also mean an equal number of heads, which equal weights do not.
     torch.manual_seed(DEV_SEED)
-    expected_net, _ = build_net(transformer_config())
+    expected_net, _ = build_net(
+        {**transformer_config(), "move_attention": move_attention}
+    )
     _, batch, _, _ = mixed_batch()
     assert len(actor_settings) == SMOKE_ACTORS
     net_name = "actor_net"
@@ -3284,6 +3289,35 @@ def test_every_transformer_flag_reaches_the_config_and_train(monkeypatch, tmp_pa
     assert settings["transformer_shape"] == shape_in(config)
 
 
+def test_move_attention_is_saved_and_kept_when_training_goes_on(monkeypatch, tmp_path):
+    # catches: the flag read and then dropped, so base trains under the arm's name; a saved net or
+    # a continued arm built without the part; the key in other transformers' configs, which would
+    # no longer match their base runs.
+    plain_config, plain_settings = transformer_script_run(
+        monkeypatch, tmp_path, "plain", ["--net", "transformer"]
+    )
+    assert "move_attention" not in plain_config
+    assert build_net(plain_config)[0].move_attention is None
+    assert "move_attention" not in plain_settings["transformer_shape"]
+
+    config, settings = transformer_script_run(
+        monkeypatch, tmp_path, "first", ["--net", "transformer", "--move-attention"]
+    )
+    assert config["move_attention"] is True
+    assert settings["transformer_shape"]["move_attention"] is True
+    assert build_net(config)[0].move_attention is not None
+
+    first_dir = train_dmc.slug_runs_dir(train_dmc.DEFAULT_SLUG) / "first"
+    (first_dir / "optimizer_000001.pt").write_bytes(b"")
+    continue_words = [
+        "--start-from", str(first_dir / "checkpoint_000001.pt"), "--continue-optimizer",
+        "--arm", "on", "--base-run", "first", "--ramp-updates", "0",
+    ]
+    config, settings = transformer_script_run(monkeypatch, tmp_path, "on", continue_words)
+    assert config["move_attention"] is True
+    assert settings["transformer_shape"]["move_attention"] is True
+
+
 def test_script_refuses_a_flag_or_arm_the_net_cannot_take(monkeypatch, tmp_path):
     # catches: a flag of the other net ignored in silence; an arm built on the MLP started with a
     # transformer; a decay the optimizer would not apply.
@@ -3307,6 +3341,7 @@ def test_script_refuses_a_flag_or_arm_the_net_cannot_take(monkeypatch, tmp_path)
         (transformer_words + ["--optimizer", "adam"], "--weight-decay"),
         (transformer_words + ["--max-grad-norm", "0"], "--max-grad-norm"),
         (["--num-layers", "2"], "--num-layers"),
+        (["--move-attention"], "--move-attention"),
         (["--half-precision-blocks"], "--half-precision-blocks"),
         (["--no-half-precision-blocks"], "--no-half-precision-blocks"),
         (["--weight-decay", "0.01"], "--weight-decay"),

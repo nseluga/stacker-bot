@@ -111,6 +111,7 @@ SHUFFLE_MAX_RATIO = 1.10
 CHECKS_DIR = REPO_ROOT / "results/generalist_explore/checks"
 MLP_RESULTS_PATH = CHECKS_DIR / "generalist_gates_fast_actor.json"
 TRANSFORMER_RESULTS_PATH = CHECKS_DIR / "generalist_gates_transformer.json"
+MOVE_ATTENTION_RESULTS_PATH = CHECKS_DIR / "generalist_gates_move_attention.json"
 
 
 def loss_on(net, samples):
@@ -270,10 +271,11 @@ def decoded_row_gate(net, num_players, history_window):
     }
 
 
-def transformer_train_settings():
+def transformer_train_settings(move_attention):
     """
     The arguments of stacker.dmc.train for a transformer at its agreed start settings, without the
     warmup: over a gate's few updates it would hold the learning rate near a tenth of the real one.
+    move_attention: bool, True for the arm in which each legal move reads all the tokens.
     Returns a dict. The learner is on the GPU where there is one, as in the arms.
     """
     # Imported here and not at the top: gate 4 imports this file on the old code, which has no
@@ -285,6 +287,7 @@ def transformer_train_settings():
     shape = {}
     for key in TRANSFORMER_SHAPE_KEYS:
         shape[key] = TRANSFORMER_START_SETTINGS[key]
+    shape["move_attention"] = move_attention
     # The arms train with 16-bit blocks on a GPU, so the gate does too. A laptop's CPU takes over a
     # minute per update that way, so there the gate checks the same net in 32 bits.
     learner_device = "cpu"
@@ -465,12 +468,18 @@ def main():
         default=NET_MLP,
         help="the kind of net gates 1 to 3 run on",
     )
-    net_kind = parser.parse_args().net
+    parser.add_argument(
+        "--move-attention", action="store_true", help="the transformer with move attention"
+    )
+    args = parser.parse_args()
+    net_kind = args.net
+    if args.move_attention and net_kind != NET_TRANSFORMER:
+        parser.error(f"--move-attention needs --net {NET_TRANSFORMER}")
 
     # Read before the gates run, so the record names the code they ran on.
     commit, uncommitted_changes = git_state()
     if net_kind == NET_TRANSFORMER:
-        train_settings = transformer_train_settings()
+        train_settings = transformer_train_settings(args.move_attention)
         start_net = None
         torch.manual_seed(GATE_SEED)
         new_net, history_window = build_net(
@@ -483,6 +492,8 @@ def main():
         playing_net = new_net
         start_checkpoint = None
         results_path = TRANSFORMER_RESULTS_PATH
+        if args.move_attention:
+            results_path = MOVE_ATTENTION_RESULTS_PATH
     else:
         train_settings = {}
         with open(START_CHECKPOINT.parent / "config.json") as file:

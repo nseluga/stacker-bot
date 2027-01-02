@@ -172,7 +172,7 @@ def test_no_compared_net_sits_at_a_fair_table(table):
     for seat in evaluate_checkpoints.MIXED_TABLES[table]:
         if not isinstance(seat, str):
             seated_runs.add(seat[0])
-    for name in ("families", "history", "long-base"):
+    for name in ("families", "history", "long-base", "move-attention"):
         nets, _tables = scoring.scoring_set(name)
         for run, _checkpoints in nets:
             assert run not in seated_runs

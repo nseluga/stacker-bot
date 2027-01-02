@@ -4,6 +4,8 @@ Trains and scores one round of the transformer search (stage plan generalist_exp
     round 2: 7 of those arms, each trained on from its last saved net to 100M samples
     round 3: the base arm, trained on to 300M samples. Its nets are scored by
              scripts/score_arms_mixed_tables.py, not here
+    rounds 4 and 5: the move-attention arm, trained as base was in rounds 1 and 2: same seeds,
+             lengths and learning rate. Scored like round 3
 
 How it works: each GPU trains one arm at a time and takes the next from a shared list when it is
 done. When an arm finishes, some of its saved nets are scored in the background on dev deals of each
@@ -101,6 +103,13 @@ ROUND_3_UPDATES = 62_500
 ROUND_3_TRAINING_SEED = 42
 ROUND_3_START_ARMS = {"round3-base-lr3e-4": "round2-base-lr3e-4"}
 
+# The move-attention arm: base, plus a part that lets each legal move read all the tokens. Rounds 4
+# and 5 repeat base's rounds 1 and 2, so that part is the only difference.
+MOVE_ATTENTION_ARMS = {
+    "round1-move-attention-lr3e-4": ("--move-attention",) + PARTS_OF_800 + ("--lr", "3e-4"),
+}
+MOVE_ATTENTION_START_ARMS = {"round2-move-attention-lr3e-4": "round1-move-attention-lr3e-4"}
+
 # The MLP generalist trained from new weights, scored at the same sample counts for comparison.
 MLP_RUN = "mixed_dmc_teapot_a24_u187500_seed38_fast_long-from-scratch"
 
@@ -152,13 +161,18 @@ def continue_flags(start_arm, start_updates):
 
 
 def search_round(number):
-    """The SearchRound of round 1, 2 or 3."""
-    if number == 1:
+    """The SearchRound of round 1 to 5."""
+    if number in (1, 4):
+        flags_by_arm = ARMS
+        if number == 4:
+            flags_by_arm = MOVE_ATTENTION_ARMS
         arms = {}
-        for arm, flags in ARMS.items():
+        for arm, flags in flags_by_arm.items():
             arms[arm] = (
                 "--net", "transformer", "--base-run", BASE_RUN, "--base-slug", BASE_SLUG, *flags
             )
+        if number == 4:
+            return SearchRound(arms, TRAINING_SEED, UPDATES, (), (), NUM_DEALS, DEAL_SEED)
         return SearchRound(
             arms, TRAINING_SEED, UPDATES, SCORED_CHECKPOINTS, SCORED_CHECKPOINTS, NUM_DEALS,
             DEAL_SEED,
@@ -169,6 +183,14 @@ def search_round(number):
             arms[arm] = continue_flags(start_arm, ROUND_2_UPDATES)
         return SearchRound(
             arms, ROUND_3_TRAINING_SEED, ROUND_3_UPDATES, (), (), ROUND_2_NUM_DEALS,
+            ROUND_2_DEAL_SEED,
+        )
+    if number == 5:
+        arms = {}
+        for arm, start_arm in MOVE_ATTENTION_START_ARMS.items():
+            arms[arm] = continue_flags(start_arm, UPDATES)
+        return SearchRound(
+            arms, ROUND_2_TRAINING_SEED, ROUND_2_UPDATES, (), (), ROUND_2_NUM_DEALS,
             ROUND_2_DEAL_SEED,
         )
     arms = {}
@@ -285,7 +307,9 @@ def score_run(run, num_players, checkpoints, gpu, logs_dir, settings):
 def main():
     """Trains the arms, one per GPU at a time, scores each when it is done, and reports failures."""
     parser = argparse.ArgumentParser(description="Train and score a round of transformer arms.")
-    parser.add_argument("--round", type=int, choices=(1, 2, 3), required=True, help="which round")
+    parser.add_argument(
+        "--round", type=int, choices=(1, 2, 3, 4, 5), required=True, help="which round"
+    )
     parser.add_argument("--gpus", default="0,1", help="GPU numbers, comma-separated")
     args = parser.parse_args()
     gpus = args.gpus.split(",")
