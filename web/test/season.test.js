@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { seasonEndAfter } from "../client/cosmetics.js";
 import { rankOf, rankStep } from "../client/ranks.js";
-import { openLeaderboard, rateElo, rateMatch } from "../server/leaderboard.js";
+import { BOT_LEVELS, openLeaderboard, rateElo, rateMatch } from "../server/leaderboard.js";
 
 register("./qa-ui-hooks.mjs", import.meta.url);
 const { howtoHtml } = await import("../client/render.js");
@@ -116,7 +116,7 @@ test("season roll: at the month end after the season line the next season starts
   lb.record(match([0, 2, 4, 6]));
   const third = t;
   assert.deepEqual([lb.season, lb.seasonEnds], [3, seasonEndAfter(t)]);
-  assert.deepEqual(lb.top(null).map((r) => r.rating), [1063, 1020, 982, 935]); // from 1000, not from season 2's ratings, and by season 3's rule (Elo, k 160 at first)
+  assert.deepEqual(lb.top(null).map((r) => r.rating), [1080, 1010, 960, 950]); // from 1000, not from season 2's ratings, and by season 3's rule (Elo, k 160 at first)
   assert.deepEqual(lb.top(null).map((r) => r.matches), [1, 1, 1, 1]);
   assert.equal(lb.nameOf("a"), null);
   assert.equal(lb.claim("Ann", "b"), true); // first come, first served
@@ -156,39 +156,49 @@ test("profile: best finish comes from a finished season's 5+ match board and kee
 });
 
 const bot = (n) => ({ id: "bot:" + n, name: n, bot: true });
-const vsBots = [players[0], bot("x"), bot("x"), bot("y")];
-// One settled person's (k 40) change against three bots, by their rating and the final scores.
-const eloChange = (rating, scores, botRating = 1500) => {
-  const r = new Map([["a", rating], ["bot:x", botRating], ["bot:y", botRating]]);
-  rateElo(r, vsBots, scores, [], new Map([["a", 100]]));
-  return r.get("a") - rating;
+const [V0, V1] = ["specialist-v0.1", "specialist-v1.0"].map(bot);
+// One player's change against three opponents, by their rating, the final scores and everyone else's ratings.
+const eloChange = (rating, scores, opponents = [V0, V0, V0], { me = players[0], played = 100, others = {} } = {}) => {
+  const r = new Map([...Object.entries(others), [me.id, rating]]);
+  rateElo(r, [me, ...opponents], scores, [], new Map([[me.id, played]]));
+  return r.get(me.id) - rating;
 };
 const FINISHES = [[6, 4, 2, 0], [4, 6, 2, 0], [2, 6, 4, 0], [0, 6, 4, 2]];
 
-// catches: a person rated against the bot's own rating, not 1500; an even result at 1500 moving them; the help's table going stale.
-test("elo: a person counts every bot as 1500, and the help's table is what the server does", () => {
-  for (const at of [1000, 3000]) assert.equal(eloChange(1200, [6, 4, 2, 0], at), eloChange(1200, [6, 4, 2, 0]));
+// catches: the margin still counting, or the old seasons' replay losing it.
+test("elo: only the place counts, not the score; before season 3 the points still count", () => {
+  const change = (rate, scores) => { const r = new Map(); rate(r, players, scores); return players.map((p) => r.get(p.id) - 1000); };
+  assert.deepEqual(change(rateElo, [6, 5, 4, 3]), change(rateElo, [9, 3, 1, 0]));
+  assert.notDeepEqual(change(rateMatch, [6, 5, 4, 3]), change(rateMatch, [9, 3, 1, 0]));
+});
+
+// catches: a bot counted at its own climbing rating, v1.0 worth no more than v0.1, the help's numbers going stale.
+test("elo: a bot counts at its fixed level, v1.0 above v0.1, and the help's table is what the server does", () => {
+  for (const at of [1000, 3000])
+    assert.equal(eloChange(1200, [6, 4, 2, 0], [V0, V0, V1], { others: { [V0.id]: at, [V1.id]: at } }), eloChange(1200, [6, 4, 2, 0], [V0, V0, V1]));
+  assert.ok(eloChange(1200, [6, 4, 2, 0], [V1, V1, V1]) > eloChange(1200, [6, 4, 2, 0]));
   const even = FINISHES.reduce((a, s) => a + eloChange(1500, s), 0);
-  assert.ok(Math.abs(even) < 1e-9, `as good as the bots at 1500: ${even}`);
+  assert.ok(Math.abs(even) < 1e-9, `as good as v0.1 at 1500: ${even}`);
   const signed = (n) => (n < 0 ? "−" : "+") + Math.abs(Math.round(n));
   const step = [0, 1, 2, 3, 4, 5].map((i) => howtoHtml(i, "ratings", false, 3)).find((h) => h.includes("What a match is worth"));
   const cells = [...step.matchAll(/class="num"><b>([^<]*)</g)].map((m) => m[1]).slice(2);
   assert.deepEqual(cells, FINISHES.flatMap((s) => [1000, 1300].map((r) => signed(eloChange(r, s)))));
+  for (const b of [V0, V1]) assert.ok(step.includes(`<b>${BOT_LEVELS[b.id]}</b>`), b.id);
   const old = howtoHtml(2, "ratings", false, 2);
   assert.ok(old.includes("the same whoever you play") && !old.includes("1500"), "season 1 still explains fixed points");
+  assert.ok(howtoHtml(1, "ratings", false, 2).includes("your share of the points") && !howtoHtml(1, "ratings", false, 3).includes("share of the points"));
 });
 
-// catches: a bot counting people as 1500 (it would settle near 2000), a bot given a person's k, both seats not counted.
-test("elo: a bot counts people at their real rating, at k 16", () => {
-  const change = (person) => {
-    const r = new Map([["a", person], ["bot:x", 1500], ["bot:y", 1500]]);
-    rateElo(r, [players[0], bot("x"), bot("y"), bot("y")], [0, 6, 4, 2]);
-    return r.get("bot:x") - 1500;
-  };
-  const expected = (person) => (1 / (1 + 10 ** ((person - 1500) / 1450)) + 1) / 3;
-  const got = (1 + (1 + 0.6 + 0.75) / 3) / 2;
-  for (const p of [1000, 1500]) assert.ok(Math.abs(change(p) - 16 * (got - expected(p))) < 1e-9, `${p}: ${change(p)}`);
-  assert.ok(change(1500) > change(1000));
+// catches: a bot rated by its own rule (slower steps, people or bots counted differently), a bot's second seat not counted.
+test("elo: a bot climbs by the same rule as a person", () => {
+  for (const scores of FINISHES)
+    for (const opponents of [[V0, V0, V1], [players[1], V0, V1]])
+      for (const played of [0, 100])
+        assert.equal(eloChange(1100, scores, opponents, { me: bot("new"), played }), eloChange(1100, scores, opponents, { played }));
+  const r = new Map([["a", 1000], [V0.id, 1500]]);
+  rateElo(r, [players[0], players[1], V0, V0], [0, 2, 6, 4], [], new Map([[V0.id, 100]]));
+  const e = (x) => 1 / (1 + 10 ** ((x - 1500) / 1450));
+  assert.ok(Math.abs(r.get(V0.id) - 1500 - 40 * (1.5625 - 2 * ((e(1000) * 2 + 0.5) / 3))) < 1e-9);
 });
 
 // catches: the fast start never ending, ending at once, or carrying over a season.

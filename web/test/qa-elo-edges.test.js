@@ -23,7 +23,7 @@ test("elo rollover: the last millisecond of 2026 Pacific is fixed points, midnig
   t = end - 1;
   assert.deepEqual([lb.record(m)[0].change, lb.season], [6, 2]);
   t = end;
-  assert.deepEqual([lb.record(m)[0], lb.season], [{ change: 63, rating: 1063 }, 3]);
+  assert.deepEqual([lb.record(m)[0], lb.season], [{ change: 80, rating: 1080 }, 3]);
 });
 
 // catches: a lost seat winning rating on its score, a replay that forgets n for a deleted: account (or counts a bot's

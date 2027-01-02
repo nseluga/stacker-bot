@@ -71,6 +71,8 @@ No ruler for an agent or table size means no score is shown.
 table the server deals each bot seat to the version with fewer ranked seats this season, so their ratings climb on equal
 play; casual tables keep the version picked. `DEBUTS` holds a new net out of every seat until the season it starts in, so
 it only grades and analyses before then. For a third net: add it first, drop the oldest, and keep the oldest's names reserved.
+Give it a level in `BOT_LEVELS` (`server/leaderboard.js`) before it debuts: what it counts as when you face it. Measure it in
+offline matches against a net that has one; its own rating should then settle near that level.
 
 ## Season recaps
 Stacked (`server/recap.js`, PROTOCOL.md "Stacked") writes `recaps-<season>.json` next to `results.jsonl` when a season ends.

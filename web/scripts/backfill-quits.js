@@ -61,7 +61,8 @@ export function fixLines(before, after, quits) {
   const count = new Map(), ids = new Set();
   for (const q of quits) { const { id } = q.players.find((p) => !p.bot); count.set(id, (count.get(id) ?? 0) + 1); }
   for (const s of after) if (s.includes('"type":"match"')) for (const p of JSON.parse(s).players) if (!p.bot && !p.id.startsWith("deleted:")) ids.add(p.id);
-  const [a, b] = [before, after].map((texts) => { const f = path.join(mkdtempSync(path.join(tmpdir(), "quits-")), "r.jsonl"); writeFileSync(f, texts.join("\n") + "\n"); return openLeaderboard(f); });
+  const start = before.map((x) => JSON.parse(x)).findLast((x) => x.type === "season")?.t ?? 0; // the clock stays in the file's season
+  const [a, b] = [before, after].map((texts) => { const f = path.join(mkdtempSync(path.join(tmpdir(), "quits-")), "r.jsonl"); writeFileSync(f, texts.join("\n") + "\n"); return openLeaderboard(f, [], {}, 1, () => start); });
   const at = (board, id) => { const { rating, rank } = board.profile(id); return rating === null ? null : { rating, rank }; };
   return [...ids].filter((id) => at(b, id)).map((id) => ({ type: "fix", id, quits: count.get(id) ?? 0, before: at(a, id), after: at(b, id) }));
 }

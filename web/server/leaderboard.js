@@ -28,28 +28,29 @@ const RECENT = 10;
 const FIRST_GRADER = "specialist-v0.1"; // the net behind value lines written before they named one
 const key = (name) => name.trim().toLowerCase();
 
-// A seat's result (0 to 1) is half its place result and half its points result.
-// Place: 4 players (the only rated setup) use 1, 0.5625, 0.25, 0.1875, summing to n/2; other sizes an even
-// spread from 1 to 0. Tied scores share their places' results.
-// Points: vs each opponent, your share of the two seats' points (0.5 if both scored none), averaged. Each pair's
-// shares sum to 1, so a table's results sum to n/2. A near miss (6-5-5-5) costs less than a blowout.
+// A seat's place result (0 to 1): 4 players (the only rated setup) use 1, 0.5625, 0.25, 0.1875, summing to n/2; other
+// sizes an even spread from 1 to 0. Tied scores share their places' results.
 export const placeResults = (n) =>
   n === 4 ? [1, 0.5625, 0.25, 0.1875] : Array.from({ length: n }, (_, p) => (n - 1 - p) / (n - 1));
 // lost: seats whose player was away 1+ minute of the match (a bot played for them). They rank below every other
 // seat whatever their score, and among themselves by score.
 export const ahead = (scores, lost, j, i) => (lost.includes(j) === lost.includes(i) ? scores[j] > scores[i] : lost.includes(i));
 
-function resultsOf(scores, lost) {
-  const n = scores.length;
-  const S = placeResults(n);
+function byPlace(scores, lost) {
+  const S = placeResults(scores.length);
   return scores.map((_, i) => {
     // Tied seats share their places: from the count of seats ahead, one place per tied seat.
     const above = scores.filter((_, j) => ahead(scores, lost, j, i)).length;
     const ties = scores.filter((_, j) => !ahead(scores, lost, j, i) && !ahead(scores, lost, i, j)).length;
-    const byPlace = S.slice(above, above + ties).reduce((a, s) => a + s, 0) / ties;
+    return S.slice(above, above + ties).reduce((a, s) => a + s, 0) / ties;
+  });
+}
+// Points: vs each opponent, your share of the two seats' points (0.5 if both scored none), averaged. Each pair's
+// shares sum to 1, so a table's results sum to n/2. Only the seasons before ELO_FROM count them.
+function byPoints(scores, lost) {
+  return scores.map((_, i) => {
     const vs = (sj, j) => (lost.includes(i) !== lost.includes(j) ? (lost.includes(i) ? 0 : 1) : scores[i] + sj > 0 ? scores[i] / (scores[i] + sj) : 0.5);
-    const byPoints = scores.reduce((a, sj, j) => (j === i ? a : a + vs(sj, j)), 0) / (n - 1);
-    return (byPlace + byPoints) / 2;
+    return scores.reduce((a, sj, j) => (j === i ? a : a + vs(sj, j)), 0) / (scores.length - 1);
   });
 }
 // Adds each seat's change to its id's rating. Summed per id: a bot in two seats gets both seats' changes.
@@ -57,34 +58,36 @@ function move(ratings, players, delta) {
   players.forEach((p, i) => ratings.set(p.id, (ratings.get(p.id) ?? START) + delta[i]));
 }
 
-// Fixed points (every season before ELO_FROM): change = K × (result − 0.5) whoever you played. Zero-sum: 6-4-2-0
-// gives about +6, +2, −2, −6. Kept because the file is replayed at every start, and finished seasons must not change.
+// Fixed points (every season before ELO_FROM): change = K × (result − 0.5) whoever you played, where the result is half
+// place, half points. Zero-sum: 6-4-2-0 gives about +6, +2, −2, −6. Kept because the file is replayed at every start,
+// and finished seasons must not change.
 export function rateMatch(ratings, players, scores, lost = []) {
-  move(ratings, players, resultsOf(scores, lost).map((got) => K * (got - 0.5)));
+  const points = byPoints(scores, lost);
+  move(ratings, players, byPlace(scores, lost).map((place, i) => K * ((place + points[i]) / 2 - 0.5)));
 }
 
-// Elo (season ELO_FROM on; players see it as Season 2): change = k × (result − expected), where expected is the mean,
-// over your opponents, of 1 / (1 + 10^((theirs − yours) / ELO_SCALE)).
-// A person counts every bot as BOT_ANCHOR, the bottom of Master, wherever that bot's own rating is: playing as well as
-// the bots means settling at Master, and a bot's climb takes nothing from people. A bot counts everyone at their real
-// rating, so it climbs from START and levels off where its results put it. So a match is not zero-sum.
-// ELO_SCALE puts the average person near 1000 while the bots sit near 1500. It was fitted to Season 1's matches, where
-// people averaged 0.31 against three bots, quits included. Check it between seasons, never during one: a change re-rates
-// the whole season on the next start.
-// k: people start at 160 and settle at 40 from their 25th rated match of the season, so ratings find their level fast;
-// bots play far more, so theirs is a steady 16.
+// Elo (season ELO_FROM on; players see it as Season 2): change = k × (place result − expected), where expected is the
+// mean, over your opponents, of 1 / (1 + 10^((theirs − yours) / ELO_SCALE)). The score doesn't count, only the place.
+// An opponent who is a person counts at their rating, a bot at its level (BOT_LEVELS), for people and bots alike.
+// Bots climb from START by the same rule as people, and since their opponents' levels are fixed they stop where their
+// results put them: near their own level, if it is right. So a bot still climbing never makes a match worth less.
+// ELO_SCALE puts the average person near 1000 while v0.1 sits near 1500. It was fitted to Season 1's matches.
+// k: 160 for the first match of the season, settling at 40 from the 25th, so ratings find their level fast.
+// Check all of these between seasons, never during one: a change re-rates every season from ELO_FROM on at the next start.
 export const ELO_FROM = 3;
-export const BOT_ANCHOR = 1500;
+// v0.1 is the bottom of Master. v1.0's gap over it was measured in 2,906 offline matches, two seats each (January 2027).
+// A new net needs its level here before its first ranked match; one that isn't listed counts as 1500.
+export const BOT_LEVELS = { "bot:specialist-v0.1": 1500, "bot:specialist-v1.0": 1650 };
 const ELO_SCALE = 1450;
-const kOf = (bot, played) => (bot ? 16 : Math.max(40, 160 / (1 + played / 8)));
+const kOf = (played) => Math.max(40, 160 / (1 + played / 8));
 // played: id → rated matches this season before this one. Updated here.
 export function rateElo(ratings, players, scores, lost = [], played = new Map()) {
-  const bot = players.map((p) => p.id.startsWith("bot:"));
-  const r = players.map((p) => ratings.get(p.id) ?? START);
-  const delta = resultsOf(scores, lost).map((got, i) => {
-    const against = r.map((rj, j) => (!bot[i] && bot[j] ? BOT_ANCHOR : rj)).filter((_, j) => j !== i);
-    const expected = against.reduce((a, rj) => a + 1 / (1 + 10 ** ((rj - r[i]) / ELO_SCALE)), 0) / against.length;
-    return kOf(bot[i], played.get(players[i].id) ?? 0) * (got - expected);
+  const own = players.map((p) => ratings.get(p.id) ?? START);
+  const level = players.map((p, i) => (p.id.startsWith("bot:") ? BOT_LEVELS[p.id] ?? 1500 : own[i]));
+  const delta = byPlace(scores, lost).map((got, i) => {
+    const against = level.filter((_, j) => j !== i);
+    const expected = against.reduce((a, r) => a + 1 / (1 + 10 ** ((r - own[i]) / ELO_SCALE)), 0) / against.length;
+    return kOf(played.get(players[i].id) ?? 0) * (got - expected);
   });
   move(ratings, players, delta);
   for (const id of new Set(players.map((p) => p.id))) played.set(id, (played.get(id) ?? 0) + 1);
