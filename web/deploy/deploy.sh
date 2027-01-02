@@ -34,4 +34,4 @@ ssh "$HOST" 'cd /opt/stackerbot/web/net && UV_PYTHON_INSTALL_DIR=/opt/stackerbot
 ssh "$HOST" 'cp /opt/stackerbot/web/deploy/stackerbot.service /etc/systemd/system/ &&
   cp /opt/stackerbot/web/deploy/Caddyfile /etc/caddy/Caddyfile &&
   systemctl daemon-reload && systemctl enable -q stackerbot && systemctl restart stackerbot &&
-  systemctl reload caddy && curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null -w "app: %{http_code}\n" localhost:8080'
+  systemctl reload caddy && curl -fsS --max-time 5 --retry 30 --retry-delay 1 --retry-max-time 30 --retry-connrefused -o /dev/null -w "app: %{http_code}\n" localhost:8080'
