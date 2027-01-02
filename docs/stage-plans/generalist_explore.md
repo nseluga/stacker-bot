@@ -12,9 +12,9 @@ nothing here is a claim.
 | Step | Status |
 |---|---|
 | 1. `mixed-config pilot`: can one network learn all six configs? | done 2026-12-29: learns |
-| 2. `long runs`: from scratch vs from the 300M net | GPU players built, gates and probes passed 2026-12-29; not launched |
-| 3. `transformer`: spec, build, gates, speed test | plan approved 2026-12-30, building in its own window and branch, alongside step 2 |
-| 4. `transformer arms` | planned later |
+| 2. `long runs`: from scratch vs from the 300M net | both runs finished 2026-12-31; scoring is running on teapot |
+| 3. `transformer`: spec, build, gates, speed test | built and passed 2026-12-31, in its own window and branch |
+| 4. `transformer arms` | rounds 1 and 2 done 2027-01-01; mixed tables next |
 
 ## 1. Mixed-config pilot
 
@@ -136,18 +136,46 @@ the transformer steps.
 - Two runs, one difference: the start (scratch, or the 300M net). Both use training seed 38, W1024,
   Adam 3e-4, a 750-update ramp, 187,500 updates (600M new samples) and a checkpoint every 1,250
   updates.
-- Both use GPU players: 32 processes, 16 hands each (`--fast-actor`), on the GPU the learner uses.
+- Both use GPU players: 24 processes, 16 hands each (`--fast-actor`), on the GPU the learner uses.
+  Changed from 32 by Nate, 2026-12-30: with 32, GPU memory grew to the 24 GB limit within about 10 minutes and
+  players died (one in the 300M run, two in the scratch run). Both runs were stopped and restarted from zero; the
+  stopped `a32` runs are kept and are not results. With 24, a 4,500-update probe from the 300M net lost no
+  players, at about 21,400 samples/s and 19.8 GB at the last reading, still rising slowly.
+- Lost players (rule approved by Nate, 2026-12-30: a run goes on with up to 3 of its 24 players lost, and stops
+  at a fourth or if the learner fails; the learner takes hands from the players left). Scratch: none, finished
+  2026-12-30 07:41 PST. From the 300M net: player 8, out of GPU memory at about 02:06 PST. That run was
+  paused at update 37,187 from 02:07 to 22:23 PST and resumed in place; loss before and after matched
+  (0.284). It finished 2026-12-31 04:15 PST with no further losses.
 - The scratch run ramps too, so the learning-rate start is not a second difference.
 - One run per GPU at the same time if GPU 1 is free and a probe shows both keep their speed. If not,
   one at a time, scratch first.
-- Launch script: `scratch/teapot_long/train.sh`.
+- Launch script: `scratch/teapot_long/train_n.sh` with `ACTORS=24`.
 
-**Reading (approved by Nate 2026-12-29, before launch).** 1,000 new dev deals per config, deal seed 59, points per
-hand against the heuristic. Scored at 150M, 300M, 450M and 600M new samples, each point the average of
-the last 3 checkpoints up to it. Random and greedy are scored at 600M only.
-- **Which start is better:** the paired gap at 600M, all six configs weighted equally, 95% CI.
-- **Flat or still climbing:** a config is flat if the 95% CI of its gain from 450M to 600M contains 0.
-- Reported, not judged: each config's scores and curve, and 4p1d against the 300M net.
+**Reading (Nate, 2026-12-31, before any scoring; replaces the 2026-12-29 rule).** The specialist's approach:
+several kinds of opponent, read side by side. None is gating, because they will likely disagree. 1,000 new
+dev deals per config, deal seed 59, points per hand. A net's score is the average of 3 checkpoints.
+
+Every kind of opponent is played along the whole curve, at 150M, 300M, 450M and 600M, as it was for the
+specialist's 300M run.
+
+| Opponents in the other seats | Why |
+|---|---|
+| random; greedy | floor |
+| heuristic | the strongest scripted bot, comparable with the pilot |
+| `mixed-styles`: heuristic, greedy, the pilot net | a mix of play styles |
+| `mixed-generalist-nets`: the pilot net, and each long run's own net at 148M | learned opponents only. No 150M point, because those exact nets sit in it |
+
+- The mixed tables run on all six configs. The 3 opponents repeat around the table to fill its seats, and
+  each deal is replayed with the tested net in every seat and the 3 opponents shifted.
+- The pilot net (60M, all six configs) replaces the 60M specialist, which is weak on the two-deck configs.
+- **Reported for each opponent:** each start's score on each config; the paired gap between the starts, per
+  config and averaged over the six; on 4p1d, each start minus the 300M specialist.
+- **Progress:** the gain from 450M to 600M against each opponent, per config and averaged, called climbing, no clear gain
+  or worse by its 95% CI. Going by the pilot, 1,000 deals can miss a gain under about 0.011 to 0.017.
+- Checkpoints come every 4M samples, so the 150M and 450M points end at 148M and 448M.
+- **Limits.** At the nets table each long-run net meets its own earlier self. Both starts do, so their gap is
+  fair, but a net from outside (the specialist, later the transformer) does not. The pilot was trained from
+  the 300M net, so it may play more like the 300M start. One training seed each: a direction, not a claim.
 
 **Pieces.** 1 and 2 are built together (Nate, 2026-12-29).
 
@@ -155,7 +183,9 @@ the last 3 checkpoints up to it. Random and greedy are scored at 600M only.
 |---|---|---|
 | 1 | GPU players deal all six configs: `fast_actor_loop` and `deal_slot` take `mixed_configs`; `train` and `scripts/train_dmc.py` stop refusing the pair | GPU players dealing other hands than the CPU players for the same seed |
 | 2 | GPU players start from a saved net: `train` and `scripts/train_dmc.py` stop refusing the pair | GPU players playing with random weights instead of the saved net |
-| 3 | The reading script, planned with Nate and written before any scoring | set when it is planned |
+| 3 | Mixed tables at 3 to 8 players, and the `generalist-nets` table: `mixed_table_agents` and `mixed_table_differences` (`src/stacker/evaluate.py`), `scripts/evaluate_checkpoints.py` | an opponent missing from a seat; the wrong fair share; a net scored against its own copy; the table's nets loaded from the wrong stage |
+| 3b | The heuristic's sampling loop in C, copied unchanged from the `transformer` branch (`src/stacker/fast_beat_chance.py`, compiled once per machine) | any move that differs from the Python loop |
+| 4 | The reading script, `scripts/read_generalist_long_runs.py`, written before any scoring | a gap's sign flipped; the wrong checkpoints, opponent or file read; the gain measured from the wrong point; a falling config called flat |
 
 **Checks before launch.** The generalist gates (step 1, piece 7), with shuffled scores also run
 through the GPU players. Then a teapot probe of the finished code, from both starts: at least ×1.5 the
@@ -183,8 +213,21 @@ one after the other.
 
 | Run | Time | Basis |
 |---|---|---|
-| Training, both at once | 7.5 to 8 h | 600M samples at the slower run's 22,170/s is 7.5 h |
-| Scoring, both | about 11 h | the pilot's scoring: 7 checkpoints in 3.1 h, here 12 for each run |
+| Training, both at once | about 8 h | 600M samples at the 24-player probe's 21,400/s is 7.8 h |
+| Scoring, all five opponents along the curve | about 15 to 16 h on 27 cores | 416 core-hours, from a probe of every kind of game, 8 deals each of seed 98, C heuristic (2026-12-31) |
+
+**Scoring, launched 2026-12-31 20:14 PST, commit `c0927dd`, then paused.** Beside the transformer arms it cut
+their speed from 13,500 to 5,000 samples/s, and 8 workers still cost them 20%: teapot has 24 real cores and
+the arms use about 20. So `gate.sh` pauses the scoring while any program of the transformer window runs on
+teapot, and lets it go on after 5 quiet minutes. All of this is in `scratch/teapot_long/` of teapot's
+`stacker-bot-generalist` copy, which must stay on `c0927dd` until the scoring ends.
+- Progress: `score/done.txt` (39 commands), `score/log.txt`, `gate.log`.
+- The reading runs by itself after the last command: `score/reading.txt` and
+  `results/generalist_explore/long_runs_reading.json`.
+- If teapot restarts: run `score_and_read.sh` again, which skips finished commands, and start `gate.sh`
+  with its new process group.
+- Then: copy the reading and the seed-59 score files to the laptop, commit them, write the notebook entry,
+  and add the results to the "Exploration Arms Review" page (claude.ai/artifact/DugbiNLmcVv8oGs5EaU6sy).
 
 **Outcome.** —
 

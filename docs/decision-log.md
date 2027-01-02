@@ -2005,6 +2005,22 @@ plan §0 and §6, dated 2026-10-22.
 - **Limits:** No run compares the two rules.
 - **Revisit if:** the norms of the CLS or on-table vector grow without limit in a long run.
 
+## 2026-12-31 — Generalist long runs: 24 GPU players, and a run goes on with up to 3 lost (amends "Generalist long runs use GPU players")
+- **Decision (Nate):** Each long run uses 24 player processes instead of 32, with 16 hands each. A run goes on with up to 3 of its 24 players lost. It stops at a fourth, or if the learner fails. Nate set the player count and the lost-player rule on 2026-12-30.
+- **Alternatives:** Stop a run at its first lost player. Add a cap on each player's GPU memory first, then start the runs again.
+- **Rationale:** With 32 players, GPU memory reached the 24 GB limit and players died in both runs. The learner takes hands from the players that are left, so the samples stay valid. One lost player costs at most about 4% of the speed.
+- **Reference:** None — judgment call. Own measurements: stage plan `generalist_explore`, section 2.
+- **Limits:** 24 players did not remove the cause. Memory still grew, and the run from the 300M net lost one player.
+- **Revisit if:** another long run uses GPU players. Cap the memory first.
+
+## 2026-12-31 — Generalist long runs are read against five kinds of opponent, none gating (replaces the 2026-12-29 reading rule)
+- **Decision (Nate):** Both 600M nets are scored against random, greedy, heuristic, a styles table and a learned-nets table, as the specialist was. Each is played at 150M, 300M, 450M and 600M. None of them is gating. Nate weighs the results together. The 60M pilot generalist replaces the 60M specialist in the styles table, and both tables run on all six configs.
+- **Alternatives:** The heuristic alone before 600M, or all five at 450M and 600M only. Heuristic only, with the better start named by one average gap. The two 600M nets head-to-head. The specialist's own tables, on 4p1d only.
+- **Rationale:** Nets that tie against the heuristic can differ against mixed tables, as the oracle arm did (Finding of 2026-12-11). The specialist's nets never trained on the other five configs, so they are weak opponents there. The specialist's 300M run was also scored against several kinds of opponent along its whole curve.
+- **Reference:** None — judgment call. Own measurements: `results/generalist_explore/pilot_reading.json`.
+- **Limits:** The rule changed after training and before any scoring. One training seed each, on dev deals.
+- **Revisit if:** a claim is needed. That is the pre-registered `generalist` confirm.
+
 ## 2026-12-31 — M6 speed floor compares each net at its own fastest player layout (changes "the same players" in "M6 speed floor", 2026-12-30)
 - **Decision (Nate):** In the speed test, each net runs with the player layout that is fastest for it. The MLP keeps 24 players of 16 hands. The transformer uses 12 players of 32 hands, in the arms too. The floor stays at 1/3. A result of 0.31 or more is enough to start round 1.
 - **Alternatives:** The same layout for both nets, as logged before. A stop below 1/3.

@@ -206,29 +206,35 @@ def test_paired_differences_replay():
 MIXED_STYLES = ["style_a", "style_b", "style_c"]
 
 
-def test_mixed_table_seats_each_style_once_per_field_seat():
+@pytest.mark.parametrize("num_players", [3, 4, 8])
+def test_mixed_table_seats_each_style_once_per_field_seat(num_players):
     # catches: a shift that does not rotate the styles (one style keeps the seat after the test
-    # agent), or the test agent written over a field seat.
-    for test_seat in range(4):
+    # agent), the test agent written over a field seat, or a seat left empty or a style left out
+    # when the table has more or fewer field seats than there are styles.
+    for test_seat in range(num_players):
         styles_by_seat = {}
         for shift in range(len(MIXED_STYLES)):
-            agents = mixed_table_agents("test", MIXED_STYLES, test_seat, shift)
+            agents = mixed_table_agents("test", MIXED_STYLES, test_seat, shift, num_players)
+            assert len(agents) == num_players
             assert agents[test_seat] == "test"
-            for seat in range(4):
+            for seat in range(num_players):
                 if seat != test_seat:
                     styles_by_seat.setdefault(seat, []).append(agents[seat])
         for seat in styles_by_seat:
             assert sorted(styles_by_seat[seat]) == MIXED_STYLES
 
 
-def test_mixed_table_same_agent_everywhere_gives_exactly_zero():
-    # catches: the wrong fair share, the test agent's points read from the wrong seat, or a
+@pytest.mark.parametrize("num_players", [3, 4, 8])
+def test_mixed_table_same_agent_everywhere_gives_exactly_zero(num_players):
+    # catches: the wrong fair share for the table size, the test agent's points read from the wrong seat, or a
     # test seat skipped. One deterministic agent in every seat plays the same game each time,
     # so the test seat covers every seat equally and collects exactly the fair share.
-    deck_orders = dev_deck_orders(4, EXACT_ZERO_DEALS, seed=10)
+    deck_orders = dev_deck_orders(num_players, EXACT_ZERO_DEALS, seed=10)
     field_agents = [first_legal_agent, first_legal_agent, first_legal_agent]
-    differences = mixed_table_differences(deck_orders, 4, first_legal_agent, field_agents, 10)
-    assert differences == [0.0] * EXACT_ZERO_DEALS
+    differences = mixed_table_differences(
+        deck_orders, num_players, first_legal_agent, field_agents, 10
+    )
+    assert differences == pytest.approx([0.0] * EXACT_ZERO_DEALS, abs=1e-12)
 
 
 def test_match_table_same_agent_everywhere_wins_one_in_four():

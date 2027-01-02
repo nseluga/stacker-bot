@@ -86,7 +86,8 @@ DEFAULT_WORKER_GPU_GIB = 0.6
 BYTES_PER_GIB = 2**30
 
 # The mixed tables (stage 5, "Mixed table"; decision log 2026-11-26, generalization tables):
-# the three field seats hold one agent each, never the test net's own copy. A seat is one of:
+# three field agents, never the test net's own copy. At four players each holds one seat; at other
+# sizes they repeat around the table (mixed_table_agents). A seat is one of:
 #   an AGENTS name (a scripted bot);
 #   MIXED_TABLE_NET, the seat that --field-run's net takes;
 #   a (run name, checkpoint updates) pair, a net the table itself names (listed_net_checkpoints).
@@ -106,7 +107,20 @@ MIXED_TABLES = {
         ("4p1d_dmc_teapot_a24_u37500_seed20_lr3e-4", 37500),
         ("4p1d_dmc_teapot_a24_u93750_seed20", 93750),
     ),
+    # Three learned nets that trained on all six configs (decision log 2026-12-31): the 60M pilot,
+    # and the two long runs, from scratch and from the 300M net, each at 148M samples. The
+    # specialist nets above only know 4p1d, so they are weak opponents on the other configs.
+    "generalist-nets": (
+        ("mixed_dmc_teapot_a24_u18750_seed37_from-300m", 18750),
+        ("mixed_dmc_teapot_a24_u187500_seed38_fast_long-from-scratch", 46250),
+        ("mixed_dmc_teapot_a24_u187500_seed38_fast_long-from-300m", 46250),
+    ),
 }
+# The manifest slug a table's listed nets are under. A table not named here lists M3 runs.
+MIXED_TABLE_SLUGS = {"generalist-nets": "generalist_explore"}
+# Tables that may score a later checkpoint of a run they seat. At generalist-nets both long runs
+# meet their own earlier self, so their gap stays fair. No table ever seats the scored checkpoint.
+TABLES_WITH_EARLIER_SELF = ("generalist-nets",)
 MIXED_PREFIX = "mixed-"
 
 # A partial curve's file name lists its checkpoints only up to this many. Past it the list is
@@ -137,8 +151,11 @@ def listed_net_checkpoints(table_name):
         if isinstance(seat, str):
             continue
         run_name, updates = seat
-        # The listed nets are M3 runs, so they are found under M3's slug whatever --slug says.
-        run_dir = RUNS_DIR / run_name
+        # The table decides where its nets are, whatever --slug says.
+        if table_name in MIXED_TABLE_SLUGS:
+            run_dir = slug_runs_dir(MIXED_TABLE_SLUGS[table_name]) / run_name
+        else:
+            run_dir = RUNS_DIR / run_name
         checkpoint_path = run_dir / f"checkpoint_{updates:06d}.pt"
         config_path = run_dir / "config.json"
         if not checkpoint_path.exists() or not config_path.exists():
@@ -490,14 +507,10 @@ def main():
     args = parser.parse_args()
 
     # The pre-registered confirm is 4p1d, so --players there could only open sealed deals that are
-    # still unused. A mixed table names three field agents, which fits four players only.
-    if args.players is not None:
-        if args.confirm:
-            raise SystemExit("--players does not go with --confirm: the confirm plays the run's "
-                             "own config")
-        if args.mixed_table is not None:
-            raise SystemExit("--players does not go with --mixed-table: a mixed table has "
-                             "exactly three field seats")
+    # still unused.
+    if args.players is not None and args.confirm:
+        raise SystemExit("--players does not go with --confirm: the confirm plays the run's "
+                         "own config")
 
     # select_deals refuses a wrong seed too, but inside a worker, after the pool has started.
     if args.confirm:
@@ -520,9 +533,15 @@ def main():
         if args.fields is not None:
             raise SystemExit("--fields and --mixed-table are separate evaluations; give one")
         # A run seated at its own table would play copies of itself, which the other runs scored
-        # on that table do not: its score would not compare (review 2026-11-30).
+        # on that table do not: its score would not compare (review 2026-11-30). A table in
+        # TABLES_WITH_EARLIER_SELF allows it when --checkpoints leaves out the seated checkpoint.
         for seat in MIXED_TABLES[args.mixed_table]:
-            if not isinstance(seat, str) and seat[0] == args.run:
+            if isinstance(seat, str) or seat[0] != args.run:
+                continue
+            earlier_self_only = False
+            if args.mixed_table in TABLES_WITH_EARLIER_SELF and args.checkpoints is not None:
+                earlier_self_only = str(seat[1]) not in args.checkpoints.split(",")
+            if not earlier_self_only:
                 raise SystemExit(f"--mixed-table {args.mixed_table} seats {args.run} itself; "
                                  "score a run that is not one of the table's nets")
         # A missing listed net stops the run here, before the workers start.

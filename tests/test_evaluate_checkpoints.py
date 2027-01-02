@@ -640,17 +640,34 @@ def test_field_net_is_read_from_the_slug_named(monkeypatch, tmp_path):
     assert differences == [0.0] * GATE_DEALS
 
 
-def test_players_flag_is_refused_on_a_confirm_and_a_mixed_table(monkeypatch):
-    # catches: a missing refusal, so another config's sealed deals are opened by accident, or a
-    # three-seat table is played at the wrong size. The run does not exist, so only the refusal
-    # can raise these messages.
+def test_players_flag_is_refused_on_a_confirm(monkeypatch):
+    # catches: a missing refusal, so another config's sealed deals are opened by accident. The run
+    # does not exist, so only the refusal can raise this message.
     common = ["evaluate_checkpoints.py", "--run", "players-gate-refused",
               "--players", str(OTHER_PLAYERS)]
     monkeypatch.setattr(sys, "argv", common + ["--confirm", "--seed", "0"])
     with pytest.raises(SystemExit, match="--players does not go with --confirm"):
         evaluate_checkpoints.main()
-    monkeypatch.setattr(sys, "argv", common + ["--mixed-table", "weak"])
-    with pytest.raises(SystemExit, match="--players does not go with --mixed-table"):
+
+
+def test_generalist_nets_table_allows_an_earlier_self_but_never_the_scored_checkpoint(
+    tmp_path, monkeypatch
+):
+    # catches: a long run's net scored against its own copy, the later checkpoints refused too, or
+    # the table's nets looked for under another stage's runs.
+    seated_run, seated_updates = evaluate_checkpoints.MIXED_TABLES["generalist-nets"][1]
+    # An empty runs folder: a command that is allowed stops next at the table's first missing net.
+    monkeypatch.setattr(evaluate_checkpoints, "slug_runs_dir", lambda slug: tmp_path / slug)
+    command = ["evaluate_checkpoints.py", "--run", seated_run, "--slug", "generalist_explore",
+               "--mixed-table", "generalist-nets", "--players", str(OTHER_PLAYERS)]
+    later = str(seated_updates + 1250)
+
+    for refused in ([], ["--checkpoints", f"{seated_updates},{later}"]):
+        monkeypatch.setattr(sys, "argv", command + refused)
+        with pytest.raises(SystemExit, match="itself"):
+            evaluate_checkpoints.main()
+    monkeypatch.setattr(sys, "argv", command + ["--checkpoints", later])
+    with pytest.raises(SystemExit, match="needs .*/generalist_explore/.*from-300m"):
         evaluate_checkpoints.main()
 
 
