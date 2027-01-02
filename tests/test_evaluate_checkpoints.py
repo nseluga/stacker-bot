@@ -589,6 +589,27 @@ def test_mixed_tables_side_by_side_score_as_one_at_a_time(monkeypatch, num_playe
     assert len(set(expected)) > 1
 
 
+def test_device_plays_the_mixed_table_side_by_side(monkeypatch, tmp_path):
+    # catches: --device refused or ignored with a mixed table, or the bots path taken for it, so
+    # the scores saved are not the table's.
+    path = save_seeded_checkpoint(tmp_path)
+    opponent_path = tmp_path / "opponent.pt"
+    torch.manual_seed(DEV_SEED)
+    torch.save(QNet().state_dict(), opponent_path)
+    task = (
+        str(path), "mixed-styles", NUM_PLAYERS, NETS_TABLE_DEALS, DEV_SEED, PRE_STAGE_5_CONFIG,
+        (str(opponent_path), PRE_STAGE_5_CONFIG), False,
+    )
+    expected = evaluate_checkpoints.evaluate_checkpoint(task)["differences"]
+
+    def one_at_a_time_refused(*arguments):
+        raise AssertionError("the games were not played side by side")
+
+    monkeypatch.setattr(evaluate_checkpoints, "mixed_table_differences", one_at_a_time_refused)
+    found = evaluate_checkpoints.evaluate_checkpoint(task, device="cpu")["differences"]
+    assert found == pytest.approx(expected)
+
+
 def test_players_flag_scores_the_other_config(monkeypatch, tmp_path):
     # catches: --players parsed and then ignored, so 4p1d deals are saved under an 8p2d label.
     monkeypatch.setattr(train_dmc, "RUNS_ROOT", tmp_path / "runs")

@@ -204,16 +204,23 @@ def mixed_table_field(table_name, field_net_agent, listed_net_agents):
     return field_agents
 
 
-def field_net_agent(path, config):
+def field_net_agent(path, config, side_by_side=False):
     """
-    Loads a net that plays field seats and returns it as an agent(observation, actions, rng).
+    Loads a net that plays field seats.
     path, config: as load_checkpoint_net takes them.
+    side_by_side: False returns it as an agent(observation, actions, rng), for one game at a time;
+      True returns it as a NetPlayer, for play_side_by_side.
     Raises ValueError for an oracle-input checkpoint: it would see the true deal from a field
-    seat, and only the test seat may hold the oracle (decision log 2026-12-10).
+    seat, and only the test seat may hold the oracle (decision log 2026-12-10). Side by side it
+    also refuses a match net, which needs the match scores that play_side_by_side does not pass.
     """
     if len(oracle_ranks_of(config)) > 0:
         raise ValueError(f"{path} is an oracle-input checkpoint; only the test seat may hold one")
     net, history_window = load_checkpoint_net(path, config)
+    if side_by_side:
+        if net.head == HEAD_MATCH:
+            raise ValueError(f"{path} is a match net; it cannot play side by side")
+        return NetPlayer(net, history_window)
     return functools.partial(checkpoint_agent, net, history_window)
 
 
@@ -398,7 +405,8 @@ def evaluate_checkpoint(task, device=None, worker_gpu_gib=DEFAULT_WORKER_GPU_GIB
     (mixed_table_field, mixed_table_differences); field_checkpoint is its net seat or None, and
     the nets the table lists itself are loaded here (listed_net_checkpoints).
     device: None plays one game at a time on the CPU; a torch device name plays many side by side
-    there (batched_paired_differences), against a scripted field only.
+    there, against a scripted field (batched_paired_differences) or at a mixed table
+    (batched_mixed_table_differences).
     worker_gpu_gib: the most GPU memory PyTorch may hold here, in GiB; read only on a GPU.
     Each net is built from its own run's config, so the nets may differ in size and window.
     Returns a dict: checkpoint (file name), field, mean, ci_low, ci_high (95% bootstrap CI of
@@ -424,10 +432,11 @@ def evaluate_checkpoint(task, device=None, worker_gpu_gib=DEFAULT_WORKER_GPU_GIB
         test_agent = OracleCheckpointAgent(net, history_window, oracle_ranks)
     else:
         test_agent = functools.partial(checkpoint_agent, net, history_window)
+    side_by_side = device is not None
     field_agent = None
     if field_checkpoint is not None:
         field_path, field_config = field_checkpoint
-        field_agent = field_net_agent(field_path, field_config)
+        field_agent = field_net_agent(field_path, field_config, side_by_side)
 
     # A mixed table seats a list of field agents; any other field is one agent in every seat.
     field_agents = None
@@ -435,7 +444,7 @@ def evaluate_checkpoint(task, device=None, worker_gpu_gib=DEFAULT_WORKER_GPU_GIB
         table_name = field_name[len(MIXED_PREFIX):]
         listed_agents = []
         for listed_path, listed_config in listed_net_checkpoints(table_name):
-            listed_agents.append(field_net_agent(listed_path, listed_config))
+            listed_agents.append(field_net_agent(listed_path, listed_config, side_by_side))
         field_agents = mixed_table_field(table_name, field_agent, listed_agents)
     elif field_agent is None:
         field_agent = AGENTS[field_name]
@@ -446,7 +455,7 @@ def evaluate_checkpoint(task, device=None, worker_gpu_gib=DEFAULT_WORKER_GPU_GIB
     deck_orders = select_deals(num_players, num_deals, seed, confirm)
 
     start = time.perf_counter()
-    if device is not None:
+    if side_by_side:
         if torch.device(device).type == "cuda":
             # A plain "cuda" has no number: it means the current GPU.
             gpu_number = torch.device(device).index
@@ -455,9 +464,16 @@ def evaluate_checkpoint(task, device=None, worker_gpu_gib=DEFAULT_WORKER_GPU_GIB
             gpu_bytes = torch.cuda.get_device_properties(gpu_number).total_memory
             gpu_share = worker_gpu_gib * BYTES_PER_GIB / gpu_bytes
             torch.cuda.set_per_process_memory_fraction(gpu_share, gpu_number)
-        differences = batched_paired_differences(
-            deck_orders, num_players, net, history_window, field_agent, seed, torch.device(device)
-        )
+        if field_agents is None:
+            differences = batched_paired_differences(
+                deck_orders, num_players, net, history_window, field_agent, seed,
+                torch.device(device),
+            )
+        else:
+            differences = batched_mixed_table_differences(
+                deck_orders, num_players, NetPlayer(net, history_window), field_agents, seed,
+                torch.device(device),
+            )
     elif field_agents is None:
         differences = paired_differences(
             deck_orders, num_players, test_agent, field_agent, TEST_SEATS, seed
@@ -660,10 +676,12 @@ def main():
     with open(config_path) as file:
         run_config = json.load(file)
 
-    # Side by side, only the test net is batched, and it is given only what it can see at the table.
+    # Side by side, every net is given only what it can see at the table. One net in every field
+    # seat (--field-run without --mixed-table) was not built.
     if args.device is not None:
-        if args.confirm or args.field_run is not None or args.mixed_table is not None:
-            raise SystemExit("--device scores against scripted fields on dev deals only")
+        one_net_field = args.field_run is not None and args.mixed_table is None
+        if args.confirm or one_net_field:
+            raise SystemExit("--device scores on dev deals, against bots or at a mixed table")
         if len(oracle_ranks_of(run_config)) > 0 or run_config.get("head") == HEAD_MATCH:
             raise SystemExit("--device does not score oracle-input or match nets")
 
