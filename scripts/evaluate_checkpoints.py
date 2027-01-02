@@ -44,6 +44,7 @@ import random
 import statistics
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import torch
 from evaluate_agents import (AGENTS, DEV_SEED_MIN, RESULTS_ROOT, TEST_SEEDS, git_state,
@@ -62,6 +63,7 @@ from stacker.encode import encode_decision
 from stacker.evaluate import (
     POINTS_PER_HAND,
     bootstrap_ci,
+    mixed_table_agents,
     mixed_table_differences,
     paired_differences,
     rotated_seats,
@@ -215,93 +217,170 @@ def field_net_agent(path, config):
     return functools.partial(checkpoint_agent, net, history_window)
 
 
-class ScoredGame:
-    """One game in play in batched_paired_differences: one deal at one rotation."""
+class NetPlayer(NamedTuple):
+    """A net that holds a seat in play_side_by_side, which answers its turns in batches."""
 
-    def __init__(self, deck_order, num_players, deal_index, rotation, seed):
-        """Deals the game exactly as evaluate.rotation_scores does, and names its rng the same."""
+    net: torch.nn.Module
+    history_window: int
+
+
+class ScoredGame:
+    """One game in play in play_side_by_side: one deal, with a player in every seat."""
+
+    def __init__(self, deck_order, deal_index, players, test_seats, rng_name):
+        """
+        Deals the game as evaluate.py does.
+        deck_order: the deal, a list of Cards. deal_index: its place among the deals.
+        players: one per seat, a NetPlayer or a scripted agent(observation, actions, rng).
+        test_seats: the seats whose points count. rng_name: names the game's random stream.
+        """
         self.deal_index = deal_index
-        self.net_seats = rotated_seats(TEST_SEATS, rotation, num_players)
+        self.players = players
+        self.test_seats = test_seats
+        num_players = len(players)
         dealt = deal_from_order(deck_order, num_players)
         num_decks = CONFIGS[num_players].num_decks
         self.state = HandState(
             dealt.hands, num_decks, dealt.leader_seat, dealt.opening_card, dealt.aside
         )
         self.trace = []
-        self.rng = random.Random(f"{seed}:{deal_index}:{rotation}")
+        self.rng = random.Random(rng_name)
 
     def play_action(self, action):
         """Plays one action for the seat to act, in play_out's order: the trace, then the state."""
         self.trace.append((self.state.turn, action))
         apply_action(self.state, action)
 
-    def play_to_the_nets_turn(self, field_agent):
+    def play_to_a_nets_turn(self):
         """
-        Plays the field agent's turns until the net has to act or the hand is over.
-        Returns (observation, actions) for the net's turn, or None when the hand is over.
+        Plays the scripted agents' turns until a net has to act or the hand is over.
+        Returns (that seat's NetPlayer, observation, actions), or None when the hand is over.
         """
         while self.state.turn is not None:
             actions = legal_actions(self.state)
             observation = observe(self.state, self.trace)
-            if self.state.turn in self.net_seats:
-                return observation, actions
-            self.play_action(field_agent(observation, actions, self.rng))
+            player = self.players[self.state.turn]
+            if isinstance(player, NetPlayer):
+                return player, observation, actions
+            self.play_action(player(observation, actions, self.rng))
         return None
+
+
+def play_side_by_side(waiting_games, num_deals, device):
+    """
+    Plays many games at once: each pass plays every game on to the next turn of a net, then each
+    net answers all the turns that wait for it in one call. The games share nothing but those
+    calls, so each is played as it would be alone.
+    waiting_games: list of ScoredGame argument tuples; emptied here. A game is dealt only when it
+      starts, so thousands of waiting games take no room. Every net is already on device.
+    num_deals: how many deals the games come from. device: a torch.device.
+    Returns a list of num_deals numbers: the test seats' points, summed over each deal's games.
+    """
+    points_by_deal = [0] * num_deals
+    games = []
+    while len(waiting_games) > 0 or len(games) > 0:
+        while len(waiting_games) > 0 and len(games) < GAMES_AT_ONCE:
+            games.append(ScoredGame(*waiting_games.pop()))
+
+        # Turns that wait for a net are sorted by net; finished games are counted and let go.
+        games_still_on = []
+        turns_by_net = {}
+        for game in games:
+            net_turn = game.play_to_a_nets_turn()
+            if net_turn is None:
+                seat_points = points(game.state)
+                for seat in game.test_seats:
+                    points_by_deal[game.deal_index] += seat_points[seat]
+                continue
+            player, observation, actions = net_turn
+            games_still_on.append(game)
+            decision = encode_decision(observation, actions, player.history_window)
+            turns_by_net.setdefault(player, []).append((game, actions, decision))
+
+        for player, turns in turns_by_net.items():
+            decisions = []
+            rngs = []
+            for game, _actions, decision in turns:
+                decisions.append(decision)
+                rngs.append(game.rng)
+            choices = choose_actions_batched(player.net, decisions, EVAL_EPSILON, rngs, device)
+            for (game, actions, _decision), choice in zip(turns, choices):
+                game.play_action(actions[choice])
+        games = games_still_on
+    return points_by_deal
 
 
 def batched_paired_differences(
     deck_orders, num_players, net, history_window, field_agent, seed, device
 ):
     """
-    evaluate.paired_differences for a net in TEST_SEATS, with many games played side by side: each
-    pass plays every game on to the net's next turn, then one net call answers all those turns.
-    The games share nothing but that call, so each is played as it would be alone.
+    evaluate.paired_differences for a net in TEST_SEATS, with many games played side by side.
     deck_orders, num_players, field_agent, seed: as in paired_differences.
     net, history_window: as load_checkpoint_net returns them; the net is moved to device.
     device: a torch.device.
     Returns a list of floats, one per deal in deal order: the net's points per hand over the
       rotations of the deal, minus an equal share.
     """
-    net = net.to(device)
+    net_player = NetPlayer(net.to(device), history_window)
     waiting_games = []
     for deal_index, deck_order in enumerate(deck_orders):
         for rotation in range(num_players):
-            waiting_games.append((deck_order, num_players, deal_index, rotation, seed))
-    points_by_deal = [0] * len(deck_orders)
-
-    games = []
-    while len(waiting_games) > 0 or len(games) > 0:
-        while len(waiting_games) > 0 and len(games) < GAMES_AT_ONCE:
-            games.append(ScoredGame(*waiting_games.pop()))
-
-        # Games that reach a turn of the net wait for the call below; finished ones are counted.
-        games_at_net = []
-        actions_at_net = []
-        decisions = []
-        rngs = []
-        for game in games:
-            net_turn = game.play_to_the_nets_turn(field_agent)
-            if net_turn is None:
-                seat_points = points(game.state)
-                for seat in game.net_seats:
-                    points_by_deal[game.deal_index] += seat_points[seat]
-                continue
-            observation, actions = net_turn
-            games_at_net.append(game)
-            actions_at_net.append(actions)
-            decisions.append(encode_decision(observation, actions, history_window))
-            rngs.append(game.rng)
-
-        choices = choose_actions_batched(net, decisions, EVAL_EPSILON, rngs, device)
-        for game, actions, choice in zip(games_at_net, actions_at_net, choices):
-            game.play_action(actions[choice])
-        games = games_at_net
+            net_seats = rotated_seats(TEST_SEATS, rotation, num_players)
+            players = []
+            for seat in range(num_players):
+                if seat in net_seats:
+                    players.append(net_player)
+                else:
+                    players.append(field_agent)
+            # The same name as evaluate.rotation_scores gives the game.
+            rng_name = f"{seed}:{deal_index}:{rotation}"
+            waiting_games.append((deck_order, deal_index, players, net_seats, rng_name))
+    points_by_deal = play_side_by_side(waiting_games, len(deck_orders), device)
 
     # As in paired_differences: over all rotations the test seats cover every seat equally often.
     field_share = len(TEST_SEATS) * POINTS_PER_HAND / num_players
     differences = []
     for deal_points in points_by_deal:
         differences.append(deal_points / num_players - field_share)
+    return differences
+
+
+def batched_mixed_table_differences(
+    deck_orders, num_players, test_player, field_players, seed, device
+):
+    """
+    evaluate.mixed_table_differences with many games played side by side: each deal is played with
+    the test net in every seat, and for each of those with every seating of the opponents.
+    deck_orders, num_players, seed: as in mixed_table_differences.
+    test_player: the scored net, a NetPlayer.
+    field_players: the table's opponents in seat order, each a NetPlayer or a scripted agent. They
+      repeat around the table to fill it (evaluate.mixed_table_agents).
+    device: a torch.device; every net is moved there.
+    Returns a list of floats, one per deal in deal order: the test net's points per hand over the
+      deal's games, minus an equal share.
+    """
+    for player in (test_player, *field_players):
+        if isinstance(player, NetPlayer):
+            # .to() moves a module in place, so the player keeps the same net.
+            player.net.to(device)
+
+    waiting_games = []
+    for deal_index, deck_order in enumerate(deck_orders):
+        for test_seat in range(num_players):
+            for shift in range(len(field_players)):
+                players = mixed_table_agents(
+                    test_player, field_players, test_seat, shift, num_players
+                )
+                # The same name as evaluate.mixed_table_differences gives the game.
+                rng_name = f"{seed}:{deal_index}:{test_seat}:mixed{shift}"
+                waiting_games.append((deck_order, deal_index, players, (test_seat,), rng_name))
+    points_by_deal = play_side_by_side(waiting_games, len(deck_orders), device)
+
+    games_per_deal = num_players * len(field_players)
+    fair_share = POINTS_PER_HAND / num_players
+    differences = []
+    for deal_points in points_by_deal:
+        differences.append(deal_points / games_per_deal - fair_share)
     return differences
 
 

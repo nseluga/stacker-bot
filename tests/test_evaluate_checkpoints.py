@@ -27,7 +27,7 @@ from test_net import DEV_SEED, seeded_net
 
 from stacker.dmc import CONTROL_NET_CONFIG
 from stacker.encode import encode_decision
-from stacker.evaluate import bootstrap_ci, paired_differences
+from stacker.evaluate import bootstrap_ci, mixed_table_differences, paired_differences
 from stacker.net import QNet, collate_decisions
 from stacker.transformer_net import TransformerNet
 
@@ -548,6 +548,41 @@ def test_games_side_by_side_score_as_one_at_a_time(monkeypatch, num_players, mak
     test_agent = functools.partial(evaluate_checkpoints.checkpoint_agent, net, window)
     expected = paired_differences(
         deck_orders, num_players, test_agent, field_agent, evaluate_checkpoints.TEST_SEATS, DEV_SEED
+    )
+    assert found == pytest.approx(expected)
+    # The deals score differently, so a mix-up between them would show.
+    assert len(set(expected)) > 1
+
+
+@pytest.mark.parametrize("num_players", [NUM_PLAYERS, OTHER_PLAYERS])
+def test_mixed_tables_side_by_side_score_as_one_at_a_time(monkeypatch, num_players):
+    # catches: an opponent in the wrong seat or seating, one net answering another net's turns or
+    # reading another net's history window, a game's rng named wrongly, a wrong fair share.
+    monkeypatch.setattr(evaluate_checkpoints, "GAMES_AT_ONCE", 7)
+    torch.manual_seed(DEV_SEED)
+    # Three different nets, one with a shorter window, and a bot that draws from the game's rng.
+    test_player = evaluate_checkpoints.NetPlayer(TransformerNet().eval(), 15)
+    field_players = [
+        AGENTS[FIELD_NAME],
+        evaluate_checkpoints.NetPlayer(seeded_net().eval(), 15),
+        evaluate_checkpoints.NetPlayer(QNet().eval(), 5),
+    ]
+    deck_orders = select_deals(num_players, NETS_TABLE_DEALS, DEV_SEED, False)
+    found = evaluate_checkpoints.batched_mixed_table_differences(
+        deck_orders, num_players, test_player, field_players, DEV_SEED, torch.device("cpu")
+    )
+
+    # The known answer: the same table played one game at a time.
+    agents = []
+    for player in (test_player, *field_players):
+        if isinstance(player, evaluate_checkpoints.NetPlayer):
+            agents.append(functools.partial(
+                evaluate_checkpoints.checkpoint_agent, player.net, player.history_window
+            ))
+        else:
+            agents.append(player)
+    expected = mixed_table_differences(
+        deck_orders, num_players, agents[0], agents[1:], DEV_SEED
     )
     assert found == pytest.approx(expected)
     # The deals score differently, so a mix-up between them would show.
