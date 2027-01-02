@@ -2019,3 +2019,11 @@ plan §0 and §6, dated 2026-10-22.
 - **Reference:** Kalamkar 2019, arXiv 1905.12322 (preprint), abstract: the same results as 32-bit "in the same number of iterations and with no changes to hyper-parameters". Library: `ml-research/kalamkar-2019-bfloat16-training.md`. Numbers: lab notebook 2026-12-31, "Transformer speed, second round".
 - **Limits:** That study has no transformer. Our check is one seed, 3.2M samples and training loss only, so a small effect on final play would not show.
 - **Revisit if:** an arm diverges, or the best arm plays worse than expected. Then it is trained again in 32 bits.
+
+## 2027-01-01 — M6 transformer round 2: seven arms to 100M samples, whole-hand history back in for one of them
+- **Decision (Nate):** Round 2 trains seven arms on from 20M to 100M samples: the five that round 1's rule kept, width 256 at 3e-4, and whole-hand history at 3e-4. It runs before the MLP long runs' scoring, which pauses. Whole hand is dropped for good if it is not ahead of its 15-move twin at the end.
+- **Alternatives:** The five kept arms only. Leave whole hand out, as round 1's rule said.
+- **Rationale:** Width 256 at 3e-4 missed the cut by 0.001. Nate expects history to matter more once the net is stronger: opponents' moves say more when they are good. At 3e-4 whole hand was 0.035 behind its twin at 8M samples and 0.005 behind at 20M.
+- **Reference:** None — judgment call. Own measurements: `results/generalist_explore/transformer_round1.json`. Against it: at 1e-4 the gap grew from 0.003 to 0.020, and the specialist MLP gained nothing from a 96-move window.
+- **Limits:** Adding both arms came after seeing round 1's results. One training seed per arm. Scored against heuristics, which may hide what history is worth.
+- **Revisit if:** mixed tables with learned nets show whole hand ahead where heuristics do not.

@@ -1,0 +1,28 @@
+{
+  "run": "round2-width256-lr1e-4",
+  "fields": [
+    "heuristic"
+  ],
+  "players": 7,
+  "deals": 1000,
+  "seed": 61,
+  "source": "dev",
+  "confirm": false,
+  "test_seats": [
+    0
+  ],
+  "checkpoints": [
+    6250,
+    12500,
+    18750,
+    23750,
+    25000
+  ],
+  "workers": 4,
+  "device": "cuda",
+  "total_seconds": 1589.4,
+  "git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "uncommitted_changes": true,
+  "run_git_commit": "e597ecd8ff814803f0895c765412d56c444e424c",
+  "run_uncommitted_changes": true
+}

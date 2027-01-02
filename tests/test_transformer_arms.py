@@ -1,4 +1,4 @@
-"""Tests of round 1's launcher and reading rule (scripts/run_ and read_transformer_arms.py)."""
+"""Tests of the launcher and of round 1's rule (scripts/run_ and read_transformer_arms.py)."""
 
 import csv
 import sys
@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import read_transformer_arms as reading
+import read_transformer_round2 as round2_reading
 import run_transformer_arms as launcher
 
 from stacker.cards import CONFIGS
@@ -75,6 +76,7 @@ def test_a_crashed_arm_is_moved_aside_and_trained_once_more(monkeypatch, tmp_pat
     monkeypatch.setattr(launcher, "slug_runs_dir", lambda slug: tmp_path)
     monkeypatch.setattr(launcher.time, "time", iter(range(100)).__next__)
     arm = "round1-base-lr1e-4"
+    settings = launcher.search_round(1)
     last_checkpoint = tmp_path / arm / f"checkpoint_{launcher.SCORED_CHECKPOINTS[-1]:06d}.pt"
     results = [False, False, False, True]
     started = []
@@ -88,10 +90,51 @@ def test_a_crashed_arm_is_moved_aside_and_trained_once_more(monkeypatch, tmp_pat
         return worked
 
     monkeypatch.setattr(launcher, "run_on_gpu", fake_run)
-    assert launcher.train_arm(arm, "0", tmp_path) is False
+    assert launcher.train_arm(arm, "0", tmp_path, settings) is False
     assert len(started) == launcher.ATTEMPTS
-    assert launcher.train_arm(arm, "1", tmp_path) is True
+    assert launcher.train_arm(arm, "1", tmp_path, settings) is True
     assert len(started) == 4
     assert len(list(tmp_path.glob(f"{arm}_stopped-*"))) == 3
-    assert launcher.train_arm(arm, "1", tmp_path) is True
+    assert launcher.train_arm(arm, "1", tmp_path, settings) is True
     assert len(started) == 4
+
+
+def test_a_round_2_arm_trains_on_from_its_own_round_1_net():
+    # catches: an arm started from another arm's net, from an early net, or with a cold optimizer;
+    # an arm checked against another arm's settings; round 1's seed or length used again; the
+    # MLP read at other sample counts than the arms.
+    settings = launcher.search_round(2)
+    for arm in settings.arms:
+        command = launcher.training_command(arm, settings)
+        start_net = Path(command[command.index("--start-from") + 1])
+        assert start_net.parent.name == arm.replace("round2", "round1")
+        assert start_net.name == "checkpoint_006250.pt"
+        assert "--continue-optimizer" in command
+        assert command[command.index("--base-run") + 1] == start_net.parent.name
+        assert command[command.index("--seed") + 1] == "41"
+        assert command[command.index("--updates") + 1] == "25000"
+    # 20M samples were behind an arm when round 2 began, and 3,200 come with every update.
+    for checkpoint, mlp_checkpoint in zip(settings.scored_checkpoints, settings.mlp_checkpoints):
+        assert 20_000_000 + checkpoint * 3200 == mlp_checkpoint * 3200
+
+
+def test_round_2_ties_are_read_deal_by_deal():
+    # catches: a gap taken between averages, not deal by deal, which would call c a tie;
+    # the arms compared with the first place, which would list b.
+    late_scores = {"a": {}, "b": {}, "c": {}}
+    for num_players in CONFIGS:
+        # Deals differ a lot, but c is behind b by the same 0.1 on every one of them.
+        b_scores = [-1.0, 1.0] * 20
+        a_scores = []
+        c_scores = []
+        for deal, score in enumerate(b_scores):
+            # a is ahead by 0.5 on one half of the deals and behind by 0.4 on the other.
+            if deal < 20:
+                a_scores.append(score + 0.5)
+            else:
+                a_scores.append(score - 0.4)
+            c_scores.append(score - 0.1)
+        late_scores["a"][num_players] = a_scores
+        late_scores["b"][num_players] = b_scores
+        late_scores["c"][num_players] = c_scores
+    assert round2_reading.ties_with_second(["a", "b", "c"], late_scores) == ["a"]

@@ -340,6 +340,24 @@ owner aux head and the kickstart from the specialist (decision log 2026-12-07, "
 - **Limits:** one training seed per arm. The best of 11 is partly luck.
 - **Outcome (2026-12-31):** run and scored in 2 h 41 min. The rule keeps 8 layers at 3e-4 and 1e-4, width 256 at 1e-4, base at 3e-4, and width 256 at 1e-3 as the climber. Whole-hand history is dropped. Neither follow-up applies. Result: `results/generalist_explore/transformer_round1.json`, lab notebook 2026-12-31 "Transformer round 1".
 
+### Round 2: 7 arms trained on to 100M samples
+| Arm | Why it goes on |
+|---|---|
+| 8 layers at 3e-4 and at 1e-4, width 256 at 1e-4, base at 3e-4 | round 1's rule: the four best late scores |
+| Width 256 at 1e-3 | round 1's rule: climbed most of the rest |
+| Width 256 at 3e-4 | Nate: missed the cut by 0.001, which 300 deals cannot tell apart |
+| Whole hand at 3e-4 | Nate: history may matter more once the net is stronger (decision log 2027-01-01) |
+
+- **Training:** each arm goes on from its 20M net with its own settings and its optimizer's memory, so there is no new warmup. 25,000 more updates, training seed 41.
+- **Scoring:** nets at 40M, 60M, 80M, 96M and 100M samples. 1,000 new dev deals per config (deal seed 61), one seat against heuristics, six configs equally. The from-scratch MLP long run plays the same deals at the same sample counts.
+- **Rule, set before the run:** late score = the average of 96M and 100M. The two best late scores are the candidates for round 3. Every gap is read on the same deals, and an arm whose gap to the second place covers 0 is named as a tie for Nate to settle.
+- **Whole hand:** compared with base at 3e-4, late scores, same deals. If it is not ahead, it is dropped for good. Learned opponents are the better test of history, but mixed tables cannot be scored on the GPU yet. If they can before these results are read, their rule is written here first.
+- **Gate triggers** (section 3, decision 1), read from late scores: the best arm against the MLP, and 8 layers against base, both at 3e-4.
+- **Then stop.** Nate reviews before round 3.
+- **Script:** `scripts/run_transformer_arms.py --round 2`.
+- **Limits:** still one training seed per arm.
+- **Outcome (2027-01-01):** run and scored in 7 h 37 min. Candidates: width 256 at 3e-4 and 8 layers at 3e-4; 8 layers at 1e-4 ties with the second place. The best arm is level with the MLP at 100M samples. Whole-hand history is dropped. No gate trigger fires. Result: `results/generalist_explore/transformer_round2.json`, by `scripts/read_transformer_round2.py`; lab notebook 2027-01-01 "Transformer round 2".
+
 **The GTrXL gate** is built and raced only on the triggers in section 3, decision 1.
 
 ### Settings to tinker with
@@ -364,7 +382,7 @@ The priorities are my judgment. Learning rate comes first because our library's 
 | Round | Runs | Samples each | Job |
 |---|---|---|---|
 | 1. Wide | 11 arms (grid above) | 20M | drop clear losers |
-| 2. Narrow | about 5 survivors, continued | 100M | find the 2 best |
+| 2. Narrow | 7 arms, continued | 100M | find the 2 best |
 | 3. Repeat | 2 best, 3 new training seeds each | set later | check that the win was not luck |
 
 Rounds 1 and 2 are about 720M new samples: about 28 GPU-hours at the speed floor.

@@ -1591,3 +1591,36 @@ Exploration on the dev net (W1024 Adam 3e-4 seed 20, ckpt 93750) and dev deals (
 - **Run:** 7:31 to 10:12 PM PST, 2 h 41 min with scoring, 9,000 to 20,500 samples/s per arm. No arm or scoring failed. Another program's scoring slowed the two 8-layer arms that started at 8:09 PM from 13,500 to 5,000 samples/s for about 3 minutes, and less for 2 more. That changes speed, not samples.
 - **Open questions:** whether the climber pick is real (it started lowest at 8M, and the other two 1e-3 arms fell); how the kept arms do at mixed tables.
 - **Next:** Nate reviews before round 2.
+
+## 2027-01-01 — Transformer round 2: at 100M samples the best arms and the MLP are level, and whole-hand history is still behind (`generalist_explore`, section 4)
+- **Did:** Trained seven arms on from 20M to 100M samples (training seed 41) and read them by the rule set before the run. Score: points per hand above an equal share, one seat against heuristics, six configs equally, 1,000 new dev deals each (deal seed 61). Late score: the average of the nets at 96M and 100M. Exploration, not evidence.
+- **Results:**
+
+  | Arm | Late score | Minus the MLP, same deals | Rule |
+  |---|---|---|---|
+  | Width 256, 3e-4 | +0.095 [+0.087, +0.103] | -0.000 [-0.008, +0.007] | candidate |
+  | 8 layers, 3e-4 | +0.092 [+0.085, +0.100] | -0.003 [-0.010, +0.005] | candidate |
+  | 8 layers, 1e-4 | +0.087 [+0.079, +0.094] | -0.008 [-0.016, -0.001] | ties with the second place |
+  | Width 256, 1e-3 | +0.082 [+0.074, +0.089] | -0.014 [-0.021, -0.006] | behind |
+  | Base, 3e-4 | +0.082 [+0.075, +0.089] | -0.014 [-0.021, -0.006] | behind |
+  | Width 256, 1e-4 | +0.074 [+0.067, +0.082] | -0.021 [-0.028, -0.013] | behind |
+  | Whole hand, 3e-4 | +0.072 [+0.065, +0.079] | -0.023 [-0.031, -0.015] | behind |
+  | MLP generalist | +0.095 [+0.088, +0.102] | | comparison |
+
+  - **Whole hand minus 15 moves:** -0.010 [-0.016, -0.003]. One deck -0.007 [-0.017, +0.004], two decks -0.013 [-0.021, -0.004]. Not ahead, so the rule drops it for good. This is against heuristics only; learned opponents were not tried.
+  - **8 layers minus 4, both at 3e-4:** +0.011 [+0.004, +0.017].
+  - **Gate triggers:** none fires. No arm diverged, 8 layers are not worse than 4, and the best arm is level with the MLP.
+  - **By config:** every net still loses a little at 3 players (-0.004 to -0.077) and wins everywhere else.
+  - Files: `results/generalist_explore/transformer_round2.json`, by `scripts/read_transformer_round2.py`, and the score files in `results/generalist_explore/runs/`.
+- **Learned:**
+  - The lead of round 1 did not last. The top arms were ahead of the MLP by about 0.03 at 16M to 20M, and are level or behind at 96M to 100M.
+  - Size pays off with more samples: base was level with the large nets at 20M and is 0.011 to 0.013 behind the two best now.
+- **Limits:**
+  - One net's score moves between two saves 4M samples apart: whole hand went from 0.054 to 0.090 from 96M to 100M, and the other runs moved by 0.003 to 0.013. The intervals cover luck in the deals only, so they are too narrow for ranking close arms.
+  - One training seed per arm. The MLP had one try, with settings tuned on 4p1d.
+  - Equal samples, not equal hours. In the speed test the MLP trained at 29,900 samples/s; the two best arms ran at about 13,100 to 13,500.
+- **Run:** 11:16 AM to 6:53 PM PST, 7 h 37 min with scoring. Training ended at 5:35 PM.
+  - A first start at 11:11 was stopped after 5 minutes: the launcher checked whole hand against the wrong base run and refused it.
+  - One MLP scoring ran out of GPU memory. Workers kept about 2 GB each over 1,000 deals. Each worker now has a cap (`--worker-gpu-gib`); in a 30-deal test the scores were the same with and without one. That scoring was run again, but the launcher's log still counts it as failed.
+- **Open questions:** do the two candidates still climb after 100M; are they better than the MLP against learned opponents, where the heuristics say level.
+- **Next:** Nate reviews before round 3.

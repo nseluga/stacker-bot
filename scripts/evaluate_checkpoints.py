@@ -77,6 +77,13 @@ TEST_SEATS = (0,)
 
 # Games --device keeps in play at once: enough to fill a GPU call, few enough to fit in memory.
 GAMES_AT_ONCE = 128
+# The most GPU memory, in GiB, that PyTorch may hold in one worker. PyTorch keeps freed memory for
+# later use, and over 1,000 deals that grew to about 2 GB per worker, which left no room for the
+# training beside it. At the cap it gives unused memory back first. This is plenty for the
+# transformers tried so far. The MLP of width 1024 needs more than 1 GiB at 3 players, where a few
+# hands have very many possible moves.
+DEFAULT_WORKER_GPU_GIB = 0.6
+BYTES_PER_GIB = 2**30
 
 # The mixed tables (stage 5, "Mixed table"; decision log 2026-11-26, generalization tables):
 # the three field seats hold one agent each, never the test net's own copy. A seat is one of:
@@ -281,7 +288,7 @@ def batched_paired_differences(
     return differences
 
 
-def evaluate_checkpoint(task, device=None):
+def evaluate_checkpoint(task, device=None, worker_gpu_gib=DEFAULT_WORKER_GPU_GIB):
     """
     Scores one checkpoint against one field agent on dev deals. Runs in a worker process.
     task: (checkpoint_path, field_name, num_players, num_deals, seed, run_config,
@@ -296,6 +303,7 @@ def evaluate_checkpoint(task, device=None):
     the nets the table lists itself are loaded here (listed_net_checkpoints).
     device: None plays one game at a time on the CPU; a torch device name plays many side by side
     there (batched_paired_differences), against a scripted field only.
+    worker_gpu_gib: the most GPU memory PyTorch may hold here, in GiB; read only on a GPU.
     Each net is built from its own run's config, so the nets may differ in size and window.
     Returns a dict: checkpoint (file name), field, mean, ci_low, ci_high (95% bootstrap CI of
     the mean), standard_deviation, seconds (play time), differences (list of num_deals floats,
@@ -343,6 +351,14 @@ def evaluate_checkpoint(task, device=None):
 
     start = time.perf_counter()
     if device is not None:
+        if torch.device(device).type == "cuda":
+            # A plain "cuda" has no number: it means the current GPU.
+            gpu_number = torch.device(device).index
+            if gpu_number is None:
+                gpu_number = torch.cuda.current_device()
+            gpu_bytes = torch.cuda.get_device_properties(gpu_number).total_memory
+            gpu_share = worker_gpu_gib * BYTES_PER_GIB / gpu_bytes
+            torch.cuda.set_per_process_memory_fraction(gpu_share, gpu_number)
         differences = batched_paired_differences(
             deck_orders, num_players, net, history_window, field_agent, seed, torch.device(device)
         )
@@ -463,6 +479,10 @@ def main():
     parser.add_argument("--checkpoints", help="updates-done numbers, e.g. 0,3125; default all")
     parser.add_argument("--device", help="torch device, e.g. cuda: play many games side by side")
     parser.add_argument("--workers", type=int, help="processes; default the usable cores")
+    parser.add_argument(
+        "--worker-gpu-gib", type=float, default=DEFAULT_WORKER_GPU_GIB,
+        help=f"most GPU memory per process, in GiB (default {DEFAULT_WORKER_GPU_GIB})",
+    )
     parser.add_argument(
         "--confirm", action="store_true",
         help="the pre-registered M4 confirm: sealed deals, test seed, final checkpoint only",
@@ -608,8 +628,11 @@ def main():
     # threads. map returns the results in task order, whichever task finishes first.
     start = time.perf_counter()
     context = torch.multiprocessing.get_context("spawn")
+    score_one = functools.partial(
+        evaluate_checkpoint, device=args.device, worker_gpu_gib=args.worker_gpu_gib
+    )
     with context.Pool(workers) as pool:
-        results = pool.map(functools.partial(evaluate_checkpoint, device=args.device), tasks)
+        results = pool.map(score_one, tasks)
     total_seconds = time.perf_counter() - start
 
     # The deal source is in every file name, so a sealed result never replaces a dev one.
