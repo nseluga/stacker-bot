@@ -427,6 +427,39 @@ No transformer arm has met a learned opponent yet. No training: the saved nets a
 | 3 | `--device` with `--mixed-table`; the scoring job; the reader with the rule above | the option ignored; the rule read from the wrong table or without the 4-of-5 check |
 | 4 | 2-minute timing probe on teapot, ETA, Nate's yes, launch | |
 
+### Two fairer tables, and base to 300M samples
+
+The opponents at `mixed-generalist-nets` are all MLPs, which may favour the compared MLP. Plan and quitting rule approved by Nate on 2027-01-02, and queued ahead of every other teapot job. Written before any of these scores exist.
+
+**New tables** (six configs, 300 deals, deal seed 62, every seat, three seatings; the old tables stay):
+
+| Table | Opponents | Use |
+|---|---|---|
+| `blend` | heuristic; the pilot MLP; width 256 at 1e-4, 100M samples | the yardstick from now on: one of each kind |
+| `transformer-nets` | width 256 at 1e-4, 8 layers at 1e-4, whole hand at 3e-4, each at 100M samples | favours the transformer on purpose. If the MLP still wins, its lead does not come from knowing its opponents |
+
+No opponent is a net that is compared, or comes from its training run. The transformer opponents are arms that no longer train.
+
+**Scorings**
+
+| Set | Nets | Saves | Tables |
+|---|---|---|---|
+| `families` | base, width 256 and 8 layers at 3e-4, and the MLP | 84M to 100M, five | `blend`, `transformer-nets` |
+| `history` | base and the MLP | 16M, 20M, 36M, 40M, 56M, 60M, 76M, 80M | `blend`, `mixed-generalist-nets` |
+| `long-base` | base and the MLP | 284M to 300M, five | `blend`, `transformer-nets`, `mixed-generalist-nets` |
+
+**Training:** base at 3e-4 goes on from its 100M net to 300M samples: 62,500 more updates, training seed 42, its own settings, optimizer memory kept, no warmup.
+
+**Quitting rule,** read on `blend`, base minus the MLP, each averaged over its five saves:
+- Base is clearly behind at 100M (the 95% interval is all below 0): it goes on to 600M only if the gap at 300M is at most half the gap at 100M.
+- Base is not clearly behind at 100M: it goes on to 600M only if it is not clearly behind at 300M either.
+- Otherwise the plain transformer stops, and Nate decides whether the GTrXL gate gets a try.
+
+**Reopening arms (Nate's idea, 2027-01-02):** width 256 and 8 layers at 3e-4 are considered again if base passes the quitting rule, or is not clearly behind the MLP on `blend` at 100M. Then an arm is proposed for more training only if it is not clearly behind base on `blend`. `transformer-nets` alone reopens nothing, because it favours the transformer. Nate approves any such run.
+
+- **Limits:** one training seed per arm. The rule compares two gaps, each with its own luck, so a result near the line is not firm.
+
+
 **The GTrXL gate** is built and raced only on the triggers in section 3, decision 1.
 
 ### Settings to tinker with

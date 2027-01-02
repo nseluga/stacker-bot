@@ -2,6 +2,8 @@
 Trains and scores one round of the transformer search (stage plan generalist_explore, section 4).
     round 1: 11 arms of 20M samples each, all from new weights and the same training seed
     round 2: 7 of those arms, each trained on from its last saved net to 100M samples
+    round 3: the base arm, trained on to 300M samples. Its nets are scored by
+             scripts/score_arms_mixed_tables.py, not here
 
 How it works: each GPU trains one arm at a time and takes the next from a shared list when it is
 done. When an arm finishes, some of its saved nets are scored in the background on dev deals of each
@@ -94,6 +96,11 @@ ROUND_2_START_ARMS = {
     "round2-base-lr3e-4": "round1-base-lr3e-4",
 }
 
+# Round 3 trains the base arm on for 62,500 updates, 200M samples, so it ends at 300M.
+ROUND_3_UPDATES = 62_500
+ROUND_3_TRAINING_SEED = 42
+ROUND_3_START_ARMS = {"round3-base-lr3e-4": "round2-base-lr3e-4"}
+
 # The MLP generalist trained from new weights, scored at the same sample counts for comparison.
 MLP_RUN = "mixed_dmc_teapot_a24_u187500_seed38_fast_long-from-scratch"
 
@@ -122,6 +129,7 @@ class SearchRound(NamedTuple):
     arms: dict
     training_seed: int
     updates: int
+    # Empty when the round is not scored here.
     scored_checkpoints: tuple
     # The MLP's checkpoints at the same sample counts.
     mlp_checkpoints: tuple
@@ -129,13 +137,14 @@ class SearchRound(NamedTuple):
     deal_seed: int
 
 
-def continue_flags(start_arm):
+def continue_flags(start_arm, start_updates):
     """
-    The flags that train on from a round 1 arm's last saved net. Its optimizer's memory goes along,
-    so there is no new warmup. train_dmc.py takes every other setting from that arm's config, and
-    with that arm as the base run it refuses a setting that changed without being named here.
+    The flags that train on from an earlier arm's net, saved after start_updates updates. Its
+    optimizer's memory goes along, so there is no new warmup. train_dmc.py takes every other setting
+    from that arm's config, and with that arm as the base run it refuses a setting that changed
+    without being named here.
     """
-    start_net = slug_runs_dir(SLUG) / start_arm / f"checkpoint_{UPDATES:06d}.pt"
+    start_net = slug_runs_dir(SLUG) / start_arm / f"checkpoint_{start_updates:06d}.pt"
     return (
         "--start-from", str(start_net), "--continue-optimizer", "--ramp-updates", "0",
         "--base-run", start_arm, "--base-slug", SLUG,
@@ -143,7 +152,7 @@ def continue_flags(start_arm):
 
 
 def search_round(number):
-    """The SearchRound of round 1 or 2."""
+    """The SearchRound of round 1, 2 or 3."""
     if number == 1:
         arms = {}
         for arm, flags in ARMS.items():
@@ -154,9 +163,17 @@ def search_round(number):
             arms, TRAINING_SEED, UPDATES, SCORED_CHECKPOINTS, SCORED_CHECKPOINTS, NUM_DEALS,
             DEAL_SEED,
         )
+    if number == 3:
+        arms = {}
+        for arm, start_arm in ROUND_3_START_ARMS.items():
+            arms[arm] = continue_flags(start_arm, ROUND_2_UPDATES)
+        return SearchRound(
+            arms, ROUND_3_TRAINING_SEED, ROUND_3_UPDATES, (), (), ROUND_2_NUM_DEALS,
+            ROUND_2_DEAL_SEED,
+        )
     arms = {}
     for arm, start_arm in ROUND_2_START_ARMS.items():
-        arms[arm] = continue_flags(start_arm)
+        arms[arm] = continue_flags(start_arm, UPDATES)
     # The MLP was trained in one go, so its update numbers include the first 20M samples.
     mlp_checkpoints = []
     for checkpoint in ROUND_2_SCORED_CHECKPOINTS:
@@ -268,7 +285,7 @@ def score_run(run, num_players, checkpoints, gpu, logs_dir, settings):
 def main():
     """Trains the arms, one per GPU at a time, scores each when it is done, and reports failures."""
     parser = argparse.ArgumentParser(description="Train and score a round of transformer arms.")
-    parser.add_argument("--round", type=int, choices=(1, 2), required=True, help="which round")
+    parser.add_argument("--round", type=int, choices=(1, 2, 3), required=True, help="which round")
     parser.add_argument("--gpus", default="0,1", help="GPU numbers, comma-separated")
     args = parser.parse_args()
     gpus = args.gpus.split(",")
@@ -296,12 +313,14 @@ def main():
                 arm = waiting_arms.get_nowait()
             except queue.Empty:
                 return
-            if train_arm(arm, gpu, logs_dir, settings):
-                score_all_configs(arm, settings.scored_checkpoints, gpu)
-            else:
+            if not train_arm(arm, gpu, logs_dir, settings):
                 failed.append(arm)
+            elif len(settings.scored_checkpoints) > 0:
+                score_all_configs(arm, settings.scored_checkpoints, gpu)
 
-    if has_checkpoint(MLP_RUN, settings.mlp_checkpoints[-1]):
+    if len(settings.scored_checkpoints) == 0:
+        say("this round is not scored here")
+    elif has_checkpoint(MLP_RUN, settings.mlp_checkpoints[-1]):
         score_all_configs(MLP_RUN, settings.mlp_checkpoints, gpus[0])
     else:
         say(f"{MLP_RUN}: not in {slug_runs_dir(SLUG)}, so there is no MLP comparison")

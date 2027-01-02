@@ -128,7 +128,7 @@ def arms_that_beat_base(readings):
 def main():
     """Prints both tables, applies the rule to the nets table, and saves it all."""
     tables = {}
-    for table in scoring.TABLES:
+    for table in scoring.ARMS_TABLES:
         tables[table] = read_table(table)
         print(f"{table}: points per hand above an equal share, average of five saves")
         for run, reading in tables[table].items():

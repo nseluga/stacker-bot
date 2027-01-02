@@ -15,6 +15,7 @@ from stacker.cards import CONFIGS
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import evaluate_checkpoints  # noqa: E402
 import read_arms_mixed_tables as reading  # noqa: E402
+import read_base_against_mlp as base_reading  # noqa: E402
 import score_arms_mixed_tables as scoring  # noqa: E402
 
 FEW_DEALS = 20
@@ -65,7 +66,7 @@ def test_the_nets_table_decides(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("table", list(scoring.TABLES))
-@pytest.mark.parametrize("run", [WHOLE_HAND, scoring.MLP_RUN])
+@pytest.mark.parametrize("run", [WIDTH_256, scoring.MLP_RUN])
 def test_the_job_finds_the_file_its_command_writes(monkeypatch, tmp_path, table, run):
     # catches: a file name that differs from the one evaluate_checkpoints.py writes, so every
     # scoring would count as failed after hours of play; a flag the script refuses.
@@ -115,6 +116,81 @@ def test_the_job_finds_the_file_its_command_writes(monkeypatch, tmp_path, table,
     monkeypatch.setattr(
         evaluate_checkpoints.torch.multiprocessing, "get_context", lambda _name: OneProcessContext
     )
-    monkeypatch.setattr(sys, "argv", scoring.scoring_command(run, table, 8)[1:])
+    command = scoring.scoring_command(run, table, 8, scoring.checkpoints_of(run))
+    monkeypatch.setattr(sys, "argv", command[1:])
     evaluate_checkpoints.main()
     assert scoring.scores_path(run, table, 8).exists()
+
+
+def samples_of(run, checkpoint):
+    """Training samples in all behind a saved net. Rounds 2 and 3 count from 20M and 100M."""
+    before = 0
+    if run.startswith("round2"):
+        before = 20_000_000
+    elif run.startswith("round3"):
+        before = 100_000_000
+    return before + checkpoint * 3200
+
+
+def test_base_and_the_mlp_are_compared_at_the_same_sample_counts():
+    # catches: a point that pairs nets of different ages, or that is not at its name's samples; a
+    # point that asks for a save its score file does not hold.
+    for point, players in base_reading.POINTS.items():
+        ages = []
+        for run, file_checkpoints, checkpoints in players.values():
+            assert set(checkpoints) <= set(file_checkpoints)
+            run_ages = []
+            for checkpoint in checkpoints:
+                run_ages.append(samples_of(run, checkpoint))
+            ages.append(run_ages)
+        assert ages[0] == ages[1]
+        assert f"{ages[0][-1] // 1_000_000}M" == point
+
+
+def test_every_point_reads_files_that_a_scoring_set_writes():
+    # catches: a reader that asks for a run, table or list of saves that no --set scores, which
+    # would only show after hours of play.
+    scored = set()
+    for name in ("arms", "families", "history", "long-base"):
+        nets, tables = scoring.scoring_set(name)
+        for run, checkpoints in nets:
+            for table in tables:
+                scored.add((run, table, tuple(checkpoints)))
+    for table, points in base_reading.POINTS_BY_TABLE.items():
+        for point in points:
+            for run, file_checkpoints, _checkpoints in base_reading.POINTS[point].values():
+                assert (run, table, tuple(file_checkpoints)) in scored
+    for table in (scoring.BLEND_TABLE, scoring.TRANSFORMERS_TABLE):
+        for arm in scoring.RESCORED_ARMS:
+            assert (arm, table, scoring.ARM_CHECKPOINTS) in scored
+
+
+@pytest.mark.parametrize("table", [scoring.BLEND_TABLE, scoring.TRANSFORMERS_TABLE])
+def test_no_compared_net_sits_at_a_fair_table(table):
+    # catches: a net that plays against itself or its own run at the tables made to be fair.
+    seated_runs = set()
+    for seat in evaluate_checkpoints.MIXED_TABLES[table]:
+        if not isinstance(seat, str):
+            seated_runs.add(seat[0])
+    for name in ("families", "history", "long-base"):
+        nets, _tables = scoring.scoring_set(name)
+        for run, _checkpoints in nets:
+            assert run not in seated_runs
+
+
+@pytest.mark.parametrize(
+    ("gap_at_100", "gap_at_300", "expected"),
+    [
+        # catches: the half taken the wrong way round, with gaps below 0.
+        ((-0.020, -0.025, -0.015), (-0.009, -0.014, -0.004), True),
+        ((-0.020, -0.025, -0.015), (-0.011, -0.016, -0.006), False),
+        # catches: the half rule used when base was level, which would stop a net that is level.
+        ((0.002, -0.003, 0.007), (-0.002, -0.007, 0.003), True),
+        ((0.002, -0.003, 0.007), (-0.010, -0.015, -0.005), False),
+    ],
+)
+def test_the_quitting_rule(gap_at_100, gap_at_300, expected):
+    gaps = []
+    for mean, low, high in (gap_at_100, gap_at_300):
+        gaps.append({"mean": mean, "low": low, "high": high})
+    assert base_reading.passes_quitting_rule(*gaps) is expected

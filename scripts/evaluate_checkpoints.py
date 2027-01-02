@@ -117,9 +117,28 @@ MIXED_TABLES = {
         ("mixed_dmc_teapot_a24_u187500_seed38_fast_long-from-scratch", 46250),
         ("mixed_dmc_teapot_a24_u187500_seed38_fast_long-from-300m", 46250),
     ),
+    # One opponent of each kind: a scripted bot, an MLP and a transformer. For comparing an MLP with
+    # a transformer, where the table above may favour the MLP (stage plan generalist_explore,
+    # section 4, "Two fairer tables").
+    "blend": (
+        "heuristic",
+        ("mixed_dmc_teapot_a24_u18750_seed37_from-300m", 18750),
+        ("round2-width256-lr1e-4", 25000),
+    ),
+    # Three transformers at 100M samples, arms that no longer train. It favours a transformer on
+    # purpose, as generalist-nets may favour an MLP.
+    "transformer-nets": (
+        ("round2-width256-lr1e-4", 25000),
+        ("round2-layers8-lr1e-4", 25000),
+        ("round2-whole-hand-lr3e-4", 25000),
+    ),
 }
 # The manifest slug a table's listed nets are under. A table not named here lists M3 runs.
-MIXED_TABLE_SLUGS = {"generalist-nets": "generalist_explore"}
+MIXED_TABLE_SLUGS = {
+    "generalist-nets": "generalist_explore",
+    "blend": "generalist_explore",
+    "transformer-nets": "generalist_explore",
+}
 # Tables that may score a later checkpoint of a run they seat. At generalist-nets both long runs
 # meet their own earlier self, so their gap stays fair. No table ever seats the scored checkpoint.
 TABLES_WITH_EARLIER_SELF = ("generalist-nets",)

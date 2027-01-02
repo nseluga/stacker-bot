@@ -118,6 +118,20 @@ def test_a_round_2_arm_trains_on_from_its_own_round_1_net():
         assert 20_000_000 + checkpoint * 3200 == mlp_checkpoint * 3200
 
 
+def test_round_3_trains_base_on_from_100m_to_300m():
+    # catches: base started from a round 1 net or an early one; the wrong length, so it ends at
+    # another sample count than the MLP's 300M nets; round 2's hands seen again.
+    settings = launcher.search_round(3)
+    command = launcher.training_command("round3-base-lr3e-4", settings)
+    start_net = Path(command[command.index("--start-from") + 1])
+    assert start_net.parent.name == "round2-base-lr3e-4"
+    assert start_net.name == "checkpoint_025000.pt"
+    assert "--continue-optimizer" in command
+    assert command[command.index("--seed") + 1] == "42"
+    updates = int(command[command.index("--updates") + 1])
+    assert 100_000_000 + updates * 3200 == 300_000_000
+
+
 def test_round_2_ties_are_read_deal_by_deal():
     # catches: a gap taken between averages, not deal by deal, which would call c a tie;
     # the arms compared with the first place, which would list b.
